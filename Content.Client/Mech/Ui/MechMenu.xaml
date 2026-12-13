@@ -19,6 +19,14 @@
             </BoxContainer>
             <Button Name="CollapseButton" VerticalAlignment="Center" Text="{Loc 'mech-equipment-collapse'}" />
         </BoxContainer>
+        <Label Name="Capacitor" Visible="False" ClipText="True" />
+        <Label Name="ShieldEfficiency" Visible="False" ClipText="True" />
+        <BoxContainer Name="ShieldRow" Visible="False" SeparationOverride="5">
+            <ProgressBar Name="ShieldBar" MaxValue="1" HorizontalExpand="True" SetHeight="26">
+                <Label Name="ShieldInfo" Margin="6 0" ClipText="True" />
+            </ProgressBar>
+            <Button Name="ShieldToggle" />
+        </BoxContainer>
         <ScrollContainer Name="EquipmentList" HScrollEnabled="False" VerticalExpand="True">
             <BoxContainer Name="EquipmentControlContainer" Orientation="Vertical" HorizontalExpand="True" />
         </ScrollContainer>

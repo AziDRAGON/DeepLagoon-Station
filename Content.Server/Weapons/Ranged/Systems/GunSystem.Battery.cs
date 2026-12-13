@@ -1,4 +1,7 @@
 using Content.Shared.Damage;
+using Content.Server.Mech.Systems;
+using Content.Shared.Mech.Components;
+using Content.Shared.Mech.Equipment.Components;
 using Content.Shared.Damage.Events;
 using Content.Shared.Power;
 using Content.Shared.Power.Components;
@@ -15,6 +18,24 @@ namespace Content.Server.Weapons.Ranged.Systems;
 public sealed partial class GunSystem
 {
     [Dependency] private BatterySystem _battery = default!; // Mono
+    [Dependency] private MechSystem _mechPower = default!;
+
+    protected override int LimitBatteryShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots)
+    {
+        if (!TryComp<MechEquipmentComponent>(uid, out var equipment) ||
+            equipment.EquipmentOwner is not { } owner || !TryComp<MechUpgradesComponent>(owner, out var upgrades))
+            return shots;
+
+        if (!TryComp<MechComponent>(owner, out var mech) || !mech.EquipmentContainer.Contains(uid))
+            return 0;
+
+        var cost = _mechPower.ShotCost(mech, upgrades, component.FireCost);
+        var paid = 0;
+        while (paid < shots && _mechPower.TryChangeEnergy(owner, -cost, mech))
+            paid++;
+        return paid;
+    }
+
     [Dependency] private PowerCellSystem _powerCell = default!; // Mono
     protected override void InitializeBattery()
     {

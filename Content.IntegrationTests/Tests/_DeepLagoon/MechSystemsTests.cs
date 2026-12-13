@@ -13,6 +13,7 @@ using Content.Server.Weapons.Ranged.Systems;
 using Content.Shared._Mono.Company;
 using Content.Shared._DeepLagoon.Performance;
 using Content.Shared.CombatMode;
+using Content.Shared.Containers.ItemSlots;
 using Content.Shared.Damage;
 using Content.Shared.Emp;
 using Content.Shared.Explosion.Components;
@@ -265,8 +266,9 @@ public sealed class MechSystemsTests
             projectile = entities.EntityQuery<ProjectileComponent>().Single(p => p.Weapon == weapon).Owner;
             speed = physics.GetMapLinearVelocity(projectile).Length();
             Assert.That(speed * entities.GetComponent<TimedDespawnComponent>(projectile).Lifetime, Is.EqualTo(range).Within(0.01));
-            var expectedCost = prototype == "MediumMechCoilgun" ? 266 : 133;
-            Assert.That(entities.GetComponent<MechComponent>(mech).Energy.Int(), Is.EqualTo(10000 - expectedCost));
+            // One DMR round costs 120 even when its 200-unit buffer starts empty.
+            var expectedCost = prototype == "MediumMechCoilgun" ? 266f : 79.8f;
+            Assert.That(entities.GetComponent<MechComponent>(mech).Energy.Float(), Is.EqualTo(10000 - expectedCost).Within(0.02f));
         });
 
         var flightTicks = (int)Math.Floor(range / speed * tickRate);
@@ -282,8 +284,63 @@ public sealed class MechSystemsTests
         await pair.CleanReturnAsync();
     }
 
+    [Test]
+    public async Task S4CapacitorChangesActualShotCostAndRejectsUnderfundedShots()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var map = await pair.CreateTestMap();
+        var entities = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var launch = new EntityCoordinates(map.MapUid, 1000, 1000);
+            var slots = entities.System<ItemSlotsSystem>();
+            foreach (var (name, tier, factor, shield) in new[]
+                     {
+                         ("CapacitorStockPart", 1, 1f, 1f),
+                         ("AdvancedCapacitorStockPart", 2, 0.85f, 0.92f),
+                         ("SuperCapacitorStockPart", 3, 0.70f, 0.84f),
+                         ("QuadraticCapacitorStockPart", 4, 0.55f, 0.75f),
+                     })
+            {
+                launch = launch.Offset(new Vector2(0, 10));
+                var mech = entities.SpawnEntity("AFFlail", launch);
+                var pilot = entities.SpawnEntity("MobHuman", launch);
+                var weapon = entities.SpawnEntity("MediumMechDMR", launch);
+                PrepareMech(entities, mech, pilot, weapon, launch);
+                var cap = entities.SpawnEntity(name, launch);
+                const string slot = MechUpgradesComponent.CapacitorSlot;
+                var upgrades = entities.GetComponent<MechUpgradesComponent>(mech);
+                Assert.That(slots.TryInsert(mech, slot, cap, pilot), Is.False);
+                Assert.That(slots.TryInsert(mech, slot, cap, null), Is.True);
+                Assert.That(slots.TryEject(mech, slot, null, out var removed), Is.True);
+                Assert.That(removed, Is.EqualTo(cap));
+                Assert.That(upgrades.WeaponFactor, Is.EqualTo(1f));
+                Assert.That(slots.TryInsert(mech, slot, cap, null), Is.True);
+                Assert.That(upgrades.Tier, Is.EqualTo(tier));
+                Assert.That(upgrades.ShieldFactor, Is.EqualTo(shield));
+                var chassis = entities.GetComponent<MechComponent>(mech);
+                var battery = chassis.BatterySlot.ContainedEntity!.Value;
+                var cost = 120 * 0.95f * 0.7f * factor;
+                var power = entities.System<BatterySystem>();
+                var target = launch.Offset(new Vector2(500, 0));
+                power.SetCharge(battery, cost - 1);
+                var gun = entities.GetComponent<GunComponent>(weapon);
+                var next = gun.NextFire;
+                entities.System<GunSystem>().AttemptShoot(mech, weapon, gun, target);
+                Assert.That(gun.NextFire, Is.EqualTo(next));
+                Assert.That(chassis.Energy.Float(), Is.EqualTo(cost - 1).Within(0.02));
+                power.SetCharge(battery, cost + 1);
+                FireFromRadar(entities, mech, pilot, weapon, target);
+                Assert.That(gun.NextFire, Is.GreaterThan(next));
+                entities.System<GunSystem>().AttemptShoot(mech, weapon, gun, target);
+                Assert.That(chassis.Energy.Float(), Is.EqualTo(1).Within(0.02));
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [TestCase("AFInterceptorM", "MediumMechDMR", 200f, 1f)]
-    [TestCase("AFFlailPDV", "MediumMechDMR", 200f, 0.7f)]
+    [TestCase("AFFlailPDV", "MediumMechDMR", 120f, 0.7f)]
     [TestCase("AFFlailETSF", "LightMechaAutocannon", 60f, 0.7f)]
     [TestCase("AFMace", "HeavyMechCannon", 100f, 0.7f)]
     public async Task MountedWeaponsUseTheChassisEnergyDiscount(string chassis, string weaponPrototype, float cost, float discount)

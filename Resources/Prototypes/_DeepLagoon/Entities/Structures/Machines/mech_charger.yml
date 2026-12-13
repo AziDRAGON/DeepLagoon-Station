@@ -17,6 +17,11 @@
       map: ["charging-light"]
       shader: unshaded
       visible: false
+    - state: borgcharger1
+      color: "#4CFFA5"
+      map: ["repair-light"]
+      shader: unshaded
+      visible: false
   - type: Appearance
   - type: GenericVisualizer
     visuals:
@@ -26,6 +31,18 @@
           Unpowered: { visible: true, state: borgcharger2 }
           Idle: { visible: true, state: borgcharger3 }
           Charging: { visible: true, state: borgcharger1 }
+      enum.MechChargerVisuals.Repairing:
+        repair-light:
+          True: { visible: true }
+          False: { visible: false }
+  - type: ItemSlots
+    slots:
+      mech-repair:
+        name: mech-upgrade-repair
+        swap: false
+        ejectOnBreak: true
+        whitelist:
+          tags: [MechRepairBoard]
   - type: ApcPowerReceiver
     powerLoad: 200
   - type: PowerSwitch

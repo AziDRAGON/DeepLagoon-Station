@@ -65,6 +65,8 @@ public abstract partial class SharedGunSystem
     private void OnBatteryTakeAmmo(EntityUid uid, BatteryAmmoProviderComponent component, TakeAmmoEvent args)
     {
         var shots = Math.Min(args.Shots, component.Shots);
+        if (shots > 0 && args.WillBeFired)
+            shots = LimitBatteryShots(uid, component, shots);
 
         // Don't dirty if it's an empty fire.
         if (shots == 0)
@@ -80,6 +82,8 @@ public abstract partial class SharedGunSystem
         UpdateBatteryAppearance(uid, component);
         Dirty(uid, component);
     }
+
+    protected virtual int LimitBatteryShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots) => shots;
 
     // Mono
     private void OnBatteryCheckProto(EntityUid uid, BatteryAmmoProviderComponent comp, ref CheckShootPrototypeEvent args)

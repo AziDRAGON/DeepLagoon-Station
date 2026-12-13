@@ -1,5 +1,6 @@
 using Content.Client.UserInterface.Fragments;
 using Content.Shared.Mech;
+using Content.Shared.Mech.Components;
 using JetBrains.Annotations;
 using Robust.Client.GameObjects;
 using Robust.Client.UserInterface;
@@ -24,6 +25,7 @@ public sealed class MechBoundUserInterface : BoundUserInterface
 
         _menu = this.CreateWindowCenteredLeft<MechMenu>();
         _menu.SetEntity(Owner, CreateEquipmentFragment);
+        _menu.OnShieldToggle += () => SendMessage(new MechShieldToggleMessage());
         _menu.OnEquipmentRemoved += uid => _fragments.Remove(uid);
 
         _menu.OnRemoveButtonPressed += uid =>

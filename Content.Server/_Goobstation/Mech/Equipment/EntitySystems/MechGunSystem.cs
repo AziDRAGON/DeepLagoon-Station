@@ -9,6 +9,7 @@ using Content.Shared.Mech.Equipment.Components;
 using Content.Shared.Power.Components;
 using Content.Shared.Projectiles;
 using Content.Shared.Weapons.Ranged.Events;
+using Content.Shared.Weapons.Ranged.Components;
 using Robust.Shared.Physics.Systems;
 using Robust.Shared.Spawners;
 
@@ -63,6 +64,21 @@ public sealed partial class MechGunSystem : EntitySystem
             || !TryComp<BatteryComponent>(uid, out var battery)
         )
             return;
+
+        // S4 pays when ammo is issued. An attempt can be repeated while the gun is on cooldown.
+        if (TryComp<MechUpgradesComponent>(component.EquipmentOwner.Value, out var upgrades))
+        {
+            BatteryAmmoProviderComponent? provider = CompOrNull<ProjectileBatteryAmmoProviderComponent>(uid);
+            provider ??= CompOrNull<HitscanBatteryAmmoProviderComponent>(uid);
+            if (provider != null)
+            {
+                if (mech.Energy < _mech.ShotCost(mech, upgrades, provider.FireCost))
+                    args.Cancelled = true;
+                else
+                    _battery.SetCharge(uid, battery.MaxCharge, battery);
+                return;
+            }
+        }
 
         var maxCharge = battery.MaxCharge;
         var currentCharge = battery.CurrentCharge;

@@ -430,6 +430,20 @@
   description: Newest mech on the market, the Armored Strike Frame is built to tackle ship-sized foes with it's oversized weapon mounts. Slow as a pig however, it tacks on generous armor plating to survive it's runs.
   components:
   - type: MechCargo
+  - type: MechUpgrades
+  - type: ItemSlots
+    slots:
+      mech-capacitor:
+        name: mech-upgrade-capacitor
+        ejectOnBreak: true
+        whitelist:
+          tags: [CapacitorStockPart]
+      mech-shield:
+        name: mech-upgrade-shield
+        swap: false
+        ejectOnBreak: true
+        whitelist:
+          tags: [MechShieldGenerator]
   - type: Storage
     grid:
     - 0,0,9,3
