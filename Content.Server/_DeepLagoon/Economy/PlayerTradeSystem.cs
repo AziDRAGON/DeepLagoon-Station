@@ -78,7 +78,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         public Action? PostCommit;
         public EntityUid? Root, Escrow;
         public EntityCoordinates Original;
-        public bool Committed, Busy;
+        public bool Committed, Busy, Payment;
         public EntityUid[] Entities = [];
         public Guid Delivery, Lease;
         public RecoveryExternal? Recovery;
@@ -163,9 +163,13 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                     new(plan.Id, plan.Rows.Sum(r => r.Price), plan.Rows.Select(r => new TradeQuoteLineView(r.Offer, r.Prototype, r.Name, r.Character, r.Units, r.Price)).ToArray()) { Currency = plan.Currency }, currency: request.Currency);
                 return;
             }
-            if (!_bank.BeginExchangePayment(session.UserId)) { Status(session, console, "busy"); return; }
-            payment = true;
-            work = new Work { Session = session, Access = access, Apply = () => Task.CompletedTask, Query = request };
+            // Claiming already owned goods does not move money. A stalled delivery must not lock the bank.
+            if (request.Action != TradeAction.Claim)
+            {
+                if (!_bank.BeginExchangePayment(session.UserId)) { Status(session, console, "busy"); return; }
+                payment = true;
+            }
+            work = new Work { Session = session, Access = access, Apply = () => Task.CompletedTask, Query = request, Payment = payment };
             work.ToTelepad = UsesTelepad(console);
             if (work.ToTelepad && (request.Action is TradeAction.PurchaseBasket or TradeAction.Claim || request.Action == TradeAction.Deal && request.Item == null) && !_cargo.HasMarketTelepad(console))
                 throw new InvalidOperationException("telepad_unavailable");
@@ -248,10 +252,18 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                     if (_automaticDeliveries.TryGetValue(request.Offer, out var queued))
                     {
                         if (queued.Session.UserId != session.UserId || queued.Access.Profile != access.Profile) throw new InvalidOperationException("delivery_missing");
-                        if (queued.Busy) throw new InvalidOperationException("busy");
-                        ReleaseDeliveryPad(queued, false);
+                        if (queued.Busy || queued.Committed) throw new InvalidOperationException("telepad_busy");
+                        if (work.ToTelepad)
+                        {
+                            if (!_cargo.TryReserveMarketTelepad(console, queued.Lease, out var receivingPad, requireEmpty: true))
+                                throw new InvalidOperationException("telepad_busy");
+                            if (queued.ReceivingPad != receivingPad) ReleaseDeliveryPad(queued, false);
+                            queued.ReceivingPad = receivingPad;
+                        }
+                        else ReleaseDeliveryPad(queued, false);
                         queued.Access = access; queued.Session = session;
                         queued.ToTelepad = work.ToTelepad;
+                        queued.Query = request;
                         Status(session, console, "processing"); return;
                     }
                     work.Delivery = request.Offer; work.Lease = operation;
@@ -262,7 +274,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
             }
             _work.Add(session.UserId, work);
             payment = false;
-            _access.Remove(session.UserId);
+            if (request.Action != TradeAction.Claim) _access.Remove(session.UserId);
             await Process(work);
         }
         catch (Exception e)
@@ -395,7 +407,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                 work.Issued = true;
                 ReleaseDeliveryPad(work, true);
             }
-            if (!work.Automatic) await _bank.PublishExchangeBalance(work.Session.UserId, work.Access.Slot);
+            if (work.Payment) await _bank.PublishExchangeBalance(work.Session.UserId, work.Access.Slot);
             if (work.Counterparty is { } owner && work.CounterpartySlot >= 0)
                 await _bank.PublishExchangeBalance(owner, work.CounterpartySlot);
             foreach (var seller in work.BasketSellers) await _bank.PublishExchangeBalance(new NetUserId(seller.User), seller.Slot);
@@ -435,7 +447,11 @@ public sealed partial class PlayerTradeSystem : EntitySystem
     {
         ReleaseDeliveryPad(work, false);
         if (work.Automatic) _automaticDeliveries.Remove(work.Delivery);
-        else { _work.Remove(work.Session.UserId); _bank.EndExchangePayment(work.Session.UserId); }
+        else
+        {
+            _work.Remove(work.Session.UserId);
+            if (work.Payment) _bank.EndExchangePayment(work.Session.UserId);
+        }
         if (work.Counterparty is { } owner) _bank.EndExchangePayment(owner);
         foreach (var seller in work.BasketLocks) _bank.EndExchangePayment(seller);
         if (work.Escrow is { } escrow && Exists(escrow)) QueueDel(escrow);

@@ -31,11 +31,12 @@ public sealed partial class CargoSystem
             TryComp<DeviceLinkSourceComponent>(console, out var source) && source.Outputs.GetValueOrDefault("OrderSender")?.Contains(pad) == true;
     }
 
-    public bool TryReserveMarketTelepad(EntityUid console, Guid shipment, out EntityUid pad)
+    public bool TryReserveMarketTelepad(EntityUid console, Guid shipment, out EntityUid pad, bool requireEmpty = false)
     {
         if (shipment == Guid.Empty) { pad = default; return false; }
         foreach (var candidate in MarketTelepads(console))
         {
+            if (requireEmpty && !MarketTelepadClear(candidate)) continue;
             if (_marketPadReservations.TryGetValue(candidate, out var existing))
             { if (existing == shipment) { pad = candidate; return true; } continue; }
             if (_marketPadCooldown.TryGetValue(candidate, out var until) && _timing.CurTime < until) continue;
@@ -43,6 +44,14 @@ public sealed partial class CargoSystem
             pad = candidate; return true;
         }
         pad = default; return false;
+    }
+
+    public bool MarketTelepadClear(EntityUid pad)
+    {
+        var entities = new HashSet<EntityUid>();
+        _lookup.GetEntitiesIntersecting(pad, entities, LookupFlags.Dynamic | LookupFlags.Sundries);
+        return !entities.Any(uid => uid != pad && Exists(uid) && !EntityManager.IsQueuedForDeletion(uid) &&
+            !Transform(uid).Anchored && Transform(uid).ParentUid == Transform(pad).GridUid);
     }
 
     public bool ValidMarketTelepad(EntityUid console, EntityUid pad, Guid shipment)

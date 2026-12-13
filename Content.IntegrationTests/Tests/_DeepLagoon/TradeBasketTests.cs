@@ -61,6 +61,16 @@ public sealed class TradeBasketTests
         var fixtures = new System.Collections.Generic.List<TradeItem>();
         void Request(TradeRequest request) => typeof(PlayerTradeSystem).GetMethod("OnRequest", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(market, [request, new EntitySessionEventArgs(buyer)]);
+        void CollectDelivery()
+        {
+            // Manual returns require the player to collect the preceding delivery first.
+            var goods = new System.Collections.Generic.HashSet<EntityUid>();
+            e.System<EntityLookupSystem>().GetEntitiesIntersecting(telepad, goods, LookupFlags.Dynamic | LookupFlags.Sundries);
+            foreach (var previous in goods.Where(uid => !e.GetComponent<TransformComponent>(uid).Anchored &&
+                         e.GetComponent<TransformComponent>(uid).ParentUid == map.Grid.Owner))
+                e.System<SharedTransformSystem>().SetCoordinates(previous, map.GridCoords);
+            Assert.That(e.System<CargoSystem>().MarketTelepadClear(telepad), Is.True);
+        }
         await server.WaitAssertion(() =>
         {
             EconomyAccount Account(Robust.Shared.Player.ICommonSession session) => Complete(tasks, db.ReadEconomyAccountAsync(session.UserId.UserId, prefs.GetPreferences(session.UserId).SelectedCharacterIndex));
@@ -175,6 +185,18 @@ public sealed class TradeBasketTests
         await server.WaitAssertion(() =>
         {
             Assert.That(purchaseSound, Is.True);
+        });
+        await Task.Delay(650);
+        await server.WaitAssertion(() =>
+        {
+            // A manual retry must not redirect or lose an already queued delivery while its pad is reserved.
+            var before = Complete(tasks, db.ReadTradeBoardAsync(buyer.UserId.UserId, account.Profile));
+            Request(new() { Console = e.GetNetEntity(console), Action = TradeAction.Claim,
+                Token = Token(market, buyer.UserId), Offer = before.Deliveries[0].Id });
+            var after = Complete(tasks, db.ReadTradeBoardAsync(buyer.UserId.UserId, account.Profile));
+            Assert.That(after.Deliveries.Select(d => d.Id), Is.EquivalentTo(before.Deliveries.Select(d => d.Id)));
+            Assert.That(Shipments(market).Count, Is.EqualTo(2));
+            Assert.That(e.System<Content.Server._NF.Bank.BankSystem>().IsPaymentPending(buyer.UserId), Is.False);
             var power = e.GetComponent<ApcPowerReceiverComponent>(telepad); power.NeedsPower = true; power.Powered = false;
             e.System<CargoSystem>().ReleaseMarketTelepad(telepad, padHold, false);
         });
@@ -268,8 +290,12 @@ public sealed class TradeBasketTests
                 "Both remaining listings must also be present in the console board, not only in the database.");
         });
         await server.WaitRunTicks(10); await Task.Delay(650);
-        await server.WaitAssertion(() => Request(new() { Console = e.GetNetEntity(console), Action = TradeAction.Claim,
-            Token = Token(market, buyer.UserId), Offer = returned, Group = "sale:SheetSteel" }));
+        await server.WaitAssertion(() =>
+        {
+            CollectDelivery();
+            Request(new() { Console = e.GetNetEntity(console), Action = TradeAction.Claim,
+                Token = Token(market, buyer.UserId), Offer = returned, Group = "sale:SheetSteel" });
+        });
         await PoolManager.WaitUntil(server, async () => (await db.ReadTradeBoardAsync(buyer.UserId.UserId, account.Profile)).Deliveries.Length == 0 &&
             !e.System<Content.Server._NF.Bank.BankSystem>().IsPaymentPending(buyer.UserId));
         await server.WaitAssertion(() =>
@@ -337,7 +363,11 @@ public sealed class TradeBasketTests
             await server.WaitRunTicks(10);
             await Task.Delay(650);
             var existingEntities = new System.Collections.Generic.HashSet<EntityUid>();
-            await server.WaitAssertion(() => existingEntities.UnionWith(e.EntityQuery<TransformComponent>().Select(t => t.Owner)));
+            await server.WaitAssertion(() =>
+            {
+                CollectDelivery();
+                existingEntities.UnionWith(e.EntityQuery<TransformComponent>().Select(t => t.Owner));
+            });
             await server.WaitAssertion(() => Request(new() { Console = e.GetNetEntity(console), Action = TradeAction.Claim,
                 Token = Token(market, buyer.UserId), Offer = returned, Filter = TradeFilter.Mine }));
             await PoolManager.WaitUntil(server, async () => (await db.ReadTradeBoardAsync(buyer.UserId.UserId, account.Profile)).Deliveries.Length == 0 &&

@@ -29,9 +29,11 @@ public sealed partial class PlayerTradeSystem
         // Once the durable issuance committed, finish at the already reserved pad even if the console/link disappeared.
         if (work.Committed && work.ReceivingPad is { } issuedPad && Exists(issuedPad))
             return _cargo.ValidMarketArrival(issuedPad, work.Lease);
-        if (work.ReceivingPad is { } current && _cargo.ValidMarketTelepad(work.Access.Console, current, work.Lease)) return true;
+        var requireEmpty = work.Query.Action == TradeAction.Claim;
+        if (work.ReceivingPad is { } current && _cargo.ValidMarketTelepad(work.Access.Console, current, work.Lease) &&
+            (!requireEmpty || _cargo.MarketTelepadClear(current))) return true;
         ReleaseDeliveryPad(work, false);
-        if (!_cargo.TryReserveMarketTelepad(work.Access.Console, work.Lease, out var pad)) return false;
+        if (!_cargo.TryReserveMarketTelepad(work.Access.Console, work.Lease, out var pad, requireEmpty)) return false;
         work.ReceivingPad = pad; return true;
     }
     private void ReleaseDeliveryPad(Work work, bool delivered)
