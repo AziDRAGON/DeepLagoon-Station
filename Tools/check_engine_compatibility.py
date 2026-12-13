@@ -318,6 +318,14 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
 
 # Explicit local development only; never accepted as release metadata.
 REVIEWED_DEVELOPMENT_ENGINE_PATHS = frozenset({
+    # Opt-in tick-thread contact measurements; no client readers or wire changes.
+    "Robust.Shared/Physics/Systems/SharedPhysicsSystem.ContactDiagnostics.cs",
+    # Explicit synthetic A/B profiles; no runtime content or protocol changes.
+    "Robust.Shared.IntegrationTests/Physics/FixtureMoveProfileTests.cs",
+    "Tools/PhysicsProfileRunner/PhysicsProfileRunner.csproj",
+    "Tools/PhysicsProfileRunner/Program.cs",
+    # Existing f31705337 server send-worker regression tests, used by the dev checkout.
+    "Robust.Shared.IntegrationTests/GameState/PvsSendWorkersTests.cs",
     # Independent row-major grid tile snapshots, same tile fields and wire ordering.
     "Robust.Shared/Map/MapChunk.cs",
     "Robust.Shared/GameObjects/Systems/SharedMapSystem.Grid.cs",
