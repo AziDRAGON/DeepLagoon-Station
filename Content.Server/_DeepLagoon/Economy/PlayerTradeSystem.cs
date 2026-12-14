@@ -88,6 +88,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         public BasketSeller[] BasketSellers = [];
         public Guid[] PurchasedDeliveries = [];
         public bool ToTelepad, Automatic, Issued;
+        public bool DeliveryLeaseStarted, DeliveryConfirmationStarted;
         public EntityUid? ReceivingPad;
         public TradeRequest Query = new();
     }
@@ -422,9 +423,15 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                 purchased: !work.Automatic && work.Query.Action == TradeAction.PurchaseBasket, currency: work.Query.Currency);
         }
         catch (Exception e) when (work.Automatic && !work.Committed && e is InvalidOperationException &&
-                                  e.Message is "telepad_busy" or "telepad_unavailable" or "recovery_unavailable" or "delivery_busy")
+                                  e.Message is "telepad_busy" or "telepad_unavailable" or "recovery_unavailable" or "delivery_busy" &&
+                                  (e.Message != "recovery_unavailable" || work.Root == null))
         {
             ReleaseDeliveryPad(work, false);
+        }
+        catch (Exception e) when (work.Delivery != Guid.Empty && !work.Committed && !work.DeliveryConfirmationStarted)
+        {
+            // Loading only reserves the durable item. No issuance acknowledgement has been sent yet.
+            await RejectUnissuedDelivery(work, e);
         }
         catch (Exception e) when (!work.Committed && IsRejection(e))
         {
@@ -441,7 +448,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
     private static bool IsRejection(Exception e) => (e is InvalidOperationException or ArgumentException) && e.Message is
         "invalid_item" or "invalid_offer" or "invalid_order" or "offer_limit" or "offer_missing" or "offer_closed" or
         "own_offer" or "self_trade" or "item_mismatch" or "supply_item" or "insufficient_spessos" or "character_missing" or
-        "delivery_missing" or "delivery_busy" or "recovery_unavailable" or "invalid_snapshot" or "busy" or "not_owner" or "round_closed" or
+        "delivery_missing" or "delivery_busy" or "delivery_unavailable" or "recovery_unavailable" or "invalid_snapshot" or "busy" or "not_owner" or "round_closed" or
         "invalid_currency" or "mixed_currency" or "wallet_locked" or "wallet_missing" or "insufficient_crypto" or "invalid_basket" or "basket_changed" or "basket_stock" or "basket_limit" or "quote_expired" or "telepad_unavailable" or "telepad_busy" or "comment_id" or "comment_rate" or "invalid_comment";
     private void Finish(Work work)
     {
@@ -551,7 +558,16 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         if (work.Root == null)
         {
             if (!_recovery.ExternalDeliveriesReady) throw new InvalidOperationException("recovery_unavailable");
-            var delivery = await _db.ClaimTradeDeliveryAsync(work.Session.UserId.UserId, work.Access.Profile, work.Delivery, work.Lease, SectorEconomySystem.UtcNow);
+            work.DeliveryLeaseStarted = true;
+            TradeDelivery delivery;
+            try
+            {
+                delivery = await _db.ClaimTradeDeliveryAsync(work.Session.UserId.UserId, work.Access.Profile, work.Delivery, work.Lease, SectorEconomySystem.UtcNow);
+            }
+            catch (Exception e) when (!IsRejection(e))
+            {
+                throw new InvalidOperationException("delivery_unavailable", e);
+            }
             if (!_loader.TryLoadEntity(new StringReader(PrepareTradeSnapshot(delivery.Snapshot)), "market delivery", out var loaded,
                     new DeserializationOptions { LogInvalidEntities = false })) throw new InvalidOperationException("invalid_snapshot");
             var root = loaded.Value.Owner;
@@ -575,6 +591,8 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         }
         if (work.ToTelepad && (work.ReceivingPad is not { } pad || !_cargo.ValidMarketTelepad(work.Access.Console, pad, work.Lease)))
             throw new InvalidOperationException("telepad_unavailable");
+        // Never discard the staged item merely because an acknowledgement response was lost.
+        work.DeliveryConfirmationStarted = true;
         await _db.CompleteTradeDeliveryAsync(work.Session.UserId.UserId, work.Access.Profile, work.Delivery, work.Lease, work.Recovery);
     }
 }

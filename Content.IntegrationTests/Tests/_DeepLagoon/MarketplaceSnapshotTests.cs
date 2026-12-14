@@ -20,8 +20,9 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class MarketplaceSnapshotTests
 {
-    [Test]
-    public async Task AServiceTechFabSnapshotDoesNotKeepAPhysicalLinkToItsSeller()
+    [TestCase("ServiceTechFab")]
+    [TestCase("GeneratorRTG")]
+    public async Task ADraggedMachineSnapshotDoesNotKeepAPhysicalLinkToItsSeller(string prototype)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         var server = pair.Server;
@@ -29,7 +30,7 @@ public sealed class MarketplaceSnapshotTests
         await server.WaitAssertion(() =>
         {
             var entities = server.EntMan;
-            var machine = entities.SpawnEntity("ServiceTechFab", map.GridCoords);
+            var machine = entities.SpawnEntity(prototype, map.GridCoords);
             var seller = entities.SpawnEntity("MobHuman", map.GridCoords);
             var joint = entities.System<SharedJointSystem>().CreateDistanceJoint(machine, seller, id: "pull-joint-market-fixture");
             joint.MaxLength = joint.Length + .15f;
@@ -53,7 +54,7 @@ public sealed class MarketplaceSnapshotTests
             var groups = (YamlSequenceNode)root.Children["entities"];
             foreach (YamlMappingNode group in groups.Children)
             {
-                if (group.Children["proto"].ToString() != "ServiceTechFab") continue;
+                if (group.Children["proto"].ToString() != prototype) continue;
                 var item = (YamlMappingNode)((YamlSequenceNode)group.Children["entities"]).Children[0];
                 var components = (YamlSequenceNode)item.Children["components"];
                 foreach (var existing in new System.Collections.Generic.List<YamlNode>(components.Children))
@@ -88,15 +89,15 @@ public sealed class MarketplaceSnapshotTests
             Assert.That(entities.GetComponent<PhysicsComponent>(old.Value.Owner).FixedRotation, Is.True);
             Assert.That(((EntityUid[])bundle.Invoke(trade, [old.Value.Owner])!).Length, Is.EqualTo(contained));
             // Optional read-only incident fixture; player payloads stay outside the repository.
-            if (Environment.GetEnvironmentVariable("DL_MARKET_LEGACY_SNAPSHOT") is { Length: > 0 } path)
+            if (Environment.GetEnvironmentVariable(prototype == "ServiceTechFab" ? "DL_MARKET_LEGACY_SNAPSHOT" : "DL_MARKET_RTG_LEGACY_SNAPSHOT") is { Length: > 0 } path)
             {
                 var saved = (string)prepare.Invoke(null, [File.ReadAllText(path)])!;
                 Assert.That(entities.System<MapLoaderSystem>().TryLoadEntity(new StringReader(saved), "saved marketplace item", out var incident,
                     new DeserializationOptions { LogInvalidEntities = false }), Is.True);
-                Assert.That(entities.GetComponent<MetaDataComponent>(incident!.Value.Owner).EntityPrototype?.ID, Is.EqualTo("ServiceTechFab"));
+                Assert.That(entities.GetComponent<MetaDataComponent>(incident!.Value.Owner).EntityPrototype?.ID, Is.EqualTo(prototype));
                 Assert.That(entities.GetComponent<PullableComponent>(incident.Value.Owner).Puller, Is.Null);
                 Assert.That(entities.TryGetComponent<JointComponent>(incident.Value.Owner, out var savedJoints) && savedJoints.JointCount > 0, Is.False);
-                Assert.That(((EntityUid[])bundle.Invoke(trade, [incident.Value.Owner])!).Length, Is.EqualTo(9));
+                Assert.That(((EntityUid[])bundle.Invoke(trade, [incident.Value.Owner])!).Length, Is.EqualTo(prototype == "ServiceTechFab" ? 9 : 1));
             }
         });
         await pair.CleanReturnAsync();

@@ -1,4 +1,6 @@
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Content.Server._NF.Market.Components;
 using Content.Shared._DeepLagoon.Economy;
 using Robust.Shared.Audio;
@@ -13,6 +15,29 @@ public sealed partial class PlayerTradeSystem
     private readonly Queue<Guid> _deliveryQueue = new();
     private TimeSpan _nextDelivery;
     private bool UsesTelepad(EntityUid console) => TryComp<MarketConsoleComponent>(console, out var market) && market.TelepadDelivery;
+
+    private async Task RejectUnissuedDelivery(Work work, Exception error)
+    {
+        Log.Warning($"Market delivery {work.Delivery} stopped before issuance confirmation ({Content.Server._DeepLagoon.Diagnostics.ExceptionDiagnostics.Describe(error)}).");
+        if (work.DeliveryLeaseStarted)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await _db.ReleaseTradeDeliveryLeaseAsync(work.Session.UserId.UserId, work.Access.Profile,
+                    work.Delivery, work.Lease, timeout.Token).WaitAsync(timeout.Token);
+            }
+            catch (Exception e)
+            {
+                // Only this lease can be released. If the DB is unavailable it expires normally;
+                // the item remains durable and no bank/market lock needs to wait for that expiry.
+                Log.Warning($"Market delivery {work.Delivery} lease release awaits expiry ({Content.Server._DeepLagoon.Diagnostics.ExceptionDiagnostics.Describe(e)}).");
+            }
+        }
+        try { Restore(work); }
+        finally { Finish(work); }
+        Status(work.Session, work.Access.Console, IsRejection(error) ? error.Message : "invalid_snapshot");
+    }
 
     private void PurchaseSound(EntityUid console)
     {

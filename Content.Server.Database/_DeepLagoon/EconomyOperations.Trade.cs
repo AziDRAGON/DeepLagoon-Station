@@ -287,6 +287,25 @@ public static partial class EconomyOperations
         return delivery;
     }
 
+    public static async Task ReleaseDeliveryLease(ServerDbContext db, Guid user, int profile, Guid id, Guid lease,
+        CancellationToken cancel = default)
+    {
+        if (lease == Guid.Empty) throw new ArgumentException("invalid_lease");
+        await using var tx = await db.Database.BeginTransactionAsync(cancel);
+        await Lock(db, cancel);
+        var row = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == DeliveryPrefix + id.ToString("N"), cancel);
+        if (row == null) return; // Completed deliveries are never reopened.
+        var delivery = JsonSerializer.Deserialize<TradeDelivery>(row.Data)!;
+        if (row.UserId != user || delivery.Id != id || delivery.User != user || delivery.Profile != profile)
+            throw new InvalidOperationException("delivery_missing");
+        if (delivery.Delivered || delivery.Lease != lease) return;
+        delivery.Lease = Guid.Empty;
+        delivery.LeaseUntil = 0;
+        row.Data = JsonSerializer.Serialize(delivery);
+        await db.SaveChangesAsync(cancel);
+        await tx.CommitAsync(cancel);
+    }
+
     public static async Task CompleteDelivery(ServerDbContext db, Guid user, int profile, Guid id, Guid lease,
         RecoveryExternal? recovery, CancellationToken cancel = default)
     {
