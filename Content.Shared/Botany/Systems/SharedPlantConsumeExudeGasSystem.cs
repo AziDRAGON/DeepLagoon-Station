@@ -14,6 +14,11 @@ namespace Content.Shared.Botany.Systems;
 /// </summary>
 public abstract partial class SharedPlantConsumeExudeGasSystem : EntitySystem
 {
+    public static float GetExudedAmount(float amount, float potency, int count)
+    {
+        return MathF.Max(1f, MathF.Round(amount * MathF.Round(potency) / count));
+    }
+
     public override void Initialize()
     {
         base.Initialize();

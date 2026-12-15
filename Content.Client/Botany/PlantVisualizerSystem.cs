@@ -15,16 +15,11 @@ public sealed partial class PlantVisualizerSystem : VisualizerSystem<PlantVisual
         SubscribeLocalEvent<PlantVisualsComponent, ComponentStartup>(OnComponentStartup);
         SubscribeLocalEvent<PlantComponent, AfterAutoHandleStateEvent>(OnPlantState);
         SubscribeLocalEvent<PlantHolderComponent, AfterAutoHandleStateEvent>(OnHolderState);
-        SubscribeLocalEvent<PlantChemicalsComponent, AfterAutoHandleStateEvent>(OnChemicalsState);
-        SubscribeLocalEvent<PlantGrowthComponent, AfterAutoHandleStateEvent>(OnGrowthState);
-        SubscribeLocalEvent<PlantAtmosphericComponent, AfterAutoHandleStateEvent>(OnAtmosphericState);
-        SubscribeLocalEvent<PlantConsumeExudeGasComponent, AfterAutoHandleStateEvent>(OnGasState);
     }
 
     [Dependency] private PlantSystem _plant = default!;
     [Dependency] private PlantHolderSystem _plantHolder = default!;
     [Dependency] private PlantTrayVisualizerSystem _plantTrayVisualizer = default!;
-    [Dependency] private PlantAnalyzerSystem _plantAnalyzer = default!;
 
     private void OnComponentInit(EntityUid uid, PlantVisualsComponent component, ComponentInit args)
     {
@@ -45,35 +40,13 @@ public sealed partial class PlantVisualizerSystem : VisualizerSystem<PlantVisual
     private void OnPlantState(Entity<PlantComponent> ent, ref AfterAutoHandleStateEvent args)
     {
         UpdateSprite(ent.Owner);
-        _plantAnalyzer.UpdatePlantUi(ent.Owner);
     }
 
     private void OnHolderState(Entity<PlantHolderComponent> ent, ref AfterAutoHandleStateEvent args)
     {
         UpdateSprite(ent.Owner);
-        _plantAnalyzer.UpdatePlantUi(ent.Owner);
         if (_plant.TryGetTray(ent.Owner, out var trayEnt))
             _plantTrayVisualizer.UpdateTrayWarnings(trayEnt.AsNullable());
-    }
-
-    private void OnChemicalsState(Entity<PlantChemicalsComponent> ent, ref AfterAutoHandleStateEvent args)
-    {
-        _plantAnalyzer.UpdatePlantUi(ent.Owner);
-    }
-
-    private void OnGrowthState(Entity<PlantGrowthComponent> ent, ref AfterAutoHandleStateEvent args)
-    {
-        _plantAnalyzer.UpdatePlantUi(ent.Owner);
-    }
-
-    private void OnAtmosphericState(Entity<PlantAtmosphericComponent> ent, ref AfterAutoHandleStateEvent args)
-    {
-        _plantAnalyzer.UpdatePlantUi(ent.Owner);
-    }
-
-    private void OnGasState(Entity<PlantConsumeExudeGasComponent> ent, ref AfterAutoHandleStateEvent args)
-    {
-        _plantAnalyzer.UpdatePlantUi(ent.Owner);
     }
 
     private void UpdateSprite(EntityUid plantUid)

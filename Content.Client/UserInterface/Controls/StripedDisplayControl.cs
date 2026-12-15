@@ -15,6 +15,8 @@ public abstract class StripedDisplayControl : BoxContainer
     /// </summary>
     public string? EmptyMessage { get; set; }
 
+    public bool WrapNames { get; set; }
+
     private bool _showingEmpty;
     private int _rowCount;
 
@@ -62,18 +64,28 @@ public abstract class StripedDisplayControl : BoxContainer
         }
 
         var rowStyle = _rowCount++ % 2 == 0 ? StyleNano.StyleClassBackgroundBaseLight : StyleNano.StyleClassBackgroundBaseDark;
+        Control title;
+        if (WrapNames)
+        {
+            var text = new RichTextLabel { HorizontalExpand = true };
+            text.SetMessage(name);
+            title = text;
+        }
+        else
+            title = new Label { Text = $"{name}: " };
+
         var row = new BoxContainer
         {
             Orientation = LayoutOrientation.Horizontal,
             Children =
             {
-                new Label { Text = $"{name}: " },
+                title,
                 new Label
                 {
                     Text = value,
                     StyleClasses = { StyleNano.StyleClassLabelSecondaryColor },
                 },
-                new Control { HorizontalExpand = true },
+                new Control { HorizontalExpand = !WrapNames, MinWidth = WrapNames ? 4 : 0 },
                 CreateMarker(markerColor),
             },
         };

@@ -1,6 +1,9 @@
+using System.Linq;
+using Content.Shared.Atmos;
+using Content.Shared.Botany.Components;
+using Content.Shared.FixedPoint;
 using Content.Shared.DoAfter;
 using Robust.Shared.Serialization;
-using Robust.Shared.Prototypes;
 
 namespace Content.Shared.Botany;
 
@@ -28,26 +31,44 @@ public enum PlantTrayUiKey : byte
 [Serializable, NetSerializable]
 public sealed class BotanyAnalyzerState : BoundUserInterfaceState
 {
-    /// <summary>
-    /// The plant being analyzed.
-    /// </summary>
     public NetEntity Target;
-
-    /// <summary>
-    /// The entity containing the plant data used for the analysis.
-    /// </summary>
-    public NetEntity? Plant;
-
-    /// <summary>
-    /// The prototype ID of the plant being analyzed.
-    /// </summary>
-    public EntProtoId? PlantProtoId;
-
-    /// <summary>
-    /// Localized identifiers describing persistent plant mutations.
-    /// </summary>
+    public string? Name;
+    public AnalyzerTraits? Traits;
+    public AnalyzerTraits? Baseline;
+    public HarvestType? Harvest;
+    public AnalyzerGrowth? Growth;
+    public AnalyzerConditions Conditions;
+    public Dictionary<Gas, float> Consumed = [];
+    public Dictionary<Gas, float> Exuded = [];
+    public Dictionary<string, FixedPoint2> Chemicals = [];
+    public bool IsProduce;
+    public bool HasComposition;
+    public List<string> Candidates = [];
     public List<string> Mutations = [];
+    public List<string> Warnings = [];
+
+    public bool Matches(BotanyAnalyzerState other)
+    {
+        return Target == other.Target && Name == other.Name && Traits == other.Traits &&
+               Baseline == other.Baseline && Harvest == other.Harvest && Growth == other.Growth &&
+               Conditions == other.Conditions && IsProduce == other.IsProduce && HasComposition == other.HasComposition &&
+               Consumed.SequenceEqual(other.Consumed) && Exuded.SequenceEqual(other.Exuded) &&
+               Chemicals.SequenceEqual(other.Chemicals) && Candidates.SequenceEqual(other.Candidates) &&
+               Mutations.SequenceEqual(other.Mutations) && Warnings.SequenceEqual(other.Warnings);
+    }
 }
+
+[Serializable, NetSerializable]
+public readonly record struct AnalyzerTraits(float Endurance, int Yield, float Lifespan, float Maturation,
+    float Production, float Potency);
+
+[Serializable, NetSerializable]
+public readonly record struct AnalyzerGrowth(float Health, int Age, int Stage, int Stages, int HarvestAge,
+    bool Ready, bool Dead, float Level, float MaxLevel, float Modifier, float MaxModifier);
+
+[Serializable, NetSerializable]
+public readonly record struct AnalyzerConditions(float? MinHeat, float? MaxHeat, float? MinPressure,
+    float? MaxPressure, float? Toxins, float? Water, float? Nutrients);
 
 /// <summary>
 /// Completes the delayed scan performed by a plant analyzer.
