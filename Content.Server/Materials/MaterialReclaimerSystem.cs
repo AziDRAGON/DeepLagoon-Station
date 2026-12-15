@@ -248,16 +248,25 @@ public sealed partial class MaterialReclaimerSystem : SharedMaterialReclaimerSys
 
         foreach (var (storedMaterial, storedAmount) in storage.Storage)
         {
-            var stacks = _materialStorage.SpawnMultipleFromMaterial(storedAmount,
-                storedMaterial,
-                xform.Coordinates,
-                out var materialOverflow);
-            var amountConsumed = storedAmount - materialOverflow;
-            _materialStorage.TryChangeMaterialAmount(reclaimer, storedMaterial, -amountConsumed, storage);
-            foreach (var stack in stacks)
-            {
+            if (!_prototype.TryIndex(storedMaterial, out var material))
+                continue;
+
+            // Apply the same conversion and remainder rules as SpawnMultipleFromMaterial.
+            var count = _materialStorage.GetMaterialUnits(storedAmount, material, out var overflow);
+            var consumed = storedAmount - overflow;
+            if (consumed <= 0 || !_materialStorage.TryChangeMaterialAmount(reclaimer, storedMaterial, -consumed,
+                    storage, localOnly: true))
+                continue;
+
+            if (count == 0 || material.StackEntity is not { } prototype)
+                continue;
+
+            var coordinates = xform.Coordinates;
+            if (_stack.TryTopUpMaterialStack(item, prototype, count, coordinates))
+                continue;
+
+            foreach (var stack in _stack.SpawnMultiple(prototype, count, coordinates))
                 _stack.TryMergeToContacts(stack);
-            }
         }
     }
 
