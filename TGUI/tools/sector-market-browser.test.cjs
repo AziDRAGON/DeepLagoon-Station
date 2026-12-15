@@ -90,7 +90,9 @@ const draft = { buy: false, price: '1000', description: '', quantity: '1', units
     const local = { available: true, enabled: true, canPay: true, confirm: false, bank: '10 000 спессо', page: 0, pages: 1, entities: 1, fee: '600 спессо', total: '1000 спессо',
       stock: [{ prototype: 'SheetSteel', name: 'Сталь', quantity: 45, unitPrice: '80 спессо', money: '3600 спессо' }], cart: [{ prototype: 'SheetSteel', name: 'Сталь', quantity: 5, money: '400 спессо' }] };
     await publish({ section: 'local', local });
-    assert.equal(await page.getByRole('tab', { name: labels.local, exact: true }).count(), 1);
+    const localTab = page.getByRole('tab', { name: labels.local, exact: true });
+    await localTab.waitFor();
+    assert.equal(await localTab.count(), 1);
     await page.locator('.SectorMarket__local-product').getByRole('button', { name: '+5', exact: true }).click();
     assert.equal((await sent('localAdd')).prototype, 'SheetSteel'); assert.equal((await sent('localAdd')).amount, 5);
     await page.getByRole('button', { name: labels['local-remove'], exact: true }).click();

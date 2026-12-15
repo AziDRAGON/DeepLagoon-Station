@@ -52,7 +52,7 @@ public static class Program
                 return Results.Unauthorized();
             var token = action switch
             {
-                "whitelist" or "remove_whitelist" or "whitelist_check" => settings.WhitelistToken,
+                "whitelist" or "remove_whitelist" or "whitelist_check" or "discord_lookup" => settings.WhitelistToken,
                 "lc_add" or "lc_remove" or "lc_history" or "bug_report_reward" => settings.CoinToken,
                 "economy_supporter" => settings.SupporterToken,
                 "launcher_economy_state" or "launcher_economy_pass" or "launcher_economy_color" or "launcher_economy_referral" => settings.LauncherShopToken,
@@ -70,6 +70,12 @@ public static class Program
             deadline.CancelAfter(TimeSpan.FromSeconds(10));
             try
             {
+                if (action == "discord_lookup")
+                {
+                    var lookup = await JsonSerializer.DeserializeAsync<DiscordLookupRequest>(context.Request.Body,
+                        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower }, deadline.Token);
+                    return Results.Json(operations.LookupDiscord(lookup?.Username));
+                }
                 if (action.StartsWith("economy_", StringComparison.Ordinal) || action.StartsWith("launcher_economy_", StringComparison.Ordinal))
                 {
                     var economy = await JsonSerializer.DeserializeAsync<EconomyRequest>(context.Request.Body,

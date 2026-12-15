@@ -32,6 +32,8 @@ const data={document:JSON.stringify({version:1,title:'',layers:[{name:'Слой 
    assert.equal(req.headers['if-match'],String(data.revision));
    data.document=body;data.revision++;data.result=++result;data.status='Сохранено';return json({data});
   }
+  // Match the server's JS allowlist. The tablet has no game interface chunks.
+  if(route.endsWith('.js') && route!=='tgui.bundle.js')return res.writeHead(404).end();
   const file=path.resolve(assets,route||'tablet.html');
   if(!file.startsWith(assets+path.sep)||!fs.existsSync(file))return res.writeHead(404).end();
   res.setHeader('Content-Type',({'.html':'text/html','.js':'application/javascript','.css':'text/css','.ttf':'font/ttf'})[path.extname(file)]||'application/octet-stream');
@@ -90,7 +92,7 @@ const data={document:JSON.stringify({version:1,title:'',layers:[{name:'Слой 
   assert.equal(await page.getByRole('slider',{name:labels.size,exact:true}).inputValue(),'40');
   assert.equal(requests.filter(r=>r.route==='claim').length,1,'Reload uses the exchanged session rather than replaying the ticket');
   await page.getByRole('button',{name:labels['return-game'],exact:true}).click();
-  await page.getByRole('status').waitFor();assert.equal(active,false);
+  await page.getByRole('status').filter({hasText:labels['tablet-closed']}).waitFor();assert.equal(active,false);
   assert.ok(requests.every(r=>!r.url.includes(ticket)&&!r.url.includes(token)),'Credentials never enter HTTP URLs');
   await page.goto('about:blank');await page.goto(url+'#'+ticket);await page.getByRole('status').filter({hasText:'Доступ к холсту завершён'}).waitFor();
   assert.equal(await page.locator('canvas').count(),0,'A consumed ticket cannot reopen the editor');

@@ -156,6 +156,11 @@ const formatTimestamp = (createdAt, format) => {
   return hh + ':' + mm;
 };
 
+// The formatter's common unstyled line needs no HTML parser. Match the entire
+// wrapper and use textContent. Entities, styled spans and line breaks stay on
+// the regular path, preserving exactly the same nested DOM and CSS selectors.
+const plainChannelLine = /^<span class="([a-z]+)">([^<&\r\0]*)<\/span>$/;
+
 const createMessageNode = (animation, timestamp) => {
   const node = document.createElement('div');
   node.className = 'ChatMessage'
@@ -544,6 +549,7 @@ export class ChatRenderer {
     const {
       prepend,
       notifyListeners = true,
+      previousHistory,
     } = options;
     const canPlayHighlightSound = this.highlightSoundEnabled
       && !prepend
@@ -595,7 +601,16 @@ export class ChatRenderer {
       const timestamp = this.enableTimestamps
         ? formatTimestamp(message.createdAt || now, this.timestampFormat)
         : null;
-      // Reuse message node
+      // A replacement may overlap the live log. Reuse only matching, inert
+      // channel rows. Timestamps, highlights, animations and badges are stateful.
+      const previous = previousHistory?.[this.messages.length];
+      const plain = !timestamp && !this.highlightRegex && this.currentAnimation === 'none';
+      if (plain && previous?.reusable && !previous.times && !message.times
+        && previous.type === message.type && previous.html === message.html
+        && previous.node && previous.node !== 'pruned') {
+        message.node = previous.node;
+        message.reusable = true;
+      }
       if (message.node) {
         node = message.node;
       }
@@ -609,10 +624,22 @@ export class ChatRenderer {
         // DeepLagoon supplies both: HTML for display and plain text for search.
         // Prefer formatted content; choosing text first silently discards every style.
         if (message.html) {
-          // Create a temporary container for HTML content
           const htmlContainer = document.createElement('span');
-          htmlContainer.innerHTML = message.html;
+          const line = plainChannelLine.exec(message.html);
+          if (line) {
+            const channel = document.createElement('span');
+            channel.className = line[1];
+            channel.textContent = line[2];
+            htmlContainer.appendChild(channel);
+          }
+          else {
+            htmlContainer.innerHTML = message.html;
+          }
           node.appendChild(htmlContainer);
+          // Server-formatted text consists of spans and line breaks. Never
+          // transfer interactive nodes or pending image handlers to a new row.
+          message.reusable = plain && !/<(?!\/?span\b|br\b)/i.test(message.html)
+            && !message.html.includes('linkify');
         }
         else if (message.text) {
           node.appendChild(document.createTextNode(message.text));
@@ -635,12 +662,12 @@ export class ChatRenderer {
           }
         }
         // Linkify text
-        const linkifyNodes = node.querySelectorAll('.linkify');
-        for (let i = 0; i < linkifyNodes.length; ++i) {
-          linkifyNode(linkifyNodes[i]);
+        if (message.html && (message.html.includes('linkify') || message.html.includes('&#'))) {
+          for (const link of node.querySelectorAll('.linkify')) linkifyNode(link);
         }
         // Assign an image error handler
-        if (now < message.createdAt + IMAGE_RETRY_MESSAGE_AGE) {
+        if (message.html && /<(?:img|image)\b/i.test(message.html)
+          && now < message.createdAt + IMAGE_RETRY_MESSAGE_AGE) {
           const imgNodes = node.querySelectorAll('img');
           for (let i = 0; i < imgNodes.length; i++) {
             const imgNode = imgNodes[i];
@@ -660,10 +687,9 @@ export class ChatRenderer {
         message.type = typeDef?.type || MESSAGE_TYPE_UNKNOWN;
       }
       updateMessageBadge(message);
-      if (!countByType[message.type]) {
-        countByType[message.type] = 0;
+      if (notifyListeners) {
+        countByType[message.type] = (countByType[message.type] || 0) + 1;
       }
-      countByType[message.type] += 1;
       // TODO: Detect duplicates
       this.messages.push(message);
       if (canPageAcceptType(this.page, message.type)) {
@@ -1070,6 +1096,7 @@ export class ChatRenderer {
   }
 
   replaceHistory(messages) {
+    const previousHistory = this._searchMatches.length ? undefined : this.messages;
     this.queue = [];
     this.messages = [];
     this.visibleMessages = [];
@@ -1078,7 +1105,7 @@ export class ChatRenderer {
     if (this.rootNode) this.rootNode.textContent = '';
     // One synchronous batch prevents an empty frame, duplicate messages and
     // highlight/unread notifications for historical messages.
-    this.processBatch(messages, { notifyListeners: false });
+    this.processBatch(messages, { notifyListeners: false, previousHistory });
   }
 
   rebuildChat() {

@@ -7,7 +7,8 @@ export const GridEditorDecalSprite = ({ image, color, cellSize, native }) => {
     let cancelled = false;
     const source = new Image(); source.onload = () => {
       if (cancelled) return;
-      const tinted = tintSprite(source, color), target = canvas.current;
+      const tinted = /^#ffffff(ff)?$/i.test(color) ? source : tintSprite(source, color);
+      const target = canvas.current;
       target.width = source.width; target.height = source.height;
       target.getContext('2d').drawImage(tinted, 0, 0);
     }; source.src = image.url;

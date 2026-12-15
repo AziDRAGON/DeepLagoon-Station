@@ -7,8 +7,9 @@ import { gridEditorTabEntries } from './gridEditorTabs.mjs';
 import { gridEditorTransfer } from './gridEditorTransfer.mjs';
 import { useBackend } from '../backend';
 import { ColorSquare } from '../components/PlayerColorPicker';
-import { visibleItem, editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, rebaseExpansion, resizeExpansion, copyItems, inside, stamp, draftIssues, makeTemplate, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, ensureWallFloors, cellOf, cellRectangle, eraseRectangle, moveSelection, drawOrder, replaceConflicts, mirrorChanges, reflectSelection } from './gridEditorModel.mjs';
+import { visibleItem, editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, rebaseExpansion, resizeExpansion, copyItems, sameDraft, inside, stamp, draftIssues, makeTemplate, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, ensureWallFloors, cellOf, cellRectangle, eraseRectangle, moveSelection, drawOrder, replaceConflicts, mirrorChanges, reflectSelection } from './gridEditorModel.mjs';
 import './GridEditor.scss';
+import { EditorMenus, GridIcon, LayerVisibility, useEditorScale } from './GridEditorChrome';
 import { useGridEditorReference } from './GridEditorReference';
 import { GridEditorDecalSprite } from './GridEditorDecalSprite';
 import { spriteLayers, spriteUrls } from './gridEditorSprites.mjs';
@@ -22,9 +23,11 @@ import { exportGridDraft, draftFileChunks } from './gridEditorExport.mjs';
 
 const categories = [['tile', 'Полы'], ['wall', 'Стены'], ['entity', 'Объекты'], ['decal', 'Декали'], ['all', 'Все'], ['favorites', '★ Избранное'], ['templates', 'Шаблоны']];
 const tools = [['pan', 'Перемещение · 1'], ['brush', 'Кисть · 2'], ['line', 'Линия · 3'], ['pick', 'Пипетка · E'], ['route', 'Трасса · 4']];
-const toolIcons = { select: '↖', pan: '✥', brush: '▱', line: '╱', pick: '◉', route: '⌁' };
-const panels = [['properties', 'Свойства'], ['atmos', 'Атмосфера'], ['networks', 'Сети'], ['mirror', 'Зеркало'],
-  ['reference', 'Подложка'], ['layers', 'Слои'], ['templates', 'Шаблоны'], ['grid', 'Грид'], ['files', 'Файлы'], ['issues', 'Ошибки']];
+const panelNames = { properties: 'Свойства', layers: 'Слои', issues: 'Ошибки',
+  grid: 'Грид', files: 'Файлы', mirror: 'Зеркало', reference: 'Подложка', networks: 'Сети', atmos: 'Атмосфера' };
+const pageSize = 10;
+const changesPlural = new Intl.PluralRules('ru');
+const changesLabel = count => ({ one: 'изменение', few: 'изменения' }[changesPlural.select(count)] || 'изменений');
 const visibilityLayers = [
   ['tile', 'Полы'], ['entity', 'Объекты и стены'], ['decal', 'Декали'],
   ['wire', 'Провода'], ['gas', 'Газовые трубы'], ['disposal', 'Трубы мусоросброса'], ['spawn', 'Спавн-маркеры'],
@@ -36,9 +39,10 @@ const Sprite = ({ images = [], color, cellSize = 32, native = false }) => <>{ima
     transform:`matrix(${image.m11},${-image.m12},${-image.m21},${image.m22},${image.m31*cellSize},${-image.m32*cellSize}) translate(-50%,-50%)`
   } : undefined} />)}</>;
 const MapPreviewSprite = ({ item, visual, cellSize, color }) => {
-  if (item.kind !== 'entity')
-    return <span style={{ transform: `rotate(${-(item.rotation || 0)}deg)` }}><Sprite images={visual?.images} native cellSize={cellSize} color={item.kind === 'decal' ? color : undefined} /></span>;
-  const images = spriteLayers({ ...item, x: 0, y: 0 }, visual).filter(({ image }) => image.url).map(layer => ({
+  if (item.kind === 'decal')
+    return <span style={{ transform: `rotate(${-(item.rotation || 0)}deg)` }}><Sprite images={visual?.images} native cellSize={cellSize} color={color} /></span>;
+  const origin = item.kind === 'tile' ? -.5 : 0;
+  const images = spriteLayers({ ...item, x: origin, y: origin }, visual).filter(({ image }) => image.url).map(layer => ({
     url: layer.image.url, native: true, width: layer.width * 32, height: layer.height * 32,
     m11: layer.a, m12: layer.b, m21: layer.c, m22: layer.d, m31: layer.x, m32: layer.y,
   }));
@@ -49,9 +53,10 @@ export const GridEditor = () => {
   const { data, act: backendAct } = useBackend();
   const sendRef = useRef(backendAct); sendRef.current = backendAct;
   const sendAct = useCallback((action, payload) => sendRef.current(action, payload), []);
+  const uiScale = useEditorScale();
   const [activeToken, setActiveToken] = useState(data.activeEditorTab || data.token);
-  const [shared, setShared] = useState({ brush: null, templateBrush: null, tool: 'select', category: 'tile',
-    rotation: 0, color: '#ffffffff', z: 0, cleanable: false, clipboard: [], copying: false });
+  const [shared, setShared] = useState({ brush: null, templateBrush: null, tool: 'select', category: 'tile', hotbarPage: 0,
+    rotation: 0, color: '#ffffffff', cleanable: false, clipboard: [], copying: false });
   const clipboardRef = useRef([]), alphaMasks = useRef(new Map()), visualRegistry = useRef(new GridEditorVisuals());
   const scenePool = useRef(null);
   if (!scenePool.current) scenePool.current = new GridEditorScenePool();
@@ -65,7 +70,7 @@ export const GridEditor = () => {
   const entries = gridEditorTabEntries(tabs, data.editorTabOrder);
   const active = tabs[activeToken] ? activeToken : entries[0]?.[0];
   useEffect(() => { if (data.activeEditorTab) setActiveToken(data.activeEditorTab); }, [data.activeEditorTab]);
-  const visuals = visualRegistry.current.update(tabs);
+  const visuals = visualRegistry.current.update(tabs, shared.brush);
   useLayoutEffect(() => scenePool.current.setActive(active), [active]);
   const markDirty = useCallback((token, value) => setDirty(previous => previous[token] === value ? previous : { ...previous, [token]: value }), []);
   useInterfaceStyleGuard(entries.some(([token]) => dirty[token]));
@@ -81,7 +86,7 @@ export const GridEditor = () => {
   if (!entries.length) return <div className="GridEditor"><header role="status">Загрузка карт…</header></div>;
   return entries.map(([token, tab]) => <GridEditorTab key={token} data={tab} active={token === active}
     sendAct={sendAct} shared={shared} setShared={setShared} clipboardRef={clipboardRef} visuals={visuals}
-    alphaMasks={alphaMasks} scenePool={scenePool.current} tabBar={token === active ? tabBar : null}
+    alphaMasks={alphaMasks} scenePool={scenePool.current} uiScale={uiScale} tabBar={token === active && entries.length > 1 ? tabBar : null}
     closeRequest={closeRequests[token]} markDirty={markDirty} />);
 };
 
@@ -92,7 +97,7 @@ const GridEditorTab = memo(({ sendAct, markDirty, ...props }) => {
   return <GridEditorWorkspace {...props} sendAct={act} onDirty={onDirty} />;
 });
 
-const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboardRef, visuals, alphaMasks, scenePool, tabBar, onDirty, closeRequest }) => {
+const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboardRef, visuals, alphaMasks, scenePool, tabBar, uiScale, onDirty, closeRequest }) => {
   const sharedField = key => [shared[key], value => setShared(previous => ({ ...previous,
     [key]: typeof value === 'function' ? value(previous[key]) : value }))];
   const failureTitle = useRef('Действие не выполнено');
@@ -119,20 +124,30 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [draft, setDraft] = useState(data.items || []);
   const [undo, setUndo] = useState([]), [redo, setRedo] = useState([]);
   const [selected, setSelected] = useState([]);
+  const selectionIds = useMemo(() => new Set(selected), [selected]);
   const [movePreview, setMovePreview] = useState(null);
-  const [brush, setBrush] = sharedField('brush'), [tool, setTool] = sharedField('tool');
+  const [decalMode, setDecalMode] = useState(false), [z, setZ] = useState(0);
+  const [sharedBrush, setBrush] = sharedField('brush'), [sharedTool, setTool] = sharedField('tool');
+  const brush = sharedBrush && (sharedBrush.kind === 'decal') === decalMode ? sharedBrush : null;
+  const tool = decalMode && sharedTool === 'route' || sharedBrush && !brush && ['brush', 'line'].includes(sharedTool)
+    ? 'select' : sharedTool;
   const [category, setCategory] = sharedField('category'), [query, setQuery] = useState('');
-  const [catalogOpen, setCatalogOpen] = useState(false), [activePanel, setActivePanel] = useState(null);
-  const hotbar = useRef(null);
-  const [hotbarSlots, setHotbarSlots] = useState(1), [hotbarDrop, setHotbarDrop] = useState(null);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [activePanel, setActivePanel] = useState(() => window.innerWidth >= 700 ? 'layers' : null);
+  const panel = useRef(null);
+  const panelGroup = !activePanel || activePanel === 'issues' ? activePanel :
+    ['layers', 'networks', 'atmos'].includes(activePanel) ? 'layers' : 'properties';
+  const [requestedPage, setPage] = sharedField('hotbarPage');
+  // Older wide windows could save entries past slot 30. Keep their original slot IDs.
+  const pageCount = (data.hotbar || []).reduce((count, entry) => Math.max(count, Math.floor(entry.slot / pageSize) + 1), 3);
+  const page = Math.min(requestedPage, pageCount - 1);
+  const [hotbarDrop, setHotbarDrop] = useState(null);
   const catalogDrag = useRef(null), suppressCatalogClick = useRef(false);
   const [draggedBrush, setDraggedBrush] = useState(null);
   useEffect(() => { catalogDrag.current = null; setDraggedBrush(null); setHotbarDrop(null); }, [data.token]);
   useLayoutEffect(() => {
-    const resize = () => { if (hotbar.current) setHotbarSlots(Math.max(1, Math.floor((hotbar.current.clientWidth + 5) / 43))); };
-    const observer = new ResizeObserver(resize); observer.observe(hotbar.current); resize();
-    return () => observer.disconnect();
-  }, []);
+    if (panel.current) panel.current.scrollTop = 0;
+  }, [activePanel]);
   const [radarColorDraft, setRadarColorDraft] = useState(null);
   const [gridNameDraft, setGridNameDraft] = useState(null), [gridNameSaving, setGridNameSaving] = useState(false);
   const gridName = gridNameDraft ?? data.gridName ?? '';
@@ -148,17 +163,17 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     setGridNameSaving(true); act('setGridName', { name: gridName.trim() });
   };
   const openCatalog = nextCategory => {
-    setCatalogOpen(true); setActivePanel(null);
-    if (nextCategory) { chooseCategory(nextCategory); setQuery(''); }
+    setCatalogOpen(true);
+    if (nextCategory) { setCategory(nextCategory); setQuery(''); }
   };
-  const togglePanel = id => { setActivePanel(previous => previous === id ? null : id); setCatalogOpen(false); };
+  const showPanel = id => { setActivePanel(id); setCatalogOpen(false); };
+  const togglePanel = id => showPanel(activePanel === id && !catalogOpen ? null : id);
   useEffect(() => { if (tool === 'route') { setActivePanel('networks'); setCatalogOpen(false); } }, [tool]);
   const [zoom, setZoom] = useState(1), [gridLines, setGridLines] = useState(true);
   const requestedZoom = useRef(1), zoomCenter = useRef(null), settledCamera = useRef(null);
   const [layers, setLayers] = useState(() => Object.fromEntries(visibilityLayers.map(([id]) => [id, true])));
   const [rotation, setRotation] = sharedField('rotation'), [color, setColor] = sharedField('color');
-  const [z, setZ] = sharedField('z'), [cleanable, setCleanable] = sharedField('cleanable');
-  const decalMode = category === 'decal';
+  const [cleanable, setCleanable] = sharedField('cleanable');
   const [emptyDecalLayers, setEmptyDecalLayers] = useState([0]);
   const decalCounts = useMemo(() => {
     const counts = new Map();
@@ -174,13 +189,12 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     setZ(value); setSelected([]); selectionRegion.current = null; setContextMenu(null);
     gesture.current = null; setMovePreview(null); setRubberband(null); setPreviewCells([]);
   };
-  const chooseCategory = id => {
-    if (id === 'decal' && !decalMode) route.reset();
-    if ((id === 'decal') !== decalMode) {
-      setSelected([]); selectionRegion.current = null; setBrush(null); setTemplateBrush(null); setTool('select');
-      setContextMenu(null); gesture.current = null; setMovePreview(null); setRubberband(null); setPreviewCells([]);
-    }
-    setCategory(id);
+  const setDecalEditing = enabled => {
+    if (enabled === decalMode) return;
+    if (enabled) route.reset();
+    setDecalMode(enabled);
+    chooseLayer(z);
+    setBrush(null); setTemplateBrush(null); setTool('select');
   };
   const [hover, setHover] = useState(null), [previewCells, setPreviewCells] = useState([]);
   const [rubberband, setRubberband] = useState(null), [contextMenu, setContextMenu] = useState(null), [failure, setFailure] = useState(null);
@@ -203,18 +217,22 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [templateBrush, setTemplateBrush] = sharedField('templateBrush'), [templateName, setTemplateName] = useState('');
   const viewport = useRef(null), canvas = useRef(null), gesture = useRef(null), current = useRef(draft);
   const root = useRef(null), dividerDrag = useRef(null);
-  const [panelWidths, setPanelWidths] = useState({ left: 300, right: 300 });
+  const [panelWidths, setPanelWidths] = useState({ left: 330, right: 252 });
+  const panelWidth = (side, value = panelWidths[side]) => {
+    const maximum = root.current.clientWidth - (side === 'right' && window.innerWidth >= 700 ? 240 : 72);
+    return Math.max(180, Math.min(maximum, value));
+  };
   const startResize = (side, event) => {
     if (event.button !== 0) return;
     event.preventDefault(); event.stopPropagation();
-    dividerDrag.current = { side, x: event.clientX, width: panelWidths[side], previous: { ...panelWidths } };
+    dividerDrag.current = { side, x: event.clientX, width: panelWidth(side), previous: { ...panelWidths } };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const moveResize = event => {
     const active = dividerDrag.current; if (!active) return;
     const delta = (event.clientX - active.x) * (active.side === 'left' ? 1 : -1);
-    const maximum = Math.max(180, root.current.clientWidth - 72);
-    setPanelWidths(previous => ({ ...previous, [active.side]: Math.max(180, Math.min(maximum, active.width + delta)) }));
+    const width = panelWidth(active.side, active.width + delta);
+    setPanelWidths(previous => ({ ...previous, [active.side]: width }));
   };
   const endResize = (event, cancel = false) => {
     if (cancel && dividerDrag.current) setPanelWidths(dividerDrag.current.previous);
@@ -226,19 +244,8 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     onPointerUp={event => endResize(event)} onPointerCancel={event => endResize(event, true)}
     onKeyDown={event => { if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return; event.preventDefault();
       const direction = (event.key === 'ArrowRight' ? 1 : -1) * (side === 'left' ? 1 : -1);
-      setPanelWidths(previous => ({ ...previous, [side]: Math.max(180, Math.min(Math.max(180, root.current.clientWidth - 72), previous[side] + direction * 16)) })); }} />;
-  useEffect(() => {
-    const observer = new ResizeObserver(() => {
-      if (!root.current) return;
-      const available = Math.max(180, root.current.clientWidth - 72);
-      setPanelWidths(previous => {
-        const right = Math.min(previous.right, available);
-        const left = Math.min(previous.left, available);
-        return left === previous.left && right === previous.right ? previous : { left, right };
-      });
-    });
-    observer.observe(root.current); return () => observer.disconnect();
-  }, []);
+      const width = panelWidth(side, panelWidth(side) + direction * 16);
+      setPanelWidths(previous => ({ ...previous, [side]: width })); }} />;
   const [view, setView] = useState({ left: 0, top: 0, width: 1, height: 1 });
   const measureView = () => {
     const node = viewport.current; if (!node?.clientWidth || !node.clientHeight) return;
@@ -256,6 +263,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const draftFile = useRef(null);
   const [exporting, setExporting] = useState(false);
   const space = useRef(false);
+  const buildingPasteKey = useRef(false);
   const deleteHold = useRef(false), [deleteHeld, setDeleteHeld] = useState(false);
   const selectHold = useRef(false), [selectHeld, setSelectHeld] = useState(false);
   const selectShortcutItem = useRef(null);
@@ -285,8 +293,24 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [shift, setShift] = useState(false), [panning, setPanning] = useState(false);
   const [catalogRows, setCatalogRows] = useState([]), [catalogScroll, setCatalogScroll] = useState(0);
   const catalogView = useRef(null), requestedPages = useRef(new Set()), catalogRequest = useRef(null);
-  const catalogStart = Math.max(0, Math.floor(catalogScroll / 64) - 2);
-  const catalogEnd = Math.min(data.catalogCount || 0, catalogStart + 20);
+  const [catalogSize, setCatalogSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const node = catalogView.current;
+    if (!active || !catalogOpen || !node) return;
+    const measure = () => setCatalogSize({ width: node.clientWidth, height: node.clientHeight });
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return () => observer.disconnect();
+  }, [active, catalogOpen]);
+  // One extra row in each direction keeps scrolling smooth without mounting the whole catalog.
+  const rowHeight = Math.round(98 * uiScale.percent / 100);
+  const columns = Math.max(1, Math.floor(catalogSize.width / rowHeight));
+  const catalogStart = Math.max(0, Math.floor(catalogScroll / rowHeight) - 1) * columns;
+  // Limit synchronous sprite extraction in the client to a few rows of decals.
+  const catalogPageSize = category === 'decal' ? 12 : 48;
+  const catalogCount = data.catalogCategory === category && data.catalogQuery === query ? data.catalogCount || 0 : 0;
+  const catalogEnd = Math.min(catalogCount, (Math.ceil((catalogScroll + catalogSize.height) / rowHeight) + 1) * columns);
   const baseArea = useMemo(() => ({ x: data.x || 0, y: data.y || 0, width: data.width || 16, height: data.height || 16 }), [data.x, data.y, data.width, data.height]);
   const area = useMemo(() => {
     const shared = { ...expansion };
@@ -382,11 +406,13 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     replaceEdits(trackLocalEdits(current.current, supported, editsRef.current));
     current.current = supported; setDraft(supported);
   };
-  const remember = (previous = current.current, edits = editsRef.current) => { setUndo((history) => [...history.slice(-49), { edits: copyItems(edits), expansion: { ...expansion }, scope: decalMode ? z : null }]); setRedo([]); };
-  const change = (next, duplicate = true) => { if (JSON.stringify(next) === JSON.stringify(current.current)) return; remember(); update(next, false, duplicate); };
-  const route = useGridEditorRoutes({token:data.token, act, items:draft, area, nextId, locked, toCell:event=>at(event),canvas, devices:data.routeDevices || [],
+  const remember = (edits = editsRef.current) => { setUndo((history) => [...history.slice(-49), { edits, expansion: { ...expansion }, scope: decalMode ? z : null }]); setRedo([]); };
+  const change = (next, duplicate = true) => { if (sameDraft(next, current.current)) return; remember(); update(next, false, duplicate); };
+  const route = useGridEditorRoutes({token:data.token, act, items:draft, area, nextId, locked, toCell:event=>at(event),canvas,
+    layers, activate:()=>setTool('route'), isPanning:()=>space.current, devices:data.routeDevices || [],
     commit:result=>{change(result.items,false);setSelected([]);},fail:message=>setFailure({title:'Не удалось проложить трассу',message})});
-  const sceneLayers = useMemo(() => ({ ...layers, networks: route.visible }), [layers, route.visible]);
+  const focusedNetwork = tool === 'route' && !before ? route.profile.id : null;
+  const sceneLayers = useMemo(() => focusedNetwork ? { ...layers, networkProfile: focusedNetwork } : layers, [layers, focusedNetwork]);
   const editLayers = useMemo(() => decalMode ? { decal: layers.decal, decalZ: z } : sceneLayers, [decalMode, layers.decal, sceneLayers, z]);
   const editable = item => editableItem(item, editLayers, visual(item));
   const underPointer = point => itemsAtPoint(nearbyItems(spatialIndex, point), point, editLayers, visual, opaque);
@@ -414,7 +440,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     const merged = collaborativeDraft(baseline, data.peerDrafts || [], editsRef.current,
       id => !!visuals.get(`entity:${id}`)?.exclusive || visuals.get(`entity:${id}`)?.category === 'wall');
     update(merged, true);
-    if (gesture.current?.original) gesture.current.original = copyItems(merged);
+    if (gesture.current?.original) gesture.current.original = merged;
   }, [data.peerDrafts, baseline]);
   useEffect(() => { onDirty(changes > 0 || route.editing || pending || exporting || !!data.downloading); },
     [changes, route.editing, pending, exporting, data.downloading]);
@@ -438,7 +464,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     resizeGrid.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
-  const search = (page = 0) => act('search', { category, query, page });
+  const search = (page = 0) => act('search', { category, query, page, pageSize: catalogPageSize });
   const hydrated = useRef(false);
   useEffect(() => {
     const first = !hydrated.current, applied = (data.lastAppliedVersion || 0) > patchCursor.current;
@@ -486,8 +512,10 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     serverArea.current = previousArea;
     const items = [...next.values()], merged = collaborativeDraft(items, data.peerDrafts || [], edits, id => !!visuals.get(`entity:${id}`)?.exclusive || visuals.get(`entity:${id}`)?.category === 'wall');
     setBaseline(items); replaceEdits(edits); update(merged, true); setExpansion(nextExpansion);
-    setUndo(history); setRedo(future); setSelected(ids => ids.filter(id => merged.some(item => item.id === id)));
-    if (gesture.current?.original) gesture.current.original = copyItems(merged);
+    setUndo(history); setRedo(future);
+    const remaining = new Set(merged.map(item => item.id));
+    setSelected(ids => ids.filter(id => remaining.has(id)));
+    if (gesture.current?.original) gesture.current.original = merged;
     if (applied) { setPending(false); upload.current = null; }
     act('patchAck', { version: patchCursor.current });
   }, [data.patchVersion, data.snapshotId]);
@@ -538,25 +566,29 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   useEffect(() => {
     requestedPages.current.clear(); catalogRequest.current = 0; setCatalogRows([]); setCatalogScroll(0);
     if (catalogView.current) catalogView.current.scrollTop = 0;
+  }, [category, query]);
+  useEffect(() => {
+    if (!active || !catalogOpen || category === 'templates' || requestedPages.current.has(0)) return;
     const timer = setTimeout(() => { requestedPages.current.add(0); search(); }, 180);
     return () => clearTimeout(timer);
-  }, [category, query]);
+  }, [active, catalogOpen, category, query]);
   useEffect(() => {
     if (category !== 'favorites') return;
     requestedPages.current.clear();
-    const page = Math.floor(catalogStart / 48);
+    if (!active || !catalogOpen) return;
+    const page = Math.floor(catalogStart / catalogPageSize);
     requestedPages.current.add(page); catalogRequest.current = page; search(page);
   }, [data.favorites]);
   useEffect(() => {
     if (data.catalogCategory !== category || data.catalogQuery !== query) return;
     if (catalogRequest.current === data.catalogPage) catalogRequest.current = null;
-    setCatalogRows(previous => { const next = [...previous]; (data.catalog || []).forEach((entry, index) => { next[(data.catalogPage || 0) * 48 + index] = entry; }); return next; });
+    setCatalogRows(previous => { const next = [...previous]; (data.catalog || []).forEach((entry, index) => { next[(data.catalogPage || 0) * catalogPageSize + index] = entry; }); return next; });
   }, [data.catalog, data.catalogPage, data.catalogCategory, data.catalogQuery]);
   useEffect(() => {
-    if (catalogRequest.current !== null || category === 'templates' || data.catalogCategory !== category || data.catalogQuery !== query) return;
-    for (let page = Math.floor(catalogStart / 48); page <= Math.floor(Math.max(0, catalogEnd - 1) / 48); page++)
+    if (!active || !catalogOpen || catalogRequest.current !== null || category === 'templates' || data.catalogCategory !== category || data.catalogQuery !== query) return;
+    for (let page = Math.floor(catalogStart / catalogPageSize); page <= Math.floor(Math.max(0, catalogEnd - 1) / catalogPageSize); page++)
       if (!requestedPages.current.has(page)) { requestedPages.current.add(page); catalogRequest.current = page; search(page); break; }
-  }, [catalogStart, catalogEnd, category, query, data.catalogCategory, data.catalogQuery, data.catalog]);
+  }, [active, catalogOpen, catalogStart, catalogEnd, category, query, data.catalogCategory, data.catalogQuery, data.catalog]);
   const at = (event) => {
     const rect = canvas.current.getBoundingClientRect();
     return { x: area.x + Math.floor((event.clientX - rect.left) / cellSize),
@@ -565,11 +597,12 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const options = { rotation, color, z, cleanable, replace: true, isWall: (id) => visuals.get(`entity:${id}`)?.category === 'wall' };
   const paint = (cells) => { if (!brush || decalMode && brush.kind !== 'decal') return; update(stamp(current.current, cells.filter((cell) => inside(cell, area)), brush, options, nextId)); };
   const pickBrush = item => {
+    setDecalEditing(item.kind === 'decal');
     const definition = visual(item);
     setBrush({ ...definition, id: item.prototype, kind: item.kind, name: definition?.name || item.prototype,
       category: definition?.category || item.kind, anchored: item.anchored,
       pipeLayer: item.pipeLayer >= 0 ? item.pipeLayer : definition?.pipeLayer });
-    setRotation(item.rotation); setColor(item.color || '#ffffffff'); setZ(item.z); setCleanable(item.cleanable);
+    setRotation(item.rotation); setColor(item.color || '#ffffffff'); setZ(item.z || 0); setCleanable(item.cleanable);
     setTemplateBrush(null); setTool('brush');
   };
   const down = (event) => {
@@ -595,15 +628,12 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
           y: Math.max(150, Math.min(root.current.clientHeight - 155, event.clientY - bounds.top)) };
         setContextMenu(null);
         gesture.current = { context: menu, start: cell, px: event.clientX, py: event.clientY,
-          moveIds: !locked && pointed.some(item => selected.includes(item.id)) ? selected : null };
+          moveIds: !locked && pointed.some(item => selectionIds.has(item.id)) ? selected : null };
         act('focus'); canvas.current.focus(); canvas.current.setPointerCapture(event.pointerId); return;
       }
       return;
     }
     setContextMenu(null);
-    if (event.button === 1 && mode === 'route' && !space.current && !decalMode) {
-      event.preventDefault(); const cell = at(event); if (inside(cell, area)) route.install(cell); return;
-    }
     if (event.button === 1 || event.button === 0 && (space.current || mode === 'pan') && !deleteHold.current) {
       event.preventDefault(); act('focus'); canvas.current.focus(); setPanning(true);
       gesture.current = { pan: true, px: event.clientX, py: event.clientY, left: viewport.current.scrollLeft, top: viewport.current.scrollTop };
@@ -617,12 +647,12 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     const cell = at(event); if (!inside(cell, area)) return;
     canvas.current.setPointerCapture(event.pointerId);
     if (deleteHold.current) {
-      gesture.current = { start: cell, last: cell, original: copyItems(current.current), erasing: true, clicked: underPointer(pointAt(event))[0]?.id };
+      gesture.current = { start: cell, last: cell, original: current.current, erasing: true, clicked: underPointer(pointAt(event))[0]?.id };
       setRubberband(cellRectangle(cell, cell)); return;
     }
     const heldShift = event.shiftKey || shiftHeld.current;
     const pointed = underPointer(pointAt(event));
-    const item = mode === 'select' && !heldShift && !selectHold.current ? pointed.find(item => selected.includes(item.id)) || pointed[0] : pointed[0];
+    const item = mode === 'select' && !heldShift && !selectHold.current ? pointed.find(item => selectionIds.has(item.id)) || pointed[0] : pointed[0];
     if (heldShift && item && mode !== 'select') {
       if (item) { setSelected(ids => ids.includes(item.id) ? ids.filter(id => id !== item.id) : [...ids, item.id]); if (!selectHold.current) setTool('select'); }
       return;
@@ -633,7 +663,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     }
     if (mode === 'select') {
       selectShortcutItem.current = null;
-      const ids = item ? heldShift ? selected.includes(item.id) ? selected.filter(id => id !== item.id) : [...selected, item.id] : [item.id] : heldShift ? selected : [];
+      const ids = item ? heldShift ? selectionIds.has(item.id) ? selected.filter(id => id !== item.id) : [...selected, item.id] : [item.id] : heldShift ? selected : [];
       setSelected(ids);
       if (item?.kind === 'decal') { setColor(item.color || '#ffffffff'); setZ(item.z); setCleanable(item.cleanable); }
       gesture.current = { selectArea: true, start: cell, px: event.clientX, py: event.clientY,
@@ -647,7 +677,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       change(insertTemplate(current.current, templateItems, cell, rotation / 90, nextId)); return;
     }
     if (!brush) return;
-    gesture.current = { start: cell, last: cell, original: copyItems(current.current), drawing: true };
+    gesture.current = { start: cell, last: cell, original: current.current, drawing: true };
     if (tool === 'brush') setRubberband(cellRectangle(cell, cell));
     if (tool === 'line') setPreviewCells([cell]);
   };
@@ -669,7 +699,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       if (Math.hypot(event.clientX - active.px, event.clientY - active.py) < 6) return;
       active.contextMoved = true;
       if (!active.moveIds) return;
-      active.ids = active.moveIds; active.original = copyItems(current.current);
+      active.ids = active.moveIds; active.original = current.current;
       const cells = selectedItems.map(item => ({ x: Math.floor(item.x), y: Math.floor(item.y) }));
       active.bounds = cells.reduce((bounds, cell) => ({ left: Math.min(bounds.left, cell.x), right: Math.max(bounds.right, cell.x),
         bottom: Math.min(bounds.bottom, cell.y), top: Math.max(bounds.top, cell.y) }), { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
@@ -723,7 +753,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     } else if (!active.pan) {
       if (cancel) { update(active.original, true); if (active.ids) setSelected(active.ids); }
       else {
-        const previousEdits = copyItems(editsRef.current);
+        const previousEdits = editsRef.current;
         move(event);
         if (active.ids && active.offset) {
           const moved = moveSelection(active.original, active.ids, active.offset.dx, active.offset.dy, area);
@@ -732,7 +762,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
         if (active.erasing) update(active.start.x === active.last.x && active.start.y === active.last.y ? active.original.filter(item => item.id !== active.clicked) : eraseRectangle(active.original, cellRectangle(active.start, active.last), editLayers, mirror, visual));
         if (active.drawing && tool === 'brush') paint(cellsBetween(active.start, active.last, true));
         if (active.drawing && tool === 'line') paint(cellsBetween(active.start, active.last));
-        if (JSON.stringify(current.current) !== JSON.stringify(active.original)) remember(active.original, previousEdits);
+        if (!sameDraft(current.current, active.original)) remember(previousEdits);
       }
     }
     gesture.current = null; setMovePreview(null); setPreviewCells([]); setRubberband(null); setPanning(false);
@@ -744,30 +774,30 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     if (index < 0) return;
     const snapshot = history[index];
     const next = collaborativeDraft(baseline, data.peerDrafts || [], snapshot.edits || [], id => !!visuals.get(`entity:${id}`)?.exclusive || visuals.get(`entity:${id}`)?.category === 'wall');
-    const previous = { edits: copyItems(editsRef.current), expansion: { ...expansion }, scope: decalMode ? z : null };
+    const previous = { edits: editsRef.current, expansion: { ...expansion }, scope: decalMode ? z : null };
     if (forward) { setUndo((h) => [...h, previous]); setRedo(history.filter((_, i) => i !== index)); }
     else { setRedo((h) => [...h, previous]); setUndo(history.filter((_, i) => i !== index)); }
     const scoped = decalMode ? scopeDecalChanges(current.current, next, z) : next;
-    replaceEdits(decalMode ? trackLocalEdits(current.current, scoped, editsRef.current) : copyItems(snapshot.edits || []));
+    replaceEdits(decalMode ? trackLocalEdits(current.current, scoped, editsRef.current) : (snapshot.edits || []));
     update(scoped, true); if (!decalMode) setExpansion(snapshot.expansion); setSelected([]);
   };
   const remove = () => {
     const region = selectionRegion.current;
-    const rectangle = region && region.ids.length === selected.length && region.ids.every(id => selected.includes(id)) ? region.rectangle : null;
-    change(rectangle ? eraseRectangle(current.current, rectangle, editLayers, mirror, visual) : current.current.filter(i => !selected.includes(i.id)));
+    const rectangle = region && region.ids.length === selected.length && region.ids.every(id => selectionIds.has(id)) ? region.rectangle : null;
+    change(rectangle ? eraseRectangle(current.current, rectangle, editLayers, mirror, visual) : current.current.filter(i => !selectionIds.has(i.id)));
     setSelected([]); selectionRegion.current = null;
   };
   const reflect = (axis = 'x') => {
     if (!selected.length || locked) return;
     const region = selectionRegion.current;
-    const rectangle = region && region.ids.length === selected.length && region.ids.every(id => selected.includes(id)) &&
-      current.current.filter(item => selected.includes(item.id)).every(item => inside({x:Math.floor(item.x),y:Math.floor(item.y)},region.rectangle)) ? region.rectangle : null;
+    const rectangle = region && region.ids.length === selected.length && region.ids.every(id => selectionIds.has(id)) &&
+      current.current.filter(item => selectionIds.has(item.id)).every(item => inside({x:Math.floor(item.x),y:Math.floor(item.y)},region.rectangle)) ? region.rectangle : null;
     const result = reflectSelection(current.current, selected, axis, id => !!visuals.get(`entity:${id}`)?.diagonal, rectangle);
     if (rectangle) selectionRegion.current = { rectangle, ids: result.ids };
     change(result.items, false); setSelected(result.ids);
   };
   const rotate = () => {
-    if (selected.length && activeTool === 'select') change(current.current.map((i) => selected.includes(i.id) && i.kind !== 'tile' ? { ...i, rotation: (i.rotation + 90) % 360 } : i));
+    if (selected.length && activeTool === 'select') change(current.current.map((i) => selectionIds.has(i.id) && i.kind !== 'tile' ? { ...i, rotation: (i.rotation + 90) % 360 } : i));
     else setRotation((r) => (r + 90) % 360);
   };
   useEffect(() => {
@@ -779,10 +809,9 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     if (data.copySupported && items.some(item => item.kind === 'entity' && item.id.startsWith('e:'))) {
       const id = startTransfer(items, 'copy'); if (id) setCopying({token:data.token, id});
     } else { clipboardRef.current=copyItems(items);setClipboard(clipboardRef.current); }
-    act('copySelection');
   };
   const paste = () => {
-    if (copying) return;
+    if (editingLocked.current || gesture.current || copying) return;
     const copied=decalMode ? decalTemplate(clipboardRef.current, z) : clipboardRef.current;
     if (!copied.length) return;
     const origin = { x: Math.min(...copied.map((i) => Math.floor(i.x))), y: Math.min(...copied.map((i) => Math.floor(i.y))) };
@@ -795,7 +824,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   };
   const menuItems = contextMenu ? contextMenu.ids.map(id => current.current.find(item => item.id === id)).filter(item => item && editable(item)) : [];
   const menuItem = contextMenu ? menuItems.find(item => item.id === contextMenu.item) : null;
-  const menuTargets = menuItem ? selected.includes(menuItem.id) ? current.current.filter(item => selected.includes(item.id)) : [menuItem] : [];
+  const menuTargets = menuItem ? selectionIds.has(menuItem.id) ? current.current.filter(item => selectionIds.has(item.id)) : [menuItem] : [];
   const menuAction = action => {
     if (locked || !contextMenu) return;
     const targets = menuTargets;
@@ -859,22 +888,32 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       if (editorKey(event) === 'shift') { keyboardPan.current.shift = true; shiftHeld.current = true; setShift(true); }
       if (locked || gesture.current) return;
       const key = editorKey(event);
-      if (event.ctrlKey && key === 'v' && !event.nativeBridge) reference.imagePasteOnly.current = false;
       if (event.ctrlKey && key === 'z') { event.preventDefault(); if(tool==='route'&&(event.shiftKey?route.canRedo:route.canUndo))route.undo(event.shiftKey);else step(event.shiftKey); }
       else if (event.ctrlKey && key === 'y') { event.preventDefault(); if(tool==='route'&&route.canRedo)route.undo(true);else step(true); }
-      else if (event.ctrlKey && key === 'c') { event.preventDefault(); copySelection(current.current.filter((i) => selected.includes(i.id))); }
-      else if (event.ctrlKey && key === 'v' && event.nativeBridge) { event.preventDefault(); paste(); }
+      else if (event.ctrlKey && key === 'c') { event.preventDefault(); copySelection(current.current.filter((i) => selectionIds.has(i.id))); }
+      else if (event.ctrlKey && key === 'v' && !event.altKey && !event.shiftKey && !event.repeat) {
+        if (event.nativeBridge) paste();
+        else buildingPasteKey.current = !reference.imagePasteOnly.current;
+      }
       else if ((event.code==='Enter'||key==='enter')&&tool==='route'&&route.editing) {event.preventDefault();route.finish();}
       else if (key === 'delete') { event.preventDefault(); remove(); }
       else if (key === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); if (!event.repeat) reflect(event.shiftKey ? 'y' : 'x'); }
       else if (key === 'r') { event.preventDefault(); rotate(); }
-      else if (key === 'escape') { route.reset(); setContextMenu(null); setSelected([]); setTool('select'); setBrush(null); setTemplateBrush(null); }
+      else if (key === 'escape') {
+        if (decalMode && !selected.length) setDecalEditing(false);
+        route.reset(); setContextMenu(null); setSelected([]); setTool('select'); setBrush(null); setTemplateBrush(null);
+      }
       else if (!event.ctrlKey && !event.altKey) {
         const shortcuts = { 1: 'pan', 2: 'brush', 3: 'line', ...(!decalMode && { 4: 'route' }), e: 'pick' };
         if (shortcuts[key]) { event.preventDefault(); setTool(shortcuts[key]); }
       }
     };
     const release = event => {
+      if (event.code === 'KeyV' && buildingPasteKey.current) {
+        buildingPasteKey.current = false;
+        // CEF may omit the paste event on an empty system clipboard.
+        paste();
+      }
       if (event.code === 'KeyS') {
         const item = selectShortcutItem.current;
         selectShortcutItem.current = null;
@@ -890,14 +929,15 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       if (event.code === 'Space') { space.current = false; setPanning(false); }
       if (editorKey(event) === 'shift') { keyboardPan.current.shift = false; shiftHeld.current = false; setShift(false); }
     };
-    const blur = () => { selectShortcutItem.current = null; selectHold.current = false; setSelectHeld(false); deleteHold.current = false; setDeleteHeld(false); stopKeyboardPan(); keyboardPan.current.shift = false; space.current = false; shiftHeld.current = false; setPanning(false); setShift(false); };
+    const blur = () => { buildingPasteKey.current = false; selectShortcutItem.current = null; selectHold.current = false; setSelectHeld(false); deleteHold.current = false; setDeleteHeld(false); stopKeyboardPan(); keyboardPan.current.shift = false; space.current = false; shiftHeld.current = false; setPanning(false); setShift(false); };
     const nativeKey = event => { const input = { ...event.detail, nativeBridge: true, target: document.activeElement, preventDefault() {} }; if (input.down) key(input); else release(input); };
     document.addEventListener('keydown', key, true); document.addEventListener('keyup', release, true); window.addEventListener('blur', blur); window.addEventListener('grid-editor-key', nativeKey);
     return () => { document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', release, true); window.removeEventListener('blur', blur); window.removeEventListener('grid-editor-key', nativeKey); };
   }, [active, draft, selected, locked, tool, selectHeld, undo, redo, hover, clipboard, failure, contextMenu, confirmClose, mirror, area, zoom, layers,
-    exporting, data.downloading, data.gridName, data.alwaysPowered, data.forceGravity, data.safeAtmosphere, data.apartmentProtected, decalMode, z, editLayers, expansion, data.gridX, data.gridY, data.gridWidth, data.gridHeight, pointer, route.graph, route.canUndo, route.canRedo, visuals]);
+    exporting, data.downloading, data.gridName, data.alwaysPowered, data.forceGravity, data.safeAtmosphere, data.apartmentProtected, decalMode, z, editLayers, expansion, data.gridX, data.gridY, data.gridWidth, data.gridHeight, pointer, route.graph, route.canUndo, route.canRedo, visuals, copying]);
   useEffect(() => {
     if (active) return;
+    buildingPasteKey.current = false;
     stopKeyboardPan(); keyboardPan.current.shift = false;
     selectShortcutItem.current = null;
     space.current = shiftHeld.current = selectHold.current = deleteHold.current = false;
@@ -937,15 +977,48 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   }, [zoom, view.width, view.height]);
   const fit = () => {
     if (!viewport.current || !canvas.current) return;
-    setScale(Math.min((viewport.current.clientWidth - 32) / (area.width * 32), (viewport.current.clientHeight - 32) / (area.height * 32)),
+    // Keep resize handles clear of the brush and zoom controls at the corners.
+    const inset = Math.min(viewport.current.clientHeight / 4, 56 * uiScale.percent / 100);
+    setScale(Math.min((viewport.current.clientWidth - 32) / (area.width * 32), (viewport.current.clientHeight - 2 * inset) / (area.height * 32)),
       { x: area.width / 2, y: area.height / 2 });
   };
   const fitted = useRef(false);
   useEffect(() => {
     if (!active) return;
-    const frame = requestAnimationFrame(() => { if (!fitted.current) { fit(); fitted.current = true; } else measureView(); });
+    const frame = requestAnimationFrame(() => {
+      if (fitted.current) { measureView(); return; }
+      const camera = data.camera;
+      if (camera && [camera.zoom, camera.x, camera.y].every(Number.isFinite) && camera.zoom > 0) {
+        setScale(camera.zoom, {
+          x: Math.max(0, Math.min(area.width, camera.x - area.x)),
+          y: Math.max(0, Math.min(area.height, area.y + area.height - camera.y)),
+        });
+      } else fit();
+      fitted.current = true;
+    });
     return () => cancelAnimationFrame(frame);
-  }, [active, data.grid, data.x, data.y, data.width, data.height]);
+  }, [active, area, data.camera]);
+  // Checkpoint the grid-space center, not viewport pixels. Keep one trailing
+  // update during continuous pan/zoom, including when switching to another tab.
+  const cameraSave = useRef({ timer: null, pending: null });
+  const flushCamera = useCallback(() => {
+    const save = cameraSave.current;
+    clearTimeout(save.timer); save.timer = null;
+    if (save.pending) sendAct('camera', save.pending);
+    save.pending = null;
+  }, [sendAct]);
+  useEffect(() => {
+    if (!active) { flushCamera(); return; }
+    const node = viewport.current;
+    if (!fitted.current || !node?.clientWidth || !node.clientHeight || zoomCenter.current) return;
+    const saved = settledCamera.current;
+    const center = saved && saved.left === node.scrollLeft && saved.top === node.scrollTop
+      ? saved.center : { x: node.scrollLeft / cellSize, y: node.scrollTop / cellSize };
+    const save = cameraSave.current;
+    save.pending = { zoom, x: area.x + center.x, y: area.y + area.height - center.y };
+    if (save.timer === null) save.timer = setTimeout(flushCamera, 120);
+  }, [active, zoom, view, area.x, area.y, area.height, flushCamera]);
+  useEffect(() => () => clearTimeout(cameraSave.current.timer), []);
   const wheel = (event) => {
     event.preventDefault();
     if (gesture.current) return;
@@ -958,16 +1031,15 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   }, [zoom]);
   const pointedItems = useMemo(() => pointer ? underPointer(pointer) : [], [pointer, spatialIndex, editLayers, visuals]);
   const hoveredItem = !gesture.current?.selecting && (shift || ['pick', 'select'].includes(activeTool)) ? pointedItems[0] : null;
-  const selectedItems = useMemo(() => {
-    const ids = new Set(selected);
-    return displayed.filter(item => ids.has(item.id) && visibleItem(item, sceneLayers, visual(item)));
-  }, [displayed, selected, sceneLayers, visuals]);
-  const highlightedItems=useMemo(()=>!movePreview&&hoveredItem&&!selected.includes(hoveredItem.id)?[...selectedItems,hoveredItem]:selectedItems,[selectedItems,hoveredItem,selected,movePreview]);
+  const selectedItems = useMemo(() => selectionIds.size
+    ? displayed.filter(item => selectionIds.has(item.id) && visibleItem(item, sceneLayers, visual(item))) : [],
+  [displayed, selectionIds, sceneLayers, visuals]);
+  const highlightedItems=useMemo(()=>!movePreview&&hoveredItem&&!selectionIds.has(hoveredItem.id)?[...selectedItems,hoveredItem]:selectedItems,[selectedItems,hoveredItem,selectionIds,movePreview]);
   const one = selectedItems[0];
-  const patchSelected = (patch) => change(current.current.map((i) => selected.includes(i.id) && i.kind !== 'tile' ? { ...i, ...patch } : i));
+  const patchSelected = (patch) => change(current.current.map((i) => selectionIds.has(i.id) && i.kind !== 'tile' ? { ...i, ...patch } : i));
   const favorite = (kind, id) => (data.favorites || []).some((f) => f.kind === kind && f.id === id);
   const chooseBrush = entry => {
-    if ((entry.kind === 'decal') !== decalMode) chooseCategory(entry.kind === 'decal' ? 'decal' : entry.category || entry.kind);
+    setDecalEditing(entry.kind === 'decal');
     setBrush(entry); setTemplateBrush(null); setTool('brush'); setSelected([]); setCatalogOpen(false);
     if (entry.kind === 'decal') setActivePanel('layers');
   };
@@ -1002,57 +1074,127 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const close = () => changes || route.editing ? setConfirmClose(true) : act('close');
   useEffect(() => { if (closeRequest && !pending && !exporting && !data.downloading) close(); }, [closeRequest]);
   useEffect(() => { if (data.closeRequested) close(); }, [data.closeRequested]);
-  return <div ref={root} hidden={!active} className="GridEditor" style={{ '--catalog-width': `${panelWidths.left}px`, '--properties-width': `${panelWidths.right}px` }} onPointerDownCapture={() => act('focus')}
+  const setMirroring = enabled => { mirrorPairs.current.clear(); setMirror({ ...mirror, enabled }); };
+  const sectionButton = id => <button className="GridEditor__fold" aria-expanded={activePanel === id}
+    onClick={() => showPanel(activePanel === id ? 'properties' : id)}>
+    <GridIcon name={activePanel === id ? 'down' : 'right'} />{panelNames[id]}
+  </button>;
+  const resetDraft = () => {
+    remember();
+    const next = decalMode ? scopeDecalChanges(current.current, baseline, z) : baseline;
+    replaceEdits(decalMode ? trackLocalEdits(current.current, next, editsRef.current) : []);
+    update(next, true); setSelected([]);
+    if (!decalMode) setExpansion({ left: 0, right: 0, bottom: 0, top: 0 });
+  };
+  return <div ref={root} hidden={!active} className="GridEditor" style={{
+    '--catalog-width': `${panelWidths.left}px`, '--properties-width': `${panelWidths.right}px`,
+    '--ui-scale': uiScale.percent / 100,
+  }} onPointerDownCapture={() => act('focus')}
     onPointerMoveCapture={moveBrushDrag} onPointerUpCapture={event => endBrushDrag(event)} onPointerCancelCapture={event => endBrushDrag(event, true)}
     onClickCapture={event => { if (suppressCatalogClick.current) { event.preventDefault(); event.stopPropagation(); suppressCatalogClick.current = false; } }}
     onPasteCapture={event => {
-      if (event.target.closest('input,textarea,select,[contenteditable=true]')) return;
+      if (event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
       const imageOnly = reference.imagePasteOnly.current; reference.imagePasteOnly.current = false;
-      if (!reference.handlePaste(event)) { event.preventDefault(); if (imageOnly) setFailure({ title: 'Не удалось вставить скриншот', message: 'В буфере обмена нет изображения.' }); else paste(); }
+      if (reference.handlePaste(event)) buildingPasteKey.current = false;
+      else {
+        event.preventDefault();
+        if (imageOnly) setFailure({ title: 'Не удалось вставить скриншот', message: 'В буфере обмена нет изображения.' });
+      }
     }}
     onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
     onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); reference.importFile(event.dataTransfer.files[0]); } }}
     onFocusCapture={e => act('editing', { active: !!e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=slider]') })}
     onBlurCapture={e => act('editing', { active: !!e.relatedTarget?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=slider]') })}>
     {tabBar}
-    <header><div className="GridEditor__identity"><strong><span className="GridEditor__gridName" title={data.gridName || 'Редактор grid'}>{data.gridName || 'Редактор grid'}</span><small>Фокус · #{data.grid} · {area.width}×{area.height}</small></strong>
-      {data.sourcePath && <code className="GridEditor__sourcePath" title={data.sourcePath}>{data.sourcePath}</code>}</div>
-      <span className="GridEditor__draftStatus" role="status">{pending ? 'Применение к grid…' : before ? 'Исходный grid' : `${changes} изменений в черновике`}</span><button aria-label="Закрыть" onClick={close} disabled={pending}>×</button></header>
-    <div className="GridEditor__commandBar">
-      <button className={catalogOpen ? 'active' : ''} aria-expanded={catalogOpen} aria-controls="grid-editor-catalog" onClick={() => catalogOpen ? setCatalogOpen(false) : openCatalog()}>Каталог</button>
-      <button className="GridEditor__currentBrush" onClick={() => openCatalog()} title={brush?.id || templateBrush?.name || 'Открыть каталог'}>
-        {brush && <span className="GridEditor__sprite"><Sprite images={brush.images} color={brush.kind === 'decal' ? color : undefined} /></span>}
-        <span>{templateBrush?.name || brush?.name || brush?.id || 'Выберите прототип'}</span>
-      </button><span className="GridEditor__spacer" />
-      <button aria-label="Отменить · Ctrl+Z" title="Отменить · Ctrl+Z" disabled={!undo.length || locked} onClick={() => step(false)}>↶</button>
-      <button aria-label="Повторить · Ctrl+Shift+Z" title="Повторить · Ctrl+Shift+Z" disabled={!redo.length || locked} onClick={() => step(true)}>↷</button>
-      <button disabled={pending} className={before ? 'active' : ''} aria-pressed={before} onClick={() => setBefore(!before)}>До / После</button>
-    </div>
-    <nav className="GridEditor__sections" aria-label="Разделы редактора">{panels.map(([id, name]) => <button key={id}
-      className={activePanel === id || id === 'atmos' && atmosMode ? 'active' : ''} disabled={id === 'networks' && decalMode}
-      aria-expanded={activePanel === id} aria-controls="grid-editor-properties" onClick={() => { togglePanel(id); if (id === 'atmos') setAtmosMode(true); }}>{name}</button>)}</nav>
+    <header>
+      <div className="GridEditor__brand"><GridIcon name="layers" /><span>GridEditor</span></div>
+      <div className="GridEditor__identity"><strong>
+        {tabBar ? <span className="GridEditor__gridName" title={data.gridName}>{data.gridName || `Grid #${data.grid}`}</span> :
+          <span role="tablist" aria-label="Открытые гриды">
+            <button role="tab" aria-selected="true" title={data.sourcePath || `Grid #${data.grid}`} onClick={() => act('focus')}>
+              <span className="GridEditor__gridName">{data.gridName || `Grid #${data.grid}`}</span>
+            </button>
+          </span>}
+        <small>{data.gridName && `#${data.grid} · `}{area.width}×{area.height}</small></strong>
+        {data.sourcePath && <code className="GridEditor__sourcePath" title={data.sourcePath}>{data.sourcePath}</code>}
+      </div>
+      <span className={`GridEditor__draftStatus ${changes ? 'dirty' : ''}`} role="status">
+        {pending ? 'Применение…' : before ? 'Исходный грид' : changes ? `${changes} ${changesLabel(changes)}` : 'Без изменений'}
+      </span>
+      <div className="GridEditor__history">
+        <button aria-label="Отменить · Ctrl+Z" title="Отменить · Ctrl+Z" disabled={!undo.length || locked} onClick={() => step(false)}><GridIcon name="undo" /></button>
+        <button aria-label="Повторить · Ctrl+Shift+Z" title="Повторить · Ctrl+Shift+Z" disabled={!redo.length || locked} onClick={() => step(true)}><GridIcon name="redo" /></button>
+        <button disabled={pending} className={before ? 'active' : ''} aria-pressed={before} onClick={() => setBefore(!before)} aria-label="До / После" title="До / После"><GridIcon name="compare" /><span>До / После</span></button>
+      </div>
+      <EditorMenus scale={uiScale} active={active} />
+      <button aria-label="Закрыть" title="Закрыть грид" onClick={close} disabled={pending}><GridIcon name="close" /></button>
+    </header>
     <div className="GridEditor__body">
       <nav className="GridEditor__toolRail" aria-label="Инструменты">{[['select', 'Выделение · S'], ...tools].filter(([id]) => !decalMode || id !== 'route').map(([id, name]) =>
         <button key={id} aria-label={name} title={name} aria-pressed={activeTool === id} disabled={locked || !!templateBrush && id === 'line'}
-          className={activeTool === id ? 'active' : ''} onClick={() => setTool(id)}><span aria-hidden="true">{toolIcons[id]}</span><small>{id === 'select' ? 'S' : name.split(' · ')[1]}</small></button>)}
-        <button aria-label="Повернуть · R" title="Повернуть · R" disabled={locked} onClick={rotate}>↻<small>R</small></button>
+          className={activeTool === id ? 'active' : ''} onClick={() => { setTool(id); if (id === 'route') showPanel('networks'); }}><GridIcon name={id === 'route' ? 'networks' : id} /><small>{id === 'select' ? 'S' : name.split(' · ')[1]}</small></button>)}
+        <button aria-label="Повернуть · R" title="Повернуть · R" disabled={locked} onClick={rotate}><GridIcon name="rotate" /><small>R</small></button>
       </nav>
-      <aside id="grid-editor-catalog" className="GridEditor__catalog" hidden={!catalogOpen} aria-label="Каталог прототипов">
+      <aside id={`grid-editor-catalog-${data.token}`} className="GridEditor__catalog" hidden={!catalogOpen} aria-label="Каталог прототипов">
         <div className="GridEditor__panelHeading"><strong>Каталог</strong><button aria-label="Закрыть каталог" onClick={() => setCatalogOpen(false)}>×</button></div>
-        <nav>{categories.map(([id, name]) => <button key={id} className={category === id ? 'active' : ''} onClick={() => chooseCategory(id)}>{name}</button>)}</nav>
-        <input aria-label="Поиск прототипов" placeholder="Название или ID прототипа…" value={query} onFocus={() => act('focus')} onChange={(e) => setQuery(e.target.value)} />
-        <div ref={catalogView} className="GridEditor__entries" onScroll={e => setCatalogScroll(e.currentTarget.scrollTop)}>{category === 'templates' ? (data.templates || []).filter((t) => t.name.toLowerCase().includes(query.toLowerCase())).map((entry) =>
-          <div key={entry.id} className="GridEditor__entry"><button disabled={locked} className={templateBrush?.id === entry.id ? 'active' : ''}
-            onClick={() => { setTemplateBrush(entry); setBrush(null); setTool('brush'); setSelected([]); setRotation(0); setCatalogOpen(false); }}><span>{entry.name}<small>{entry.items.length} элементов</small></span></button>
-            <button aria-label={`Удалить шаблон ${entry.name}`} disabled={locked} onClick={() => setConfirmClose({ deleteTemplate: entry.id, name: entry.name })}>×</button></div>) : <div style={{ height: (data.catalogCount || 0) * 64, position: 'relative' }}>{Array.from({ length: Math.max(0, catalogEnd - catalogStart) }, (_, offset) => { const index = catalogStart + offset; const entry = catalogRows[index]; return entry ? <div style={{ position: 'absolute', top: index * 64, height: 64, width: '100%' }} key={`${entry.kind}:${entry.id}`} className="GridEditor__entry"><button disabled={locked} title={entry.id}
-          draggable={false} onPointerDown={event => startBrushDrag(event, entry)} className={brush?.id === entry.id && brush?.kind === entry.kind ? 'active' : ''} onClick={() => chooseBrush(entry)}>
-          <span className="GridEditor__sprite"><Sprite images={entry.images} color={entry.kind === 'decal' ? color : undefined} /></span><span>{entry.name}<small>{entry.id}</small></span></button>
-          <button aria-label={`${favorite(entry.kind, entry.id) ? 'Убрать из' : 'Добавить в'} избранное ${entry.name}`} disabled={locked}
-            onClick={() => act('favorite', { kind: entry.kind, id: entry.id })}>{favorite(entry.kind, entry.id) ? '★' : '☆'}</button></div> : <div key={index} style={{ position: 'absolute', top: index * 64 }}>Загрузка…</div>; })}</div>}</div>
-        <div className="GridEditor__pages">{data.catalogCount || 0} элементов · прокрутите каталог</div>
+        <nav>{categories.map(([id, name]) => <button key={id} className={category === id ? 'active' : ''} onClick={() => setCategory(id)}>{name}</button>)}</nav>
+        <input aria-label="Поиск прототипов" maxLength={100} placeholder="Название или ID прототипа…" value={query} onFocus={() => act('focus')} onChange={(e) => setQuery(e.target.value)} />
+        {category === 'templates' && <div className="GridEditor__saveTemplate">
+          <strong>Свой шаблон</strong><input aria-label="Имя шаблона" value={templateName} maxLength={64} onFocus={() => act('focus')} onChange={(e) => setTemplateName(e.target.value)} />
+          <button disabled={locked || !selected.length || selected.length > 512 || !templateName.trim()} onClick={() =>
+            startTransfer(makeTemplate(draft.filter((i) => selectionIds.has(i.id))), 'template', templateName.trim())}>Сохранить выделение</button>
+        </div>}
+        <div ref={catalogView} className="GridEditor__entries" onScroll={event => setCatalogScroll(event.currentTarget.scrollTop)}>
+          {category === 'templates' ? (data.templates || [])
+            .filter(entry => entry.name.toLowerCase().includes(query.toLowerCase()))
+            .map(entry => <div key={entry.id} className="GridEditor__entry">
+              <button disabled={locked} className={templateBrush?.id === entry.id ? 'active' : ''} onClick={() => {
+                setTemplateBrush(entry); setBrush(null); setTool('brush'); setSelected([]); setRotation(0); setCatalogOpen(false);
+              }}><span>{entry.name}<small>{entry.items.length} элементов</small></span></button>
+              <button aria-label={`Удалить шаблон ${entry.name}`} disabled={locked}
+                onClick={() => setConfirmClose({ deleteTemplate: entry.id, name: entry.name })}>×</button>
+            </div>) : <div style={{ height: Math.ceil(catalogCount / columns) * rowHeight, position: 'relative' }}>
+            {Array.from({ length: active && catalogOpen ? Math.max(0, catalogEnd - catalogStart) : 0 }, (_, offset) => {
+              const index = catalogStart + offset;
+              const entry = catalogRows[index];
+              const style = {
+                top: Math.floor(index / columns) * rowHeight, height: rowHeight,
+                left: `${index % columns * 100 / columns}%`, width: `${100 / columns}%`,
+              };
+              if (!entry) return <div key={index} style={style} className="GridEditor__prototype">Загрузка…</div>;
+              const starred = favorite(entry.kind, entry.id);
+              return <div key={`${entry.kind}:${entry.id}`} style={style} className="GridEditor__prototype">
+                <button disabled={locked} title={entry.id} draggable={false} onPointerDown={event => startBrushDrag(event, entry)}
+                  className={brush?.id === entry.id && brush?.kind === entry.kind ? 'active' : ''} onClick={() => chooseBrush(entry)}>
+                  <span className="GridEditor__sprite"><Sprite images={entry.images} color={entry.kind === 'decal' ? color : undefined} /></span>
+                  <span title={entry.name}>{entry.name}</span>
+                  <small>{entry.id}</small>
+                </button>
+                <button aria-label={`${starred ? 'Убрать из' : 'Добавить в'} избранное ${entry.name}`} aria-pressed={starred}
+                  disabled={locked} onClick={() => act('favorite', { kind: entry.kind, id: entry.id })}>{starred ? '★' : '☆'}</button>
+              </div>;
+            })}
+          </div>}
+        </div>
+        {category !== 'templates' && <div className="GridEditor__pages">{catalogCount ? `Найдено: ${catalogCount}` : 'Нет результатов'}</div>}
       </aside>
       {catalogOpen && divider('left')}
       <main>
+        <div className="GridEditor__brushBar">
+          <button className="GridEditor__currentBrush" onClick={() => catalogOpen ? setCatalogOpen(false) : openCatalog()} title={brush?.id || templateBrush?.name || 'Открыть каталог'}>
+            {brush && <span className="GridEditor__sprite"><Sprite images={brush.images} color={brush.kind === 'decal' ? color : undefined} /></span>}
+            <span>{templateBrush?.name || brush?.name || brush?.id || 'Выбрать кисть'}</span>
+            <GridIcon name="down" />
+          </button>
+          {decalMode && activePanel !== 'layers' && <button aria-label="Выйти из режима декалирования" disabled={locked}
+            onClick={() => setDecalEditing(false)}>Декали <GridIcon name="close" /></button>}
+        </div>
+        <div className="GridEditor__zoom">
+          <button aria-label="Уменьшить масштаб" onClick={() => setScale(requestedZoom.current / 1.15)}>−</button>
+          <span>{Math.round(zoom * 100)}%</span>
+          <button aria-label="Увеличить масштаб" onClick={() => setScale(requestedZoom.current * 1.15)}>+</button>
+          <button aria-label="Вписать" title="Вписать грид" onClick={fit}><GridIcon name="fit" /></button>
+        </div>
         {sceneProgress && (showProgress || sceneProgress.error) && <div className={`GridEditor__loading ${sceneProgress.blocking ? 'blocking' : ''}`} role="status">
           <div>{sceneProgress.error ? <><strong>Не удалось подготовить карту</strong><span>{sceneProgress.error}</span>
             <button onClick={() => setSceneAttempt(value => value + 1)}>Повторить</button></> : <>
@@ -1060,11 +1202,13 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
             <progress aria-label={sceneProgress.label} value={sceneProgress.done} max={Math.max(1, sceneProgress.total)} />
           </>}</div>
         </div>}
+        {/* CSS sizes the pan margins in the same layout pass as the inspector, before the browser clamps scroll offsets. */}
         <div ref={viewport} className="GridEditor__viewport" onScroll={measureView} onContextMenu={(e) => e.preventDefault()}>
-          <div className="GridEditor__surface" style={{ width: area.width * cellSize + view.width, height: area.height * cellSize + view.height }}
+          <div className="GridEditor__surface" style={{ width: `calc(100% + ${area.width * cellSize}px)`, height: `calc(100% + ${area.height * cellSize}px)` }}
             onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e)} onPointerCancel={(e) => up(e, true)} onPointerLeave={() => { if (!gesture.current) {setHover(null);setPointer(null);lastPointer.current=null;} }}>
           <div ref={canvas} className={`GridEditor__canvas ${gridLines ? 'grid' : ''} ${panning ? 'panning' : ''} tool-${deleteHeld ? 'erase' : activeTool}`} tabIndex={0} aria-label="План grid"
-            style={{ left: view.width / 2, top: view.height / 2, width: area.width * cellSize, height: area.height * cellSize, '--cell': `${cellSize}px` }}>
+            style={{ left: `calc(50% - ${area.width * cellSize / 2}px)`, top: `calc(50% - ${area.height * cellSize / 2}px)`,
+              width: area.width * cellSize, height: area.height * cellSize, '--cell': `${cellSize}px` }}>
             {!decalMode && !before && [['left'], ['right'], ['top'], ['bottom'], ['left', 'top'], ['right', 'top'], ['left', 'bottom'], ['right', 'bottom']].map(sides =>
               <button key={sides.join('-')} aria-label={`Растянуть grid: ${sides.join(' ')}`} disabled={locked}
                 className={`GridEditor__resizeGrid ${sides.join(' ')}`} onPointerDown={event => startGridResize(sides, event)}
@@ -1077,8 +1221,8 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
             {rubberband && <div className={`GridEditor__rubberband ${(deleteHeld || gesture.current?.erasing) ? 'erase' : ''}`} style={{
               left: (rubberband.x - area.x) * cellSize, top: (area.y + area.height - rubberband.y - rubberband.height) * cellSize,
               width: rubberband.width * cellSize, height: rubberband.height * cellSize }} />}
-            {!decalMode && route.visible && layers.entity && <GridEditorNetworks items={displayed} layers={layers} area={area} view={view} cellSize={cellSize}/>}
-            {!decalMode && !before && tool==='route' && <GridEditorRouteHandles route={route} area={area} view={view} cellSize={cellSize} locked={locked}/>}
+             {route.visible && <GridEditorNetworks items={displayed} layers={sceneLayers} area={area} view={view} cellSize={cellSize}/>}
+             {!decalMode && !before && tool==='route' && layers[route.profile.kind] && <GridEditorRouteHandles route={route} area={area} view={view} cellSize={cellSize} locked={locked}/>}
             <GridEditorSelection active={active} items={highlightedItems} visuals={visuals} area={area} layers={layers} view={view} cellSize={cellSize} offset={movePreview} />
             {active && !before && <GridEditorIssues issues={issues} area={area} view={view} cellSize={cellSize} />}
             {((deleteHeld || gesture.current?.erasing || ['brush','line'].includes(activeTool)) ? (previewCells.length ? previewCells : hover ? [hover] : []) : []).map((cell) => <div key={`${cell.x}:${cell.y}`} className={`GridEditor__cursor ${(deleteHeld || gesture.current?.erasing) ? 'erase' : ''}`}
@@ -1093,8 +1237,11 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
         </div>
       </main>
       {activePanel && divider('right')}
-      <aside id="grid-editor-properties" className="GridEditor__properties" hidden={!activePanel} aria-label="Панель настроек">
-        <div className="GridEditor__panelHeading"><strong>{panels.find(([id]) => id === activePanel)?.[1]}</strong><button aria-label="Закрыть панель" onClick={() => setActivePanel(null)}>×</button></div>
+      <aside ref={panel} id={`grid-editor-properties-${data.token}`} className="GridEditor__properties" hidden={!activePanel} aria-label="Панель настроек">
+        <div className="GridEditor__panelHeading">
+          <strong><GridIcon name={panelGroup || 'layers'} />{panelNames[panelGroup]}</strong>
+          <button aria-label="Закрыть панель" onClick={() => setActivePanel(null)}><GridIcon name="close" /></button>
+        </div>
         <section className="GridEditor__panelSection GridEditor__issuesList" hidden={activePanel !== 'issues'}>
           <strong>Ошибки: {issues.length}</strong>
           {!!exportIssues.length && <small>Ошибка последнего экспорта. После исправления повторите сохранение.</small>}
@@ -1106,8 +1253,20 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
             <span>{issue.message}</span>
           </button>)}
         </section>
-        <section className="GridEditor__panelSection" hidden={activePanel !== 'layers'}>
-        {!decalMode && <button disabled={locked} onClick={() => chooseCategory('decal')}>Режим декалирования</button>}
+        {panelGroup === 'layers' && activePanel !== 'layers' &&
+          <button className="GridEditor__back" onClick={() => showPanel('layers')}><GridIcon name="left" />Все слои</button>}
+        {activePanel === 'layers' && !decalMode &&
+          <LayerVisibility entries={visibilityLayers} layers={layers} setLayers={setLayers} />}
+        <section className="GridEditor__panelSection GridEditor__modes" hidden={activePanel !== 'layers'}>
+          {!decalMode && <>
+            <strong>Режимы работы</strong>
+            <button onClick={() => showPanel('networks')}><GridIcon name="networks" />Сети<GridIcon name="right" /></button>
+          </>}
+          <button className={atmosMode ? 'active' : ''} onClick={() => showPanel('atmos')}><GridIcon name="gas" />Атмосфера<GridIcon name="right" /></button>
+          <button aria-pressed={decalMode} aria-label={decalMode ? 'Выйти из режима декалирования' : 'Режим декалирования'}
+            disabled={locked} onClick={() => setDecalEditing(!decalMode)}>
+            <GridIcon name="brush" />{decalMode ? 'Выйти из декалирования' : 'Декали'}<GridIcon name={decalMode ? 'close' : 'right'} />
+          </button>
         {decalMode && <section className="GridEditor__decalLayers" aria-label="Слои декалей">
           <strong>Режим декалирования</strong>
           {decalLayers.map(layer => <button key={layer} className={z === layer ? 'active' : ''} disabled={locked} onClick={() => chooseLayer(layer)}>
@@ -1134,25 +1293,10 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
           <label><input type="checkbox" checked={cleanable} disabled={locked} onChange={(e) => { setCleanable(e.target.checked); if (one?.kind === 'decal') patchSelected({ cleanable: e.target.checked }); }} />Можно смыть</label>
         </>}
         </section>
-        <section className="GridEditor__panelSection" hidden={activePanel !== 'properties'}>
-        {!!pointedItems.length && <><strong>Под курсором</strong>{pointedItems.slice(0, 8).map(item => <button key={item.id} disabled={locked} onPointerDown={e => e.preventDefault()} onClick={() => {
-          if (tool === 'pick') pickBrush(item);
-          else { setSelected([item.id]); setTool('select'); }
-        }}>{visual(item)?.name || item.prototype}</button>)}</>}
-        </section>
         <section className="GridEditor__panelSection" data-panel="networks" hidden={activePanel !== 'networks'}>
         {!decalMode && <><strong>Провода и трубы</strong>{route.controls}</>}
         {!decalMode&&tool!=='route'&&<button disabled={locked} onClick={()=>setTool('route')}>Редактировать трассы</button>}
         </section>
-        <section className="GridEditor__panelSection" data-panel="mirror" hidden={activePanel !== 'mirror'}>
-        <strong>Зеркальный маппинг</strong>
-        <label><input type="checkbox" checked={mirror.enabled} disabled={locked} onChange={event => { mirrorPairs.current.clear(); setMirror({ ...mirror, enabled: event.target.checked }); }} />Дублировать правки</label>
-        <GridEditorSelect aria-label="Ось зеркальности" value={mirror.axis} disabled={locked}
-          options={[{ value: 'x', label: 'Вертикальная ось' }, { value: 'y', label: 'Горизонтальная ось' }]}
-          onChange={axis => { mirrorPairs.current.clear(); setMirror({ ...mirror, axis, center: axis === 'x' ? gridBounds.x + gridBounds.width / 2 : gridBounds.y + gridBounds.height / 2 }); }} />
-        <label>Координата оси <input aria-label="Координата оси зеркальности" type="number" step={.5} disabled={locked} value={mirror.center} onChange={event => { mirrorPairs.current.clear(); setMirror({ ...mirror, center: Math.round(Number(event.target.value) * 2) / 2 }); }} /></label>
-        </section>
-        <section className="GridEditor__panelSection" data-panel="reference" hidden={activePanel !== 'reference'}>{reference.controls}</section>
         <section className="GridEditor__panelSection" data-panel="atmos" hidden={activePanel !== 'atmos'}>
         <strong>Атмосфера</strong>
         <label><input type="checkbox" checked={atmosMode} onChange={event => setAtmosMode(event.target.checked)} />Диагностика утечек</label>
@@ -1173,12 +1317,32 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
         </>}
 
         </section>
-        <section className="GridEditor__panelSection" data-panel="layers" hidden={activePanel !== 'layers'}>
-        <strong>Видимость</strong>{visibilityLayers.map(([id, name]) => <label key={id}><input type="checkbox" checked={layers[id]} onChange={(e) => setLayers({ ...layers, [id]: e.target.checked })} />{name}</label>)}
+        {panelGroup === 'layers' && (activePanel !== 'layers' || decalMode) &&
+          <LayerVisibility compact entries={visibilityLayers} layers={layers} setLayers={setLayers} />}
+        <div hidden={panelGroup !== 'properties'}>
+        <section className="GridEditor__panelSection" hidden={activePanel !== 'properties' || !pointedItems.length}>
+        {!!pointedItems.length && <><strong>Под курсором</strong>{pointedItems.slice(0, 8).map(item => <button key={item.id} disabled={locked} onPointerDown={e => e.preventDefault()} onClick={() => {
+          if (tool === 'pick') pickBrush(item);
+          else { setSelected([item.id]); setTool('select'); }
+        }}>{visual(item)?.name || item.prototype}</button>)}</>}
         </section>
+        <section className="GridEditor__panelSection" data-panel="properties" hidden={activePanel !== 'properties'}>
+        <strong>{selected.length ? `Выбрано: ${selected.length}` : 'Кисть'}</strong><p>{one?.prototype || templateBrush?.name || brush?.name || 'Ничего не выбрано'}</p>
+        <button disabled={locked} onClick={rotate}>Повернуть · R ({activeTool === 'select' && one ? one.rotation : rotation}°)</button>
+
+        {one?.kind === 'entity' && <label><input type="checkbox" disabled={locked} checked={one.anchored} onChange={(e) => patchSelected({ anchored: e.target.checked })} />Закреплён</label>}
+        {one && one.kind !== 'tile' && selected.length === 1 && ['x', 'y'].map((axis) => <label key={axis}>{axis.toUpperCase()}
+          <input type="number" aria-label={`Координата ${axis.toUpperCase()}`} step={0.125} value={one[axis]} disabled={locked}
+            onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value)) patchSelected({ [axis]: value }); }} /></label>)}
+        <button disabled={locked || !selected.length} onClick={() => reflect()}>Отразить · M</button>
+        <button disabled={locked || !selected.length} onClick={remove}>Удалить · D / Delete</button>
+        <button disabled={locked || !selected.length} onClick={() => copySelection(draft.filter((i) => selectionIds.has(i.id)))}>Копировать · Ctrl+C</button>
+        <button disabled={locked || copying || !clipboard.length} onClick={paste}>{copying ? 'Копирование компонентов…' : 'Вставить · Ctrl+V'}</button>
+        </section>
+        {sectionButton('grid')}
         <section className="GridEditor__panelSection" data-panel="grid" hidden={activePanel !== 'grid'}>
-        <label htmlFor="grid-editor-name">Название грида</label>
-        <input id="grid-editor-name" aria-label="Название грида" value={gridName} maxLength={data.gridNameMaxLength || 128}
+        <label htmlFor={`grid-editor-name-${data.token}`}>Название грида</label>
+        <input id={`grid-editor-name-${data.token}`} aria-label="Название грида" value={gridName} maxLength={data.gridNameMaxLength || 128}
           disabled={pending || gridNameSaving} onChange={event => setGridNameDraft(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); saveGridName(); } }} />
         <button disabled={pending || gridNameSaving || !gridName.trim() || gridName.trim() === (data.gridName || '')} onClick={saveGridName}>
@@ -1204,62 +1368,76 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
           {peerDrafts.peers.map(peer => <span key={peer.player}>{peer.name}: {peer.items.length + peer.removedItems.length} правок{peer.expansion && Object.values(peer.expansion).some(Boolean) ? ` · растягивание: ←${peer.expansion.left} →${peer.expansion.right} ↓${peer.expansion.bottom} ↑${peer.expansion.top}` : ''}</span>)}
         </>}
         </section>
-        <section className="GridEditor__panelSection" data-panel="properties" hidden={activePanel !== 'properties'}>
-        <strong>{selected.length ? `Выбрано: ${selected.length}` : 'Кисть'}</strong><p>{one?.prototype || templateBrush?.name || brush?.name || 'Ничего не выбрано'}</p>
-        <button disabled={locked} onClick={rotate}>Повернуть · R ({activeTool === 'select' && one ? one.rotation : rotation}°)</button>
-
-        {one?.kind === 'entity' && <label><input type="checkbox" disabled={locked} checked={one.anchored} onChange={(e) => patchSelected({ anchored: e.target.checked })} />Закреплён</label>}
-        {one && one.kind !== 'tile' && selected.length === 1 && ['x', 'y'].map((axis) => <label key={axis}>{axis.toUpperCase()}
-          <input type="number" aria-label={`Координата ${axis.toUpperCase()}`} step={0.125} value={one[axis]} disabled={locked}
-            onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value)) patchSelected({ [axis]: value }); }} /></label>)}
-        <button disabled={locked || !selected.length} onClick={() => reflect()}>Отразить · M</button>
-        <button disabled={locked || !selected.length} onClick={remove}>Удалить · D / Delete</button>
-        <button disabled={locked || !selected.length} onClick={() => copySelection(draft.filter((i) => selected.includes(i.id)))}>Копировать · Ctrl+C</button>
-        <button disabled={locked || copying || !clipboard.length} onClick={paste}>{copying ? 'Копирование компонентов…' : 'Вставить · Ctrl+V'}</button>
-        </section>
-        <section className="GridEditor__panelSection" data-panel="templates" hidden={activePanel !== 'templates'}>
-        <strong>Свой шаблон</strong><input aria-label="Имя шаблона" value={templateName} maxLength={64} onFocus={() => act('focus')} onChange={(e) => setTemplateName(e.target.value)} />
-        <button disabled={locked || !selected.length || selected.length > 512 || !templateName.trim()} onClick={() =>
-          startTransfer(makeTemplate(draft.filter((i) => selected.includes(i.id))), 'template', templateName.trim())}>Сохранить выделение</button>
-        {(data.templates || []).map(entry => <div key={entry.id} className="GridEditor__entry"><button disabled={locked} className={templateBrush?.id === entry.id ? 'active' : ''}
-          onClick={() => { setTemplateBrush(entry); setBrush(null); setTool('brush'); setSelected([]); setRotation(0); setActivePanel(null); }}><span>{entry.name}<small>{entry.items.length} элементов</small></span></button>
-          <button aria-label={`Удалить шаблон ${entry.name}`} disabled={locked} onClick={() => setConfirmClose({ deleteTemplate: entry.id, name: entry.name })}>×</button></div>)}
-        </section>
+        {sectionButton('files')}
         <section className="GridEditor__panelSection" data-panel="files" hidden={activePanel !== 'files'}>
           <button disabled={exporting || data.downloading} onClick={downloadDraft} title="Ctrl+S">{exporting ? 'Сохранение…' : 'Скачать черновик grid'}</button>
           <button disabled={locked || !!changes} onClick={() => act('download', { scope: 'grid' })}>Исходный grid</button>
           <button disabled={locked || !!changes} onClick={() => act('download', { scope: 'map' })}>Скачать карту</button>
         </section>
+        {sectionButton('mirror')}
+        <section className="GridEditor__panelSection" data-panel="mirror" hidden={activePanel !== 'mirror'}>
+        <strong>Зеркальный маппинг</strong>
+        <label><input type="checkbox" checked={mirror.enabled} disabled={locked} onChange={event => setMirroring(event.target.checked)} />Дублировать правки</label>
+        <GridEditorSelect aria-label="Ось зеркальности" value={mirror.axis} disabled={locked}
+          options={[{ value: 'x', label: 'Вертикальная ось' }, { value: 'y', label: 'Горизонтальная ось' }]}
+          onChange={axis => { mirrorPairs.current.clear(); setMirror({ ...mirror, axis, center: axis === 'x' ? gridBounds.x + gridBounds.width / 2 : gridBounds.y + gridBounds.height / 2 }); }} />
+        <label>Координата оси <input aria-label="Координата оси зеркальности" type="number" step={.5} disabled={locked} value={mirror.center} onChange={event => { mirrorPairs.current.clear(); setMirror({ ...mirror, center: Math.round(Number(event.target.value) * 2) / 2 }); }} /></label>
+        </section>
+        {sectionButton('reference')}
+        <section className="GridEditor__panelSection" data-panel="reference" hidden={activePanel !== 'reference'}>{reference.controls}</section>
+        </div>
       </aside>
     </div>
-    <div className="GridEditor__viewBar"><span>{hover ? `X ${hover.x} · Y ${hover.y}` : 'Координаты grid'}</span>
-      <label><input type="checkbox" checked={gridLines} onChange={event => setGridLines(event.target.checked)} />Сетка</label>
-      <details className="GridEditor__help"><summary>Управление</summary><div>S: выбрать и копировать под курсором · S + ЛКМ: выделить область · M: отразить ↔ · Shift+M: отразить ↕ · D: удалить выделение · ПКМ + движение: перенос выделения · D + ЛКМ: удалить объект / область · Стрелки: перемещение · Shift + стрелки: быстрее · Space + ЛКМ / СКМ: перемещение · Клик ПКМ: меню / сброс кисти · Shift + ЛКМ: выбор · Колесо: масштаб</div></details>
-      <span className="GridEditor__spacer" /><button aria-label="Уменьшить масштаб" onClick={() => setScale(requestedZoom.current / 1.15)}>−</button><span>{Math.round(zoom * 100)}%</span>
-      <button aria-label="Увеличить масштаб" onClick={() => setScale(requestedZoom.current * 1.15)}>+</button><button onClick={fit}>Вписать</button>
-    </div>
-    <div className="GridEditor__quickAccess" aria-label="Hotbar"><span>Hotbar</span>
-      <div ref={hotbar} className="GridEditor__quickEntries">{Array.from({ length: hotbarSlots }, (_, slot) => {
-        const saved = (data.hotbar || []).find(entry => entry.slot === slot), entry = saved && visuals.get(`${saved.kind}:${saved.id}`);
-        return <button key={slot} data-hotbar-slot={slot} disabled={locked} draggable={false} onPointerDown={event => entry && startBrushDrag(event, entry)}
-          aria-label={`Слот ${slot + 1}${saved ? `: ${entry?.name || saved.id}` : ': пусто'}`}
-          title={saved ? `${entry?.name || saved.id} · ${saved.id}` : `Слот ${slot + 1}`}
-          className={`${entry && brush?.id === entry.id && brush?.kind === entry.kind ? 'active' : ''} ${hotbarDrop === slot ? 'drop' : ''}`}
-          onContextMenu={event => { event.preventDefault(); if (!locked && saved) act('hotbarSet', { slot }); }}
-          onClick={() => entry ? chooseBrush(entry) : openCatalog()}>
-          {entry ? <span className="GridEditor__sprite"><Sprite images={entry.images} color={entry.kind === 'decal' ? color : undefined} /></span> : <small>{slot + 1}</small>}
-        </button>;
-      })}</div>
-      <span className="GridEditor__quickHint">R — поворот</span>
+    <div className="GridEditor__viewBar">
+      <nav className="GridEditor__sections" aria-label="Разделы редактора">
+        <button className={catalogOpen ? 'active' : ''} aria-expanded={catalogOpen} aria-controls={`grid-editor-catalog-${data.token}`}
+          onClick={() => catalogOpen ? setCatalogOpen(false) : openCatalog()}><GridIcon name="catalog" />Каталог</button>
+        {['layers', 'properties', 'mirror', 'reference', 'issues'].map(id =>
+          <button key={id} aria-label={panelNames[id]} title={panelNames[id]} className={panelGroup === id || activePanel === id ? 'active' : ''}
+            aria-expanded={activePanel === id} aria-controls={`grid-editor-properties-${data.token}`} onClick={() => togglePanel(id)}>
+            <GridIcon name={id} /><span>{panelNames[id]}</span>{id === 'issues' && !!issues.length && <b>{issues.length}</b>}
+          </button>)}
+      </nav>
+      <div className="GridEditor__switches">
+        <span>{hover ? `X ${hover.x} · Y ${hover.y}` : 'Координаты grid'}</span>
+        <label><input type="checkbox" checked={gridLines} onChange={event => setGridLines(event.target.checked)} />Сетка</label>
+        <label><input type="checkbox" checked={mirror.enabled} disabled={locked}
+          onChange={event => setMirroring(event.target.checked)} />Зеркальность</label>
+        <label title="Показать сети поверх пола"><input type="checkbox" aria-label="Показать сети поверх пола"
+          checked={route.visible} onChange={event => route.setVisible(event.target.checked)} />Сети поверх</label>
+      </div>
     </div>
     {draggedBrush && <div className="GridEditor__draggedBrush" aria-hidden="true" style={{ left: draggedBrush.x + 12, top: draggedBrush.y + 12 }}>
       <span className="GridEditor__sprite"><Sprite images={draggedBrush.entry.images} color={draggedBrush.entry.kind === 'decal' ? color : undefined} /></span>
       {draggedBrush.entry.name || draggedBrush.entry.id}
     </div>}
     {!!issues.length && <div className="GridEditor__errorBanner" role="alert"><strong>Ошибки: {issues.length}</strong><span>{errors || 'Не удалось сохранить карту'}</span><button onClick={() => showIssue(issues[0])}>Показать на карте</button></div>}
-    <footer><span className={errors || data.success === false ? 'error' : ''} role="status">{errors || data.status || ''}</span>
-      <button disabled={pending || !changes} onClick={() => { remember(); const next = decalMode ? scopeDecalChanges(current.current, baseline, z) : copyItems(baseline); replaceEdits(decalMode ? trackLocalEdits(current.current, next, editsRef.current) : []); update(next, true); setSelected([]); if (!decalMode) setExpansion({ left: 0, right: 0, bottom: 0, top: 0 }); }}>Сбросить</button>
-      <button className="primary" disabled={locked || route.editing || !changes || !!errors} onClick={apply} title={route.editing?'Сначала завершите трассу кнопкой «Трассу в черновик»':undefined}>{pending ? 'Применение…' : 'Применить'}</button></footer>
+    <footer>
+      <div className="GridEditor__quickAccess" aria-label="Hotbar">
+        <div className="GridEditor__quickEntries">{Array.from({ length: pageSize }, (_, index) => {
+          const slot = page * pageSize + index;
+          const saved = (data.hotbar || []).find(entry => entry.slot === slot), entry = saved && visuals.get(`${saved.kind}:${saved.id}`);
+          return <button key={slot} data-hotbar-slot={slot} disabled={locked} draggable={false} onPointerDown={event => entry && startBrushDrag(event, entry)}
+            aria-label={`Слот ${slot + 1}${saved ? `: ${entry?.name || saved.id}` : ': пусто'}`}
+            title={saved ? `${entry?.name || saved.id} · ${saved.id}` : `Слот ${slot + 1}`}
+            className={`${entry && brush?.id === entry.id && brush?.kind === entry.kind ? 'active' : ''} ${hotbarDrop === slot ? 'drop' : ''}`}
+            onContextMenu={event => { event.preventDefault(); if (!locked && saved) act('hotbarSet', { slot }); }}
+            onClick={() => entry ? chooseBrush(entry) : openCatalog()}>
+            {entry ? <span className="GridEditor__sprite"><Sprite images={entry.images} color={entry.kind === 'decal' ? color : undefined} /></span> : null}<small>{slot + 1}</small>
+          </button>;
+        })}</div>
+        <div className="GridEditor__pager">
+          <button aria-label="Предыдущая страница хотбара" onClick={() => setPage((page + pageCount - 1) % pageCount)}><GridIcon name="left" /></button>
+          <span>{page + 1} / {pageCount}</span>
+          <button aria-label="Следующая страница хотбара" onClick={() => setPage((page + 1) % pageCount)}><GridIcon name="right" /></button>
+        </div>
+      </div>
+      <span className={errors || data.success === false ? 'error' : ''} role="status" title={errors || data.status}>{errors || data.status}</span>
+      <div className="GridEditor__actions">
+        <button disabled={pending || !changes} onClick={() => setConfirmClose({ reset: true })}>Сбросить</button>
+        <button className="primary" disabled={locked || route.editing || !changes || !!errors} onClick={apply} title={route.editing?'Сначала завершите трассу кнопкой «Трассу в черновик»':undefined}><GridIcon name="check" />{pending ? 'Применение…' : 'Применить'}</button>
+      </div>
+    </footer>
     {contextMenu && <div className="GridEditor__contextBackdrop" onPointerDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); setContextMenu(null); } }} onContextMenu={event => event.preventDefault()}>
       <div className="GridEditor__radial" role="dialog" aria-label="Меню клетки" style={{ left: contextMenu.x, top: contextMenu.y }}>
         <div className="GridEditor__cellItems"><strong>Клетка {contextMenu.cell.x}, {contextMenu.cell.y}</strong>
@@ -1270,10 +1448,11 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
           style={{ left: `calc(50% + ${Math.cos((index * 60 - 90) * Math.PI / 180) * 132}px)`, top: `calc(50% + ${Math.sin((index * 60 - 90) * Math.PI / 180) * 132}px)` }} onClick={() => menuAction(action)}>{label}</button>)}
       </div>
     </div>}
-    {confirmClose && <div className="GridEditor__veil"><div role="dialog" aria-label="Подтверждение редактора"><strong>{confirmClose.deleteTemplate ? `Удалить шаблон «${confirmClose.name}»?` : 'Отказаться от черновика?'}</strong><p>{confirmClose.deleteTemplate ? 'Постройки на карте сохранятся.' : `В черновике ${changes} изменений.`}</p><button onClick={() => setConfirmClose(false)}>Продолжить</button><button onClick={() => {
-      if (confirmClose === true) act('close'); else if (confirmClose.deleteTemplate) { act('deleteTemplate', { id: confirmClose.deleteTemplate }); setConfirmClose(false); }
+    {confirmClose && <div className="GridEditor__veil"><div role="dialog" aria-label="Подтверждение редактора"><strong>{confirmClose.reset ? 'Сбросить правки?' : confirmClose.deleteTemplate ? `Удалить шаблон «${confirmClose.name}»?` : 'Отказаться от черновика?'}</strong><p>{confirmClose.reset ? (decalMode ? `Будут сброшены правки слоя декалей ${z}.` : 'Черновик вернётся к исходному состоянию.') : confirmClose.deleteTemplate ? 'Постройки на карте сохранятся.' : `В черновике ${changes} ${changesLabel(changes)}.`}</p><button onClick={() => setConfirmClose(false)}>Продолжить</button><button onClick={() => {
+      if (confirmClose.reset) { resetDraft(); setConfirmClose(false); }
+      else if (confirmClose === true) act('close'); else if (confirmClose.deleteTemplate) { act('deleteTemplate', { id: confirmClose.deleteTemplate }); setConfirmClose(false); }
       else { act('region', confirmClose); setConfirmClose(false); }
-    }}>{confirmClose.deleteTemplate ? 'Удалить шаблон' : confirmClose === true ? 'Отказаться и закрыть' : 'Отказаться и перейти'}</button></div></div>}
+    }}>{confirmClose.reset ? 'Сбросить правки' : confirmClose.deleteTemplate ? 'Удалить шаблон' : confirmClose === true ? 'Отказаться и закрыть' : 'Отказаться и перейти'}</button></div></div>}
     {failure && <div className="GridEditor__veil GridEditor__failure"><div role="alertdialog" aria-modal="true" aria-label="Ошибка редактора grid"><strong>{failure.title}</strong><p>{failure.message}</p>{!!issues.length && <button onClick={() => showIssue(issues[0])}>Показать ошибку на карте</button>}<button className="primary" autoFocus onClick={() => setFailure(null)}>Понятно</button></div></div>}
   </div>;
 };

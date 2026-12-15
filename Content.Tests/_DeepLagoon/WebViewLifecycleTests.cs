@@ -13,10 +13,11 @@ public sealed class WebViewLifecycleTests
     {
         var previous = new TguiData().String("name", "One").String("image", new string('a', 10000)).Bool("old", true);
         var current = new TguiData().String("name", "Two").String("image", new string('a', 10000));
-        using var delta = JsonDocument.Parse(current.ChangesFrom(previous).ToString());
-        Assert.That(delta.RootElement.EnumerateObject().Count(), Is.EqualTo(1));
-        Assert.That(delta.RootElement.GetProperty("name").GetString(), Is.EqualTo("Two"));
-        Assert.That(current.RemovedSince(previous), Is.EqualTo("[\"old\"]"));
+        using var patch = JsonDocument.Parse(current.PatchFrom(previous)!);
+        var delta = patch.RootElement.GetProperty("data");
+        Assert.That(delta.EnumerateObject().Count(), Is.EqualTo(1));
+        Assert.That(delta.GetProperty("name").GetString(), Is.EqualTo("Two"));
+        Assert.That(patch.RootElement.GetProperty("removedData").GetRawText(), Is.EqualTo("[\"old\"]"));
         Assert.That(current.SelectFields(new System.Collections.Generic.HashSet<string> { "image" }).ToString(), Does.Not.Contain("name"));
     }
 

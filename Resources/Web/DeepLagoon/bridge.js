@@ -36,12 +36,23 @@
     };
     image.src = url;
   });
+  let transferSequence = 0;
   const legacyTransmit = async (type, payload) => {
     if (payload.length <= 6000) { await transmit(type, payload); return; }
-    const count = Math.ceil(payload.length / 2000);
-    for (let index = 0; index < count; index++) {
-      await transmit('bridge/chunk', JSON.stringify({ messageType: type, index, count,
-        text: payload.slice(index * 2000, (index + 1) * 2000) }));
+    // A transfer ID keeps even identical middle parts distinct in the image cache.
+    const transfer = page + '-' + transferSequence++;
+    const parts = [];
+    for (let start = 0; start < payload.length;) {
+      let end = Math.min(start + 2000, payload.length);
+      // The C# JSON reader validates Unicode in each envelope separately.
+      const last = payload.charCodeAt(end - 1);
+      if (end < payload.length && last >= 0xd800 && last <= 0xdbff) end--;
+      parts.push(payload.slice(start, end));
+      start = end;
+    }
+    for (let index = 0; index < parts.length; index++) {
+      await transmit('bridge/chunk', JSON.stringify({ transfer, messageType: type, index,
+        count: parts.length, text: parts[index] }));
     }
   };
   const encodePayload = payload => JSON.stringify({ ...payload, _sequence: sequence++, _page: page });
@@ -62,11 +73,7 @@
         await transmit(message.type, payload);
         return;
       }
-      const count = Math.ceil(payload.length / 2000);
-      for (let index = 0; index < count; index++) {
-        await transmit('bridge/chunk', JSON.stringify({ messageType: message.type, index, count,
-          text: payload.slice(index * 2000, (index + 1) * 2000) }));
-      }
+      await legacyTransmit(message.type, payload);
     }).catch(error => {
       console.error(error);
       if (message.type !== 'log') sendLog('warn', 'bridge', 'dropped ' + message.type + ': refused');

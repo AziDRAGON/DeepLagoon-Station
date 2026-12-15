@@ -31,6 +31,11 @@ catalog.push({ id: 'FixtureTable', name: 'Проверочный стол', kind
 for(const profile of routeProfiles)for(const id of routePrototypes(profile))catalog.push({id,name:id,kind:'entity',category:'entity',visibilityLayer:profile.kind,anchored:true,images:[{url:decal}]});
 const defaults = { rotation: 0, color: '#ffffff', z: 0, cleanable: false, anchored: false, variant: 0, flags: 0, mirror: 0 };
 const large = new URLSearchParams(location.search).has('large');
+// Catalog-only decals must not arrive with the initial scene definition list.
+const searchCatalog = large ? catalog.concat(Array.from({ length: 960 }, (_, i) => ({
+  id: 'ColdDecal' + i, name: 'ColdDecal' + i, kind: 'decal', category: 'decal',
+  images: [{ url: svg('<rect width="32" height="32" fill="rgb(' + (i % 255) + ',32,64)"/>') }],
+}))) : catalog;
 const fail = new URLSearchParams(location.search).has('fail');
 const items = [];
 let upload = null, previewUpload = null;
@@ -78,7 +83,7 @@ function App() {
 
     if (fail && ['applyStart', 'download'].includes(action)) { setData(d => ({ ...d, status: 'Проверочный отказ сервера: карта была изменена другим маппером. Обновите grid.', success: false, resultVersion: Date.now() })); return; }
     if (action === 'routeVisuals') setData(d=>({...d,routeVisuals:catalog.filter(i=>payload.prototypes.includes(i.id))}));
-    if (action === 'search') { const entries = catalog.filter(i => (payload.category === 'all' || i.category === payload.category || payload.category === 'favorites' && data.favorites.some(f => f.id === i.id && f.kind === i.kind)) && (i.name.toLowerCase().includes(payload.query.toLowerCase()) || i.id.toLowerCase().includes(payload.query.toLowerCase()))); setData(d => ({ ...d, catalog: entries.slice(payload.page * 48, (payload.page + 1) * 48), catalogCount: entries.length, catalogPage: payload.page, catalogCategory: payload.category, catalogQuery: payload.query })); }
+    if (action === 'search') { const entries = searchCatalog.filter(i => (payload.category === 'all' || i.category === payload.category || payload.category === 'favorites' && data.favorites.some(f => f.id === i.id && f.kind === i.kind)) && (i.name.toLowerCase().includes(payload.query.toLowerCase()) || i.id.toLowerCase().includes(payload.query.toLowerCase()))); setData(d => ({ ...d, catalog: entries.slice(payload.page * payload.pageSize, (payload.page + 1) * payload.pageSize), catalogCount: entries.length, catalogPage: payload.page, catalogCategory: payload.category, catalogQuery: payload.query })); }
     if (action === 'favorite') setData(d => ({ ...d, favorites: d.favorites.some(f => f.kind === payload.kind && f.id === payload.id) ? d.favorites.filter(f => f.kind !== payload.kind || f.id !== payload.id) : [...d.favorites, payload] }));
     if (action === 'hotbarSet') setData(d => ({ ...d, hotbar: [...(d.hotbar || []).filter(entry => entry.slot !== payload.slot), ...(payload.id ? [payload] : [])] }));
     if (action === 'deleteTemplate') setData(d => ({ ...d, templates: d.templates.filter(t => t.id !== payload.id) }));

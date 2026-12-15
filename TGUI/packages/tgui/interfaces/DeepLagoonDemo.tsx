@@ -1,6 +1,6 @@
 import { useBackend } from '../backend';
 import { Button, Section } from '../components';
-import { Window } from '../layouts';
+import { Window } from '../layouts/Window';
 
 export const DeepLagoonDemo = () => {
   const { act, data } = useBackend<{ count: number }>();

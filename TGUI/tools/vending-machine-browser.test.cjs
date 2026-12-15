@@ -296,6 +296,8 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
     await page.getByText('Автомат пуст', { exact:true }).waitFor();
     // A new window gets a different wear pattern; plain data updates keep the current instance.
     await page.reload();await page.waitForFunction(() => window.__tguiAppBooted__);await publish(initial);
+    await page.waitForFunction(id => window.__sent.some(message =>
+      message.type === 'health/presented' && message.payload.presentation === id), presentation);
     await page.waitForFunction(() => document.querySelector('.VendingMachine__wear').style.backgroundImage.includes('data:image/svg+xml'));
     assert.notEqual(await page.locator('.VendingMachine__wear').evaluate(element=>element.style.backgroundImage),wearBeforeHover);
     assert.deepEqual(errors,[]);

@@ -183,8 +183,17 @@ const data = JSON.parse(fs.readFileSync(process.env.APARTMENT_EDITOR_SNAPSHOT ||
     await page.locator(`[data-place="${chair.id}"]`).click();
     await page.locator(`[data-cell="${free[1].x},${free[1].y}"]`).click();
     assert.equal(await page.locator('.ApartmentEditor__ghost:not(.hover)').count(), data.layout.length + 1);
-    const obstacle = data.scene.occupied.find(cell => !reserved.has(`${cell.x},${cell.y}`) && (cell.x !== data.arrivalX || cell.y !== data.arrivalY));
+    // A non-blocking chair may overlap a fixture. The arrival cell must always stay clear.
+    const restricted = new Set(data.scene.restricted.map(cell => `${cell.x},${cell.y}`));
+    const obstacle = data.scene.occupied.find(cell => !reserved.has(`${cell.x},${cell.y}`) &&
+      !restricted.has(`${cell.x},${cell.y}`) && (cell.x !== data.arrivalX || cell.y !== data.arrivalY) &&
+      data.scene.tiles.some(tile => tile.x === cell.x && tile.y === cell.y));
+    assert.ok(obstacle);
+    assert.ok(!chair.blocksMovement);
     await page.locator(`[data-cell="${obstacle.x},${obstacle.y}"]`).click();
+    assert.equal(await page.locator('.ApartmentEditor__ghost.invalid').count(), 0);
+    assert.equal(await page.locator('.ApartmentEditor footer .primary').isEnabled(), true);
+    await page.locator(`[data-cell="${data.arrivalX},${data.arrivalY}"]`).click();
     assert.equal(await page.locator('.ApartmentEditor__ghost.invalid').count(), 1);
     assert.equal(await page.locator('.ApartmentEditor footer .primary').isDisabled(), true);
     await page.getByRole('button', { name: 'Сбросить изменения', exact: true }).click();

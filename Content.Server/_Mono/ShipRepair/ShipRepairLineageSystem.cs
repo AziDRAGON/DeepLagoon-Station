@@ -70,6 +70,10 @@ public sealed partial class ShipRepairLineageSystem : EntitySystem
 
     public long Generation(Guid identity) => _generations.GetValueOrDefault(identity);
 
+    /// <summary>Call on the game thread before preparing a compensation snapshot off-thread.</summary>
+    public IReadOnlyDictionary<Guid, long>? SnapshotGenerations() =>
+        _store == null ? null : new Dictionary<Guid, long>(_generations);
+
     /// <summary>A legitimate prototype replacement during parking normalization preserves the same physical lineage.</summary>
     public void TransferOrigin(EntityUid old, EntityUid replacement)
     {

@@ -93,16 +93,31 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     assert.equal(await page.locator('.HairCarousel').count(), 1, 'Incremental colour update must preserve the static catalogue');
     await page.evaluate(() => window.DeepLagoonHealth.ping());
     await page.waitForFunction(() => window.__sent.some(m => m.type === 'health/pong'));
+    // The common text normalizer has already decoded entities. Keep literal names as text.
+    await publish({ ...state, mode: 'company', companyOptions: [{
+      id: 'one', name: 'Test company', descriptionHtml: '<span>First</span><br>&lt;Damien&gt; &amp; team',
+    }] });
+    const details = page.locator('.CharacterEditor__companies details');
+    await details.locator('summary').click();
+    assert.equal(await details.locator('div').first().textContent(), 'First\n<Damien> & team');
+    assert.equal(await details.locator('damien').count(), 0);
     await publish({ ...state, mode: 'jobs', departments: [{ id: 'med', name: 'Medical', jobs: [{ id: 'Doctor', name: 'Doctor', allowed: true, priority: 0 }] }], jobState: { Doctor: { allowed: true, priority: 3 } } });
     await page.getByText('Высокий', { exact: true }).waitFor();
     await page.evaluate(() => window.update(JSON.stringify({ type: 'update', payload: { data: { jobState: { Doctor: { allowed: true, priority: 0 } } } } })));
     await page.getByText('Никогда', { exact: true }).waitFor();
-    await publish({ ...state, mode: 'traits', traits: [{ id: 'A', name: 'Trait A', category: 'Traits', cost: 1 }, { id: 'B', name: 'Trait B', category: 'Traits', cost: 1 }], traitState: { A: { visible: false, selected: false }, B: { visible: true, selected: false } } });
-    await page.getByText('Trait B (1)', { exact: true }).waitFor();
-    assert.equal(await page.getByText('Trait A (1)', { exact: true }).count(), 0);
-    await page.evaluate(() => window.update(JSON.stringify({ type: 'update', payload: { data: { traitState: { A: { visible: true, selected: true }, B: { visible: false, selected: false } } } } })));
-    await page.getByText('Trait A (1)', { exact: true }).waitFor();
-    assert.equal(await page.getByText('Trait B (1)', { exact: true }).count(), 0);
+    await publish({ ...state, mode: 'traits', traitGroups: [{ id: 'speech', name: 'Speech' }],
+      traits: ['A', 'B'].map(id => ({ id, name: 'Trait ' + id, group: 'speech', points: 1 })),
+      traitState: { A: { available: false, selected: false }, B: { available: true, selected: false } } });
+    const traitList = page.getByRole('list', { name: 'Speech' });
+    await traitList.getByText('Trait B', { exact: true }).waitFor();
+    assert.equal(await traitList.getByText('Trait A', { exact: true }).count(), 0);
+    assert.equal(await traitList.getByText('+1', { exact: true }).count(), 1);
+    await page.evaluate(() => window.update(JSON.stringify({ type: 'update', payload: { data: {
+      traitState: { A: { available: true, selected: true }, B: { available: false, selected: false } },
+    } } })));
+    await traitList.getByText('Trait A', { exact: true }).waitFor();
+    assert.equal(await traitList.getByText('Trait B', { exact: true }).count(), 0);
+    assert.equal(await traitList.locator('[aria-label="Применена"]').count(), 1);
 
     await publish(state);
     const height = page.getByRole('slider', { name: 'Рост', exact: true });
@@ -128,10 +143,16 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     await page.evaluate(() => document.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true })));
     assert.equal(await page.evaluate(() => document.body.style.zoom), zoom, 'Embedded editor must not install page zoom');
 
-    const show = (name, data) => page.evaluate(({ name, data }) => window.update(JSON.stringify({ type: 'update', payload: {
-      replaceData: true, replaceStaticData: true, resetPartialData: true, static_data: {},
-      config: { interface: name, status: 2, window: { key: 'deeplagoon', fancy: false } }, data,
-    } })), { name, data });
+    let presentation = 0;
+    const show = async (name, data) => {
+      const current = ++presentation;
+      await page.evaluate(({ name, data, current }) => window.update(JSON.stringify({ type: 'update', payload: {
+        replaceData: true, replaceStaticData: true, resetPartialData: true, static_data: {},
+        config: { interface: name, presentation: current, status: 2, window: { key: 'deeplagoon', fancy: false } }, data,
+      } })), { name, data, current });
+      await page.waitForFunction(id => window.__sent.some(m =>
+        m.type === 'health/presented' && m.payload.presentation === id), current);
+    };
     const width = page.getByRole('slider', { name: 'Ширина', exact: true });
     const tall = await height.boundingBox(), wide = await width.boundingBox();
     assert.ok(tall.height > tall.width * 5 && wide.width > wide.height * 5, 'Height is vertical, width is horizontal');
@@ -156,16 +177,9 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     ];
     const selected = options.slice(0, 2).map((option, index) => ({ ...option, index, colors: [] }));
     await publish({ ...state, mode: 'markings', markingOptions: options, markings: selected });
-    await page.getByRole('navigation', { name: 'Категории торса, головы и особых деталей' }).waitFor();
+    await page.getByRole('region', { name: 'Выбор элементов' }).waitFor();
     assert.equal(await page.locator('.CharacterEditor__anatomyLower details > summary').filter({ hasText: /Торс|Голова/ }).count(), 0);
     assert.equal(await page.locator('.CharacterEditor__sizeSlider').count(), 0, 'Appearance overlay tab must not contain body size sliders');
-    const content = await page.locator('.CharacterEditor__categoryContent').boundingBox();
-    const navigation = await page.locator('.CharacterEditor__categoryNav').boundingBox();
-    assert.ok(navigation.x >= content.x + content.width, 'Category buttons sit to the right of their contents');
-    await page.getByRole('button', { name: 'Голова', exact: true }).click();
-    assert.equal(await page.locator('[data-marking-option=C]').count(), 1);
-    assert.equal(await page.locator('[data-marking-option=A]').count(), 0);
-    await page.getByRole('button', { name: 'Торс', exact: true }).click();
     await page.evaluate(() => {
       window.__moves = [];
       const animate = Element.prototype.animate;
@@ -191,6 +205,20 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     await page.evaluate(() => { window.__sent = []; });
     await row.click({ button: 'right' });
     await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/marking-remove' && m.payload.index === 1));
+    // Categories now live in the separate catalogue, the editor owns the selected rows.
+    await page.getByRole('button', { name: 'Каталог особенностей', exact: true }).click();
+    await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/catalog-open' && m.payload.kind === 'markings'));
+    await show('CharacterCatalog', { ...state, kind: 'markings', markingOptions: options, markings: selected });
+    const categories = page.getByRole('navigation', { name: 'Категории особенностей' });
+    await categories.waitFor();
+    assert.equal(await page.locator('[data-marking-option]').count(), 3);
+    const content = await page.locator('.CharacterEditor__catalogContent').boundingBox();
+    const navigation = await categories.boundingBox();
+    assert.ok(navigation.y + navigation.height <= content.y + 1, 'Category buttons sit above the current catalogue');
+    await categories.getByRole('button', { name: 'Голова', exact: true }).click();
+    assert.equal(await page.locator('[data-marking-option=C]').count(), 1);
+    assert.equal(await page.locator('[data-marking-option=A]').count(), 0);
+    await categories.getByRole('button', { name: 'Торс', exact: true }).click();
     await page.locator('[data-marking-option=A]').click();
     await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/marking-toggle' && m.payload.value === 'A'));
     await page.evaluate(() => window.update(JSON.stringify({ type: 'update', payload: { data: { markings: [] } } })));
@@ -198,10 +226,6 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     await page.evaluate(() => { window.__sent = []; });
     await page.locator('[data-marking-option=A]').click();
     await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/marking-toggle' && m.payload.value === 'A'));
-    await page.getByRole('button', { name: 'Все особенности в отдельном окне', exact: true }).click();
-    await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/catalog-open' && m.payload.kind === 'markings'));
-    await show('CharacterCatalog', { ...state, kind: 'markings', markingOptions: options, markings: selected });
-    assert.equal(await page.locator('[data-marking-option]').count(), 3);
     await page.setViewportSize({ width: 360, height: 600 });
     assert.ok(await page.locator('.CharacterEditor').evaluate(node => node.scrollWidth <= node.clientWidth + 1), 'Resized catalog must not overflow horizontally');
     await page.setViewportSize({ width: 1100, height: 760 });
@@ -235,6 +259,26 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     assert.equal(await page.locator('.HairCarousel').count(), 0);
     assert.deepEqual(errors, []);
 
+    // Keep the module in flight while an update arrives. Neither a blank page nor
+    // the previous interface can acknowledge the new presentation.
+    const demoModule = '**/tgui-DeepLagoonDemo.bundle.js';
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const requested = page.waitForRequest(demoModule, { timeout: 5000 });
+    await page.route(demoModule, async route => { await held; await route.continue(); });
+    const loaded = show('DeepLagoonDemo', { count: 1 });
+    await requested;
+    await page.evaluate(() => {
+      window.update(JSON.stringify({ type: 'update', payload: { data: { count: 42 } } }));
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    assert.equal(await page.evaluate(id => window.__sent.some(m =>
+      m.type === 'health/presented' && m.payload.presentation === id), presentation), false);
+    release();
+    await loaded;
+    assert.ok(await page.getByText('Value received from the server: 42', { exact: true }).isVisible());
+    await page.unroute(demoModule);
+
     await page.waitForTimeout(1050);
     await page.evaluate(() => {
       window.__sent = [];
@@ -252,7 +296,7 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     await publish(state);
     await page.getByRole('slider', { name: 'Рост', exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.__fetchBridgeRequests > 0), transport === 'fetch' || transport === 'post');
-    console.log(`PASS: production boot, native catalog actions and search, overlay toggle/context removal, animated ordering, category layout, slider placement, ${visibleIds.length} lazy icons, incremental catalogues, size/color throttle and release, repeated clicks, embedded zoom, composer reuse, bounded page logs, error fallback and reload`);
+    console.log(`PASS: production boot, native catalog actions and search, company text, overlay toggle/context removal, animated ordering, catalogue category layout, slider placement, ${visibleIds.length} lazy icons, incremental catalogues, size/color throttle and release, repeated clicks, embedded zoom, composer reuse, bounded page logs, error fallback and reload`);
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

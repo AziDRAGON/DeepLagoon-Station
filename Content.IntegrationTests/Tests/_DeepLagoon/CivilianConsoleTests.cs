@@ -58,7 +58,7 @@ public sealed class CivilianConsoleTests
                 Assert.That(one, Is.EqualTo(1)); Assert.That(five, Is.Zero); Assert.That(ten, Is.EqualTo(1));
             });
             points.Update(new PointDiskConsoleBoundUserInterfaceState(7000, 1200, 6000, 12000, false, true, false));
-            using var snapshot = JsonDocument.Parse((string)typeof(TguiPanel).GetField("_data", Private)!.GetValue(points.ConsoleHost.Panel)!);
+            using var snapshot = JsonDocument.Parse((string)typeof(TguiPanel).GetProperty("SnapshotJson", Private)!.GetValue(points.ConsoleHost.Panel)!);
             var entries = snapshot.RootElement.GetProperty("entries");
             Assert.That(entries[0].GetProperty("disabled").GetBoolean(), Is.True);
             Assert.That(entries[1].GetProperty("disabled").GetBoolean(), Is.False);

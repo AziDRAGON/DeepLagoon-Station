@@ -85,8 +85,7 @@ const createViteConfig = ({ entry, bundleName, globalName }) => {
       target: 'es2020',
       outDir: path.resolve(workspaceRoot, 'public'),
       emptyOutDir: false,
-      // Packaged res:// documents currently load one IIFE. CEF supports chunks;
-      // splitting requires corresponding resource loading and CSP changes.
+      // Chat stays a standalone IIFE. The interface build overrides the output format.
       chunkSizeWarningLimit: 3000,
       minify: mode === 'production' ? 'terser' : false,
       terserOptions: {

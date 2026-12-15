@@ -43,6 +43,7 @@ export class GridSceneCache {
   surfaceEpoch = 0;
   onSurfaceChange = null;
   prepared = null;
+  pendingChanges = null;
   detailWanted = new Set();
   stats = { rasterized: 0, composites: 0, blits: 0 };
 
@@ -96,16 +97,32 @@ export class GridSceneCache {
     return this.images.get(url);
   }
 
+  definition(key, visual) {
+    const signature = JSON.stringify([visual?.drawDepth, visual?.allowRotationMirror, visual?.noRotation,
+      visual?.snapCardinals, visual?.directionBias, visual?.pipeColor, visual?.images]);
+    if (this.definitions.get(key)?.signature !== signature)
+      this.definitions.set(key, { signature, revision: ++this.revision });
+    return this.definitions.get(key).revision;
+  }
+
   async prepare(index, layers, visuals, progress, cancelled) {
     const stopped = () => this.disposed || !this.active || cancelled();
-    if (this.prepared?.index === index && this.prepared.layers === layers && this.prepared.visuals === visuals) {
+    if (!this.pendingChanges && this.prepared?.index === index && this.prepared.layers === layers && this.prepared.visuals === visuals) {
       progress(null); this.invalidate(); return;
     }
-    if (index.previous && this.prepared && this.prepared.index.version === index.previous && this.prepared.layers === layers && this.prepared.visuals === visuals &&
+    const baseVersion = this.pendingChanges?.version || this.prepared?.index.version;
+    if (index.previous && this.prepared && baseVersion === index.previous &&
+        this.prepared.layers === layers && this.prepared.visuals === visuals &&
         await this.prepareChanged(index, layers, visuals, progress, stopped)) {
-      if (!stopped()) { this.clearTints(); this.prepared = { index, layers, visuals }; progress(null); this.invalidate(); }
+      if (!stopped()) {
+        this.pendingChanges = null;
+        this.clearTints(); this.prepared = { index, layers, visuals }; progress(null); this.invalidate();
+      }
       return;
     }
+    // A cancelled full pass can have replaced some chunks already.
+    this.pendingChanges = null;
+    this.prepared = null;
     const groups = new Map(), definitions = new Map(), urls = new Set();
     let processed = 0, deadline = performance.now() + 6;
     progress({ label: 'Подготовка элементов', done: 0, total: index.order.size });
@@ -115,13 +132,7 @@ export class GridSceneCache {
       const key = visualKey(item);
       const visual = visuals.get(key);
       if (visibleItem(item, layers, visual)) {
-        if (!definitions.has(key)) {
-          const signature = JSON.stringify([visual?.drawDepth, visual?.allowRotationMirror, visual?.noRotation,
-            visual?.snapCardinals, visual?.directionBias, visual?.pipeColor, visual?.images]);
-          if (this.definitions.get(key)?.signature !== signature)
-            this.definitions.set(key, { signature, revision: ++this.revision });
-          definitions.set(key, this.definitions.get(key).revision);
-        }
+        if (!definitions.has(key)) definitions.set(key, this.definition(key, visual));
         for (const { image } of spriteLayers(item, visual)) if (image.url) urls.add(image.url);
         for (const [x, y] of itemChunks(item, visual)) {
           const key = `${x}:${y}`;
@@ -190,19 +201,25 @@ export class GridSceneCache {
   }
 
   async prepareChanged(index, layers, visuals, progress, stopped) {
-    const dirty = new Map();
+    // A second edit may arrive during asynchronous PNG encoding. Carry the
+    // invalidated coordinates forward and collect their contents from the latest index.
+    const dirty = new Map(this.pendingChanges?.dirty);
     for (const { old, item } of index.changed) {
-      if (!visibleItem(item, layers, visuals.get(visualKey(item))) &&
-          !visibleItem(old, layers, visuals.get(visualKey(old)))) continue;
-      if (!this.definitions.has(visualKey(item))) return false;
-      for (const value of [old, item]) for (const [x, y] of itemChunks(value, visuals.get(visualKey(value))))
-        dirty.set(`${x}:${y}`, { x, y, items: [] });
+      for (const value of [old, item]) {
+        if (!value) continue;
+        const key = visualKey(value), visual = visuals.get(key);
+        if (!visibleItem(value, layers, visual)) continue;
+        if (!this.definitions.has(key)) this.definition(key, visual);
+        for (const [x, y] of itemChunks(value, visual)) dirty.set(`${x}:${y}`, { x, y });
+      }
     }
+    this.pendingChanges = { version: index.version, dirty };
     const overview = this.chunks.values().next().value?.overview;
     if (!overview || (this.chunks.size + dirty.size) * (CHUNK_CELLS * overview) ** 2 * 4 * 4 / 3 > 32 * 1024 * 1024) return false;
     let done = 0;
-    for (const [key, group] of dirty) {
+    for (const [key, position] of dirty) {
       if (stopped()) return true;
+      const group = { ...position, items: [] };
       const radius = index.radius || 2;
       for (let x = group.x * CHUNK_CELLS - radius; x < (group.x + 1) * CHUNK_CELLS + radius; x++)
         for (let y = group.y * CHUNK_CELLS - radius; y < (group.y + 1) * CHUNK_CELLS + radius; y++)
@@ -250,7 +267,6 @@ export class GridSceneCache {
         }
         const x=(layer.x-group.x*CHUNK_CELLS)*PIXELS, y=((group.y+1)*CHUNK_CELLS-layer.y)*PIXELS;
         context.save(); context.transform(layer.a,-layer.b,-layer.c,layer.d,x,y);
-        if (item.kind==='tile' && visual?.allowRotationMirror && (item.mirror&4)) context.scale(-1,1);
         context.drawImage(image,-layer.width*PIXELS/2,-layer.height*PIXELS/2,layer.width*PIXELS,layer.height*PIXELS);
         context.restore();
       }
@@ -337,6 +353,7 @@ export class GridSceneCache {
     this.disposed = true;
     this.releaseSurfaces();
     this.prepared = null;
+    this.pendingChanges = null;
     this.chunks.clear(); this.details.clear(); this.wanted.clear(); this.images.clear(); this.tints.clear(); this.definitions.clear();
   }
 }

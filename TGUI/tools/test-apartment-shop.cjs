@@ -14,7 +14,7 @@ const server = http.createServer((req, res) => {
       window.__windowId__='shop';window.__updateQueue__=[];window.update=m=>window.__updateQueue__.push(m);
       window.Byond={parseJson:v=>typeof v==='string'?JSON.parse(v):v,topic:v=>window.testTopic(v),winset:()=>{},
       winget:(_id,key)=>Promise.resolve(key==='size'?'1000,720':'0,0'),command:()=>{},loadCss:()=>{},loadJs:()=>{}};
-      </script><script src="/tgui.bundle.js"></script>`);
+      </script><script type="module" src="/tgui.bundle.js"></script>`);
     return;
   }
   const file = path.resolve(assets, '.' + req.url);

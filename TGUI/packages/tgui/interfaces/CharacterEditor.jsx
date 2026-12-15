@@ -426,7 +426,7 @@ export const CharacterEditor = () => {
     </>}
     {data.mode === 'company' && <Section title="Компания"><div className="CharacterEditor__companies">{(data.companyOptions||[]).map(company=><article key={company.id}>
       <header><strong>{company.name}</strong><Button selected={company.id===data.company} onClick={()=>act('company',{value:company.id})}>{company.id===data.company?'Выбрана':'Выбрать'}</Button></header>
-      <details><summary>Описание компании</summary>{company.image&&<img src={company.image} alt={company.name}/>}<div dangerouslySetInnerHTML={{__html:company.descriptionHtml||''}}/>
+      <details><summary>Описание компании</summary>{company.image&&<img src={company.image} alt={company.name}/>}<div style={{ whiteSpace: 'pre-wrap' }}>{company.descriptionHtml || ''}</div>
       <Button disabled={!company.wikiUrl} onClick={()=>act('company-wiki',{value:company.id})}>Страница компании на вики</Button>{!company.wikiUrl&&<small>Страница пока не добавлена.</small>}</details>
     </article>)}</div></Section>}
     </main>

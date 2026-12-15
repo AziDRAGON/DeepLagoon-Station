@@ -5,35 +5,39 @@ import { buildRoute, deleteRoutePoint, insertRoutePoint, installRouteDevice, mov
 
 const rotateAngle=rotation=>-rotation*Math.PI/180;
 const empty = () => ({nodes:[],edges:[],source:[],active:null});
-export function useGridEditorRoutes({token, act, items, area, nextId, commit, fail, locked, toCell, canvas, devices = []}) {
+export function useGridEditorRoutes({token, act, items, area, nextId, commit, fail, locked, toCell, canvas, layers, activate, isPanning, devices = []}) {
   const [graph,setGraph]=useState(empty), [profileId,setProfileId]=useState('hv');
+  const [creating, setCreating] = useState(false);
   const [visible,setVisible]=useState(true), [capped,setCapped]=useState(false), [vertical,setVertical]=useState(false);
   const [history,setHistory]=useState([]), [future,setFuture]=useState([]);
   const [networkColor,setNetworkColor]=useState('#ffffff');
   const [selectedDevices, setSelectedDevices] = useState({ gas: 'GasVentPump', disposal: 'DisposalUnit' });
   const drag=useRef(null), serial=useRef(0);
   const profile=routeProfiles.find(p=>p.id===profileId);
+  const editing = !!graph.nodes.length || !!graph.source.length;
+  const blocked = locked || layers[profile.kind] === false;
+  const selectedNode = graph.nodes.find(node => node.id === graph.active);
   const availableDevices = devices.filter(device => device.kind === profile.kind);
   const selectedDevice = availableDevices.find(device => device.id === selectedDevices[profile.kind]) || availableDevices[0];
-  useEffect(()=>{setGraph(empty());setHistory([]);setFuture([]);},[token]);
+  useEffect(()=>{reset();},[token]);
   useEffect(()=>{act('routeVisuals',{prototypes:[...routePrototypes(profile), ...(selectedDevice ? [selectedDevice.id] : []), ...(profile.disposal ? ['DisposalTrunk'] : [])]});},[profileId,token,selectedDevice?.id]);
   const save=()=>{setHistory(h=>[...h.slice(-49),graph]);setFuture([]);};
-  const reset=()=>{setGraph(empty());setHistory([]);setFuture([]);drag.current=null;};
+  const reset=()=>{setGraph(empty());setCreating(false);setHistory([]);setFuture([]);drag.current=null;};
   const edit=cell=>{
-    if(locked)return;
-    if(!graph.nodes.length&&!graph.source.length) {
-      const candidate=items.find(item=>Math.floor(item.x)===cell.x&&Math.floor(item.y)===cell.y&&routeProfile(item)?.id===profile.id)||items.find(item=>Math.floor(item.x)===cell.x&&Math.floor(item.y)===cell.y&&routeProfile(item));
-      const picked=candidate?routeProfile(candidate):profile;
-      const existing=readRoute(items,cell,picked);
-      if(existing)setProfileId(picked.id);
-      if(existing){save();setNetworkColor(existing.source[0]?.color?.slice(0,7)||'#ffffff');setGraph({...existing,originalCells:routeCells(existing),active:existing.nodes[0]?.id});return;}
+    if(blocked)return;
+    if(!editing && !creating) {
+      const existing = readRoute(items, cell, profile);
+      if (!existing) return;
+      save();setNetworkColor(existing.source[0]?.color?.slice(0,7)||'#ffffff');
+      setGraph({...existing,originalCells:routeCells(existing),active:existing.nodes[0]?.id});
+      return;
     }
+    setCreating(false);
     save();const id=`r${serial.current++}`;
     setGraph(g=>({...g,nodes:[...g.nodes,{...cell,id}],edges:g.active?[...g.edges,{id:`e${serial.current++}`,a:g.active,b:id,vertical}]:g.edges,active:id}));
   };
   const startDrag=(event,point)=>{
-    if (event.button === 1) { event.stopPropagation(); event.preventDefault(); install(point); return; }
-    if(locked||![0,2].includes(event.button))return;
+    if(blocked||isPanning()||![0,2].includes(event.button))return;
     event.stopPropagation();event.preventDefault();canvas.current.focus();
     const inserted=insertRoutePoint(graph,point,`r${serial.current++}`),id=inserted.id;
     if(event.button===2||event.shiftKey){removePoint(id,inserted.graph);return;}
@@ -70,19 +74,12 @@ export function useGridEditorRoutes({token, act, items, area, nextId, commit, fa
     try{const result=buildRoute(items,graph,profile,graph.source,nextId,capped);commit(result);reset();}
     catch(error){fail(error.message);}
   };
-  const install = cell => {
-    if (locked) return;
+  const install = () => {
+    if (blocked || !selectedNode || !selectedDevice) return;
     try {
-      let source = items, picked = profile;
-      if (graph.nodes.length || graph.source.length) source = buildRoute(items, graph, profile, graph.source, nextId, capped).items;
-      else {
-        const candidates = items.filter(item => Math.floor(item.x) === cell.x && Math.floor(item.y) === cell.y && routeProfile(item));
-        picked = routeProfile(candidates.find(item => routeProfile(item).id === profile.id) || candidates[0]) || profile;
-      }
-      const available = devices.filter(device => device.kind === picked.kind);
-      const device = available.find(device => device.id === selectedDevices[picked.kind]) || available[0];
-      const result = installRouteDevice(source, cell, picked, device, nextId);
-      commit(result); reset(); setProfileId(picked.id);
+      const source = buildRoute(items, graph, profile, graph.source, nextId, capped).items;
+      const result = installRouteDevice(source, selectedNode, profile, selectedDevice, nextId);
+      commit(result); reset();
     } catch (error) { fail(error.message); }
   };
   const paintNetwork=()=>{
@@ -99,19 +96,21 @@ export function useGridEditorRoutes({token, act, items, area, nextId, commit, fa
   };
   const cells=useMemo(()=>routeCells(graph),[graph]);
   const controls=<>
-    <label><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/>Показать сети поверх пола</label>
-    <GridEditorSelect aria-label="Режим трассы" value={profile.kind} disabled={locked||!!graph.nodes.length||!!graph.source.length}
+    <GridEditorSelect aria-label="Режим трассы" value={profile.kind} disabled={locked||editing}
       options={[{ value: 'wire', label: 'Провода' }, { value: 'gas', label: 'Газовые трубы' }, { value: 'disposal', label: 'Мусоросброс' }]}
-      onChange={kind=>setProfileId(routeProfiles.find(p=>p.kind===kind).id)} />
-    <GridEditorSelect title={profile.name} aria-label="Тип сети" value={profileId} disabled={locked||!!graph.nodes.length||!!graph.source.length}
+      onChange={kind=>{reset();setProfileId(routeProfiles.find(p=>p.kind===kind).id);}} />
+    <GridEditorSelect title={profile.name} aria-label="Тип сети" value={profileId} disabled={locked||editing}
       options={routeProfiles.filter(p=>p.kind===profile.kind).map(p=>({ value: p.id, label: p.name }))}
-      onChange={setProfileId} />
+      onChange={id=>{reset();setProfileId(id);}} />
+    {!editing && <button disabled={blocked} aria-pressed={creating} onClick={() => { activate(); setCreating(!creating); }}>Новая трасса</button>}
+    {creating && <small>Выберите первую клетку трассы.</small>}
     <label><input type="checkbox" checked={vertical} onChange={e=>setVertical(e.target.checked)}/>Новые участки сначала по вертикали</label>
     {profile.kind==='gas'&&<label><input type="checkbox" checked={capped} onChange={e=>setCapped(e.target.checked)}/>Закрытые концы труб</label>}
     {profile.kind !== 'wire' && <>
-      <label>Устройство на СКМ<GridEditorSelect aria-label="Устройство на СКМ" value={selectedDevice?.id || ''} disabled={locked || !availableDevices.length}
+      <label>Устройство<GridEditorSelect aria-label="Устройство" value={selectedDevice?.id || ''} disabled={locked || !availableDevices.length}
         options={availableDevices.map(device => ({value: device.id, label: device.name}))}
         onChange={id => setSelectedDevices(previous => ({...previous, [profile.kind]: id}))} /></label>
+      <button disabled={blocked || !selectedNode || !selectedDevice} onClick={install}>Установить на выбранном узле</button>
     </>}
     {(!!graph.nodes.length||!!graph.source.length)&&<>
       {profile.kind==='gas'&&!!graph.source.length&&<>
@@ -124,14 +123,15 @@ export function useGridEditorRoutes({token, act, items, area, nextId, commit, fa
       <button onClick={reset}>Отменить трассу · Esc</button>
     </>}
   </>;
-  return {graph,profile,cells,visible,controls,edit,install,startDrag,moveDrag,endDrag,split,finish,reset,removePoint,undo,
-    capped,previewItems:makeId=>buildRoute(items,graph,profile,graph.source,makeId,capped),canUndo:!!history.length,canRedo:!!future.length,editing:!!graph.nodes.length||!!graph.source.length,dragging:()=>!!drag.current};
+  return {graph,profile,cells,visible,setVisible,controls,edit,startDrag,moveDrag,endDrag,split,finish,reset,removePoint,undo,
+    capped,previewItems:makeId=>buildRoute(items,graph,profile,graph.source,makeId,capped),canUndo:!!history.length,canRedo:!!future.length,editing,dragging:()=>!!drag.current};
 }
 
 export const GridEditorNetworks=memo(({items,layers,area,view,cellSize})=>{
   const canvas=useRef(null);
   const networks=useMemo(()=>{
-    const entries=items.map(item=>({item,profile:routeProfile(item)})).filter(({profile})=>profile && layers[profile.kind] !== false);
+    const entries=items.map(item=>({item,profile:routeProfile(item)})).filter(({profile})=>profile &&
+      layers[profile.kind] !== false && (!layers.networkProfile || profile.id === layers.networkProfile));
     const keys=new Set(entries.map(({item,profile})=>`${profile.id}:${Math.floor(item.x)}:${Math.floor(item.y)}`));
     return entries.map(({item,profile})=>{
       let mask=pipePorts(item,profile);

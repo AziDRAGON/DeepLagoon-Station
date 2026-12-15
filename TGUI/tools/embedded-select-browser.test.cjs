@@ -5,7 +5,7 @@ const http = require('node:http');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const repo = path.resolve(__dirname, '../..');
 const root = path.join(repo, 'Resources/Web/DeepLagoon');
-const labels = Object.fromEntries(['interaction_panel.ftl', 'body-customization.ftl'].flatMap(file =>
+const labels = Object.fromEntries(['interaction_panel.ftl', 'interaction-settings.ftl', 'lustwish-equipment.ftl', 'body-customization.ftl'].flatMap(file =>
   [...fs.readFileSync(path.join(repo, 'Resources/Locale/ru-RU/_DeepLagoon', file), 'utf8')
     .matchAll(/^dl-interaction-panel-([\w-]+)\s*=\s*(.+)$/gm)].map(match => [match[1], match[2].trim()])));
 
@@ -53,7 +53,11 @@ for (const entry of fs.readdirSync(path.join(repo, 'TGUI/packages/tgui'), { recu
       bodyFeatures: [{ part: 'breasts', name: 'Грудь', visibility: 1 }], arousalCurrent: 0, arousalMaximum: 100 };
     await page.evaluate(data => window.update(JSON.stringify({ type: 'update', payload: { replaceData: true,
       config: { interface: 'InteractionPanel', status: 2, window: { key: 'select-regression', fancy: false } }, data } })), data);
-    await page.getByRole('button', { name: labels['tab-body'], exact: true }).click();
+    const openVisibility = async () => {
+      await page.getByRole('button', { name: labels['tab-settings'], exact: true }).click();
+      await page.getByRole('button', { name: labels['settings-visibility'], exact: true }).click();
+    };
+    await openVisibility();
     const combo = page.getByRole('combobox', { name: 'Грудь', exact: true });
     for (const width of [420, 360, 800]) {
       await page.setViewportSize({ width, height: 560 });
@@ -88,7 +92,7 @@ for (const entry of fs.readdirSync(path.join(repo, 'TGUI/packages/tgui'), { recu
     await combo.click();
     await page.getByRole('button', { name: labels['tab-actions'], exact: true }).click();
     assert.equal(await page.getByRole('listbox').count(), 0, 'Unmounted controls must remove their portals');
-    await page.getByRole('button', { name: labels['tab-body'], exact: true }).click();
+    await openVisibility();
     await combo.click(); await page.setViewportSize({ width: 360, height: 420 });
     await page.waitForFunction(() => !document.querySelector('[role=listbox]'));
     assert.deepEqual(errors, []);

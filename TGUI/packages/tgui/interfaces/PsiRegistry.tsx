@@ -8,7 +8,8 @@ import {
   Section,
   Stack,
 } from '../components';
-import { Layout, Window } from '../layouts';
+import { Layout } from '../layouts/Layout';
+import { Window } from '../layouts/Window';
 
 type PsiRegistryRecord = {
   key: number;

@@ -9,19 +9,26 @@ import { Icon, Stack } from './components';
 import { KitchenSink } from './debug';
 import { selectDebug } from './debug/selectors';
 import { IS_DEVELOPMENT } from './env';
-import { Window } from './layouts';
+import { Window } from './layouts/Window';
+import { ArtStudio } from './interfaces/ArtStudio';
+import { ArtTablet } from './interfaces/ArtTablet';
 
 const interfaceModules = import.meta.glob(
   [
     './interfaces/**/*.{js,jsx,tsx}',
+    // Tablet and its editor must work on the standalone single-script HTTP route.
+    '!./interfaces/ArtTablet.jsx',
+    '!./interfaces/ArtStudio.jsx',
+    '!./interfaces/ArtStudioColorPalette.jsx',
+    '!./interfaces/useArtDraft.js',
     // Jest test files must never be bundled: a top-level describe() would
     // crash the whole bundle at boot.
     '!./interfaces/**/*.{test,spec}.{js,jsx,tsx}',
     '!./interfaces/**/__tests__/**',
   ],
-  { eager: true },
 );
-const loggedMissingExports = new Set();
+// A stable component identity keeps local form state and focus across updates.
+const routes = new Map([['ArtStudio', ArtStudio], ['ArtTablet', ArtTablet]]);
 
 const routingError = (type, name) => () => {
   return (
@@ -83,7 +90,7 @@ const resolveInterfaceComponent = (esModule, name) => {
   return null;
 };
 
-export const getRoutedComponent = store => {
+export const getRoutedComponent = (store, onLoaded) => {
   const state = store.getState();
   const { suspended, config } = selectBackend(state);
   if (suspended) {
@@ -100,6 +107,7 @@ export const getRoutedComponent = store => {
     }
   }
   const name = config?.interface;
+  if (routes.has(name)) return routes.get(name);
   const interfacePathCandidates = [
     `./interfaces/${name}.tsx`,
     `./interfaces/${name}.js`,
@@ -108,21 +116,25 @@ export const getRoutedComponent = store => {
     `./interfaces/${name}/index.js`,
     `./interfaces/${name}/index.jsx`,
   ];
-  const esModule = interfacePathCandidates
+  const load = interfacePathCandidates
     .map(path => interfaceModules[path])
     .find(Boolean);
-  if (!esModule) {
-    return routingError('notFound', name);
-  }
-  const Component = resolveInterfaceComponent(esModule, name);
-  if (!Component) {
-    if (IS_DEVELOPMENT && !loggedMissingExports.has(name)) {
-      loggedMissingExports.add(name);
-      console.error(`Interface ${name} is missing an export.`, {
-        exports: Object.keys(esModule),
-      });
+  if (!load) return routingError('notFound', name);
+  // Don't commit a Suspense fallback. It can delay the first paint by 300ms.
+  // Redux continues accepting updates while this route is loading.
+  routes.set(name, null);
+  load().then(esModule => {
+    const Component = resolveInterfaceComponent(esModule, name);
+    if (!Component && IS_DEVELOPMENT) {
+      console.error(`Interface ${name} is missing an export.`, { exports: Object.keys(esModule) });
     }
-    return routingError('missingExport', name);
-  }
-  return Component;
+    routes.set(name, Component || routingError('missingExport', name));
+  }, error => {
+    // Surface the failure in the usual error boundary, including its reload button.
+    routes.set(name, () => { throw error; });
+  }).then(() => {
+    const latest = selectBackend(store.getState());
+    if (!latest.suspended && latest.config?.interface === name) onLoaded();
+  });
+  return null;
 };

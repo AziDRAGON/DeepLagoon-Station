@@ -91,8 +91,7 @@ public sealed partial class GridEditorSystem : EntitySystem
             _ => null
         };
         if (code == null || args.Alt || args.Control && code is not ("KeyZ" or "KeyY" or "KeyC" or "KeyV" or "KeyS")) return;
-        // Native CEF paste carries clipboard images. The editor handles its paste event,
-        // falling back to its internal building clipboard if no image is present.
+        // Let CEF dispatch the native key and paste events for clipboard images.
         if (args.Control && code == "KeyV") return;
         args.Handle();
         if (type == KeyEventType.Repeat && !code.StartsWith("Arrow", StringComparison.Ordinal)) return;
@@ -127,7 +126,12 @@ public sealed partial class GridEditorSystem : EntitySystem
     {
         if (_window?.Panel.Web.IsReady != true || _tab.State is not { } ev) return;
         var visuals = ev.Items.Concat(_tab.RecoveryEdits.Values).Where(i => i.Kind != "remove").Select(i => (i.Kind, i.Prototype))
-            .Append(("tile", "Plating")).Distinct().Select(i => Visual(i.Item1, i.Item2));
+            // A reflected or rotated cutout can be the first tile of its orientation on this grid.
+            .Concat(_prototypes.EnumeratePrototypes<ContentTileDefinition>()
+                .Where(tile => !tile.Abstract && (tile.ID == "DLPlatingDiagonal" ||
+                    tile.ID.StartsWith("Plating", StringComparison.Ordinal) || tile.ID.StartsWith("Lattice", StringComparison.Ordinal)))
+                .Select(tile => ("tile", tile.ID)))
+            .Distinct().Select(i => Visual(i.Item1, i.Item2));
         var header = EnvironmentData(_tab.EnvironmentState)
             .String("grid", ev.Grid.ToString()).String("token", ev.Token.ToString()).String("sourcePath", ev.SourcePath)
             .Number("gridNameMaxLength", GridEditorNameRequest.MaxLength)
@@ -138,6 +142,8 @@ public sealed partial class GridEditorSystem : EntitySystem
             .Number("previewGeneration", _tab.PreviewGeneration).Number("snapshotPatchVersion", _tab.PatchVersion)
             .Number("lastAppliedVersion", _tab.LastAppliedVersion).Bool("initialized", ev.Initialized).Bool("copySupported", true)
             .Array("routeDevices", RouteDevices()).Array("visuals", visuals);
+        if (_tab.Camera is { } camera)
+            header.Object("camera", new TguiData().Number("x", camera.X).Number("y", camera.Y).Number("zoom", camera.Zoom));
         var recovery = new TguiData().Array("edits", builder => GridEditorJson.AppendItems(builder, _tab.RecoveryEdits.Values))
             .Object("expansion", new TguiData().Number("left", _tab.RecoveryExpansion.Left).Number("right", _tab.RecoveryExpansion.Right)
                 .Number("bottom", _tab.RecoveryExpansion.Bottom).Number("top", _tab.RecoveryExpansion.Top)).ToString();
@@ -298,10 +304,10 @@ public sealed partial class GridEditorSystem : EntitySystem
         return data;
     }
 
-    private void Search(string query, string category, int page)
+    private void Search(string query, string category, int page, int pageSize)
     {
         if (_window == null) return;
-        _tab.SearchQuery = query; _tab.SearchCategory = category;
+        pageSize = pageSize is > 0 and <= 48 ? pageSize : 48;
         _catalog ??= _prototypes.EnumeratePrototypes<EntityPrototype>().Where(p => !p.Abstract && !p.HideSpawnMenu)
             .Select(p => new Entry(p.ID, "entity", p.TryGetComponent<TagComponent>(out var tag) && _tags.HasTag(tag, "Wall") ? "wall" : "entity",
                 p.Name, p.Components.ContainsKey("Anchorable") ||
@@ -312,16 +318,14 @@ public sealed partial class GridEditorSystem : EntitySystem
             .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         var result = _catalog.Where(p => (category == "all" || p.Category == category || category == "favorites" && _favorites.ContainsKey(p.Kind + ":" + p.Id)) &&
             (p.Id.Contains(query, StringComparison.OrdinalIgnoreCase) || p.Name.Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
-        page = Math.Clamp(page, 0, Math.Max(0, (result.Count - 1) / 48));
-        _tab.SearchPage = page;
+        page = Math.Clamp(page, 0, Math.Max(0, (result.Count - 1) / pageSize));
         SendTabUpdate(new TguiData().Object("data", new TguiData().Number("catalogCount", result.Count)
-            .String("catalogQuery", query).String("catalogCategory", category).Number("catalogPage", page).Array("catalog", result.Skip(page * 48).Take(48).Select(p =>
+            .String("catalogQuery", query).String("catalogCategory", category).Number("catalogPage", page).Array("catalog", result.Skip(page * pageSize).Take(pageSize).Select(p =>
                 Visual(p.Kind, p.Id).String("name", p.Name).String("category", p.Category).Bool("anchored", p.Anchored)))).ToString());
     }
 
     private void Action(string action, string payload)
     {
-        if (action == "copySelection") { IoCManager.Resolve<Robust.Client.UserInterface.IClipboardManager>().SetText("DeepLagoon grid editor selection"); return; }
         if (action == "referenceImport") { ImportReference(); return; }
         if (action == "close") { if (_tab.State is { } state) CloseTab(state.Token, true); return; }
         if (action == "focus") { _window?.Panel.Web.FocusTextInput(); return; }
@@ -385,7 +389,8 @@ public sealed partial class GridEditorSystem : EntitySystem
                 var query = Field(root, "query");
                 if (query.Length > 100) return;
                 int.TryParse(Field(root, "page"), out var page);
-                Search(query, Field(root, "category", "all"), page);
+                int.TryParse(Field(root, "pageSize"), out var pageSize);
+                Search(query, Field(root, "category", "all"), page, pageSize);
                 return;
             }
             if (action == "applyStart")

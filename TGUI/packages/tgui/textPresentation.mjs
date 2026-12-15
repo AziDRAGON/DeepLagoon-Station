@@ -8,6 +8,7 @@ const htmlTags = new Set(('html head body title meta link style script template 
   'form input button select option textarea label section article header footer main nav aside figure figcaption details summary svg path').split(' '));
 
 export function displayText(value) {
+  if (!value.includes('[') && !value.includes('<') && !value.includes('&')) return value;
   let text = value.replace(/\[bullet\s*\/?\]/gi, '• ').replace(/\[br\s*\/?\]/gi, '\n').replace(gameTag, '');
   if (!htmlSyntax.test(text)) return text;
   // DOMParser creates an inert document. Only its text is copied, never any nodes or attributes.
@@ -28,12 +29,22 @@ export function displayData(value, key = '') {
   if (rawFields.has(key)) return value;
   if (typeof value === 'string') return displayText(value);
   if (!value || typeof value !== 'object') return value;
-  let changed = false;
-  const result = Array.isArray(value) ? [] : {};
+  let result = value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const next = displayData(value[i]);
+      if (next === value[i]) continue;
+      if (result === value) result = value.slice();
+      result[i] = next;
+    }
+    return result;
+  }
   for (const name of Object.keys(value)) {
     const next = displayData(value[name], name);
+    if (next === value[name]) continue;
+    // Copy only changed branches. Object spread keeps JSON keys as own data properties.
+    if (result === value) result = { ...value };
     result[name] = next;
-    changed ||= next !== value[name];
   }
-  return changed ? result : value;
+  return result;
 }

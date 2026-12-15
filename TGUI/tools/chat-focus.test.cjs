@@ -235,6 +235,29 @@ test('large Cyrillic settings are transmitted in bounded ordered chunks', async 
   assert.equal(JSON.parse(page.messages.map(message => message.text).join('')).value, value);
 });
 
+test('image transfers distinguish repeated content and preserve complete Unicode scalars per part', async () => {
+  const page = createPage('interface.html');
+  const value = 'a'.repeat(1999 - '{"value":"'.length) + '🙂' + 'x'.repeat(5600);
+  const send = async () => {
+    const start = page.messages.length;
+    await page.topic({ type: 'act/save', payload: { value } });
+    const parts = page.messages.slice(start);
+    assert.ok(parts.length > 2);
+    for (const [index, part] of parts.entries()) {
+      assert.equal(part.type, 'bridge/chunk');
+      assert.equal(part.index, index);
+      assert.equal(part.count, parts.length);
+      assert.ok(part.transfer && part.transfer.length <= 64);
+      assert.equal(part.transfer, parts[0].transfer);
+      assert.ok(part.text.length <= 2000);
+      assert.doesNotThrow(() => encodeURIComponent(part.text));
+    }
+    assert.equal(JSON.parse(parts.map(part => part.text).join('')).value, value);
+    return parts[0].transfer;
+  };
+  assert.notEqual(await send(), await send());
+});
+
 test('health ping only succeeds after the application has booted', async () => {
   const page = createPage('interface.html');
   await page.ping(false);

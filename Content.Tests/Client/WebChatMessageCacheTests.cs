@@ -11,6 +11,26 @@ namespace Content.Tests.Client;
 public sealed class WebChatMessageCacheTests
 {
     [Test]
+    public void HistoryComparesOrderedPayloadsAndForcesReplayAfterLiveMessagesOrReload()
+    {
+        var cache = new WebChatMessageCache();
+        var a = new ChatMessage(ChatChannel.Local, "a", "a", NetEntity.Invalid, null);
+        var b = new ChatMessage(ChatChannel.Local, "b", "b", NetEntity.Invalid, null);
+        var history = new[] { a, b };
+        var first = cache.HistoryUpdate(history, false);
+        Assert.That(first, Is.EqualTo($"[{cache.GetPayload(a)},{cache.GetPayload(b)}]"));
+        Assert.That(cache.HistoryUpdate(history, false), Is.Null);
+        Assert.That(cache.HistoryUpdate(history, true), Is.EqualTo(first));
+        cache.InvalidateHistory();
+        Assert.That(cache.HistoryUpdate(history, false), Is.EqualTo(first));
+        a.WrappedMessage = "changed";
+        Assert.That(cache.HistoryUpdate(history, false), Does.Contain("changed"));
+        Assert.That(cache.HistoryUpdate(new[] { b, a }, false), Is.EqualTo($"[{cache.GetPayload(b)},{cache.GetPayload(a)}]"));
+        Assert.That(cache.HistoryUpdate(Array.Empty<ChatMessage>(), false), Is.EqualTo("[]"));
+        Assert.That(cache.HistoryUpdate(Array.Empty<ChatMessage>(), false), Is.Null);
+    }
+
+    [Test]
     public void HistoryReusesFormattedPayloadAndInvalidatesChangedMessageFields()
     {
         var cache = new WebChatMessageCache();

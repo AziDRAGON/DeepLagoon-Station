@@ -32,7 +32,7 @@ const resources = path.resolve(__dirname, '../../Resources/Web/DeepLagoon');
       balance: 'Баланс', spot: 'Курс', average: 'Средний курс', chance: 'Шанс', cost: 'Только при успехе',
       remaining: 'До попытки', produced: 'Выдано', bind: 'Подключить', stop: 'Отключить', refresh: 'Обновить' };
     const data = { labels, bound: false, powered: true, busy: false, canControl: false,
-      coins: 10, produced: 0, remaining: 600, spot: '20000', average: '20000', chance: '25%', balance: '30', address: 'ABC123' };
+      asset: 'GOI', reward: 'TC', coins: 10, produced: 0, remaining: 600, spot: '20000', average: '20000', chance: '25%', balance: '30', address: 'ABC123' };
     const publish = () => page.evaluate(data => window.update(JSON.stringify({ type: 'update', payload: {
       replaceData: true, replaceStaticData: true, resetPartialData: true,
       config: { interface: 'CryptoConverter', title: 'GOI → TC', status: 2, window: { key: 'deeplagoon', fancy: false } }, static_data: {}, data,

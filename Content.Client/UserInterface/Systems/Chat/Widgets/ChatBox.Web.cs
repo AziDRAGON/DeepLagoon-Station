@@ -15,7 +15,6 @@ public partial class ChatBox
     private IClientPreferencesManager? _webPreferences;
     private float _emoteRefresh;
     private string _lastEmoteState = "";
-    private string? _lastWebHistoryPayload;
     private readonly WebChatMessageCache _webPayloads = new();
     private string? _cachedWebSettingsSource;
     private ChatTabsSettings? _cachedWebSettings;
@@ -48,7 +47,8 @@ public partial class ChatBox
                 HandleEmoteShortcut(type, payload);
                 return;
             }
-            if (type != "panel/state_set" || payload.Length > 32768 || _webPreferences.Preferences == null)
+            if (type != "panel/state_set" || _webPreferences.Preferences == null ||
+                !TguiActionData.TryParse(payload, out _, TguiChunkAssembler.MaxSettingsLength))
                 return;
             var settings = ChatTabsSettings.Deserialize(_webPreferences.Preferences.ChatPanelSettings) ?? new();
             if (settings.Tabs.Count == 0)
@@ -143,7 +143,7 @@ public partial class ChatBox
         if (_useVanillaChat || _webChat?.IsReady != true || _repopulatingWeb || message.HideChat)
             return;
         _webChat.Send("chat/message", _webPayloads.GetPayload(message));
-        _lastWebHistoryPayload = null;
+        _webPayloads.InvalidateHistory();
     }
 
     private void PublishWebHistory(bool force = false)
@@ -153,10 +153,8 @@ public partial class ChatBox
         for (var i = _controller.History.Count - 1; i >= 0 && messages.Count < 2500; i--)
             if (!_controller.History[i].Msg.HideChat) messages.Add(_controller.History[i].Msg);
         messages.Reverse();
-        _webPayloads.Retain(messages);
-        var payload = "[" + string.Join(',', messages.Select(_webPayloads.GetPayload)) + "]";
-        if (!force && payload == _lastWebHistoryPayload) return;
-        _lastWebHistoryPayload = payload;
+        var payload = _webPayloads.HistoryUpdate(messages, force);
+        if (payload == null) return;
         // Replace messages in the existing document. Reloading it flashes the
         // lobby panel, restarts CEF work and loses open menus/drafts.
         _webChat.Send("chat/replace", payload);

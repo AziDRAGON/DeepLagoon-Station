@@ -11,7 +11,7 @@ const graph=(nodes,edges)=>({nodes:nodes.map(([x,y],i)=>({id:String(i),x,y})),ed
 let serial=0;const nextId=()=>`new_${serial++}`;
 const floors=[];for(let x=-5;x<8;x++)for(let y=-5;y<8;y++)floors.push(floor(x,y));
 
-test('middle-click gas device follows the edited layer and a real inward-facing port in all rotations', () => {
+test('gas device follows the edited layer and a real inward-facing port in all rotations', () => {
   for (let layer = 0; layer < 3; layer++) for (let turn = 0; turn < 4; turn++) {
     const profile = routeProfiles.find(p => p.id === `gas${layer}`);
     const vectors = [[0,-1],[1,0],[0,1],[-1,0]], [dx,dy] = vectors[turn];
@@ -51,7 +51,7 @@ test('device compatibility includes live machinery ports without crossing layers
   assert.equal(installed.rotation,180);assert.equal(installed.gasPorts,2);
 });
 
-test('disposal middle-click replaces an endpoint with a matching trunk and the selected mail variant', () => {
+test('disposal installation replaces an endpoint with a matching trunk and the selected mail variant', () => {
   const disposal = routeProfiles.find(p=>p.disposal);
   const items=[...floors,{id:'end',kind:'entity',prototype:'DisposalPipe',x:.5,y:.5,rotation:0},
     {id:'neighbor',kind:'entity',prototype:'DisposalPipe',x:.5,y:-.5,rotation:0}];

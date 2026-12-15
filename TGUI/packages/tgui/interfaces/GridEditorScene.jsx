@@ -93,7 +93,6 @@ export const GridEditorSelection = memo(({ active = true, items, area, layers, v
           const width=layer.image.native?layer.width*cellSize:image.width*scale;
           const height=layer.image.native?layer.height*cellSize:image.height*scale;
           context.save();context.transform(layer.a,-layer.b,-layer.c,layer.d,x,y);
-          if(item.kind==='tile'&&visual?.allowRotationMirror&&(item.mirror&4))context.scale(-1,1);
           context.drawImage(image,-width/2,-height/2,width,height);context.restore();
         }
       }

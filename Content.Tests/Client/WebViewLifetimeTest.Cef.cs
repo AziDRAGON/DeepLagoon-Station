@@ -68,6 +68,49 @@ public sealed partial class WebViewLifetimeTest
         }
         try
         {
+            // Optional production-bundle check, in the same process as the native lifetime test.
+            // CEF can be initialized only once. Exercise res://, not an HTTP substitute.
+            if (Environment.GetEnvironmentVariable("DEEPLAGOON_CEF_WEB_ROOT") is { Length: > 0 } webRoot)
+            {
+                var resources = new PackagedTguiResources(webRoot);
+                CefRuntime.RegisterSchemeHandlerFactory("res", "deeplagoon", resources);
+                var elapsed = new List<long>();
+                for (var i = 0; i < 8; i++)
+                {
+                    resources.Requests.Clear();
+                    var client = new SmokeClient(live);
+                    var info = CefWindowInfo.Create();
+                    info.SetAsWindowless(IntPtr.Zero, false);
+                    var watch = Stopwatch.StartNew();
+                    var browser = CefBrowserHost.CreateBrowserSync(info, client,
+                        new CefBrowserSettings { WindowlessFrameRate = 60 }, "res://deeplagoon/Web/DeepLagoon/interface.html");
+                    clients.Add(client);
+                    native.Add(browser);
+                    void WaitFor(string message)
+                    {
+                        while (!resources.Requests.Contains(message) && watch.ElapsedMilliseconds < 10000) Pump(5);
+                        Assert.That(resources.Requests, Does.Contain(message), string.Join(", ", resources.Requests));
+                    }
+                    WaitFor("ready");
+                    browser.GetMainFrame().ExecuteJavaScript(
+                        """window.update(JSON.stringify({type:"update",payload:{replaceData:true,config:{interface:"DeepLagoonDemo",presentation:1,status:2,window:{key:"test",fancy:false}},data:{count:42}}}));""", "", 1);
+                    WaitFor("health/presented");
+                    if (i > 0) elapsed.Add(watch.ElapsedMilliseconds);
+                    browser.GetMainFrame().ExecuteJavaScript(
+                        """if(document.body.textContent.includes("Value received from the server: 42")) Byond.topic({type:"act/rendered"});""", "", 1);
+                    WaitFor("act/rendered");
+                    Assert.That(resources.Requests, Does.Not.Contain("health/error"));
+                    browser.GetHost().CloseBrowser(true);
+                    while (live.Count > 0 && watch.ElapsedMilliseconds < 12000) Pump(5);
+                    Assert.That(live, Is.Empty);
+                    browser.Dispose();
+                    native.Clear();
+                    clients.Clear();
+                }
+                TestContext.Out.WriteLine("CEF create-to-presented ms: " + string.Join(", ", elapsed));
+                File.WriteAllText(Path.Combine(output, "tgui-times.json"), JsonSerializer.Serialize(elapsed));
+            }
+
             _configureBrowser = proxy =>
             {
                 CefBrowser browser = null;
@@ -122,6 +165,40 @@ public sealed partial class WebViewLifetimeTest
             _configureBrowser = null;
             CloseAll();
             CefRuntime.Shutdown();
+        }
+    }
+
+    private sealed class PackagedTguiResources(string root) : CefSchemeHandlerFactory
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Requests = new();
+        private readonly Dictionary<string, string> _files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .ToDictionary(file => "/Web/DeepLagoon/" + Path.GetRelativePath(root, file).Replace('\\', '/'));
+        private static readonly Type StreamResult = typeof(WebViewControl).Assembly.GetType(
+            "Robust.Client.WebView.Cef.RequestResultStream", true)!;
+
+        protected override CefResourceHandler Create(CefBrowser browser, CefFrame frame, string schemeName, CefRequest request)
+        {
+            var url = new Uri(request.Url);
+            if (url.AbsolutePath == "/Web/DeepLagoon/bridge")
+            {
+                Requests.Enqueue(Uri.UnescapeDataString(url.Query[1..].Split('&')[0]));
+                return Serve(new MemoryStream(Convert.FromBase64String(
+                    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")), "image/gif");
+            }
+            Requests.Enqueue(url.AbsolutePath);
+            if (!_files.TryGetValue(url.AbsolutePath, out var file)) return null;
+            var mime = Path.GetExtension(file) switch
+            {
+                ".html" => "text/html", ".js" => "text/javascript", ".css" => "text/css",
+                ".ttf" => "font/ttf", ".woff2" => "font/woff2", _ => "application/octet-stream",
+            };
+            return Serve(File.OpenRead(file), mime);
+        }
+
+        private static CefResourceHandler Serve(Stream stream, string mime)
+        {
+            var result = Activator.CreateInstance(StreamResult, stream, mime, System.Net.HttpStatusCode.OK);
+            return (CefResourceHandler) StreamResult.GetMethod("MakeHandler")!.Invoke(result, null)!;
         }
     }
 

@@ -4,7 +4,8 @@ import { useBackend } from '../backend';
 import {
   Box, Button, Collapsible, Input, LabeledList, ProgressBar, Section, Stack, Table,
 } from '../components';
-import { Layout, Window } from '../layouts';
+import { Layout } from '../layouts/Layout';
+import { Window } from '../layouts/Window';
 
 const partSlots = ['head', 'outerClothing', 'gloves', 'shoes'];
 const statColumns = [

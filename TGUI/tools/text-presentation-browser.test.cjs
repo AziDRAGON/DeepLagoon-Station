@@ -12,8 +12,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       const { displayText, displayData } = await import('data:text/javascript;base64,' + btoa(String.fromCharCode(...bytes)));
       const original = { title: '[color=cornflowerblue]НЕТ ОБЪЯВЛЕННЫХ[/color]', rows: [{ text: '&lt;b&gt;Товар&lt;/b&gt; &amp; цена' }], source: '<b>editor source</b>' };
       const normalized = displayData(original);
+      const record = JSON.parse('{"__proto__":{"label":"literal"},"title":"[b]Title[/b]"}');
+      const copy = displayData(record);
       const clean = { name: 'Сталь', count: 5, badge: '[Исследовано]' };
       return {
+        ownKeys: Object.hasOwn(copy, '__proto__') && Object.getPrototypeOf(copy) === Object.prototype &&
+          copy.__proto__ === record.__proto__ && copy.title === 'Title' && record.title === '[b]Title[/b]',
         title: normalized.title, text: normalized.rows[0].text, raw: normalized.source,
         original: original.title, stable: displayData(clean) === clean,
         badge: displayText('[Исследовано]'), comparison: displayText('1 < 2, 3 > 2'),
@@ -31,6 +35,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     assert.equal(result.raw, '<b>editor source</b>');
     assert.equal(result.original, '[color=cornflowerblue]НЕТ ОБЪЯВЛЕННЫХ[/color]');
     assert.equal(result.stable, true);
+    assert.equal(result.ownKeys, true);
     assert.equal(result.badge, '[Исследовано]');
     assert.equal(result.comparison, '1 < 2, 3 > 2');
     assert.equal(result.script, 'Безопасно');

@@ -22,6 +22,23 @@ test('single-item patches preserve untouched spatial buckets and tie-breaking or
   assert.equal(collaborativeDraft(items, [], []), items, 'An unchanged baseline must not be copied');
 });
 
+test('small insertions, movement and deletions only replace affected buckets in draw order', () => {
+  const a = { id:'a', x:0, y:0 }, b = { id:'b', x:0, y:0 }, c = { id:'c', x:5, y:5 };
+  const initial = indexItems([a,c]);
+  const added = updateItemIndex(initial, [b,a,c]);
+  assert.equal(added.previous, initial.version);
+  assert.deepEqual(added.changed, [{ old:undefined, item:b }]);
+  assert.deepEqual(added.get('0:0'), [b,a]);
+  const moved = {...b,x:1};
+  const removed = updateItemIndex(added, [moved,c]);
+  assert.equal(removed.previous, added.version);
+  assert.equal(removed.get('5:5'), initial.get('5:5'));
+  assert.equal(removed.has('0:0'), false);
+  assert.deepEqual(removed.get('1:0'), [moved]);
+  assert.deepEqual(initial.get('0:0'), [a]);
+  assert.deepEqual([...removed.order], [...indexItems([moved,c]).order]);
+});
+
 test('unrelated updates and duplicate sprite replies preserve the shared visual Map', () => {
   const registry = new GridEditorVisuals(), entries = [{ kind: 'tile', id: 'Plating', images: [{ url: 'sprite' }] }];
   const first = registry.update({ A: { visuals: entries } });
@@ -30,6 +47,19 @@ test('unrelated updates and duplicate sprite replies preserve the shared visual 
   const changed = registry.update({ A: { visuals: [{ ...entries[0], images: [{ url: 'changed' }] }] } });
   assert.notEqual(changed, first); assert.equal(changed.get('tile:Plating').images[0].url, 'changed');
   assert.equal(registry.update({}), changed, 'Clipboard definitions survive closing their source');
+});
+
+test('catalog pages never enter the scene registry, but a chosen decal survives searches and tab closure', () => {
+  const registry = new GridEditorVisuals();
+  const catalog = Array.from({length:48}, (_,i) => ({ kind:'decal', id:'Mark'+i, images:[{url:'icon'+i}] }));
+  const first = registry.update({ A:{} });
+  assert.equal(registry.update({ A:{catalog} }), first);
+  assert.equal(first.size, 0);
+  const chosen = registry.update({ A:{catalog} }, catalog[3]);
+  assert.equal(chosen.size, 1);
+  assert.equal(chosen.get('decal:Mark3'), catalog[3]);
+  assert.equal(registry.update({ B:{catalog:catalog.slice(10)} }), chosen);
+  assert.equal(registry.update({}), chosen);
 });
 
 const fixture = (budget = 100) => {

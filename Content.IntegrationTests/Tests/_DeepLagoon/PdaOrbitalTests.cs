@@ -78,7 +78,7 @@ public sealed class PdaOrbitalTests
             action("program", payload); action("install", payload);
             Assert.That(opened.Count, Is.EqualTo(1), "Removed cartridges reject stale web actions");
 
-            using var snapshot = JsonDocument.Parse((string)typeof(TguiPanel).GetField("_data", Private)!.GetValue(menu.OrbitalHost!.Panel)!);
+            using var snapshot = JsonDocument.Parse((string)typeof(TguiPanel).GetProperty("SnapshotJson", Private)!.GetValue(menu.OrbitalHost!.Panel)!);
             Assert.That(snapshot.RootElement.GetProperty("idOwner").GetString(), Is.EqualTo("Сотрудник"));
             Assert.That(snapshot.RootElement.GetProperty("address").GetString(), Is.EqualTo("ABCD"));
             menu.OrbitalHost.Panel.SwitchToNative();
@@ -147,7 +147,7 @@ public sealed class PdaOrbitalTests
             action("messenger-add", "{}");
             action("messenger", "{}");
             menu.SetMessengerData(new TguiData().Number("number", 123456789));
-            using var snapshot = JsonDocument.Parse((string)typeof(TguiPanel).GetField("_data", Private)!.GetValue(host.Panel)!);
+            using var snapshot = JsonDocument.Parse((string)typeof(TguiPanel).GetProperty("SnapshotJson", Private)!.GetValue(host.Panel)!);
             Assert.That(snapshot.RootElement.GetProperty("view").GetInt32(), Is.EqualTo(PdaMenu.MessengerScreen));
             Assert.That(snapshot.RootElement.GetProperty("messenger").GetProperty("number").GetInt32(), Is.EqualTo(123456789));
             action("messenger-add", "{}");

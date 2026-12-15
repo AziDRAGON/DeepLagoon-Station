@@ -9,6 +9,7 @@ const source = fs.readFileSync(path.resolve(__dirname, '../packages/tgui/backend
 const reducerSource = source.slice(source.indexOf('const initialState'), source.indexOf('export const backendMiddleware'))
   .replace('export const backendReducer', 'const backendReducer');
 const context = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../packages/tgui/textPresentation.mjs'), 'utf8').replaceAll('export ', ''), context);
 vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../packages/tgui/interfaces/gridEditorTabs.mjs'), 'utf8').replaceAll('export ', ''), context);
 vm.runInContext(transformSync(reducerSource + '\nglobalThis.reduce = backendReducer;', { loader: 'ts' }).code, context);
 const update = (state, payload) => context.reduce(state, { type: 'backend/update', payload });
@@ -75,4 +76,19 @@ test('switching editor catalogue replaces species choices and clears old dynamic
   assert.equal(state.data.hairOptions, undefined);
   assert.equal(state.data.jobState, undefined);
   assert.equal(state.data.markingOptions[0], 'Diona');
+});
+
+test('unrelated patches share immutable metadata without mutating earlier snapshots', () => {
+  const first = update(undefined, { config: { interface: 'Demo' }, static_data: { names: [1] },
+    data: { a: 1, b: 2 }, shared: { key: '42' } });
+  const next = update(first, { data: { a: 2 }, removedData: ['b'] });
+  for (const key of ['config', 'shared', 'staticData']) assert.equal(next[key], first[key]);
+  assert.equal(first.data.b, 2);
+  assert.equal(first.partialData.b, 2);
+  assert.equal(next.partialData.b, undefined);
+  const full = update(next, { replaceData: true, data: { a: 3 } });
+  assert.equal(full.partialData, next.partialData);
+  const cleared = update(full, { replaceData: true, removedData: ['a'], data: {} });
+  assert.equal(cleared.partialData.a, undefined);
+  assert.equal(next.partialData.a, 2);
 });

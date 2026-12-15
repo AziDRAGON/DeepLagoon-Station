@@ -11,6 +11,8 @@ export const routeProfiles = [
 const disposalShapes=[['DisposalPipe',3],['DisposalBend',6],['DisposalJunction',7],['DisposalJunctionFlipped',11],['DisposalYJunction',14],['DisposalTrunk',2]];
 const shapes = [['Half', 2], ['Straight', 3], ['Bend', 6], ['TJunction', 14], ['Fourway', 15]];
 export const routePrototypes = profile => profile.cable ? [profile.cable,profile.cable+'Uncuttable'] : profile.disposal ? disposalShapes.map(([id])=>id) : shapes.map(([shape]) => `GasPipe${shape}${profile.suffix}`);
+const profilesByPrototype = new Map(routeProfiles.flatMap(profile =>
+  routePrototypes(profile).map(prototype => [prototype, profile])));
 const key = p => `${p.x}:${p.y}`;
 const directions = [[0,1,1,2],[0,-1,2,1],[-1,0,4,8],[1,0,8,4]];
 export const rotatePorts = (mask, turns) => {
@@ -18,7 +20,7 @@ export const rotatePorts = (mask, turns) => {
   return mask;
 };
 export function routeProfile(item) {
-  const profile = item.kind === 'entity' ? routeProfiles.find(profile => routePrototypes(profile).includes(item.prototype)) : undefined;
+  const profile = item?.kind === 'entity' ? profilesByPrototype.get(item.prototype) : undefined;
   return profile?.kind === 'gas' && item.pipeLayer >= 0 ? routeProfiles.find(p => p.id === `gas${item.pipeLayer}`) : profile;
 }
 export function pipePorts(item, profile = routeProfile(item)) {
@@ -146,7 +148,7 @@ export function buildRoute(items, graph, profile, source, nextId, capped = false
 
 // Devices replace the selected route cell. A unary port cannot preserve a junction.
 export function installRouteDevice(items, cell, profile, device, nextId) {
-  if (!device || device.kind !== profile.kind) throw Error('Выберите устройство для установки на СКМ во вкладке «Сети».');
+  if (!device || device.kind !== profile.kind) throw Error('Выберите устройство для установки во вкладке «Сети».');
   if (!items.some(item => item.kind === 'tile' && item.x === cell.x && item.y === cell.y)) throw Error(`${device.id}: под устройством должен быть пол.`);
   const atCell = item => Math.floor(item.x) === cell.x && Math.floor(item.y) === cell.y;
   const originals = items.filter(item => atCell(item) && routeProfile(item)?.id === profile.id);

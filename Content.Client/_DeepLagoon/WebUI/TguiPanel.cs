@@ -84,10 +84,10 @@ public sealed partial class TguiPanel : Control
         Web.PauseBrowser();
         NativeModeChanged?.Invoke();
         if (_nativeFallback != null) { _nativeFallback(); return; }
-        if (_native != null) { _native.Visible = true; _native.UpdateState(_interface, _data); return; }
+        if (_native != null) { _native.Visible = true; _native.UpdateState(_interface, SnapshotJson); return; }
         _native = new NativeInterfacePanel((action, payload) => OnAction?.Invoke(action, payload), () => OnClose?.Invoke());
         AddChild(_native);
-        _native.UpdateState(_interface, _data);
+        _native.UpdateState(_interface, SnapshotJson);
         foreach (var update in _nativeUpdates) _native.Receive("update", update);
         _nativeUpdates.Clear();
     }
@@ -95,7 +95,9 @@ public sealed partial class TguiPanel : Control
     public event Action<string, string>? OnAction;
     public event Action? OnClose;
     private string _interface = "";
-    private string _data = "{}";
+    private string? _data = "{}";
+    private string SnapshotJson => _data ??= _incrementalData!.ToString();
+    private bool _staticDataChanged;
     private string _title = "DeepLagoon";
     private string? _staticData;
     private TguiData? _incrementalData;
@@ -164,7 +166,9 @@ public sealed partial class TguiPanel : Control
 
     public void SetState(string interfaceName, string dataJson, string title = "DeepLagoon")
     {
-        if (_interface == interfaceName && _data == dataJson && _title == title) return;
+        if (!_staticDataChanged && _interface == interfaceName && _data == dataJson && _title == title && _incrementalData == null) return;
+        _incrementalData = null;
+        _staticDataChanged = false;
         if (_interface != interfaceName) Web.InvalidatePresentation();
         _interface = interfaceName;
         _data = dataJson;
@@ -178,19 +182,20 @@ public sealed partial class TguiPanel : Control
     {
         if (_staticData == dataJson) return;
         _staticData = dataJson;
-        _incrementalData = null;
+        _staticDataChanged = true;
     }
 
-    /// <summary>Keep a full replay snapshot, but send only changed dynamic fields while the document is alive.</summary>
+    /// <summary>Retain the latest fields for native fallback or replay. Join them only on a full publication.</summary>
     public void SetIncrementalState(string interfaceName, TguiData data, string title = "DeepLagoon")
     {
         if (!_styleInitialized) Web.Visible = UseTguiStyle(InterfaceStyleKey ?? (interfaceName == "ChatComposer" ? "Chat" : interfaceName));
         var previous = _incrementalData;
-        _incrementalData = data;
-        _data = data.ToString();
-        if (_usingNative) _native?.UpdateState(interfaceName, _data);
-        if (previous == null || _interface != interfaceName || _title != title)
+        _incrementalData = data.Snapshot();
+        _data = null;
+        if (_usingNative) _native?.UpdateState(interfaceName, SnapshotJson);
+        if (previous == null || _staticDataChanged || _interface != interfaceName || _title != title)
         {
+            _staticDataChanged = false;
             if (_interface != interfaceName) Web.InvalidatePresentation();
             _interface = interfaceName;
             _title = title;
@@ -198,10 +203,8 @@ public sealed partial class TguiPanel : Control
             return;
         }
         if (!Web.IsReady) return;
-        var changes = data.ChangesFrom(previous).ToString();
-        var removed = data.RemovedSince(previous);
-        if (changes == "{}" && removed == "[]") return;
-        Web.Send("update", "{\"data\":" + changes + ",\"removedData\":" + removed + "}");
+        if (data.PatchFrom(previous) is { } patch)
+            Web.Send("update", patch);
     }
 
     protected override void EnteredTree()
@@ -374,20 +377,21 @@ public sealed partial class TguiPanel : Control
     private void Publish()
     {
         if (_interface.Length == 0 || !Web.IsReady) return;
-        var data = _data.Trim();
+        var data = SnapshotJson.Trim();
         if (data.Length < 2 || data[0] != '{' || data[^1] != '}') data = "{}";
         Web.Send("update", "{\"replaceData\":true," + (_staticData == null ? "" : "\"replaceStaticData\":true,\"resetPartialData\":true,\"static_data\":" + _staticData + ",") +
             "\"config\":{\"interface\":" + GameWebView.Quote(_interface) +
             ",\"presentation\":" + Web.Presentation +
             ",\"title\":" + GameWebView.Quote(_title) +
             ",\"status\":2,\"window\":{\"key\":\"deeplagoon\",\"fancy\":false}},\"data\":" + data[..^1] +
-            (string.IsNullOrWhiteSpace(data[1..^1]) ? "" : ",") + "\"chatAppearance\":" + _chatAppearance + "}}");
+            (data.AsSpan(1, data.Length - 2).IsWhiteSpace() ? "" : ",") + "\"chatAppearance\":" + _chatAppearance + "}}");
     }
 
     internal static string ChatAppearance(string chatState)
     {
         var appearance = new TguiData();
-        if (!TguiActionData.TryParse(chatState, out var state) || state!.Object("settings") is not { } settings)
+        if (!TguiActionData.TryParse(chatState, out var state, TguiChunkAssembler.MaxSettingsLength) ||
+            state!.Object("settings") is not { } settings)
             return appearance.ToString();
         foreach (var key in new[] { "theme", "chatBgColor", "chatTextColor", "chatStyle" })
             if (settings.String(key) is { } value) appearance.String(key, value);

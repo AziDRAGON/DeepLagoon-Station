@@ -12,6 +12,7 @@ export function* spriteUrls(visual) {
 export function spriteLayers(item, visual) {
   const entity = item.kind === 'entity';
   const degrees = item.kind === 'tile' ? visual?.allowRotationMirror ? (item.mirror & 3) * 90 : 0 : item.rotation || 0;
+  const flipX = item.kind === 'tile' && visual?.allowRotationMirror && (item.mirror & 4) ? -1 : 1;
   const facing = (degrees % 360 + 360) % 360;
   const spriteMode = entity && visual?.noRotation ? 'NoRotation' : entity && visual?.snapCardinals ? 'SnapToCardinals' : 'Default';
   const cx=item.x+(entity?0:.5),cy=item.y+(entity?0:.5);
@@ -36,7 +37,7 @@ export function spriteLayers(item, visual) {
     const width=image.native || item.kind==='decal' ? (image.width || 32)/32 : 1;
     const height=image.native || item.kind==='decal' ? (image.height || 32)/32 : 1;
     const centerX=item.kind==='decal'?item.x+width/2:cx,centerY=item.kind==='decal'?item.y+height/2:cy;
-    return {image,a:cos*a-sin*b,b:sin*a+cos*b,c:cos*c-sin*d,d:sin*c+cos*d,
+    return {image,a:flipX*(cos*a-sin*b),b:sin*a+cos*b,c:flipX*(cos*c-sin*d),d:sin*c+cos*d,
       x:centerX+cos*x-sin*y,y:centerY+sin*x+cos*y,width,height};
   });
 }

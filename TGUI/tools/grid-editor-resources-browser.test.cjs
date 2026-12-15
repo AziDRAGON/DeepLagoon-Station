@@ -15,16 +15,36 @@ import{GridSceneCache}from'${root}/packages/tgui/interfaces/gridEditorSceneCache
 import{GridEditorScenePool}from'${root}/packages/tgui/interfaces/gridEditorScenePool.mjs';
 import{indexItems,updateItemIndex}from'${root}/packages/tgui/interfaces/gridEditorModel.mjs';
 export const Context=createContext(null);
-window.stats={pending:0,prepares:0,caches:[],errors:[]};
+window.stats={pending:0,prepares:0,full:0,caches:[],errors:[]};
 const prepare=GridSceneCache.prototype.prepare,setActive=GridEditorScenePool.prototype.setActive;
 GridEditorScenePool.prototype.setActive=function(...args){window.pool=this;return setActive.apply(this,args);};
 GridSceneCache.prototype.prepare=async function(...args){const stats=window.stats;stats.prepares++;stats.pending++;
+const report=args[3];args[3]=p=>{if(p?.label==='Подготовка элементов'&&p.done===0)stats.full++;report(p);};
 if(!stats.caches.some(ref=>ref.deref()===this))stats.caches.push(new WeakRef(this));
 try{return await prepare.apply(this,args);}finally{stats.pending--;}};
 const svg='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#80a0b0"/><path d="M0 0h32v32H0Z" stroke="#345" fill="none"/></svg>');
 const visuals=[{id:'Plating',kind:'tile',name:'Plating',images:[{url:svg}]},{id:'ChairWood',kind:'entity',category:'entity',name:'ChairWood',drawDepth:10,images:[{url:svg}]}];
 const size=Number(new URLSearchParams(location.search).get('size'));
 const defaults={rotation:0,color:'#FFFFFFFF',z:0,cleanable:false,anchored:false,variant:0,flags:0,mirror:0};
+window.checkRapidEdits=async()=>{
+  const cache=new GridSceneCache(()=>{}), layers={tile:true,entity:true}, map=new Map(visuals.map(v=>[v.kind+':'+v.id,v]));
+  const floor={...defaults,id:'t:0:0',kind:'tile',prototype:'Plating',x:0,y:0};
+  const first={...defaults,id:'a',kind:'entity',prototype:'ChairWood',x:16.5,y:.5};
+  const second={...first,id:'b',x:-.5};
+  try {
+    const start=indexItems([floor]), next=updateItemIndex(start,[floor,first]);
+    await cache.prepare(start,layers,map,()=>{},()=>false);
+    const before=window.stats.full;
+    let cancel=false;
+    const pending=cache.prepare(next,layers,map,()=>{},()=>cancel);
+    cancel=true;
+    const last=updateItemIndex(next,[floor,first,second]);
+    await Promise.all([pending,cache.prepare(last,layers,map,()=>{},()=>false)]);
+    const after=[...cache.chunks.values()].flatMap(c=>c.items.map(i=>i.id)).sort();
+    await cache.prepare(updateItemIndex(last,[floor,second]),layers,map,()=>{},()=>false);
+    return {after,full:window.stats.full-before,removed:!cache.chunks.has('1:0')};
+  }finally{cache.dispose();}
+};
 window.checkHiddenLayers=async()=>{
 const items=[{...defaults,id:'t:0:0',kind:'tile',prototype:'Plating',x:0,y:0},{...defaults,id:'e:chair',kind:'entity',prototype:'ChairWood',x:.5,y:.5}];
 const visualMap=new Map(visuals.map(v=>[v.kind+':'+v.id,v])),layers={tile:true,entity:false,decal:false},cache=new GridSceneCache(()=>{});
@@ -94,12 +114,14 @@ createRoot(document.getElementById('root')).render(<App/>);
         const rect = node.getBoundingClientRect(); return { x: rect.left + x * rect.width / size, y: rect.top + (size - y) * rect.height / size };
       }, { x, y, size });
       const click = async (x, y) => { const position = await target(x, y); await page.mouse.click(position.x, position.y); };
+      const fullBeforeEdits = await page.evaluate(() => window.stats.full);
       await page.keyboard.press('e'); await click(size / 2 + .5, size / 2 + .5);
       assert.match(await editor.locator('.GridEditor__currentBrush').innerText(), /ChairWood/);
       await click(size / 2 + 3.5, size / 2 + .5); await settle();
       assert.equal(await editor.locator('[aria-label="Есть изменения"]').count(), 1);
       await page.keyboard.press('Control+z'); await settle(); assert.equal(await editor.locator('[aria-label="Есть изменения"]').count(), 0);
       await page.keyboard.press('Control+Shift+z'); await settle(); assert.equal(await editor.locator('[aria-label="Есть изменения"]').count(), 1);
+      assert.equal(await page.evaluate(() => window.stats.full), fullBeforeEdits, 'Insert, undo and redo must not prepare the whole map');
       await page.evaluate(() => window.activateTab('T8')); await settle();
       await page.evaluate(() => window.patch('T1')); await settle();
       await page.evaluate(() => window.activateTab('T1')); await settle();
@@ -136,6 +158,7 @@ createRoot(document.getElementById('root')).render(<App/>);
       const retainedBytes = await page.evaluate(() => window.pool.surfaceBytes);
       for (let index = 1; index < 8; index++) await page.evaluate(token => window.closeTab(token), 'T' + index);
       await settle(); assert.equal(await page.getByRole('tab').count(), 1);
+      assert.deepEqual(await page.evaluate(() => window.checkRapidEdits()), {after:['a','b','t:0:0'],full:0,removed:true});
       assert.ok(await page.evaluate(() => window.checkHiddenLayers()), 'Incremental chunks must not reveal disabled layers');
       assert.deepEqual(errors, []);
       report.push({ size, tabs: 8, metadataPrepares: 0, retainedMiB: retainedBytes / 1048576,

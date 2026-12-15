@@ -1,9 +1,13 @@
 import { spriteLayers, spriteBounds } from './gridEditorSprites.mjs';
 import { routeProfile } from './gridEditorRouting.mjs';
 
-export const visibleItem = (item, layers, visual) => !!layers[item.kind] &&
-  (item.kind !== 'entity' || (layers[visual?.visibilityLayer] !== false &&
-    (layers.networks !== false || !routeProfile(item))));
+export function visibleItem(item, layers, visual) {
+  if (item.kind !== 'entity') return !!layers[item.kind];
+  const profile = routeProfile(item);
+  const layer = profile?.kind || visual?.visibilityLayer || 'entity';
+  return !!(layers[layer] ?? layers.entity) &&
+    (!layers.networkProfile || !profile || profile.id === layers.networkProfile);
+}
 
 export const editableItem = (item, layers, visual) => visibleItem(item, layers, visual) &&
   (layers.decalZ === undefined || item.kind === 'decal' && (item.z || 0) === layers.decalZ);
@@ -17,6 +21,10 @@ export function scopeDecalChanges(previous, next, z) {
 
 export const decalTemplate = (items, z) => items.filter(item => item.kind === 'decal').map(item => ({ ...item, z }));
 
+// Draft operations replace changed records. Untouched items can be shared by
+// history, the spatial index and the last scene without serializing the map.
+const sameItem = (a, b) => a === b || !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+export const sameDraft = (a, b) => a === b || a.length === b.length && a.every((item, i) => sameItem(item, b[i]));
 export const copyItems = (items) => items.map((item) => ({ ...item }));
 export const tileId = (x, y) => `t:${x}:${y}`;
 export const cellOf = (item) => ({ x: Math.floor(item.x), y: Math.floor(item.y) });
@@ -46,15 +54,13 @@ export function cellsBetween(a, b, rectangle = false) {
 export function stamp(items, cells, brush, options, nextId) {
   const targets = new Set(cells.map(cell => `${cell.x}:${cell.y}`));
   const kind = brush.kind;
-  const result = copyItems(items).filter(item => {
-    if (!targets.has(`${Math.floor(item.x)}:${Math.floor(item.y)}`)) return true;
-    if (kind === 'tile' && item.kind === 'tile') return false;
-    return !(options.replace && brush.category === 'wall' && item.kind === 'entity' && options.isWall(item.prototype));
-  });
+  const result = kind === 'tile' ? [] : options.replace && brush.category === 'wall'
+    ? items.filter(item => item.kind !== 'entity' || !targets.has(`${Math.floor(item.x)}:${Math.floor(item.y)}`) || !options.isWall(item.prototype))
+    : items.slice();
   const placementKey = item => `${item.kind}:${item.prototype}:${Math.floor(item.x)}:${Math.floor(item.y)}` +
     (item.kind === 'decal' ? `:${item.z || 0}:${item.color}:${item.rotation}:${!!item.cleanable}` :
       item.kind === 'entity' ? `:${item.pipeLayer ?? -1}` : '');
-  const occupied = new Set(result.map(placementKey));
+  const occupied = new Set(result.filter(item => item.kind === kind && item.prototype === brush.id).map(placementKey));
   for (const cell of cells) {
     const key = placementKey({ kind, prototype: brush.id, x: cell.x, y: cell.y, pipeLayer: brush.pipeLayer, ...options });
     if (occupied.has(key)) continue;
@@ -64,6 +70,17 @@ export function stamp(items, cells, brush, options, nextId) {
       rotation: kind === 'tile' ? 0 : options.rotation, color: options.color, z: options.z,
       cleanable: options.cleanable, anchored: !!brush.anchored, variant: 0, flags: 0, mirror: 0,
       ...(kind === 'entity' && brush.pipeLayer >= 0 ? { pipeLayer: brush.pipeLayer } : {}) });
+  }
+  if (kind === 'tile') {
+    // Replace floors in their original slots so repainting one cell does not reorder the scene.
+    const byId = new Map(result.map(item => [item.id, item]));
+    const ordered = items.map(item => {
+      const replacement = byId.get(item.id);
+      if (!replacement) return item;
+      byId.delete(item.id);
+      return replacement;
+    });
+    return ordered.concat([...byId.values()]);
   }
   return result;
 }
@@ -77,14 +94,17 @@ function sameConstructionStack(item, winner, before) {
 
 // Only cells receiving a construction are normalized; untouched legacy map stacks stay intact.
 export function replaceConflicts(previous, next, isExclusive) {
-  const before = new Map(previous.map(item => [item.id, item]));
+  let before;
   const winners = new Map();
-  for (const item of next) {
-    if (item.kind !== 'entity' || !isExclusive(item.prototype)) continue;
+  for (let i = 0; i < next.length; i++) {
+    const item = next[i];
+    if (item === previous[i] || item.kind !== 'entity' || !isExclusive(item.prototype)) continue;
+    before ??= new Map(previous.map(item => [item.id, item]));
     const old = before.get(item.id);
     if (!old || old.prototype !== item.prototype || old.x !== item.x || old.y !== item.y)
       winners.set(`${Math.floor(item.x)}:${Math.floor(item.y)}`, item);
   }
+  if (!winners.size) return next;
   return next.filter(item => item.kind !== 'entity' || !isExclusive(item.prototype) ||
     !winners.has(`${Math.floor(item.x)}:${Math.floor(item.y)}`) || winners.get(`${Math.floor(item.x)}:${Math.floor(item.y)}`).id === item.id ||
     sameConstructionStack(item, winners.get(`${Math.floor(item.x)}:${Math.floor(item.y)}`), before));
@@ -116,19 +136,21 @@ export const changeCount = (original, draft) => {
 };
 
 export function ensureWallFloors(items, isWall, original = [], isDiagonal = () => false, previousDraft = null) {
+  let touched = null;
+  if (previousDraft) {
+    touched = new Set();
+    const mark = item => {
+      if (item && (item.kind === 'tile' || item.kind === 'entity' && isWall(item.prototype)))
+        touched.add(tileId(Math.floor(item.x), Math.floor(item.y)));
+    };
+    forEachChange(previousDraft, items, (old, item) => { mark(old); mark(item); });
+    if (!touched.size) return items;
+  }
   const tiles = new Map(items.filter(item => item.kind === 'tile').map(item => [item.id, item]));
   const previous = new Map(original.filter(item => item.kind === 'tile').map(item => [item.id, item]));
   const walls = items.filter(item => item.kind === 'entity' && isWall(item.prototype));
   const occupied = new Set([...tiles.keys(), ...walls.map(item => tileId(Math.floor(item.x), Math.floor(item.y)))]);
   const changes = new Map();
-  let touched = null;
-  if (previousDraft) {
-    const before = new Map(previousDraft.map(item => [item.id, item]));
-    const after = new Map(items.map(item => [item.id, item]));
-    const changed = item => JSON.stringify(before.get(item.id)) !== JSON.stringify(after.get(item.id));
-    touched = new Set([...previousDraft, ...items].filter(item => changed(item) &&
-      (item.kind === 'tile' || item.kind === 'entity' && isWall(item.prototype))).map(item => tileId(Math.floor(item.x), Math.floor(item.y))));
-  }
   for (const wall of walls) {
     const x = Math.floor(wall.x), y = Math.floor(wall.y), id = tileId(x, y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -172,17 +194,70 @@ export function moveSelection(items, ids, dx, dy, area) {
   return { items: items.filter(item => selected.has(item.id) || item.kind !== 'tile' || !targets.has(item.id)).map(item => translated.get(item.id) || item),
     ids: moved.map(item => translated.get(item.id).id) };
 }
+// Compare in place until the first insertion/deletion. Only index the remaining
+// suffix when IDs shift, keeping the previous order for deletion records.
+function forEachChange(original, draft, visit) {
+  let i = 0;
+  for (; i < draft.length && i < original.length && original[i].id === draft[i].id; i++)
+    if (!sameItem(original[i], draft[i])) visit(original[i], draft[i]);
+  if (i === original.length) {
+    for (; i < draft.length; i++) visit(undefined, draft[i]);
+    return;
+  }
+  const remaining = new Map(original.slice(i).map(item => [item.id, item]));
+  for (; i < draft.length; i++) {
+    const item = draft[i], old = remaining.get(item.id);
+    if (!sameItem(old, item)) visit(old, item);
+    remaining.delete(item.id);
+  }
+  for (const old of remaining.values()) visit(old, undefined);
+}
+
 export function makePatch(original, draft) {
-  const before = new Map(original.map(i => [i.id, JSON.stringify(i)]));
-  const after = new Set(draft.map(i => i.id));
-  return [...draft.filter(i => before.get(i.id) !== JSON.stringify(i)),
-    ...original.filter(i => !after.has(i.id)).map(i => ({ id: i.id, kind: 'remove' }))];
+  const changes = [];
+  forEachChange(original, draft, (old, item) => changes.push(item || { id: old.id, kind: 'remove' }));
+  return changes;
 }
 
 export function makeTemplate(items) {
   if (!items.length) return [];
   const x = Math.min(...items.map((i) => Math.floor(i.x))), y = Math.min(...items.map((i) => Math.floor(i.y)));
   return items.map((i) => ({ ...i, x: i.x - x, y: i.y - y }));
+}
+
+// Mono cutouts encode the occupied polygon in the prototype, not RotationMirroring.
+// Each row is a counterclockwise orbit. Its partner starts at the X reflection.
+const cutouts = new Map();
+for (const material of ['Plating', 'Lattice']) {
+  const orbit = (names, reflected = names) => {
+    names.forEach((name, i) => {
+      const n = names.length;
+      cutouts.set(material + name, {
+        turn: material + names[(i + 1) % n],
+        x: material + reflected[(n - i) % n],
+        y: material + reflected[(n + 2 - i) % n],
+      });
+    });
+  };
+  orbit(['HalfV', 'HalfH']);
+  orbit(['WedgeN', 'WedgeW', 'WedgeS', 'WedgeE']);
+  orbit(['CornerNE', 'CornerNW', 'CornerSW', 'CornerSE'], ['CornerNW', 'CornerSW', 'CornerSE', 'CornerNE']);
+  for (const part of ['Lower', 'Upper']) {
+    const right = ['NES', 'NWE', 'SWN', 'SEW'].map(code => 'HalfTilt' + code + part);
+    const left = ['NWS', 'SWE', 'SEN', 'NEW'].map(code => 'HalfTilt' + code + part);
+    orbit(right, left);
+    orbit(left, right);
+  }
+}
+
+function transformTile(item, operation) {
+  const cutout = cutouts.get(item.prototype);
+  if (cutout) return { prototype: cutout[operation] };
+  // Clyde reflects in world X after rotation. Turning a mirrored tile therefore
+  // advances its stored rotation in the opposite direction.
+  const bits = item.mirror || 0;
+  if (operation === 'turn') return { mirror: (bits & 4) | ((bits + (bits & 4 ? 3 : 1)) & 3) };
+  return { mirror: bits ^ (operation === 'x' ? 4 : 6) };
 }
 
 export function projectTemplate(items, target, turns = 0) {
@@ -193,23 +268,33 @@ export function projectTemplate(items, target, turns = 0) {
       const origin = i.kind === 'entity' ? 0 : .5;
       return { ...i, x: height - (i.y + origin) - origin, y: i.x,
         rotation: i.kind === 'tile' ? 0 : (i.rotation + 90) % 360,
-        mirror: i.kind === 'tile' ? (i.mirror & 4) | ((i.mirror + 1) % 4) : i.mirror };
+        ...(i.kind === 'tile' ? transformTile(i, 'turn') : {}) };
     });
   }
   return result.map((i) => ({ ...i, x: i.x + target.x, y: i.y + target.y }));
 }
 
 export function insertTemplate(draft, items, target, turns, nextId, accept = () => true) {
-  let result = copyItems(draft);
+  const result = new Map(draft.map(item => [item.id, item]));
   const groups = new Map();
+  const stacks = new Map();
+  const stackAt = item => {
+    const key = `${item.x}:${item.y}`;
+    if (!stacks.has(key)) stacks.set(key, []);
+    return stacks.get(key);
+  };
+  if (items.some(item => item.kind !== 'tile'))
+    for (const item of draft) if (item.kind !== 'tile') stackAt(item).push(item);
   for (const item of projectTemplate(items, target, turns)) {
     if (!accept(item)) continue;
     if (item.kind === 'tile') {
-      item.id = tileId(item.x, item.y); result = result.filter((i) => i.id !== item.id);
+      item.id = tileId(item.x, item.y);
     } else {
-      if (result.some((i) => i.kind === item.kind && i.prototype === item.prototype && i.x === item.x && i.y === item.y && i.rotation === item.rotation &&
+      const stack = stackAt(item);
+      if (stack.some((i) => i.kind === item.kind && i.prototype === item.prototype && i.x === item.x && i.y === item.y && i.rotation === item.rotation &&
         (i.pipeLayer ?? -1) === (item.pipeLayer ?? -1) && (i.entityData || '') === (item.entityData || '') &&
         (item.kind !== 'decal' || i.z === item.z && i.color === item.color && i.cleanable === item.cleanable))) continue;
+      stack.push(item);
       item.id = nextId();
       if (item.entityData) {
         const source = item.entityGroup || item.id;
@@ -217,9 +302,9 @@ export function insertTemplate(draft, items, target, turns, nextId, accept = () 
         item.entityGroup = groups.get(source);
       }
     }
-    result.push(item);
+    result.set(item.id, item);
   }
-  return result;
+  return [...result.values()];
 }
 // Match the rendered sprite, including rotation and transparent pixels, rather than its tile.
 export function indexItems(items, visual = null) {
@@ -237,31 +322,51 @@ export function indexItems(items, visual = null) {
   return buckets;
 }
 
-// Most authoritative patches replace a few existing items without changing order.
+// Keep untouched buckets when inserting or erasing objects as well as replacing
+// records. A reorder of existing IDs needs a new index for sprite tie-breaking.
 export function updateItemIndex(previous, items, visual = null) {
-  if (!previous?.items || previous.order.size !== items.length || previous.items.length !== items.length ||
-      previous.items.some((item, index) => item.id !== items[index].id)) return indexItems(items, visual);
-  const changed = items.filter((item, index) => item !== previous.items[index]);
+  if (!previous?.items || previous.order.size !== previous.items.length) return indexItems(items, visual);
+  const stable = items.length === previous.items.length && items.every((item, i) => item.id === previous.items[i].id);
+  const order = stable ? previous.order : new Map();
+  const changed = [];
+  let last = -1;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i], pos = stable ? i : previous.order.get(item.id);
+    if (!stable) order.set(item.id, i);
+    if (pos !== undefined) {
+      if (pos < last) return indexItems(items, visual);
+      last = pos;
+    }
+    const old = previous.items[pos];
+    if (old !== item) changed.push({ old, item });
+  }
+  if (order.size !== items.length) return indexItems(items, visual);
+  if (!stable) for (const old of previous.items) if (!order.has(old.id)) changed.push({ old });
   if (!changed.length) return previous;
+  if (changed.length > 1024) return indexItems(items, visual);
   const next = new Map(previous);
   next.previous = previous.version;
   next.version = {};
-  next.changed = changed.map(item => ({ item, old: previous.items[previous.order.get(item.id)] }));
-  next.items = items; next.order = previous.order; next.radius = previous.radius;
-  for (const item of changed) {
-    const old = previous.items[previous.order.get(item.id)];
-    const before = `${Math.floor(old.x)}:${Math.floor(old.y)}`, after = `${Math.floor(item.x)}:${Math.floor(item.y)}`;
-    if (before === after) next.set(after, next.get(after).map(value => value.id === item.id ? item : value));
-    else {
-      const remaining = next.get(before).filter(value => value.id !== item.id);
-      if (remaining.length) next.set(before, remaining); else next.delete(before);
-      next.set(after, [...(next.get(after) || []), item].sort((a, b) => next.order.get(a.id) - next.order.get(b.id)));
-    }
-    if (visual) {
+  next.changed = changed;
+  next.items = items; next.order = order; next.radius = previous.radius;
+  const key = item => `${Math.floor(item.x)}:${Math.floor(item.y)}`;
+  const touched = new Set();
+  for (const { old, item } of changed) {
+    if (old) touched.add(key(old));
+    if (item) touched.add(key(item));
+    if (item && visual) {
       const bounds = spriteBounds(item, visual(item));
       next.radius = Math.max(next.radius, Math.ceil(Math.max(Math.abs(bounds.left-item.x), Math.abs(bounds.right-item.x),
         Math.abs(bounds.top-item.y), Math.abs(bounds.bottom-item.y))) + 1);
     }
+  }
+  const replaced = new Set(changed.map(({ old, item }) => (old || item).id));
+  for (const cell of touched) next.set(cell, (previous.get(cell) || []).filter(item => !replaced.has(item.id)));
+  for (const { item } of changed) if (item) next.get(key(item)).push(item);
+  for (const cell of touched) {
+    const bucket = next.get(cell);
+    if (!bucket.length) next.delete(cell);
+    else bucket.sort((a, b) => order.get(a.id) - order.get(b.id));
   }
   return next;
 }
@@ -309,7 +414,7 @@ export function expansionRects(bounds, expansion) {
 export function itemsAtPoint(items, point, layers, visual, opaque = () => true) {
   return items.map((item, index) => ({ item, index })).filter(({ item }) => {
     if (!editableItem(item, layers, visual(item))) return false;
-    if(item.kind==='decal' || item.kind==='entity' && visual(item)?.images?.some(image=>image.native)){
+    if(item.kind==='decal' || item.kind==='tile' && visual(item)?.allowRotationMirror || item.kind==='entity' && visual(item)?.images?.some(image=>image.native)){
       return spriteLayers(item,visual(item)).some(layer=>{
         const x=point.x-layer.x,y=point.y-layer.y,det=layer.a*layer.d-layer.b*layer.c;
         if(Math.abs(det)<1e-8)return false;
@@ -320,11 +425,9 @@ export function itemsAtPoint(items, point, layers, visual, opaque = () => true) 
     const left = item.x - (item.kind === 'entity' ? .5 : 0);
     const bottom = item.y - (item.kind === 'entity' ? .5 : 0);
     const x = point.x - left - .5, y = point.y - bottom - .5;
-    const rotateTile = item.kind === 'tile' && visual(item)?.allowRotationMirror;
-    const angle = -(item.kind === 'tile' ? rotateTile ? (item.mirror & 3) * 90 : 0 : item.rotation || 0) * Math.PI / 180;
-    let u = x * Math.cos(angle) - y * Math.sin(angle) + .5;
+    const angle = -(item.kind === 'tile' ? 0 : item.rotation || 0) * Math.PI / 180;
+    const u = x * Math.cos(angle) - y * Math.sin(angle) + .5;
     const v = 1 - (x * Math.sin(angle) + y * Math.cos(angle) + .5);
-    if (rotateTile && (item.mirror & 4)) u = 1 - u;
     return u >= 0 && u < 1 && v >= 0 && v < 1 && opaque(visual(item)?.images || [], u, v);
   }).sort((a, b) => drawOrder(b.item, visual(b.item)) - drawOrder(a.item, visual(a.item)) || b.index - a.index).map(({ item }) => item);
 }
@@ -345,7 +448,7 @@ export function reflectedItem(item, mirror, isDiagonal = () => false) {
   const coordinate = 2 * mirror.center - item[axis] - offset;
   const rotation = ((axis === 'x' ? (isDiagonal(item.prototype) ? 270 : 0) : (isDiagonal(item.prototype) ? 90 : 180)) - (item.rotation || 0) + 3600) % 360;
   return { ...item, [axis]: coordinate, rotation: item.kind === 'tile' ? 0 : rotation,
-    mirror: item.kind === 'tile' ? (((axis === 'x' ? 0 : 2) - (item.mirror & 3) + 4) % 4) | ((item.mirror || 0) ^ 4) & 4 : item.mirror };
+    ...(item.kind === 'tile' ? transformTile(item, axis) : {}) };
 }
 
 // Reflect the selected cell footprint in place, retaining entity/decal identities.
@@ -401,9 +504,9 @@ export function mirrorChanges(previous, next, mirror, area, nextId, pairs = new 
     if (target) result.delete(target.id);
   }
   for (const item of next) {
-    if (!result.has(item.id) || touched.has(item.id) || JSON.stringify(before.get(item.id)) === JSON.stringify(item)) continue;
+    if (!result.has(item.id) || touched.has(item.id) || sameItem(before.get(item.id), item)) continue;
     const reflected = reflectedItem(item, mirror, isDiagonal);
-    if (!inside(reflected, area) || samePosition(item, reflected)) continue;
+    if (!inside(reflected, area) || (item.kind === 'tile' ? item[mirror.axis] === reflected[mirror.axis] : samePosition(item, reflected))) continue;
     const old = before.get(item.id), target = item.kind === 'tile' ? null : old ? counterpart(old) : counterpart(item);
     reflected.id = item.kind === 'tile' ? tileId(reflected.x, reflected.y) : target?.id || pairs.get(item.id) || nextId();
     result.set(reflected.id, reflected); touched.add(reflected.id);
@@ -426,10 +529,11 @@ export function mirrorChanges(previous, next, mirror, area, nextId, pairs = new 
 export function trackLocalEdits(previous, next, edits = []) {
   const result = new Map(edits.map(item => [item.id, item]));
   const changed = makePatch(previous, next);
-  const floors = new Map(next.filter(item => item.kind === 'tile').map(item => [item.id, item]));
+  let floors;
   for (const item of changed) {
     result.set(item.id, item);
     if (item.kind === 'decal' || item.kind === 'entity' && item.anchored) {
+      floors ??= new Map(next.filter(value => value.kind === 'tile').map(value => [value.id, value]));
       const floor = floors.get(tileId(Math.floor(item.x), Math.floor(item.y)));
       if (floor) result.set(floor.id, floor);
     }
@@ -477,7 +581,7 @@ export function resizeExpansion(bounds, expansion, sides, dx, dy, items) {
 export function previewPatch(previous, next) {
   const before = new Map(previous.map(item => [item.id, item]));
   const after = new Map(next.map(item => [item.id, item]));
-  return [...next.filter(item => JSON.stringify(before.get(item.id)) !== JSON.stringify(item)),
+  return [...next.filter(item => !sameItem(before.get(item.id), item)),
     ...previous.filter(item => !after.has(item.id)).map(item => ({ id: item.id, kind: 'clear' }))];
 }
 

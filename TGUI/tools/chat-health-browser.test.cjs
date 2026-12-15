@@ -68,6 +68,67 @@ const bridgeAck = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAA
       await page.getByText('Chat health message 17', { exact: true }).waitFor();
       assert(!received.includes('health/error'));
     }
+    const overlap = await page.evaluate(() => {
+      const renderer = window.__chatRenderer__;
+      const replace = lines => window.update(JSON.stringify({ type: 'chat/replace', payload: lines.map(
+        text => ({ type: 'localchat', text, html: '<span class="say">' + text + '</span>' })) }));
+      replace(['Один', 'Два', 'Три', 'Три']);
+      const first = renderer.messages[0].node;
+      replace(['Один', 'Новый', 'Три']);
+      const retained = renderer.messages[0].node === first;
+      const lines = renderer.visibleMessages.map(line => line.node.textContent);
+      renderer.searchMessages('Один');
+      replace(['Один', 'Новый', 'Три']);
+      const searchClean = !renderer.rootNode.querySelector('.Chat__searchMatch');
+      renderer.clearSearch();
+      renderer.enableTimestamps = true;
+      replace(['Один']);
+      const timestamp = !!renderer.rootNode.querySelector('.ChatMessage__timestamp');
+      renderer.enableTimestamps = false;
+      replace(['Один']);
+      return { retained, lines, searchClean, timestamp, cleared: !renderer.rootNode.querySelector('.ChatMessage__timestamp') };
+    });
+    assert.deepEqual(overlap, { retained: true, lines: ['Один', 'Новый', 'Три'],
+      searchClean: true, timestamp: true, cleared: true });
+    const history = await page.evaluate(() => {
+      const renderer = window.__chatRenderer__;
+      let played = 0, batches = 0;
+      renderer.events.on('batchProcessed', () => batches++);
+      renderer.playHighlightSound = () => { played++; };
+      renderer.setHighlightSound(true);
+      renderer.setHighlight('маяк', '#00ff00', false, false);
+      renderer.enableTimestamps = true;
+      const rows = Array.from({ length: 2500 }, (_, i) => ({
+        type: 'localchat', html: '<span class="say">Строка ' + i + '</span>', text: 'Строка ' + i,
+      }));
+      rows[1].html = '<span class="say"><span style="font-weight:bold;">Маяк</span><br>&lt;test&gt;</span>';
+      rows[2].html = '<span class="linkify">https://example.org/</span>';
+      rows[3].html = '<span class="say">Маяк 🐟</span>';
+      const replace = () => window.update(JSON.stringify({ type: 'chat/replace', payload: rows }));
+      replace();
+      replace();
+      const nodes = renderer.rootNode.querySelectorAll('.ChatMessage');
+      const result = {
+        length: nodes.length, first: nodes[0].querySelector('span > .say').textContent,
+        last: nodes[2499].querySelector('.say').textContent,
+        rich: nodes[1].querySelector('.say').textContent,
+        lineBreak: !!nodes[1].querySelector('br'), bold: nodes[1].querySelector('.say > span').style.fontWeight,
+        link: nodes[2].querySelector('.linkify a').href,
+        highlighted: nodes[3].querySelector('.Chat__highlight').textContent,
+        timestamp: !!nodes[0].querySelector('.ChatMessage__timestamp'),
+        matches: renderer.searchMessages('маяк').total, played, batches,
+      };
+      renderer.clearSearch();
+      const live = { type: 'localchat', html: '<span class="say">Маяк онлайн</span>' };
+      window.update(JSON.stringify({ type: 'chat/message', payload: [live, live] }));
+      result.live = [played, batches, renderer.visibleMessages.at(-1).times];
+      return result;
+    });
+    assert.deepEqual(history, {
+      length: 2500, first: 'Строка 0', last: 'Строка 2499', rich: 'Маяк<test>', lineBreak: true,
+      bold: 'bold', link: 'https://example.org/', highlighted: 'Маяк', timestamp: true,
+      matches: 2, played: 0, batches: 0, live: [1, 1, 2],
+    });
     assert.deepEqual(errors, []);
     console.log('PASS: production chat renders history and answers 36 health pings across reload without script errors');
   } finally {

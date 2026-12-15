@@ -16,10 +16,11 @@ async function main() {
 import * as model from '${root}/packages/tgui/interfaces/gridEditorModel.mjs';
 import {tintSprite} from '${root}/packages/tgui/interfaces/gridEditorTint.mjs';
 window.testing = {GridSceneCache, itemChunks, model, tintSprite};
-window.sceneTimings = []; window.sceneCaches = [];
+window.prepareCount = 0; window.sceneTimings = []; window.sceneCaches = [];
 const paint = GridSceneCache.prototype.paint, prepare = GridSceneCache.prototype.prepare;
 GridSceneCache.prototype.paint = function(...args) { const start=performance.now(); const result=paint.apply(this,args); window.sceneTimings.push(performance.now()-start); return result; };
 GridSceneCache.prototype.prepare = async function(...args) {
+  window.prepareCount++;
   if(!window.sceneCaches.includes(this))window.sceneCaches.push(this);
   window.preparingScenes=(window.preparingScenes||0)+1;
   try {
@@ -103,13 +104,70 @@ GridSceneCache.prototype.prepare = async function(...args) {
       assert.match(await props.textContent(), /Выбрано: 52900/);
       report.areaSelection[legacy ? 'before' : 'after'] = { dragMs, releaseMs, spriteDraws, selected: 52900 };
     }
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Каталог', exact: true }).click();
+    const drawer = page.locator('.GridEditor__catalog');
+    await drawer.getByRole('button', { name: 'Декали', exact: true }).click();
+    const prepares = await page.evaluate(() => window.prepareCount);
+    const startedSearch = performance.now();
+    await drawer.getByRole('textbox', { name: 'Поиск прототипов' }).fill('ColdDecal');
+    await drawer.locator('button[title="ColdDecal0"]').waitFor();
+    assert.ok(await drawer.locator('.GridEditor__prototype').count() < 60);
+    await drawer.locator('.GridEditor__entries').evaluate(node => node.scrollTop = node.scrollHeight);
+    await drawer.locator('button[title="ColdDecal959"]').waitFor();
+    await page.waitForFunction(() => !window.preparingScenes);
+    report.decalSearch = { ms: Math.round(performance.now() - startedSearch),
+      scenePrepares: await page.evaluate(() => window.prepareCount) - prepares };
+    console.log('Decal search and scroll', report.decalSearch);
+    assert.equal(report.decalSearch.scenePrepares, 0, 'Catalog pages must not rebuild the 62,500-tile scene');
+    assert.equal(await page.evaluate(() => window.fixtureGetData().catalog.length), 12);
+    await drawer.locator('button[title="ColdDecal959"]').click();
+    await page.waitForFunction(() => window.sceneCaches.some(cache =>
+      cache.prepared?.visuals.has('decal:ColdDecal959') && !cache.prepared?.visuals.has('decal:ColdDecal0')));
+    // Compare the baked mirrored edge against actual destination sprites, including a chunk seam.
+    const texture = file => 'data:image/png;base64,' + fs.readFileSync(
+      path.join(root, '../Resources/Textures/_Mono/Tiles/plating', file + '.png')).toString('base64');
+    const edgeTextures = {
+      PlatingCornerNE: texture('ne'), PlatingCornerNW: texture('nw'),
+      PlatingHalfTiltNESLower: texture('script/halftilt_ne_s_l'), PlatingHalfTiltNWSLower: texture('script/halftilt_nw_s_l'),
+      PlatingHalfTiltNESUpper: texture('script/halftilt_ne_s_u'), PlatingHalfTiltNWSUpper: texture('script/halftilt_nw_s_u'),
+    };
+    report.mirroredChannelDifferences = await page.evaluate(async textures => {
+      const { model, GridSceneCache } = window.testing;
+      const visuals = new Map(Object.entries(textures).map(([id,url]) => ['tile:'+id, { images:[{url}] }]));
+      const source = ['PlatingCornerNE','PlatingHalfTiltNESLower','PlatingHalfTiltNESUpper']
+        .map((prototype,x) => ({ id:'t:'+x+':0', kind:'tile', prototype, x, y:0, mirror:0 }));
+      const pasted = model.insertTemplate([], source, { x:15, y:0 }, 0);
+      const { items } = model.reflectSelection(pasted, pasted.map(i=>i.id));
+      const cache = new GridSceneCache(()=>{});
+      await cache.prepare(model.indexItems(items), { tile:true }, visuals, ()=>{}, ()=>false);
+      for (const [key,chunk] of cache.chunks) cache.details.set(key, await createImageBitmap(chunk.blob));
+      const actual = document.createElement('canvas'), expected = document.createElement('canvas');
+      actual.width = expected.width = 96;
+      actual.height = expected.height = 32;
+      cache.paint(actual, {x:15,y:0,width:3,height:1}, {left:0,top:0,width:96,height:32}, 32);
+      for (const [x,id] of ['PlatingHalfTiltNWSUpper','PlatingHalfTiltNWSLower','PlatingCornerNW'].entries()) {
+        const image = new Image(); image.src = textures[id]; await image.decode();
+        expected.getContext('2d').drawImage(image, x*32, 0);
+      }
+      const pixels = canvas => canvas.getContext('2d').getImageData(0,0,96,32).data;
+      const reference = pixels(expected), rendered = pixels(actual);
+      cache.dispose();
+      return rendered.filter((value,i) => value !== reference[i]).length;
+    }, edgeTextures);
+    assert.equal(report.mirroredChannelDifferences, 0, 'Mirrored plating must match the opposite edge textures exactly');
     if (process.env.GRID_EDITOR_SELECTION_ONLY) {
       assert.deepEqual(errors, []);
       console.log(JSON.stringify(report.areaSelection, null, 2));
       return;
     }
     const openCatalog=async target=>{if(!await target.locator('.GridEditor__catalog').isVisible())await target.getByRole('button',{name:'Каталог',exact:true}).click();};
-    const openPanel=async(target,name)=>{const button=target.locator('.GridEditor__sections').getByRole('button',{name,exact:true});if(await button.getAttribute('aria-expanded')!=='true')await button.click();};
+    const openPanel=async(target,name)=>{
+      const nested = ['Сети','Атмосфера'].includes(name) ? 'Слои' : ['Грид','Файлы'].includes(name) ? 'Свойства' : null;
+      if(nested) await openPanel(target,nested);
+      const button=target.locator(nested ? '.GridEditor__properties' : '.GridEditor__sections').getByRole('button',{name,exact:true});
+      if(await button.getAttribute('aria-expanded')!=='true'||await target.locator('.GridEditor__catalog').isVisible())await button.click();
+    };
     await page.goto(url+'/');
     await page.waitForFunction(()=>window.sceneCaches?.some(cache=>cache.stats.rasterized>0));
     await page.waitForSelector('.GridEditor__loading',{state:'hidden',timeout:60000});
@@ -191,7 +249,8 @@ GridSceneCache.prototype.prepare = async function(...args) {
     assert.deepEqual(await page.locator('.GridEditor__viewport').boundingBox(),colorViewport,'Opening and using the palette must preserve the map');
     const setPaletteHex=async value=>{
       const hex=page.getByRole('textbox',{name:'HEX',exact:true});
-      await hex.fill(value);
+      await hex.press('Control+a');
+      await hex.pressSequentially(value);
       await hex.press('Tab');
       await page.locator('.ColorSquare__popover:visible').getByRole('button',{name:'Закрыть',exact:true}).click();
     };
@@ -223,6 +282,14 @@ GridSceneCache.prototype.prepare = async function(...args) {
       return canvas.getContext('2d').getImageData(Math.floor(point.x - rect.left - offset), Math.floor(point.y - rect.top + offset), 1, 1).data[3];
     }, { point: await visibilityPoint(index), index });
     await openPanel(page, 'Слои');
+    const objectsLayer = page.getByRole('checkbox', { name: 'Объекты и стены', exact: true });
+    await objectsLayer.uncheck();
+    visible[4] = false;
+    await waitForVisibility(visible);
+    for (const index of [0, 1, 2]) assert.ok(await overlayAlpha(index));
+    await objectsLayer.check();
+    visible[4] = true;
+    await waitForVisibility(visible);
     const groups = [['Провода', [0]], ['Газовые трубы', [1, 5]], ['Трубы мусоросброса', [2, 6]], ['Спавн-маркеры', [3]]];
     for (const [name, indices] of groups) {
       if (indices[0] < 3) assert.ok(await overlayAlpha(indices[0]));
@@ -253,33 +320,64 @@ GridSceneCache.prototype.prepare = async function(...args) {
       for (const index of indices) visible[index] = true;
     }
     await waitForVisibility(visible);
-    assert.match(await page.locator('header').innerText(), /1 изменений/);
+    assert.match(await page.locator('header').innerText(), /1 изменение/);
     report.visibilityLayers = { independent: true, networkOverlay: true, hiddenItemsProtected: true };
 
     await page.goto(url+'/');
     await page.waitForSelector('.GridEditor__loading',{state:'hidden',timeout:60000});
     if(process.env.GRID_EDITOR_SELECT_ONLY){assert.deepEqual(errors,[]);fs.writeFileSync(path.join(output,'select-report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));return;}
     assert.equal(await page.locator('.GridEditor__catalog').isVisible(),false);
-    assert.equal(await page.locator('.GridEditor__properties').isVisible(),false);
+    assert.equal(await page.locator('.GridEditor__visibility').isVisible(),true);
+    await page.screenshot({path:path.join(output,'layers.png')});
+    await page.getByRole('button',{name:'Закрыть панель',exact:true}).click();
+    const settings=page.getByRole('button',{name:'Масштаб интерфейса'});
+    const mapScale=()=>page.locator('.GridEditor__canvas').evaluate(node=>node.getBoundingClientRect().width);
+    const scaleBefore=await mapScale();
+    const centered=()=>page.locator('.GridEditor__canvas').evaluate(canvas=>{
+      const rect=canvas.getBoundingClientRect(), view=canvas.closest('.GridEditor__viewport').getBoundingClientRect();
+      return Math.abs(rect.left+rect.width/2-view.left-view.width/2)<1 && Math.abs(rect.top+rect.height/2-view.top-view.height/2)<1;
+    });
+    assert.ok(await centered(),'Closing the inspector preserves the center');
+    await settings.click();
+    const slider=page.getByRole('slider',{name:'Масштаб интерфейса'});
+    await slider.press('ArrowRight');
+    assert.equal(await slider.inputValue(),'105');
+    await page.getByRole('checkbox',{name:'Закрепить масштаб'}).check();
+    assert.equal(await slider.isDisabled(),true);
+    assert.equal(await mapScale(),scaleBefore);
+    await page.getByRole('checkbox',{name:'Закрепить масштаб'}).uncheck();
+    await page.getByRole('checkbox',{name:'Автомасштабирование'}).check();
+    await settings.click();
     for(const width of [1440,736,320]){
       await page.setViewportSize({width,height:900});
       const map=await page.locator('.GridEditor__viewport').boundingBox();
       assert.ok(map.width>=width-54,'Focus layout must reserve only the tool rail');
       await openCatalog(page);
       assert.deepEqual(await page.locator('.GridEditor__viewport').boundingBox(),map,'Catalog must overlay the map without moving it');
+      await page.getByRole('button',{name:'Шаблоны',exact:true}).click();
+      assert.equal(await page.getByRole('button',{name:'Сохранить выделение'}).isVisible(),true);
+      await page.getByRole('button',{name:'Полы',exact:true}).click();
       await page.getByRole('button',{name:'Закрыть каталог',exact:true}).click();
-      for(const name of ['Свойства','Атмосфера','Сети','Зеркало','Подложка','Слои','Шаблоны','Грид','Файлы']){
+      for(const name of ['Свойства','Атмосфера','Сети','Зеркало','Подложка','Слои','Ошибки','Грид','Файлы']){
         await openPanel(page,name);
         assert.equal(await page.locator('.GridEditor__properties').isVisible(),true);
-        assert.deepEqual(await page.locator('.GridEditor__viewport').boundingBox(),map,'Settings must not move the map');
+        const cameraWithPanel=await page.locator('.GridEditor__viewport').boundingBox();
+        assert.equal(cameraWithPanel.height,map.height);
+        assert.equal(cameraWithPanel.x,map.x);
+        assert.equal(await mapScale(),scaleBefore,'Panels must preserve the camera scale');
+        assert.ok(await centered(),'Resizing the window or toggling a panel must preserve the center');
         const panel=await page.locator('.GridEditor__properties').boundingBox();assert.ok(panel.x>=0&&panel.x+panel.width<=width);
         assert.doesNotMatch(await page.locator('.GridEditor__properties').innerText(),/Тяните|клик по|нажмите место|автоматически|сохраняется сразу|Примените черновик|после завершения/i,'Panels must contain controls and live data without usage instructions');
-        await page.getByRole('button',{name:'Вписать',exact:true}).click({trial:true});
+        if(width>=700) {
+          assert.ok(cameraWithPanel.x+cameraWithPanel.width<=panel.x+1,'The inspector must not cover the map');
+          await page.getByRole('button',{name:'Вписать',exact:true}).click({trial:true});
+        } else assert.deepEqual(cameraWithPanel,map);
+        if(name==='Слои') await page.screenshot({path:path.join(output,'layers-'+width+'.png')});
         await page.getByRole('button',{name:'Закрыть панель',exact:true}).click();
       }
-      const atmosphere=await page.locator('.GridEditor__sections').getByRole('button',{name:'Атмосфера',exact:true}).boundingBox();
+      const layersButton=await page.locator('.GridEditor__sections').getByRole('button',{name:'Слои',exact:true}).boundingBox();
       const apply=await page.getByRole('button',{name:'Применить',exact:true}).boundingBox();
-      assert.ok(atmosphere.x>=0&&atmosphere.x+atmosphere.width<=width);
+      assert.ok(layersButton.x>=0&&layersButton.x+layersButton.width<=width);
       assert.ok(apply.x>=0&&apply.x+apply.width<=width&&apply.y+apply.height<=900);
       assert.equal(await page.locator('.GridEditor').evaluate(e=>e.scrollWidth>e.clientWidth),false);
       await page.screenshot({path:path.join(output,`focus-${width}.png`)});
@@ -292,6 +390,15 @@ GridSceneCache.prototype.prepare = async function(...args) {
     assert.equal(await slots.locator('img,canvas').count(),0,'Favorites must not populate an empty hotbar');
     assert.equal(await page.getByText('Изменения отправляются кнопкой «Применить»',{exact:true}).count(),0);
     await openCatalog(page);
+    const catalog=page.locator('.GridEditor__entries');
+    await page.waitForFunction(()=>window.fixtureGetData().catalogCount>1000);
+    await page.locator('.GridEditor__prototype button[title="FloorSteel"]').waitFor();
+    await page.screenshot({path:path.join(output,'catalog-grid.png')});
+    assert.ok(await catalog.locator('.GridEditor__prototype').count()<60,'Catalog mounts only visible rows plus overscan');
+    await catalog.evaluate(node=>node.scrollTop=node.scrollHeight);
+    await catalog.locator('button[title="FixtureFloor999"]').waitFor();
+    await catalog.evaluate(node=>node.scrollTop=0);
+    await catalog.locator('button[title="FloorSteel"]').waitFor();
     const dragSource=await page.locator('.GridEditor__catalog button[title="FloorSteel"]').boundingBox(),dropTarget=await slots.nth(1).boundingBox();
     await page.mouse.move(dragSource.x+dragSource.width/2,dragSource.y+dragSource.height/2);await page.mouse.down();
     await page.mouse.move(dropTarget.x+dropTarget.width/2,dropTarget.y+dropTarget.height/2,{steps:12});
@@ -309,8 +416,16 @@ GridSceneCache.prototype.prepare = async function(...args) {
     assert.ok(image.x>=quickBrush.x&&image.y>=quickBrush.y&&image.x+image.width<=quickBrush.x+quickBrush.width&&image.y+image.height<=quickBrush.y+quickBrush.height);
     assert.ok(Math.abs(image.x+image.width/2-quickBrush.x-quickBrush.width/2)<1,'Thumbnail must be centered in its own slot');
     await page.setViewportSize({width:736,height:900});
-    await page.waitForFunction(count=>document.querySelectorAll('.GridEditor__quickEntries > button').length<count,wideCount);
-    assert.ok(await slots.count()>8);
+    assert.equal(await slots.count(),10);
+    const nextPage=page.getByRole('button',{name:'Следующая страница хотбара'});
+    for(const slot of [10,20,0]){
+      await nextPage.click();
+      assert.equal(await slots.first().getAttribute('data-hotbar-slot'),String(slot));
+    }
+    await page.evaluate(()=>window.fixtureSetData(d=>({...d,hotbar:[...d.hotbar,{slot:37,kind:'tile',id:'FloorSteel'}]})));
+    await page.getByRole('button',{name:'Предыдущая страница хотбара'}).click();
+    assert.equal(await slots.nth(7).getAttribute('aria-label'),'Слот 38: Стальной пол');
+    await nextPage.click();
     await page.setViewportSize({width:1440,height:900});
     await page.waitForFunction(count=>document.querySelectorAll('.GridEditor__quickEntries > button').length===count,wideCount);
     assert.equal(await slots.nth(1).getAttribute('aria-label'),'Слот 2: Стальной пол');
@@ -319,8 +434,8 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.waitForFunction(()=>!window.fixtureGetData().hotbar.some(entry=>entry.slot===1));
     await openCatalog(page);await page.locator('.GridEditor__catalog button[title="FloorSteel"]').click();
     await page.screenshot({path:path.join(output,'hotbar.png')});
-    report.hotbar={slotsByWindowWidth:true,wideCount,catalogPointerDragDropWithNativeDragDisabled:true,initiallyEmptyWithFavorites:true,selection:true,clearSlot:true,thumbnailCentered:true,hintRemoved:true};
-    report.focusLayout={defaultFullMap:true,floatingPanelsKeepCamera:true,allSectionsAccessible:true,atmosphereAlwaysVisible:true,quickBrushes:true,widths:[1440,736,320]};
+    report.hotbar={paginated:true,legacySlots:true,wideCount,catalogPointerDragDropWithNativeDragDisabled:true,initiallyEmptyWithFavorites:true,selection:true,clearSlot:true,thumbnailCentered:true,hintRemoved:true};
+    report.focusLayout={collapsibleLayers:true,dockedInspector:true,independentUiScale:true,allSectionsAccessible:true,quickBrushes:true,widths:[1440,736,320]};
     await openPanel(page,'Грид');
     const gridName='Жилой модуль «Маяк»: палуба 2 #1';
     await page.getByRole('textbox',{name:'Название грида',exact:true}).fill(gridName);
@@ -480,22 +595,22 @@ GridSceneCache.prototype.prepare = async function(...args) {
     const point=async(x,y)=>page.evaluate(({x,y})=>{const c=document.querySelector('.GridEditor__canvas'),r=c.getBoundingClientRect(),d=window.fixtureGetData(),size=r.width/d.width;return{x:r.left+(x-d.x+.5)*size,y:r.top+(d.y+d.height-1-y+.5)*size};},{x,y});
     const a=await point(-5,5),b=await point(-3,3);
     await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();
-    assert.match(await page.locator('header').innerText(),/0 изменений/);
+    assert.match(await page.locator('header').innerText(),/Без изменений/);
     assert.match(await page.locator('.GridEditor__properties').textContent(),/Выбрано/);
     const selected=await page.locator('.GridEditor__properties').textContent();
     assert.match(selected,/Выбрано: 14/);
     const end=await point(-2,2);
     const rasterBeforeDrag=await page.evaluate(()=>window.sceneCaches.reduce((n,c)=>n+c.stats.rasterized,0));
     await page.mouse.move(a.x,a.y);await page.mouse.down({button:'right'});await page.mouse.move(end.x,end.y,{steps:8});
-    assert.match(await page.locator('header').innerText(),/0 изменений/);
+    assert.match(await page.locator('header').innerText(),/Без изменений/);
     assert.equal(await page.evaluate(()=>window.sceneCaches.reduce((n,c)=>n+c.stats.rasterized,0)),rasterBeforeDrag);
     await page.mouse.up({button:'right'});
     assert.equal(await page.locator('.GridEditor__radial').count(),0);
-    assert.doesNotMatch(await page.locator('header').innerText(),/0 изменений/);
+    assert.doesNotMatch(await page.locator('header').innerText(),/Без изменений/);
     await page.keyboard.press('Control+z');
-    assert.match(await page.locator('header').innerText(),/0 изменений/);
+    assert.match(await page.locator('header').innerText(),/Без изменений/);
     await page.keyboard.press('Control+y');
-    assert.doesNotMatch(await page.locator('header').innerText(),/0 изменений/);
+    assert.doesNotMatch(await page.locator('header').innerText(),/Без изменений/);
     await page.keyboard.press('Control+z');
     await page.mouse.click(a.x,a.y,{button:'right'});
     await page.waitForSelector('.GridEditor__radial');
@@ -514,8 +629,8 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await selectCorner();await page.keyboard.press('m');
     await page.waitForFunction(()=>window.fixtureActions.some(a=>a.action==='previewChunk'&&a.payload.items.some(i=>i.id==='e:-5:5'&&i.x===-2.5)));
     assert.match(await page.locator('.GridEditor__properties').textContent(),/Выбрано: 14/);
-    await page.keyboard.press('Control+z');assert.match(await page.locator('header').innerText(),/0 изменений/);
-    await page.keyboard.press('Control+y');assert.doesNotMatch(await page.locator('header').innerText(),/0 изменений/);
+    await page.keyboard.press('Control+z');assert.match(await page.locator('header').innerText(),/Без изменений/);
+    await page.keyboard.press('Control+y');assert.doesNotMatch(await page.locator('header').innerText(),/Без изменений/);
     await selectCorner();await page.keyboard.press('d');
     assert.doesNotMatch(await page.locator('.GridEditor__properties').textContent(),/Выбрано:/);
     await page.waitForFunction(()=>window.fixtureActions.some(a=>a.action==='previewChunk'&&a.payload.items.filter(i=>i.kind==='remove').length===14));
@@ -545,14 +660,32 @@ GridSceneCache.prototype.prepare = async function(...args) {
     assert.equal(silhouette.corner[3],0,'Transparent sprite corners must remain unselected');
     assert.equal(await page.locator('.GridEditor__cursor').count(),0);
     await page.screenshot({path:path.join(output,'green-silhouette.png')});
-    const copyCount=await page.evaluate(()=>window.fixtureActions.filter(a=>a.action==='copySelection').length);assert.ok(copyCount>0);
+    assert.equal(await page.evaluate(()=>window.fixtureActions.some(a=>a.action==='copySelection')), false);
     const pastePoint=await point(3,1);await page.mouse.move(pastePoint.x,pastePoint.y);
-    await page.evaluate(()=>window.dispatchEvent(new CustomEvent('grid-editor-key',{detail:{code:'KeyV',ctrlKey:true,down:true}})));
+    await page.locator('.GridEditor__canvas').evaluate(canvas=>{
+      canvas.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyV',ctrlKey:true,bubbles:true}));
+      canvas.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyV',ctrlKey:true,bubbles:true}));
+    });
     await page.waitForFunction(()=>window.fixtureActions.some(a=>a.action==='previewChunk'&&a.payload.items.some(i=>i.prototype==='FixtureCup'&&i.id.startsWith('new_'))));
     await page.keyboard.press('Control+z');
     // Draw and adjust a cable route, finish to draft, then reopen the existing applied network.
     await page.getByRole('button',{name:'Трасса · 4',exact:true}).click();
+    const panWithMiddle = async ({x,y}) => {
+      const previous = await camera();
+      await page.mouse.move(x, y); await page.mouse.down({button:'middle'});
+      await page.mouse.move(x + 24, y + 24, {steps:4}); await page.mouse.up({button:'middle'});
+      assert.notDeepEqual(await camera(), previous);
+      assert.equal(await page.getByRole('alertdialog').count(), 0);
+      await page.locator('.GridEditor__viewport').evaluate((element, position)=>element.scrollTo(position.x,position.y), previous);
+    };
+    const emptyRoutePoint = await point(-2,0);
+    await page.mouse.click(emptyRoutePoint.x, emptyRoutePoint.y);
+    assert.equal(await page.getByRole('button',{name:/Точка трассы/}).count(),0);
+    await panWithMiddle(emptyRoutePoint);
+    await page.getByRole('button',{name:'Новая трасса',exact:true}).click();
     for(const [x,y] of [[-2,0],[0,0],[0,2]]){const p=await point(x,y);await page.mouse.click(p.x,p.y);}
+    assert.equal(await page.getByRole('button',{name:/Точка трассы/}).count(),5);
+    await panWithMiddle(await point(-2,0));
     assert.equal(await page.getByRole('button',{name:/Точка трассы/}).count(),5);
     const handle=page.getByRole('button',{name:'Точка трассы 2',exact:true});const box=await handle.boundingBox();const target=await point(1,0);
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(target.x,target.y,{steps:8});await page.mouse.up();
@@ -580,11 +713,17 @@ GridSceneCache.prototype.prepare = async function(...args) {
     // Gas routes automatically choose the elbow and do not create another voltage cable.
     await selectOption('Режим трассы','Газовые трубы');
     await selectOption('Тип сети','Газовые трубы · слой 1');
+    await page.getByRole('button',{name:'Новая трасса',exact:true}).click();
     for(const [x,y]of [[2,0],[4,2]]){const p=await point(x,y);await page.mouse.click(p.x,p.y);}
     await page.getByRole('button',{name:'Трассу в черновик · Enter',exact:true}).click();
     await page.getByRole('button',{name:'Применить',exact:true}).click();
     await page.waitForFunction(()=>window.fixtureGetData().items.some(i=>i.prototype==='GasPipeBend'));
     const gasPoint=await point(2,0);
+    await selectOption('Режим трассы','Провода');
+    await page.mouse.click(gasPoint.x,gasPoint.y);
+    assert.match(await page.getByRole('combobox',{name:'Тип сети',exact:true}).innerText(),/высокого напряжения/);
+    assert.equal(await page.getByRole('button',{name:/Точка трассы/}).count(),0);
+    await selectOption('Режим трассы','Газовые трубы');
     await page.mouse.click(gasPoint.x,gasPoint.y);
     await page.getByRole('button',{name:'Цвет pipenet',exact:true}).click();
     await setPaletteHex('#205080');
@@ -592,6 +731,7 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.getByRole('button',{name:'Применить',exact:true}).click();
     await page.waitForFunction(()=>window.fixtureGetData().items.some(i=>i.prototype==='GasPipeBend'&&i.color==='#205080ff'));
     await selectOption('Режим трассы','Мусоросброс');
+    await page.getByRole('button',{name:'Новая трасса',exact:true}).click();
     for(const [x,y]of [[-3,-1],[-1,1]]){const p=await point(x,y);await page.mouse.click(p.x,p.y);}
     assert.equal(await page.getByRole('button',{name:/Точка трассы/}).count(),5);
     await page.getByRole('button',{name:'Трассу в черновик · Enter',exact:true}).click();
@@ -601,6 +741,7 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.goto(url+'/');await page.getByRole('button',{name:'Вписать',exact:true}).click();
     // Resize the empty work area, apply without replacing the scene, then edit one tile.
     await page.getByRole('button', {name:'Вписать',exact:true}).click();
+    await page.locator('.GridEditor__resizeGrid.right.bottom').click({trial:true});
     const originalWidth = await page.locator('.GridEditor__canvas').evaluate(c => c.style.width);
     const edge = page.getByRole('button', {name:'Растянуть grid: right',exact:true});
     const shrinkEdge = await edge.boundingBox();
@@ -608,6 +749,14 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.mouse.down(); await page.mouse.move(shrinkEdge.x-64,shrinkEdge.y+shrinkEdge.height/2,{steps:8}); await page.mouse.up();
     const smallerWidth = await page.locator('.GridEditor__canvas').evaluate(c => c.style.width);
     assert.ok(parseFloat(smallerWidth) < parseFloat(originalWidth));
+    await page.getByRole('button',{name:'Сбросить',exact:true}).click();
+    await page.getByRole('button',{name:'Продолжить',exact:true}).click();
+    assert.equal(await page.locator('.GridEditor__canvas').evaluate(c=>c.style.width),smallerWidth);
+    await page.getByRole('button',{name:'Сбросить',exact:true}).click();
+    await page.getByRole('button',{name:'Сбросить правки',exact:true}).click();
+    assert.equal(await page.locator('.GridEditor__canvas').evaluate(c=>c.style.width),originalWidth);
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.locator('.GridEditor__canvas').evaluate(c=>c.style.width),smallerWidth);
     await page.keyboard.press('Control+z');
     assert.equal(await page.locator('.GridEditor__canvas').evaluate(c => c.style.width), originalWidth);
     await page.keyboard.press('Control+y');
@@ -616,6 +765,8 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.waitForFunction(() => window.fixtureGetData().patchVersion === 1);
     assert.equal(await page.locator('.GridEditor__canvas').evaluate(c => c.style.width), smallerWidth);
     await page.goto(url+'/'); await page.getByRole('button',{name:'Вписать',exact:true}).click();
+    await page.waitForFunction(() => window.sceneCaches.some(cache => cache.stats.rasterized > 0) && !window.preparingScenes);
+    await edge.click({ trial: true });
     const bounds = await edge.boundingBox();
     const rasterBeforeResize = await page.evaluate(() => window.sceneCaches.reduce((n,c)=>n+c.stats.rasterized,0));
     await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
@@ -639,7 +790,9 @@ GridSceneCache.prototype.prepare = async function(...args) {
     assert.equal(await page.evaluate(()=>window.sceneCaches.reduce((n,c)=>n+c.stats.rasterized,0)),rasterBeforePatch+1);
     report.resizeAndPatch={mouseDrag:true,shrink:true,undoRedo:true,emptyResizeRasterizations:0,sameSession:true,sameScene:true,singleTileChangedChunks:1};
     await page.screenshot({path:path.join(output,'resize.png')});
-    await openPanel(page,'Атмосфера');await page.getByRole('checkbox', {name:'Диагностика утечек',exact:true}).check();
+    await openPanel(page,'Атмосфера');
+    assert.equal(await page.getByRole('checkbox',{name:'Диагностика утечек',exact:true}).isChecked(),false);
+    await page.getByRole('checkbox', {name:'Диагностика утечек',exact:true}).check();
     await page.evaluate(()=>window.fixtureSetData(d=>({...d,atmosToken:d.token,atmosPatchVersion:d.patchVersion||0,
       atmosVersion:1,atmosSealed:1,atmosLeaking:2,atmosFilled:0,atmosCells:[
         {x:0,y:0,status:'sealed',region:1,leaks:0,pressure:101.3},
@@ -700,7 +853,7 @@ GridSceneCache.prototype.prepare = async function(...args) {
     const cell=await point(0,0);await page.mouse.click(cell.x,cell.y);
     await peer.waitForFunction(()=>window.fixtureGetData().peerDrafts?.some(p=>p.name==='MapperA'&&p.items.some(i=>i.id==='t:0:0'&&i.prototype==='FloorSteel')));
     await peer.waitForSelector('.GridEditor__peerLayer');
-    assert.match(await peer.locator('header').innerText(),/0 изменений/);
+    assert.match(await peer.locator('header').innerText(),/Без изменений/);
     assert.equal(await peer.evaluate(()=>window.fixtureGetData().items.find(i=>i.id==='t:0:0').prototype),'Plating');
     await peer.screenshot({path:path.join(output,'foreign-draft.png')});
     // B edits a different cell while A commits. B's pending edit must survive.
@@ -712,14 +865,14 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.waitForFunction(()=>window.fixtureGetData().peerDrafts?.some(p=>p.name==='MapperB'&&p.items.some(i=>i.id==='t:1:0')));
     await page.getByRole('button',{name:'Применить',exact:true}).click();
     await peer.waitForFunction(()=>window.fixtureGetData().items.find(i=>i.id==='t:0:0').prototype==='FloorSteel');
-    assert.doesNotMatch(await peer.locator('header').innerText(),/0 изменений/);
+    assert.doesNotMatch(await peer.locator('header').innerText(),/Без изменений/);
     assert.equal(await page.locator('.GridEditor__catalog input[aria-label="Поиск прототипов"]').inputValue(),'FloorSteel');
     assert.equal(await peer.getByRole('textbox',{name:'Поиск прототипов'}).inputValue(),'Plating');
     assert.deepEqual(await page.evaluate(()=>window.fixtureGetData().favorites.map(f=>f.id)),['FloorSteel']);
     assert.deepEqual(await peer.evaluate(()=>window.fixtureGetData().favorites.map(f=>f.id)),['Plating']);
     // Undo clears B's preview without rolling back A's committed tile.
     await peer.locator('.GridEditor__canvas').focus();await peer.keyboard.press('Control+z');
-    assert.match(await peer.locator('header').innerText(),/0 изменений/);
+    assert.match(await peer.locator('header').innerText(),/Без изменений/);
     await page.waitForFunction(()=>window.fixtureGetData().peerDrafts?.every(p=>p.name!=='MapperB'||p.items.length===0));
     await peer.keyboard.press('Control+y');await peer.getByRole('button',{name:'Применить',exact:true}).click();
     await page.waitForFunction(()=>window.fixtureGetData().items.find(i=>i.id==='t:1:0').prototype==='FloorSteel');
@@ -757,6 +910,11 @@ GridSceneCache.prototype.prepare = async function(...args) {
     });
     await page.waitForSelector('.GridEditor__loading',{state:'hidden',timeout:60000});
     await openCatalog(page);await page.getByRole('button',{name:'Декали',exact:true}).click();await openPanel(page,'Слои');
+    assert.equal(await page.getByRole('button',{name:'Выделить слой',exact:true}).count(),0);
+    await page.getByRole('button',{name:'Режим декалирования',exact:true}).click();
+    await page.getByRole('button',{name:'Атмосфера',exact:true}).click();
+    assert.equal(await page.getByRole('checkbox',{name:'Диагностика утечек',exact:true}).isChecked(),false);
+    await page.getByRole('button',{name:'Все слои',exact:true}).click();
     await page.getByRole('button',{name:'Выделить слой',exact:true}).click();
     assert.match(await page.locator('.GridEditor__properties').textContent(),/Выбрано: 1/);
     await page.getByRole('button',{name:'Цвет декали',exact:true}).click();
@@ -775,6 +933,12 @@ GridSceneCache.prototype.prepare = async function(...args) {
     await page.waitForFunction(()=>!window.fixtureGetData().items.some(item=>item.id==='d:layer2'));
     assert.deepEqual(await page.evaluate(()=>window.fixtureGetData().items.filter(item=>item.kind!=='decal')),originalWorld);
     assert.equal(await page.evaluate(()=>window.fixtureGetData().items.find(item=>item.id==='d:layer0').color),'#2080a080');
+    await page.getByRole('button',{name:'Выйти из режима декалирования',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'Выделить слой',exact:true}).count(),0);
+    assert.ok(await page.getByRole('button',{name:'Трасса · 4',exact:true}).isEnabled());
+    await page.getByRole('button',{name:'Режим декалирования',exact:true}).click();
+    await page.keyboard.press('Escape');
+    assert.ok(await page.getByRole('button',{name:'Режим декалирования',exact:true}).isVisible());
     report.decalTint=await page.evaluate(()=>{
       const source=document.createElement('canvas');source.width=source.height=1;
       const ctx=source.getContext('2d');const pixels=ctx.createImageData(1,1);pixels.data.set([128,64,32,128]);ctx.putImageData(pixels,0,0);

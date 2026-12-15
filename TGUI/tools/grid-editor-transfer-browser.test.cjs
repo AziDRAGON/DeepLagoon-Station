@@ -84,13 +84,15 @@ function App(){const[data,setData]=useState(initial);window.data=()=>data;const 
   assert.ok(await page.evaluate(()=>window.actions.filter(a=>a.action==='applyChunk'||a.action==='previewChunk').every(a=>JSON.stringify(a).length<8192)));
   await page.getByRole('button',{name:'Сети',exact:true}).click();
   const select=async(name,value)=>{await page.getByRole('combobox',{name,exact:true}).click();await page.getByRole('option',{name:value,exact:true}).click();};
-  await select('Режим трассы','Газовые трубы');await select('Устройство на СКМ','GasVentScrubberVox');
-  await page.getByRole('button',{name:'Трасса · 4',exact:true}).click();await click(3,1);await click(3,2,'middle');
+  await select('Режим трассы','Газовые трубы');await select('Тип сети','Газовые трубы · слой 3');await select('Устройство','GasVentScrubberVox');
+  await page.getByRole('button',{name:'Трасса · 4',exact:true}).click();await click(3,2);
+  await page.getByRole('button',{name:'Установить на выбранном узле',exact:true}).click();
   await page.getByRole('button',{name:'Применить',exact:true}).click();await page.waitForFunction(()=>window.submissions.length===2);
   const gas=await page.evaluate(()=>window.submissions[1]);assert.ok(gas.some(item=>item.prototype==='GasVentScrubberVox'&&item.pipeLayer===2&&item.rotation===0));assert.ok(!gas.some(item=>item.id==='parallel'&&item.kind==='remove'));
-  await select('Режим трассы','Мусоросброс');await select('Устройство на СКМ','MailingUnit');await click(5,2,'middle');
+  await select('Режим трассы','Мусоросброс');await select('Устройство','MailingUnit');await click(5,2);
+  await page.getByRole('button',{name:'Установить на выбранном узле',exact:true}).click();
   await page.getByRole('button',{name:'Применить',exact:true}).click();await page.waitForFunction(()=>window.submissions.length===3);
   const disposal=await page.evaluate(()=>window.submissions[2]);assert.ok(disposal.some(item=>item.prototype==='DisposalTrunk'&&item.rotation===0));assert.ok(disposal.some(item=>item.prototype==='MailingUnit'));
-  assert.deepEqual(errors,[]);await page.screenshot({path:path.join(output,'result.png')});console.log('PASS: asynchronous native-state copy, 100k+ CEF upload, gas MMB on route overlay uses layer 3, parallel layer preserved, mailing unit plus trunk, zero browser errors.');
+  assert.deepEqual(errors,[]);await page.screenshot({path:path.join(output,'result.png')});console.log('PASS: asynchronous native-state copy, 100k+ CEF upload, explicit gas installation uses layer 3, parallel layer preserved, mailing unit plus trunk, zero browser errors.');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

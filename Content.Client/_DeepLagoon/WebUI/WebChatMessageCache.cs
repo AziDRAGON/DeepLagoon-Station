@@ -7,6 +7,27 @@ public sealed class WebChatMessageCache
 {
     private readonly Dictionary<ChatMessage, (ChatChannel Channel, string Markup, Color? Color, string Payload)> _payloads = new();
 
+    private string[]? _lastHistory;
+
+    // Retain references to the individual cached strings, not another full copy of the chat.
+    public void InvalidateHistory() => _lastHistory = null;
+
+    public string? HistoryUpdate(IReadOnlyList<ChatMessage> messages, bool force)
+    {
+        Retain(messages);
+        var previous = _lastHistory;
+        var changed = force || previous == null || previous.Length != messages.Count;
+        var current = changed ? new string[messages.Count] : previous!;
+        for (var i = 0; i < messages.Count; i++)
+        {
+            var payload = GetPayload(messages[i]);
+            if (current[i] != payload) changed = true;
+            current[i] = payload;
+        }
+        _lastHistory = current;
+        return changed ? "[" + string.Join(',', current) + "]" : null;
+    }
+
     public string GetPayload(ChatMessage message)
     {
         if (_payloads.TryGetValue(message, out var cached) && cached.Channel == message.Channel &&

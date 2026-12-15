@@ -68,20 +68,14 @@ export const backendReducer = (state = initialState, action) => {
     const presentation = { ...payload, data: displayData(payload.data), static_data: displayData(payload.static_data) };
     const incomingData = gridEditorUpdate(state.data, presentation);
     // Merge config
-    const config = {
-      ...state.config,
-      ...payload.config,
-    };
+    const config = payload.config ? { ...state.config, ...payload.config } : state.config;
     // Merge data
     const newInterface = payload.config?.interface && payload.config.interface !== state.config?.interface;
-    const staticData = {
-      ...(newInterface || payload.replaceStaticData ? {} : state.staticData),
-      ...presentation.static_data,
-    };
-    const partialData = {
-      ...(newInterface || payload.resetPartialData ? {} : state.partialData),
-      ...(!payload.replaceData ? incomingData : {}),
-    };
+    const staticBase = newInterface || payload.replaceStaticData ? {} : state.staticData;
+    const staticData = presentation.static_data ? { ...staticBase, ...presentation.static_data } : staticBase;
+    const partialBase = newInterface || payload.resetPartialData ? {} : state.partialData;
+    const patch = !payload.replaceData && incomingData;
+    const partialData = patch || payload.removedData?.length ? { ...partialBase, ...patch } : partialBase;
     for (const key of payload.removedData || []) delete partialData[key];
     const data = {
       ...(payload.replaceData || newInterface ? {} : state.data),
@@ -91,7 +85,7 @@ export const backendReducer = (state = initialState, action) => {
     };
     for (const key of payload.removedData || []) delete data[key];
     // Merge shared states
-    const shared = { ...state.shared };
+    const shared = payload.shared ? { ...state.shared } : state.shared;
     if (payload.shared) {
       for (let key of Object.keys(payload.shared)) {
         const value = payload.shared[key];

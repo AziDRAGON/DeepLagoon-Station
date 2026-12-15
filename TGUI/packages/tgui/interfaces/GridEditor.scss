@@ -120,47 +120,114 @@ body:has(.GridEditor) { zoom: 1 !important; }
 }
 
 .GridEditor {
-  header { min-height: 58px; padding: 9px 14px; gap: 12px; background: #1a2835; border-bottom: 1px solid #344b5b; }
-  &__identity { flex: 1; min-width: 0;
-    strong { display: flex; align-items: baseline; gap: 10px; font-weight: 500; min-width: 0; }
-    small { flex-shrink: 0; }
-    code { display: block; margin: 3px 0 0; font-size: 11px; }
+  --chrome: #192837;
+  --line: #314658;
+  --muted: #a4bacd;
+  --accent: #64dfd3;
+  --rail: 52px;
+  --side: min(var(--properties-width), calc(100vw - 240px));
+  --drawer: min(var(--catalog-width), calc(100vw - 72px));
+  font: calc(13px * var(--ui-scale, 1))/1.35 "Segoe UI", Arial, sans-serif;
+  color-scheme: dark;
+  input[type=checkbox], input[type=range] { accent-color: var(--accent); margin: 0; }
+  input[type=checkbox] { width: 1.08em; height: 1.08em; }
+  button { border-radius: 5px; }
+  button.active, button[aria-expanded=true]:not([role=combobox]) {
+    background: #193d46; color: var(--accent); border-color: #428b8c;
   }
-  &__gridName { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &__draftStatus { font-size: 12px; color: #a0b5c6; }
-  &__commandBar { display: flex; flex-shrink: 0; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 12px; background: #1a2835; border-bottom: 1px solid #344b5b; }
-  &__spacer { flex: 1; }
-  &__currentBrush { display: flex; gap: 7px; align-items: center; max-width: 330px; min-width: 0; background: transparent; border-color: transparent; text-align: left;
-    > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .GridEditor__sprite { width: 24px; height: 24px; }
+  &__icon { width: 1.33em; height: 1.33em; flex: none; vertical-align: middle; }
+  header, &__history, &__menus, &__brand, &__switches, &__pager, &__actions, &__zoom, &__brushBar {
+    display: flex; align-items: center; gap: .45em;
   }
-  &__sections { flex-shrink: 0; padding: 7px 12px; gap: 5px; background: #213342; border-bottom: 1px solid #344b5b;
-    button { padding: 5px 9px; background: #1a2835; }
-    button[aria-controls][aria-expanded=true] { background: #234955; border-color: #80d6df; }
+  header { gap: .55em; padding: .55em .75em; background: var(--chrome); border-bottom: 1px solid var(--line); }
+  header button, &__toolRail button, &__sections button, &__pager button, &__zoom button, &__panelHeading button {
+    display: inline-flex; gap: .5em; justify-content: center; align-items: center; min-height: 2.45em;
+    min-width: 2.45em; background: transparent; padding: 0 .45em; border-color: transparent;
   }
-  &__toolRail { width: 52px; flex: 0 0 52px; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 10px 6px; background: #1a2835; border-right: 1px solid #344b5b; overflow-y: auto;
-    button { width: 36px; min-height: 42px; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; flex-shrink: 0; }
-    button > span { font-size: 18px; line-height: 20px; }
-    button.active small { color: #b1eff3; }
+  &__brand { color: var(--accent); padding-right: .9em; border-right: 1px solid var(--line);
+    span { color: #e4f2fa; font-weight: 650; font-size: 1.1em; }
+    svg { width: 1.8em; height: 1.8em; }
+  }
+  &__identity [role=tab] { min-width: 0; min-height: 0; padding: 0; border: 0; font-weight: 600; justify-content: flex-start; }
+  &__identity [role=tablist] { min-width: 0; display: flex; }
+  &__identity { flex: 1; min-width: 0; padding-left: .4em;
+    strong { display: flex; align-items: baseline; gap: .68em; font-weight: 600; }
+    small { flex: none; font-weight: 400; }
+    code { display: block; margin: 0; font-size: .85em; }
+  }
+  &__gridName, &__sourcePath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__draftStatus { color: var(--muted); font-size: .93em; white-space: nowrap;
+    &::before { content: ''; display: inline-block; width: .5em; height: .5em; background: var(--accent); border-radius: 50%; margin-right: .6em; vertical-align: middle; }
+    &.dirty::before { background: #f1bd6b; }
+  }
+  &__history { border-inline: 1px solid var(--line); padding-inline: .5em; gap: .15em; }
+  &__menus { position: relative; gap: 2px; }
+  &__popover { position: absolute; top: calc(100% + .7em); right: 0; z-index: 19; padding: 1em;
+    width: min(24em, calc(100vw - 64px)); max-height: 66vh; overflow-y: auto;
+    background: var(--chrome); border: 1px solid var(--line); box-shadow: 0 12px 32px #0007; border-radius: 8px;
+    display: flex; flex-direction: column; gap: .85em; line-height: 1.55;
+    label { flex-wrap: wrap; gap: .6em; }
+    output { margin-left: auto; font-variant-numeric: tabular-nums; }
+    input[type=range] { width: 100%; padding: 0; }
+  }
+  &__toolRail { flex: 0 0 var(--rail); flex-direction: column; flex-wrap: nowrap !important; align-items: center;
+    padding: .7em 3px; background: #111d29; border-right: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin;
+    button { position: relative; flex: none; width: min(3.05em, 100%); height: 3.05em; padding: 0 3px 4px 0; color: var(--muted); }
+    button:nth-child(3), button:last-child { margin-top: .9em;
+      &::before { content: ''; position: absolute; top: -.62em; width: 82%; height: 1px; background: var(--line); }
+    }
+    small { position: absolute; right: 3px; bottom: 1px; font-size: .74em; color: inherit; }
+    svg { width: 1.52em; height: 1.52em; }
   }
   main { z-index: 0; }
-  &__catalog, &__properties { position: absolute; top: 0; bottom: 0; z-index: 15; padding: 0; max-width: calc(100% - 72px); background: #1a2835; box-shadow: 0 8px 24px #0006; }
-  &__catalog { left: 52px; border-right: 1px solid #456070;
-    > nav, > input, > .GridEditor__entries, > .GridEditor__pages { margin-left: 12px; margin-right: 12px; }
-    > input { width: calc(100% - 24px); }
-    > .GridEditor__pages { padding-bottom: 10px; font-size: 11px; color: #a0b5c6; }
+  &__brushBar, &__zoom { position: absolute; z-index: 6; font-size: .94em; }
+  &__brushBar { top: .8em; left: .8em; max-width: calc(100% - 1.6em); }
+  &__brushBar button, &__zoom { border: 1px solid #35495b; background: #132332f5; box-shadow: 0 2px 8px #0002; border-radius: 6px; }
+  &__brushBar button { display: flex; align-items: center; gap: .6em; min-width: 0; max-width: 21em; min-height: 2.8em;
+    span:not(.GridEditor__sprite) { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+    svg { width: 1.1em; color: var(--muted); }
+    .GridEditor__sprite { width: 2em; height: 2em; }
   }
-  &__properties { right: 0; border-left: 1px solid #456070; gap: 0; }
-  &__divider { position: absolute; z-index: 16; top: 0; bottom: 0; width: 5px; background: transparent;
-    &.left { left: calc(52px + var(--catalog-width) - 3px); }
-    &.right { right: calc(var(--properties-width) - 3px); }
+  &__zoom { bottom: .8em; right: .8em; gap: 0; padding: 2px;
+    span { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
+    button:last-child { border-left-color: var(--line); border-radius: 0 4px 4px 0; }
   }
-  &__panelHeading { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; min-height: 50px; background: #1a2835; border-bottom: 1px solid #344b5b;
-    strong { font-weight: 500; margin: 0; }
-    button { padding: 4px 8px; }
+  &__loading { top: 10px; }
+  aside.GridEditor__catalog, aside.GridEditor__properties { padding: 0; background: var(--chrome); scrollbar-width: thin; }
+  aside.GridEditor__catalog { position: absolute; top: 0; bottom: 0; left: var(--rail); z-index: 15; width: var(--drawer);
+    max-width: calc(100% - 72px); border-right: 1px solid var(--line); box-shadow: 8px 0 24px #0004;
+    > nav, > input, > .GridEditor__entries, > .GridEditor__pages, > .GridEditor__saveTemplate { margin-inline: .85em; }
+    > nav button { font-size: .92em; padding: .38em .6em; }
+    > .GridEditor__pages { padding-bottom: .8em; font-size: .85em; color: var(--muted); }
+    .GridEditor__entries { min-height: 65px; }
+    overflow-y: auto;
   }
-  &__properties > .GridEditor__panelHeading { position: sticky; top: 0; z-index: 1; }
-  &__panelSection { display: flex; flex-direction: column; gap: 9px; padding: 12px;
+  &__prototype { position: absolute; padding: 3px; font-size: .92em; overflow: hidden;
+    button:first-child { flex-direction: column; justify-content: center; gap: .18em; height: 100%; padding: 3px;
+      text-align: center; border-color: var(--line); }
+    button:last-child { position: absolute; right: 4px; top: 4px; width: 1.65em; height: 1.65em; min-height: 0;
+      padding: 0; justify-content: center; background: transparent; border: 0; color: var(--muted); font-size: 1.15em; }
+    button[aria-pressed=true] { color: #ffcd72; }
+    span:nth-child(2) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+      overflow-wrap: anywhere; max-width: 100%; line-height: 1.2; }
+    small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .84em; }
+    .GridEditor__sprite { width: 2.7em; height: 2.7em; }
+  }
+  &__saveTemplate { display: flex; flex-direction: column; gap: .45em; }
+  aside.GridEditor__properties { width: var(--side); border-left: 1px solid var(--line); gap: 0; overflow-wrap: anywhere;
+    > .GridEditor__panelHeading { position: sticky; top: 0; z-index: 2; }
+    input, button { max-width: 100%; }
+  }
+  &__divider { position: absolute; z-index: 14; top: 0; bottom: 0; width: 6px; background: transparent;
+    &.left { left: calc(var(--rail) + var(--drawer) - 3px); z-index: 16; }
+    &.right { right: calc(var(--side) - 3px); }
+  }
+  &__panelHeading { display: flex; flex: none; align-items: center; justify-content: space-between;
+    padding: .65em .8em .65em 1.08em; background: var(--chrome); border-bottom: 1px solid var(--line);
+    strong { font-size: 1.09em; font-weight: 600; display: flex; align-items: center; gap: .65em; margin: 0; }
+    svg { color: var(--muted); }
+  }
+  &__panelSection { display: flex; flex-direction: column; gap: .68em; padding: 1em;
     > button { text-align: left; overflow-wrap: anywhere; }
     .GridEditor__select { min-width: 0;
       [role=combobox] { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; padding: 6px; background: #13212c; text-align: left; }
@@ -170,49 +237,127 @@ body:has(.GridEditor) { zoom: 1 !important; }
       [role=option][aria-selected=true] { color: #80d6df; }
       [role=option][data-active=true] { background: #32667b; }
     }
-    label { flex-wrap: wrap; }
+    label:not(:has(> input[type=checkbox])) { flex-wrap: wrap; }
+    input[type=checkbox] { flex: none; }
     input[type=range] { width: 100%; accent-color: #80d6df; }
     input[type=number] { margin-left: auto; }
     .GridEditor__entry > button:first-child { text-align: left; }
   }
-  &__viewBar { display: flex; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 10px; min-height: 40px; background: #1a2835; border-top: 1px solid #344b5b; font-size: 11px;
-    button { padding: 4px 7px; }
-    > span:first-child { min-width: 75px; color: #a0b5c6; }
+  &__visibility, &__modes {
+    > strong { color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-size: .82em; margin: 0; }
   }
-  &__help { position: relative; z-index: 18;
-    summary { cursor: pointer; }
-    > div { position: absolute; bottom: calc(100% + 12px); left: -80px; width: min(390px, 70vw); padding: 12px; background: #1a2835; border: 1px solid #456070; box-shadow: 0 4px 18px #0008; line-height: 1.7; }
+  &__visibility {
+    label { cursor: pointer; position: relative; min-height: 2.68em; padding: .3em; gap: .8em; border-radius: 4px; flex-wrap: nowrap; }
+    label:hover { background: #233647; }
+    label:focus-within { outline: 1px solid var(--accent); }
+    input { position: absolute; z-index: 1; inset: 0; width: 100% !important; height: 100% !important; opacity: 0; cursor: pointer; }
+    svg { color: var(--muted); }
+    svg:last-child { margin-left: auto; width: 1.23em; }
+    .entity svg:first-of-type { color: #b4a1ed; }
+    .decal svg:first-of-type { color: #e5b15a; }
+    .wire svg:first-of-type { color: #ee8068; }
+    .gas svg:first-of-type { color: #5bb9ec; }
+    .disposal svg:first-of-type { color: #75c8a9; }
+    .spawn svg:first-of-type { color: #df86ac; }
+    input:not(:checked) ~ * { opacity: .6; filter: grayscale(1); }
+    &.compact { border-top: 1px solid var(--line);
+      > div { display: flex; gap: 3px; flex-wrap: wrap; }
+      label { flex: 1; min-width: 1.8em; min-height: 2.15em; justify-content: center; background: #111d29; }
+      label:has(:checked) { background: #193d46; box-shadow: inset 0 0 0 1px #428b8c; }
+      span, svg:last-child { display: none; }
+    }
   }
-  &__quickAccess { display: flex; flex-shrink: 0; align-items: center; gap: 8px; padding: 7px 12px; min-height: 56px; background: #1a2835; border-top: 1px solid #344b5b; }
-  &__quickEntries { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; overflow: hidden;
-    button { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 38px; min-width: 38px; height: 38px; padding: 4px; }
-    button.drop { border-color: #80d6df; background: #335466; }
-    small { color: #8297a8; font-size: 10px; }
-    .GridEditor__sprite { width: 28px; height: 28px; }
+  &__modes { border-top: 1px solid var(--line); gap: .45em;
+    > button { display: flex; align-items: center; gap: .8em; min-height: 2.8em; padding: .5em .7em; background: #111d29; border-color: var(--line); }
+    > button svg:first-child { color: var(--accent); }
+    > button svg:last-child { margin-left: auto; width: 1em; color: var(--muted); }
   }
-  &__quickHint { font-size: 11px; color: #a0b5c6; }
+  button.GridEditor__fold, button.GridEditor__back { display: flex; align-items: center; gap: .5em; width: 100%; border: 0; border-top: 1px solid var(--line);
+    border-radius: 0; background: transparent; padding: .85em 1em; font-weight: 600; }
+  button.GridEditor__back { color: var(--accent); border: 0; }
+  &__viewBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4em;
+    flex-shrink: 0; padding: .45em .7em; background: var(--chrome); border-top: 1px solid var(--line); }
+  &__sections { align-items: center;
+    button { padding: 0 .66em; }
+    button:first-child { background: #233647; border-color: var(--line); margin-right: .22em; }
+    button:first-child svg { color: var(--accent); }
+    b { color: #ff958d; }
+  }
+  &__switches { font-size: .93em; gap: 1.1em; margin-left: auto; flex-wrap: wrap;
+    span { color: var(--muted); font: 1em Consolas, monospace; min-width: 10em; text-align: right; }
+    label { gap: .45em; cursor: pointer; }
+  }
+  footer { padding: .65em .8em; gap: .8em; background: #111d29; border-top: 1px solid var(--line); flex-wrap: nowrap;
+    > span { min-width: 0; font-size: .9em; line-height: 1.25; max-height: 3.75em; overflow-y: auto; }
+    .primary { background: var(--accent); border-color: var(--accent); color: #0c2831; }
+    .primary:hover:not(:disabled) { background: #8bf3e7; border-color: #8bf3e7; }
+  }
+  &__actions { flex-shrink: 0; gap: .6em;
+    button { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 3em; font-weight: 600; padding: .5em 1em; }
+  }
+  &__quickAccess { display: flex; align-items: center; gap: .4em; flex: 1 1 50em; max-width: 51em; min-width: 0; }
+  &__quickEntries { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .35em; flex: 1; min-width: 0;
+    button { display: flex; align-items: center; justify-content: center; min-width: 0; width: 100%; aspect-ratio: 1;
+      position: relative; padding: 0; background: #101d2a; border-color: var(--line); }
+    button.drop, button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: #193d46; }
+    small { position: absolute; left: 2px; bottom: 1px; font: .78em Consolas, monospace; color: var(--muted); background: #101d2a; padding-inline: 1px; }
+    .GridEditor__sprite { width: 70%; height: auto; aspect-ratio: 1; }
+  }
+  &__pager { gap: 0; font-size: .92em; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   &__draggedBrush { position: fixed; z-index: 100; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: #263746ed; border: 1px solid #80d6df; border-radius: 3px; }
-  footer { min-height: 52px; padding: 8px 12px; border-top: 1px solid #344b5b; background: #1a2835;
-    > span { font-size: 12px; min-width: 120px; }
-    .primary { background: #80d6df; border-color: #80d6df; color: #0b2a30; font-weight: 500; padding: 7px 14px; }
+  @media (max-width: 1130px) {
+    &__sections button:nth-last-child(-n+2) span { display: none; }
+    footer { flex-wrap: wrap; }
+    footer > span { order: 1; flex-basis: 100%; }
+    footer > span:empty { display: none; }
+    &__quickAccess { flex-basis: 0; }
   }
-  &__loading { top: 10px; }
-  @media (max-width: 620px) {
-    header { padding: 7px 10px; gap: 7px; flex-wrap: wrap; }
-    &__identity strong { flex-direction: column; gap: 1px; }
-    &__draftStatus { max-width: 130px; font-size: 11px; }
-    &__commandBar { padding: 6px; gap: 4px; }
-    &__currentBrush { flex: 1; max-width: calc(100% - 90px); }
-    &__commandBar > .GridEditor__spacer { display: none; }
-    &__sections { padding: 6px; gap: 4px; button { font-size: 11px; flex-grow: 1; } }
-    &__toolRail { width: 44px; flex-basis: 44px; padding: 8px 4px; button { width: 34px; } }
-    &__catalog { left: 44px; }
-    &__divider.left { left: calc(44px + var(--catalog-width) - 3px); }
-    &__viewBar { gap: 5px; padding: 5px 6px; }
-    &__help { display: none; }
-    &__quickAccess { padding: 6px; gap: 5px; > button { font-size: 11px; } }
-    &__quickHint { display: none; }
-    footer { padding: 7px; gap: 7px; > span { flex-basis: 100%; } .primary { margin-left: auto; } }
+  @media (max-width: 990px) {
+    &__sections button:nth-child(n+4) span { display: none; }
+    &__sections button { padding-inline: .45em; }
+    &__switches { gap: .65em; }
+    &__actions button { padding-inline: .65em; }
+  }
+  @media (max-width: 830px) {
+    &__sections button:nth-child(n+3) span, &__brand span, &__history span { display: none; }
+    &__switches span { min-width: 0; }
+    &__pager button { min-width: 1.8em; padding: 0; }
+    &__quickEntries { gap: 3px; }
+    &__identity small { display: none; }
+  }
+  @media (max-width: 699px) {
+    --rail: 44px;
+    --side: min(var(--properties-width), calc(100vw - 72px));
+    header { gap: .25em; padding: .4em; flex-wrap: wrap; }
+    &__brand { border: 0; padding: 0; }
+    &__identity { flex-basis: 30%; }
+    aside.GridEditor__properties { position: absolute; top: 0; right: 0; bottom: 0; z-index: 13; box-shadow: -8px 0 20px #0005; }
+    &__switches { justify-content: center; margin: 0 auto; }
+    &__viewBar { justify-content: center; padding: .4em; }
+    &__quickAccess { flex-basis: 100%; max-width: none; }
+    &__actions { margin-left: auto; }
+    footer { padding: .45em; gap: .45em; }
+    footer > span { order: 0; flex-basis: 0; }
+    &__pager { font-size: .85em; }
+    &__sections button { padding-inline: .34em; }
+    &__sections button:nth-child(n+2) span { display: none; }
+  }
+  @media (max-width: 435px) {
+    &__quickEntries { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    &__quickEntries button { aspect-ratio: auto; height: 2.8em; }
+    &__quickEntries .GridEditor__sprite { width: 2em; }
+    &__pager { flex-direction: column; }
+    &__history { margin-left: auto; }
+    &__identity { flex-basis: 36%; }
+    &__switches { font-size: .87em; }
+    &__switches span { min-width: 100%; text-align: center; }
+    &__errorBanner { max-height: 22vh; overflow: auto; }
+    &__errorBanner button { flex-shrink: 0; }
+  }
+  @media (max-height: 520px) {
+    header, footer, &__viewBar { padding-block: 2px; }
+    &__quickEntries button { height: 2.6em; aspect-ratio: auto; }
+    &__quickEntries .GridEditor__sprite { width: min(2em, 75%); }
   }
   @media (pointer: coarse) { button { min-height: 38px; } input, select { font-size: 16px; } }
 }

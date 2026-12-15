@@ -44,7 +44,7 @@ public sealed class ControlApiSystem : EntitySystem
         if (context.RequestMethod != HttpMethod.Post)
         { await context.RespondErrorAsync(HttpStatusCode.MethodNotAllowed); return true; }
         if (path == prefix + "capabilities")
-        { await context.RespondJsonAsync(new { version = 1, parking_online = true, apartment_catalog = true }); return true; }
+        { await context.RespondJsonAsync(new { version = 1, parking_online = true, apartment_catalog = true, parking_compensation_snapshot_version = 2 }); return true; }
         if (!await _gate.WaitAsync(0))
         { await context.RespondJsonAsync(new { error = "Control занят предыдущим запросом; повторите позже" }, HttpStatusCode.TooManyRequests); return true; }
         try
@@ -66,7 +66,7 @@ public sealed class ControlApiSystem : EntitySystem
                 {
                     object result = path[prefix.Length..] switch
                     {
-                        "capabilities" => new { version = 1, parking_online = true, apartment_catalog = true },
+                        "capabilities" => new { version = 1, parking_online = true, apartment_catalog = true, parking_compensation_snapshot_version = 2 },
                         "parking" => await EntityManager.System<ParkingSystem>().ControlMutation(request),
                         "apartment_catalog" => await EntityManager.System<ApartmentSystem>().ControlCatalog(request),
                         _ => throw new ArgumentException("Неизвестный метод Control")

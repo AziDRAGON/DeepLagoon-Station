@@ -6,6 +6,15 @@
 
 // Themes
 import './styles/main.scss';
+// Preserve the original cascade before the tablet's eagerly imported editor.
+// Vite deduplicates these imports in the single stylesheet shared by all windows.
+import './interfaces/AhelpTicket.scss';
+import './components/EmbeddedSelect.scss';
+import './interfaces/ApartmentEditor.scss';
+import './interfaces/ApartmentElevator.scss';
+import './interfaces/ApartmentShop.scss';
+import './interfaces/LagoonStore.scss';
+import './interfaces/ApartmentTravel.scss';
 
 import { perf } from 'common/perf';
 import { setupHotReloading } from 'tgui-dev-server/link/client.cjs';
@@ -80,7 +89,9 @@ const getFindBarInstanceKey = () => {
 };
 
 const renderApp = createRenderer(() => {
-  const Component = getRoutedComponent(store);
+  const Component = getRoutedComponent(store, renderAppIfIdle);
+  // Acknowledge only a mounted route. Discard the old controls while switching.
+  if (!Component) return null;
   const config = store.getState()?.backend?.config;
   return (
     <>

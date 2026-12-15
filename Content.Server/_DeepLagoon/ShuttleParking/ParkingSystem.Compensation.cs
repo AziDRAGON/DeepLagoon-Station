@@ -12,12 +12,15 @@ using Content.Server._DeepLagoon.DiscordLink;
 using Content.Server._NF.Bank;
 using Content.Server.Database;
 using Content.Server.GameTicking;
+using Content.Server._Mono.ShipRepair;
 using Content.Shared._NF.Shipyard.Components;
 using Content.Shared._NF.Shipyard.Prototypes;
 using Content.Shared.CCVar;
 using Robust.Server.ServerStatus;
 using Robust.Shared.Asynchronous;
 using Robust.Shared.Network;
+using Robust.Shared.Serialization;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace Content.Server._DeepLagoon.ShuttleParking;
@@ -108,7 +111,9 @@ public sealed partial class ParkingSystem
                 using var reader = _resources.ContentFileReadText(vessel.ShuttlePath);
                 stock = reader.ReadToEnd();
             }
-            var prepared = await Task.Run(() => PrepareCompensation(data.Backup, data.Payload, stock, owner, profile, slotIndex, faction, name, shift));
+            // Capture on the game thread; the YAML worker must not read the live dictionary.
+            var repairGenerations = EntityManager.System<ShipRepairLineageSystem>().SnapshotGenerations();
+            var prepared = await Task.Run(() => PrepareCompensation(data.Backup, data.Payload, stock, owner, profile, slotIndex, faction, name, shift, repairGenerations));
             CheckCompensationContext();
             if (!TryComp<BankCharacterComponent>(actor, out var current) || current.Profile != profile)
                 throw new InvalidOperationException("Персонаж изменился. Повторите команду.");
@@ -136,7 +141,8 @@ public sealed partial class ParkingSystem
     }
 
     internal static PreparedCompensation PrepareCompensation(ShuttleBackup backup, string payload, string? stock, Guid owner,
-        int profile, int character, string faction, string ownerName, Guid shift)
+        int profile, int character, string faction, string ownerName, Guid shift,
+        IReadOnlyDictionary<Guid, long>? repairGenerations = null)
     {
         var snapshot = backup.Kind == "snapshot" ? JsonSerializer.Deserialize<StoredShuttle>(payload)
             ?? throw new InvalidDataException("Нет сохранённого снимка.") : null;
@@ -187,7 +193,13 @@ public sealed partial class ParkingSystem
             if (component["type"].ToString() == "RecoveryShipIdentity")
             { Set(component, "owner", owner.ToString()); Set(component, "profile", profile.ToString(CultureInfo.InvariantCulture)); }
         }
-        using var writer = new StringWriter(); yaml.Save(writer, assignAnchors: false); var grid = writer.ToString();
+        // Compensation restores the saved contents. Only obsolete parts receive new physical
+        // lineages; ordinary parking still obeys the world registry's anti-duplication rules.
+        if (snapshot != null && repairGenerations != null)
+            ParkingCompensationSnapshot.RestoreObsoleteParts(root, repairGenerations);
+        using var writer = new StringWriter();
+        yaml.Save(new YamlMappingFix(new Emitter(writer)), assignAnchors: false);
+        var grid = writer.ToString();
         return new(new StoredShuttle(backup.Identity, backup.Name, ownerName, Math.Clamp(backup.Category, 0, 4), backup.Price,
             grid, ParkingStore.Hash(grid), SavedShift: shift, FreeReturnAt: TimeSpan.Zero,
             OriginFaction: faction, OwnerProfile: profile, Vessel: backup.Vessel, UpgradesPreserved: true), voucher);

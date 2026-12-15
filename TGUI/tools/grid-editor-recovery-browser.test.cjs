@@ -40,6 +40,7 @@ window.open=token=>{hosts.set(token,{world:state(token),saved:new Map(),expansio
 window.activate=token=>setData(d=>({...d,activeEditorTab:token}));
 const act=(action,p={})=>{window.actions.push({action,p});const host=hosts.get(p.tabToken);
 if(action==='activateTab')window.activate(p.tabToken);
+if(action==='camera')host.world.camera={x:p.x,y:p.y,zoom:p.zoom};
 if(action==='previewStart'){host.upload={...p,parts:[]};update(p.tabToken,{previewId:p.id,previewNext:0});}
 if(action==='previewChunk'){
  const upload=host.upload;if(upload.id!==p.id||upload.parts.length!==p.index)return;
@@ -124,9 +125,41 @@ window.saved=token=>[...hosts.get(token).saved.values()];
     await editor.getByRole('tab', { name: 'Grid A' }).click(); await settle();
     await click(70.5, 52.5); await settle();
     await page.waitForFunction(() => window.saved('A').length === 19, null, { timeout: 5000 });
+    // Use different zoom levels and centers. Recreate the document at a different
+    // resolution to ensure the host stores grid coordinates instead of CSS offsets.
+    const camera = () => editor.locator('.GridEditor__viewport').evaluate(node => {
+      const plan = node.querySelector('.GridEditor__canvas').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect(), cell = plan.width / 96;
+      return { cell, x: (bounds.left + node.clientWidth / 2 - plan.left) / cell,
+        y: 96 - (bounds.top + node.clientHeight / 2 - plan.top) / cell };
+    });
+    const setCamera = async (count, dx, dy) => {
+      await editor.getByRole('button', { name: 'Увеличить масштаб', exact: true }).click({ clickCount: count });
+      await settle();
+      await editor.locator('.GridEditor__viewport').evaluate((node, [x, y]) => node.scrollBy(x, y), [dx, dy]);
+      await settle();
+      return camera();
+    };
+    const cameraA = await setCamera(5, 130, -95);
+    await page.evaluate(() => window.activate('B')); await settle();
+    const cameraB = await setCamera(3, -95, 70);
+    await page.setViewportSize({ width: 1240, height: 760 });
+    await page.evaluate(() => window.restart()); await settle();
+    const checkCamera = async expected => {
+      const actual = await camera();
+      assert.ok(Math.abs(actual.cell - expected.cell) < .01, JSON.stringify({actual,expected}));
+      for (const axis of ['x','y']) assert.ok(Math.abs(actual[axis] - expected[axis]) * expected.cell <= 1.1,
+        'Camera must stay within one pixel: ' + JSON.stringify({actual,expected}));
+    };
+    await checkCamera(cameraA);
+    await page.evaluate(() => window.activate('B')); await settle();
+    await checkCamera(cameraB);
+    await page.evaluate(() => window.activate('A')); await settle();
+    await checkCamera(cameraA);
+    assert.equal(await page.evaluate(() => window.saved('A').length), 19);
     assert.deepEqual(errors, []);
     await page.screenshot({ path: path.join(output, 'recovered.png') });
-    const report = { tabs: 5, coldRecovery: true, queuedApply: true, warmReplay: true, undoRedo: true, continuousCheckpoints: true, editableAfterRecovery: true, releasedKeysAcrossTabs: true, savedEdits: 19, errors };
+    const report = { tabs: 5, coldRecovery: true, cameraRecovery: true, queuedApply: true, warmReplay: true, undoRedo: true, continuousCheckpoints: true, editableAfterRecovery: true, releasedKeysAcrossTabs: true, savedEdits: 19, errors };
     fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 }

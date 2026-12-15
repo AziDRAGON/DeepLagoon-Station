@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { load } from 'js-yaml';
+import { spriteLayers } from '../packages/tgui/interfaces/gridEditorSprites.mjs';
 import { gridEditorTransfer } from '../packages/tgui/interfaces/gridEditorTransfer.mjs';
 import assert from 'node:assert/strict';
 import { editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, overlayLocalEdits, rebaseExpansion, resizeExpansion, previewPatch, peerPreview, stamp, copyItems, validateDraft, changeCount, makeTemplate, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, itemsInRect, expansionCount, expansionRects, ensureWallFloors, cellRectangle, eraseRectangle, moveSelection, replaceConflicts, mirrorChanges, reflectedItem, reflectSelection } from '../packages/tgui/interfaces/gridEditorModel.mjs';
@@ -421,6 +424,69 @@ test('local construction hides conflicting external construction until undo', ()
   assert.deepEqual(overlayLocalEdits(baseline,[],p=>p==='Wall'),baseline);
 });
 
+
+test('cutout transforms follow the actual Mono polygons for both materials and both halves of a slope', () => {
+  const tiles = ['plating', 'generated'].flatMap(name => load(readFileSync(
+    new URL(`../../Resources/Prototypes/_Mono/Turf/${name}.yml`, import.meta.url), 'utf8')))
+    .filter(tile => /^(Plating|Lattice)/.test(tile.id));
+  const vertices = new Map(tiles.map(tile => [tile.id, tile.vertices.map(pair => pair.split(',').map(Number))]));
+  assert.equal(tiles.length, 52);
+  const points = polygon => polygon.map(pair => pair.join(',')).sort();
+  for (const [id, polygon] of vertices) {
+    const source = { ...testTile(0, 0, id), flags: 2, mirror: 5 };
+    const check = (item, transform) => {
+      assert.equal(item.prototype.startsWith('Plating'), id.startsWith('Plating'));
+      assert.deepEqual(points(vertices.get(item.prototype)), points(polygon.map(transform)), id + ' -> ' + item.prototype);
+      assert.equal(item.flags, source.flags);
+      assert.equal(item.mirror, source.mirror);
+    };
+    for (const axis of ['x', 'y']) {
+      const settings = { axis, center: .5 };
+      const reflected = reflectedItem(source, settings);
+      check(reflected, ([x,y]) => axis === 'x' ? [1-x,y] : [x,1-y]);
+      assert.deepEqual(reflectedItem(reflected, settings), source);
+    }
+    const turn = item => projectTemplate([item], { x: 0, y: 0 }, 1)[0];
+    check(turn(source), ([x,y]) => [1-y,x]);
+    assert.deepEqual(turn(turn(turn(turn(source)))), source);
+  }
+});
+
+test('direct paste preserves cutouts and mirrored paste matches reflected selection, including the axis', () => {
+  const original = [testTile(-2,0,'PlatingHalfTiltNESLower'), testTile(-1,0,'PlatingHalfTiltNESUpper')];
+  const pasted = insertTemplate([], original, { x: 1, y: 0 }, 0, nextId);
+  assert.deepEqual(pasted.map(i => i.prototype), original.map(i => i.prototype));
+  const settings = { enabled: true, axis: 'x', center: 0 };
+  const draft = mirrorChanges([], original, settings, area, nextId);
+  assert.equal(draft.find(i => i.x === 1).prototype, 'PlatingHalfTiltNWSLower');
+  assert.equal(draft.find(i => i.x === 0).prototype, 'PlatingHalfTiltNWSUpper');
+  const reflected = reflectSelection(pasted, pasted.map(i => i.id));
+  assert.deepEqual(reflected.items.map(i => i.prototype), ['PlatingHalfTiltNWSLower', 'PlatingHalfTiltNWSUpper']);
+  assert.deepEqual(mirrorChanges([], [original[0]], { ...settings, center: -1.5 }, area, nextId), [original[0]]);
+  const rotated = projectTemplate(original, { x: 1, y: 0 }, 1);
+  assert.deepEqual(insertTemplate([], original, { x: 1, y: 0 }, 1, nextId).map(i => i.prototype),
+    rotated.map(i => i.prototype));
+});
+
+test('native tile reflection follows world axes after rotation in rendering, picking and template turns', () => {
+  const visual = { allowRotationMirror: true, images: [{ url: 'diagonal' }] };
+  const corner = tile => {
+    const [{ a,b,c,d }] = spriteLayers(tile, visual);
+    return [Math.sign(-a+c), Math.sign(-b+d)]; // occupied NW corner
+  };
+  for (let mirror = 0; mirror < 8; mirror++) {
+    const tile = { ...testTile(0, 0, 'DLPlatingDiagonal'), mirror };
+    const [x,y] = corner(tile);
+    assert.deepEqual(corner(reflectedItem(tile,{axis:'x',center:.5})), [-x,y]);
+    assert.deepEqual(corner(reflectedItem(tile,{axis:'y',center:.5})), [x,-y]);
+    assert.deepEqual(corner(projectTemplate([tile], {x:0,y:0}, 1)[0]), [-y,x]);
+    const pick = sign => itemsAtPoint([tile], { x:.5+sign*x*.3,y:.5+sign*y*.3 }, {tile:true},
+      () => visual, (_,u,v) => u+v < 1);
+    assert.deepEqual(pick(1), [tile]);
+    assert.deepEqual(pick(-1), []);
+  }
+  assert.deepEqual(corner({...testTile(0,0,'DLPlatingDiagonal'), mirror:5}), [1,-1]);
+});
 
 test('selection reflection swaps floor IDs and reflects entity/decal orientation in place', () => {
   const left=testTile(-2,1,'FloorSteel'), right=testTile(0,1), outside=testTile(5,1);
