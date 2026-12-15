@@ -314,18 +314,28 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
     "Robust.Shared.IntegrationTests/Serialization/LegacyFixtureShapeTests.cs",
     "Robust.Shared.IntegrationTests/EntitySerialization/LegacyFixtureShapeGridTests.cs",
     "Robust.Shared.IntegrationTests/GameObjects/EntityEventBusTests.PrototypeCapacity.cs",
+    # Reviewed through 25ff6a69d: server PVS storage and opt-in event timing.
+    # The shared event bus retains its normal dispatch path and wire types.
+    "Robust.Server.IntegrationTests/GameObjects/EntityNetDiagnosticsTest.cs",
+    "Robust.Server.IntegrationTests/GameObjects/EntityNetProfileTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsMemoryCycleTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsMemoryPhasesTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsReusedIndexAckTest.cs",
+    "Robust.Server/GameObjects/EntityNetDiagnostics.cs",
+    "Robust.Server/GameStates/PvsSessionMemory.cs",
+    "Robust.Server/Replays/ReplayRecordingManager.cs",
+    "Robust.Shared.IntegrationTests/GameState/PvsSendWorkersTests.cs",
+    "Robust.Shared/GameObjects/EntityEventBus.Broadcast.cs",
+    "Robust.Shared/GameObjects/EventBusExt.cs",
+    # Opt-in physics timing and standalone profiling fixtures.
+    "Robust.Shared.IntegrationTests/Physics/FixtureMoveProfileTests.cs",
+    "Robust.Shared/Physics/Systems/SharedPhysicsSystem.ContactDiagnostics.cs",
+    "Tools/PhysicsProfileRunner/PhysicsProfileRunner.csproj",
+    "Tools/PhysicsProfileRunner/Program.cs",
 })
 
 # Explicit local development only; never accepted as release metadata.
 REVIEWED_DEVELOPMENT_ENGINE_PATHS = frozenset({
-    # Opt-in tick-thread contact measurements; no client readers or wire changes.
-    "Robust.Shared/Physics/Systems/SharedPhysicsSystem.ContactDiagnostics.cs",
-    # Explicit synthetic A/B profiles; no runtime content or protocol changes.
-    "Robust.Shared.IntegrationTests/Physics/FixtureMoveProfileTests.cs",
-    "Tools/PhysicsProfileRunner/PhysicsProfileRunner.csproj",
-    "Tools/PhysicsProfileRunner/Program.cs",
-    # Existing f31705337 server send-worker regression tests, used by the dev checkout.
-    "Robust.Shared.IntegrationTests/GameState/PvsSendWorkersTests.cs",
     # Independent row-major grid tile snapshots, same tile fields and wire ordering.
     "Robust.Shared/Map/MapChunk.cs",
     "Robust.Shared/GameObjects/Systems/SharedMapSystem.Grid.cs",
