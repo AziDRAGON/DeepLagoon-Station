@@ -43,7 +43,11 @@ public sealed class ApartmentGearUnloadTests
     public Task RoundEndSavesApartmentCargoAndReleasesItsTransientGridWithoutPersistingLoadout()
         => RunScenario(false, false, true);
 
-    private async Task RunScenario(bool dropBackpack, bool failSave, bool finishRound)
+    [Test]
+    public Task StaleStoragePositionsDoNotBlockGateReturnOrChangeRestoredContents()
+        => RunScenario(false, false, false, staleStoragePositions: true);
+
+    private async Task RunScenario(bool dropBackpack, bool failSave, bool finishRound, bool staleStoragePositions = false)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         var station = await pair.CreateTestMap();
@@ -53,6 +57,8 @@ public sealed class ApartmentGearUnloadTests
         EntityUid body = default, hubGate = default, weaponCase = default, kitBag = default, purchase = default;
         ApartmentSystem.Instance originalRoom = null;
         Dictionary<EntityUid, ItemStorageLocation> originalContents = null;
+        ItemStorageLocation purchaseLocation = default;
+        EntityUid[] staleItems = [];
         const string purchaseName = "Квартирная коробка после выгрузки";
         await pair.Server.WaitAssertion(() =>
         {
@@ -96,7 +102,20 @@ public sealed class ApartmentGearUnloadTests
             var disk = e.SpawnEntity("ResearchDisk", new EntityCoordinates(originalRoom.Grid, 2.5f, 2.5f));
             e.GetComponent<ResearchDiskComponent>(disk).Points = 47382;
             var containers = e.System<SharedContainerSystem>();
-            Assert.That(containers.Insert(disk, e.GetComponent<StorageComponent>(purchase).Container), Is.True);
+            var purchaseStorage = e.GetComponent<StorageComponent>(purchase);
+            Assert.That(containers.Insert(disk, purchaseStorage.Container), Is.True);
+            if (staleStoragePositions)
+            {
+                var location = new ItemStorageLocation(Angle.Zero, new Vector2i(1, 0));
+                Assert.That(e.System<Content.Shared.Storage.EntitySystems.SharedStorageSystem>()
+                    .TrySetItemStorageLocation(disk, purchase, location), Is.True);
+                // These live items stay in the original weapon case in escrow, outside the snapshot.
+                staleItems = originalContents.Keys.Take(2).ToArray();
+                Assert.That(staleItems, Has.Length.EqualTo(2));
+                foreach (var item in staleItems)
+                    purchaseStorage.StoredItems.Add(item, originalContents[item]);
+            }
+            purchaseLocation = purchaseStorage.StoredItems[disk];
             Assert.That(containers.Insert(purchase, containers.EnsureContainer<Container>(kitBag, "test-return-cargo")), Is.True);
             if (dropBackpack)
                 Assert.That(e.System<InventorySystem>().TryUnequip(body, "back", out _, force: true, silent: true), Is.True);
@@ -214,6 +233,11 @@ public sealed class ApartmentGearUnloadTests
             Assert.That(e.EntityExists(weaponCase), Is.True);
             foreach (var item in originalContents)
                 Assert.That(e.GetComponent<StorageComponent>(weaponCase).StoredItems[item.Key], Is.EqualTo(item.Value));
+            foreach (var item in staleItems)
+            {
+                Assert.That(e.GetComponent<StorageComponent>(weaponCase).Container.Contains(item), Is.True);
+                Assert.That(e.GetComponent<StorageComponent>(purchase).StoredItems[item], Is.EqualTo(originalContents[item]));
+            }
             var rooms = apartments.Instances.Values.Concat((IEnumerable<ApartmentSystem.Instance>)typeof(ApartmentSystem).GetField("_retiring", Private)!.GetValue(apartments));
             deliveryRoom = rooms.Single(room => room.Owner == originalRoom.Owner && room.Template.ID == originalRoom.Template.ID);
             var store = (IApartmentLayoutStore)typeof(ApartmentSystem).GetProperty("Store", Private)!.GetValue(apartments);
@@ -239,8 +263,11 @@ public sealed class ApartmentGearUnloadTests
             Assert.That(apartments.TryGetVisit(session.UserId, out var room, out _), Is.True);
             var returned = e.EntityQuery<StorageComponent, MetaDataComponent, TransformComponent>()
                 .Single(item => item.Item2.EntityName == purchaseName && item.Item3.GridUid == room.Grid).Item2.Owner;
-            var disk = e.GetComponent<StorageComponent>(returned).Container.ContainedEntities.Single();
+            var restoredStorage = e.GetComponent<StorageComponent>(returned);
+            var disk = restoredStorage.Container.ContainedEntities.Single();
             Assert.That(e.GetComponent<ResearchDiskComponent>(disk).Points, Is.EqualTo(47382));
+            Assert.That(restoredStorage.StoredItems.Keys, Is.EquivalentTo(new[] { disk }));
+            Assert.That(restoredStorage.StoredItems[disk], Is.EqualTo(purchaseLocation));
             Assert.That(e.EntityQuery<ApartmentReturnBufferComponent>(), Is.Empty);
             Assert.That(apartments.Leave(session.UserId, out message), Is.True, message);
         });

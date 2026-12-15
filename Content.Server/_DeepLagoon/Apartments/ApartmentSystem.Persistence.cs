@@ -162,8 +162,18 @@ public sealed partial class ApartmentSystem
         {
             Category = FileCategory.Grid, ExpectPreInit = false, MissingEntityBehaviour = MissingEntityBehaviour.IncludeNullspace,
         });
+        serializer.SerializerProvider.RegisterSerializer(ApartmentStorageSnapshotWriter.Instance);
         serializer.ErroringEntities.UnionWith(excluded);
-        serializer.OnIsSerializeable += (Entity<MetaDataComponent> entity, ref bool serializable) => serializable &= !Excluded(entity.Owner);
+        serializer.OnIsSerializeable += (Entity<MetaDataComponent> entity, ref bool serializable) =>
+        {
+            if (!Excluded(entity.Owner))
+                return;
+
+            serializable = false;
+            // Container lists can still reference excluded kit. The snapshot removes those invalid entries below.
+            if (HasComp<ApartmentChameleonGearComponent>(entity.Owner))
+                serializer.ErroringEntities.Add(entity.Owner);
+        };
         diagnostics?.Stage("identity");
         foreach (var (id, entity) in instance.Furniture)
             if (Exists(entity)) EnsureComp<ApartmentFurnitureIdentityComponent>(entity).Id = id;
