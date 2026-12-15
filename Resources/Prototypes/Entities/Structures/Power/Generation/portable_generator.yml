@@ -114,6 +114,7 @@
     - type: WirelessNetworkConnection
       range: 200
     - type: MaterialStorageMagnetPickup # Mono
+      idleScanDelay: 3
     - type: Explosive # Mono
       explosionType: ESWelderBomb
       maxIntensity: 100
