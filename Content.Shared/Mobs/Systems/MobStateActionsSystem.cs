@@ -27,6 +27,12 @@ public sealed partial class MobStateActionsSystem : EntitySystem
         if (!TryComp<MobStateActionsComponent>(uid, out var mobStateActionsComp))
             return;
 
+        // MobState starts as Alive when loading, before MobThresholds restores
+        // the saved health state at startup. Its saved actions still belong to
+        // the deserializer's graph and must not be deleted for that temporary state.
+        if (mobStateActionsComp.GrantedActions.Count > 0)
+            return;
+
         ComposeActions(uid, mobStateActionsComp, component.CurrentState);
     }
 
@@ -38,14 +44,32 @@ public sealed partial class MobStateActionsSystem : EntitySystem
         if (!TryComp<ActionsComponent>(uid, out var action))
             return;
 
+        var toGrant = component.Actions.TryGetValue(newMobState, out var prototypes)
+            ? new List<string>(prototypes)
+            : new List<string>();
+        var retained = new List<EntityUid>();
         foreach (var act in component.GrantedActions)
         {
+            if (TerminatingOrDeleted(act))
+                continue;
+
+            // Reuse actions restored with the mob, including their saved state.
+            // Replacing them here deletes entities the incremental loader has
+            // yet to initialize and later validate before publishing the region.
+            var index = TryComp<MetaDataComponent>(act, out var metadata) && metadata.EntityPrototype is { } prototype
+                ? toGrant.IndexOf(prototype.ID)
+                : -1;
+            if (index >= 0)
+            {
+                retained.Add(act);
+                toGrant.RemoveAt(index);
+                continue;
+            }
+
             Del(act);
         }
         component.GrantedActions.Clear();
-
-        if (!component.Actions.TryGetValue(newMobState, out var toGrant))
-            return;
+        component.GrantedActions.AddRange(retained);
 
         foreach (var id in toGrant)
         {
