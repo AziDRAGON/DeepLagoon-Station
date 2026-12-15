@@ -74,6 +74,7 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
 
     public int ViewerCount => _viewers.Count;
     public int HistoryCount => _history.Count;
+    public double? LatestTps { get; private set; }
     internal int CurrentRound => _ticker.RoundId;
     public bool CanRead(ICommonSession player) => _admins.HasAdminFlag(player, AdminFlags.Debug);
 
@@ -183,8 +184,22 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
     public override void Update(float frameTime)
     {
         foreach (var viewer in _viewers.ToArray()) viewer.PollHistory();
-        if (!_listening || _clock.RealTime < _nextSample) return;
+        if (_clock.RealTime < _nextSample) return;
         _nextSample = _clock.RealTime + TimeSpan.FromSeconds(_sampleInterval);
+        var now = _clock.RealTime.TotalSeconds;
+        var window = Math.Max(.001, now - _previousSample);
+        var tick = _clock.CurTick.Value;
+        var tps = MeasureTps(_previousSampleTick, tick, window);
+        LatestTps = tps;
+        _previousSample = now;
+        _previousSampleTick = tick;
+        // Keep the HUD's TPS available without enabling the journal or detailed diagnostics.
+        if (!_listening)
+        {
+            _previousAllocated = GC.GetTotalAllocatedBytes(false);
+            _previousPause = GC.GetTotalPauseDuration();
+            return;
+        }
         if (_round != _ticker.RoundId)
         {
             _round = _ticker.RoundId;
@@ -200,17 +215,15 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
             if (_journalEnabled) _journal.Report(_round, at, summary.Memory ? "memory" : "tick", summary.Line);
             ApplyReport(summary.Line, summary.At);
         }
-        Sample();
+        Sample(now, window, tps);
         if (_clock.RealTime < _nextState)
             return;
         _nextState = _clock.RealTime + TimeSpan.FromSeconds(2);
         foreach (var viewer in _viewers) viewer.StateDirty();
     }
 
-    private void Sample()
+    private void Sample(double now, double window, double tps)
     {
-        var now = _clock.RealTime.TotalSeconds;
-        var window = Math.Max(.001, now - _previousSample);
         var allocated = GC.GetTotalAllocatedBytes(false);
         var pause = GC.GetTotalPauseDuration();
         var summaryAge = _summaryAt == 0 ? double.PositiveInfinity : Stopwatch.GetElapsedTime(_summaryAt).TotalSeconds;
@@ -218,8 +231,6 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
         var fresh = summaryAge <= Math.Max(10, summaryWindow * 2.5);
         var durations = ReadPhaseDurations(_summary, fresh);
         double? Pvs(string key) => fresh && _summary.TryGetValue(key, out var value) ? value : null;
-        var tick = _clock.CurTick.Value;
-        var tps = MeasureTps(_previousSampleTick, tick, window);
         var sample = new PerformanceMonitorSample(_utcBase + now, window, tps,
             GC.GetTotalMemory(false) / 1048576d, Environment.WorkingSet / 1048576d,
             Math.Max(0, allocated - _previousAllocated) / 1048576d / window,
@@ -230,8 +241,6 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
         _history.Enqueue(sample);
         while (_history.Count > 720) _history.Dequeue();
         if (_journalEnabled) _journal.Record(_round, sample);
-        _previousSample = now;
-        _previousSampleTick = tick;
         _previousAllocated = allocated;
         _previousPause = pause;
         _latestPhases = _phases.Select(pair => new PerformanceMonitorPhase(pair.Key,

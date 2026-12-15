@@ -1,6 +1,10 @@
+using System;
 using System.Globalization;
+using System.Reflection;
 using Content.Server._DeepLagoon.Diagnostics;
+using Moq;
 using NUnit.Framework;
+using Robust.Shared.Timing;
 
 namespace Content.Tests.Server;
 
@@ -16,6 +20,45 @@ public sealed class PerformanceMonitorTests
     public void TpsCountsSimulationTicksAcrossRealElapsedTime(uint previous, uint current, double seconds, double expected)
     {
         Assert.That(PerformanceMonitorSystem.MeasureTps(previous, current, seconds), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void LatestTpsKeepsSamplingWithoutJournalOrViewers()
+    {
+        var monitor = new PerformanceMonitorSystem();
+        var now = TimeSpan.FromSeconds(100);
+        uint tick = 3000;
+        var clock = new Mock<IGameTiming>();
+        clock.SetupGet(value => value.RealTime).Returns(() => now);
+        clock.SetupGet(value => value.CurTick).Returns(() => new GameTick(tick));
+        clock.SetupGet(value => value.FramesPerSecondAvg).Returns(450);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(PerformanceMonitorSystem).GetField("_clock", flags)!.SetValue(monitor, clock.Object);
+        typeof(PerformanceMonitorSystem).GetField("_previousSample", flags)!.SetValue(monitor, now.TotalSeconds);
+        typeof(PerformanceMonitorSystem).GetField("_previousSampleTick", flags)!.SetValue(monitor, tick);
+        typeof(PerformanceMonitorSystem).GetField("_nextSample", flags)!.SetValue(monitor, now + TimeSpan.FromSeconds(5));
+
+        now += TimeSpan.FromSeconds(1);
+        tick += 30;
+        monitor.Update(10);
+        Assert.That(monitor.LatestTps, Is.Null, "Wait for an actual sample instead of reporting FPS or the configured tickrate.");
+
+        now += TimeSpan.FromSeconds(4);
+        tick += 120;
+        monitor.Update(.01f);
+        Assert.That(monitor.LatestTps, Is.EqualTo(30));
+
+        now += TimeSpan.FromSeconds(1);
+        tick += 10;
+        monitor.Update(10);
+        Assert.That(monitor.LatestTps, Is.EqualTo(30), "Keep the last complete sampling window between measurements.");
+
+        now += TimeSpan.FromSeconds(9);
+        tick += 90;
+        monitor.Update(.01f);
+        Assert.That(monitor.LatestTps, Is.EqualTo(10), "A delayed sample must divide by actual elapsed time.");
+        Assert.That(monitor.HistoryCount, Is.Zero, "The HUD's TPS does not enable journal or diagnostic collection.");
+        clock.VerifyGet(value => value.FramesPerSecondAvg, Times.Never);
     }
 
     [Test]

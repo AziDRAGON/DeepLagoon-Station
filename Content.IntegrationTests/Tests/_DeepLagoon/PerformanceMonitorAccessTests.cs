@@ -28,8 +28,10 @@ public sealed class PerformanceMonitorAccessTests
         PerformanceMonitorSystem monitor = null!;
         var actualClock = server.ResolveDependency<IGameTiming>();
         var sampleTime = actualClock.RealTime;
+        var sampleTick = actualClock.CurTick.Value;
         var sampleClock = new Mock<IGameTiming>();
         sampleClock.SetupGet(clock => clock.RealTime).Returns(() => sampleTime);
+        sampleClock.SetupGet(clock => clock.CurTick).Returns(() => new GameTick(sampleTick));
         sampleClock.SetupGet(clock => clock.CurTime).Returns(() => actualClock.CurTime);
         sampleClock.SetupGet(clock => clock.FramesPerSecondAvg).Returns(() => actualClock.FramesPerSecondAvg);
         var clockField = typeof(PerformanceMonitorSystem).GetField("_clock", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -69,6 +71,7 @@ public sealed class PerformanceMonitorAccessTests
                 clockField.SetValue(monitor, sampleClock.Object);
                 configuration.SetCVar(PerformanceMonitorCVars.SampleInterval, 1f);
                 typeof(PerformanceMonitorSystem).GetField("_previousSample", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(monitor, sampleTime.TotalSeconds);
+                typeof(PerformanceMonitorSystem).GetField("_previousSampleTick", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(monitor, sampleTick);
                 typeof(PerformanceMonitorSystem).GetField("_round", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(monitor, monitor.CurrentRound);
                 ((System.Collections.Generic.Queue<PerformanceMonitorSample>)typeof(PerformanceMonitorSystem).GetField("_history", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(monitor)!).Clear();
                 configuration.SetCVar(Robust.Shared.CVars.PerformanceLogLevel, 1);
@@ -80,14 +83,19 @@ public sealed class PerformanceMonitorAccessTests
                 server.ResolveDependency<ILogManager>().GetSawmill("srv.memory").Info(
                     "Memory diagnostic summary: last_gc_index=4 loh_after_bytes=16777216 ecs.entities=4080");
                 sampleTime += TimeSpan.FromSeconds(.5);
+                sampleTick += 10;
                 monitor.Update(1);
                 Assert.That(monitor.HistoryCount, Is.Zero, "No sample before the real-time sampling deadline.");
                 sampleTime += TimeSpan.FromSeconds(.75);
+                sampleTick += 15;
                 monitor.Update(1);
                 var state = monitor.State(-1, "");
                 Assert.That(state.Samples, Has.Length.EqualTo(1));
                 Assert.That(state.Samples[0].WindowSeconds, Is.EqualTo(1.25).Within(.000001),
                     "Rates must use actual elapsed sampler time, not the simulated Update argument.");
+                Assert.That(monitor.LatestTps, Is.EqualTo(state.Samples[0].Tps),
+                    "The HUD and load monitor must share the same TPS sample.");
+                Assert.That(monitor.LatestTps, Is.EqualTo(20));
                 Assert.That(state.Samples[0].ManagedMiB, Is.GreaterThan(0));
                 Assert.That(state.Samples[0].WorkingSetMiB, Is.GreaterThan(0));
                 Assert.That(state.Phases.Any(phase => phase.Name == "npc.pathfinding.reopening_test"), Is.True);
@@ -115,6 +123,19 @@ public sealed class PerformanceMonitorAccessTests
                 Assert.That(monitor.State(-1, "").Memory.Any(metric => metric.Name == "loh_after_bytes"), Is.True);
                 admins.DeAdmin(pair.Player!);
             });
+            await server.WaitAssertion(() =>
+            {
+                sampleTime += TimeSpan.FromSeconds(1.25);
+                sampleTick += 25;
+                monitor.Update(0);
+                var hud = entities.System<Content.Server._DeepLagoon.Performance.ServerFpsSystem>();
+                typeof(Content.Server._DeepLagoon.Performance.ServerFpsSystem).GetField("_nextUpdate", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(hud, TimeSpan.Zero);
+                hud.Update(0);
+            });
+            await pair.RunTicksSync(3);
+            await pair.Client.WaitAssertion(() =>
+                Assert.That(pair.Client.EntMan.System<Content.Client._DeepLagoon.Performance.ServerFpsSystem>().FramesPerSecond,
+                    Is.EqualTo(20), "The client HUD must receive the load monitor's measured TPS."));
         }
         finally
         {
