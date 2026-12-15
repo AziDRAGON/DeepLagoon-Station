@@ -31,7 +31,7 @@ public sealed class ParkingMagnetRestoreTests
             for (var x = 0; x < 6; x++)
                 maps.SetTile(map.Grid, new Vector2i(x, 0), plating);
             entities.AddComponent<ParkingShuttleComponent>(map.Grid);
-            var sourceLathe = entities.SpawnEntity("Autolathe", map.GridCoords);
+            var sourceLathe = entities.SpawnEntity("OreProcessor", map.GridCoords);
             var sourceReclaimer = entities.SpawnEntity("MaterialReclaimer", map.GridCoords.Offset(new Vector2(2, 0)));
             var sourceBag = entities.SpawnEntity("ConstructionBagOfHolding", map.GridCoords.Offset(new Vector2(4, 0)));
             var latheMagnet = entities.GetComponent<MaterialStorageMagnetPickupComponent>(sourceLathe);
@@ -91,11 +91,11 @@ public sealed class ParkingMagnetRestoreTests
             var power = entities.GetComponent<ApcPowerReceiverComponent>(latheUid);
             power.NeedsPower = false;
             power.Powered = true;
-            var steelBefore = materials.GetMaterialAmount(latheUid, "Steel", localOnly: true);
-            entities.SpawnEntity("SheetSteel1", entities.GetComponent<TransformComponent>(latheUid).Coordinates.Offset(new Vector2(0.1f, 0)));
+            var oreBefore = materials.GetMaterialAmount(latheUid, "RawIron", localOnly: true);
+            entities.SpawnEntity("SteelOre1", entities.GetComponent<TransformComponent>(latheUid).Coordinates.Offset(new Vector2(0.1f, 0)));
             lathe.NextScan = timing.CurTime;
             entities.System<MaterialStorageMagnetPickupSystem>().Update(0);
-            Assert.That(materials.GetMaterialAmount(latheUid, "Steel", localOnly: true), Is.GreaterThan(steelBefore),
+            Assert.That(materials.GetMaterialAmount(latheUid, "RawIron", localOnly: true), Is.EqualTo(oreBefore + 100),
                 "A restored enabled magnet must actually collect nearby materials.");
         });
         await pair.CleanReturnAsync();

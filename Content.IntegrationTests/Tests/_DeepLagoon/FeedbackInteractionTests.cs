@@ -16,6 +16,7 @@ using Content.Shared.DoAfter;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
+using Content.Shared.Prototypes;
 using Content.Shared.RCD;
 using Content.Shared.RCD.Components;
 using Content.Shared.RCD.Systems;
@@ -23,6 +24,7 @@ using Content.Shared.Verbs;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Localization;
+using Robust.Shared.Prototypes;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
@@ -54,16 +56,33 @@ public sealed class FeedbackInteractionTests
                 var alternate = verbs.GetLocalVerbs(machine, actor, typeof(AlternativeVerb), force: true).ToArray();
                 Assert.That(alternate.Count(v => v.Text == Loc.GetString(storage.Open ? "industrial-machine-close" : "industrial-machine-open")), Is.EqualTo(1));
                 Assert.That(alternate.Any(v => v.Text == Loc.GetString("magnet-pickup-component-enable-verb") || v.Text == Loc.GetString("magnet-pickup-component-disable-verb")), Is.False);
-                var magnet = e.GetComponent<MaterialStorageMagnetPickupComponent>(machine);
-                var magnetBefore = magnet.MagnetEnabled;
-                verbs.GetLocalVerbs(machine, actor, typeof(InteractionVerb), force: true)
-                    .Single(v => v.Text == Loc.GetString(magnetBefore ? "magnet-pickup-component-disable-verb" : "magnet-pickup-component-enable-verb")).Act!();
-                Assert.That(magnet.MagnetEnabled, Is.EqualTo(!magnetBefore), "The magnet must remain available from the context menu.");
+                Assert.That(e.HasComponent<MaterialStorageMagnetPickupComponent>(machine), Is.False);
+                var actions = verbs.GetLocalVerbs(machine, actor, typeof(InteractionVerb), force: true);
+                Assert.That(actions.Any(v => v.Text == Loc.GetString("magnet-pickup-component-enable-verb") ||
+                    v.Text == Loc.GetString("magnet-pickup-component-disable-verb")), Is.False);
                 var before = storage.Open;
                 alternate.Single(v => v.Text == Loc.GetString(before ? "industrial-machine-close" : "industrial-machine-open")).Act!();
                 Assert.That(storage.Open, Is.EqualTo(!before));
                 e.DeleteEntity(machine);
             }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task OnlyOreProcessorsInheritLatheMagnets()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
+            var factory = pair.Server.ResolveDependency<IComponentFactory>();
+            var magneticLathes = prototypes.EnumeratePrototypes<EntityPrototype>()
+                .Where(proto => !proto.Abstract && proto.HasComponent<MaterialStorageMagnetPickupComponent>(factory))
+                .Where(proto => prototypes.EnumerateAllParents<EntityPrototype>(proto.ID).Any(parent => parent.id == "BaseLathe"))
+                .Select(proto => proto.ID);
+
+            Assert.That(magneticLathes, Is.EquivalentTo(new[] { "OreProcessor", "OreProcessorIndustrial" }));
         });
         await pair.CleanReturnAsync();
     }
