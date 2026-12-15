@@ -313,7 +313,7 @@ public sealed partial class CargoSystem
         observation = quotes == null ? null : _procurement.CapturePallet(consoleUid, gridUid, actor, quotes, valuations!, (int)(amount + noMultiplierAmount), consoleUid.Comp.CashType.Id);
         var previousObservation = _procurementPallet;
         _procurementPallet = observation?.Id;
-        try { NotifyEntitiesSold(toSell, gridUid); }
+        try { NotifyEntitiesSold(toSell, gridUid, Transform(consoleUid).Coordinates); }
         finally { _procurementPallet = previousObservation; }
 
         // Collect all container entities and their contained entities recursively

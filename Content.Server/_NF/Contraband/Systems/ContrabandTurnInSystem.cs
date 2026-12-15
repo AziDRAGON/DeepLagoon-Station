@@ -109,7 +109,7 @@ public sealed partial class ContrabandTurnInSystem : SharedContrabandTurnInSyste
         return pads;
     }
 
-    private void SellPallets(EntityUid gridUid, ContrabandPalletConsoleComponent component, EntityUid? station, out int amount)
+    private void SellPallets(EntityUid console, EntityUid gridUid, ContrabandPalletConsoleComponent component, EntityUid? station, out int amount)
     {
         station ??= _station.GetOwningStation(gridUid);
         GetPalletGoods(gridUid, component, out var toSell, out amount);
@@ -117,7 +117,7 @@ public sealed partial class ContrabandTurnInSystem : SharedContrabandTurnInSyste
         Log.Debug($"{component.Faction} sold {toSell.Count} contraband items for {amount}");
 
         if (station != null)
-            _cargo.NotifyEntitiesSold(toSell, gridUid);
+            _cargo.NotifyEntitiesSold(toSell, gridUid, Transform(console).Coordinates);
 
         foreach (var ent in toSell)
         {
@@ -210,7 +210,7 @@ public sealed partial class ContrabandTurnInSystem : SharedContrabandTurnInSyste
             return;
         }
 
-        SellPallets(gridUid, component, null, out var price);
+        SellPallets(uid, gridUid, component, null, out var price);
 
         var stackPrototype = _protoMan.Index<StackPrototype>(component.RewardType);
         _stack.Spawn(price, stackPrototype, uid.ToCoordinates());

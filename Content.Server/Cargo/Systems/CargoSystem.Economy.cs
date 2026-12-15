@@ -41,6 +41,7 @@ public sealed partial class CargoSystem
         public required EntityUid Console, Escrow;
         public required EntityUid[] Roots, Entities;
         public required Dictionary<EntityUid, EntityCoordinates> Positions;
+        public required EntityCoordinates RewardCoordinates;
         public Dictionary<EntityUid, BaseContainer> OriginalContainers = new();
         public required EntityUid Grid;
         public required NetUserId User;
@@ -237,6 +238,7 @@ public sealed partial class CargoSystem
                     Round = EntityManager.System<Content.Server.GameTicking.GameTicker>().RoundId };
             var job = new NpcSale { Console = console, Grid = grid, Escrow = escrow, User = session.UserId, Slot = slot,
                 Roots = roots.ToArray(), Entities = entities.ToArray(), Positions = positions, OriginalContainers = originalContainers,
+                RewardCoordinates = Transform(console).Coordinates,
                 Request = request, Observation = observation,
                 Bounties = bountyLocks.ToArray(), Taxes = taxes, Currency = component.CashType.Id,
                 ForeignPayout = (int)foreignPayout,
@@ -295,7 +297,15 @@ public sealed partial class CargoSystem
             var oldCredit = _economyCreditMode;
             _procurementPallet = job.Observation.Id;
             _economyCreditMode = true;
-            try { if (!job.Notified) { job.Notified = true; NotifyEntitiesSold(job.Roots.Where(Exists).ToHashSet(), job.Grid); } }
+            try
+            {
+                if (!job.Notified)
+                {
+                    var rewardCoordinates = Exists(job.Console) ? Transform(job.Console).Coordinates : job.RewardCoordinates;
+                    NotifyEntitiesSold(job.Roots.Where(Exists).ToHashSet(), job.Grid, rewardCoordinates);
+                    job.Notified = true;
+                }
+            }
             finally { _procurementPallet = oldObservation; _economyCreditMode = oldCredit; }
             foreach (var (account, value) in job.Taxes)
             {

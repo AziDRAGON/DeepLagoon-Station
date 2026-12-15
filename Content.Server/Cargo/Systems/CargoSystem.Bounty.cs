@@ -11,7 +11,6 @@ using Content.Shared.Access.Components;
 using Content.Shared.Cargo;
 using Content.Shared.Cargo.Components;
 using Content.Shared.Cargo.Prototypes;
-using Content.Shared.Coordinates;
 using Content.Shared.Database;
 using Content.Shared.IdentityManagement;
 using Content.Shared.NameIdentifier;
@@ -21,6 +20,7 @@ using Content.Shared.Whitelist;
 using JetBrains.Annotations;
 using Robust.Server.Containers;
 using Robust.Shared.Containers;
+using Robust.Shared.Map;
 using Robust.Shared.Random;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
@@ -173,12 +173,16 @@ public sealed partial class CargoSystem
         component.Calculating = false;
     }
 
-    internal void NotifyEntitiesSold(HashSet<EntityUid> soldEntities, EntityUid grid)
+    internal void NotifyEntitiesSold(HashSet<EntityUid> soldEntities, EntityUid grid, EntityCoordinates rewardCoordinates)
     {
+        // Sold roots may already be in nullspace escrow. Rewards must use the sale's world location.
+        if (!rewardCoordinates.IsValid(EntityManager) || Transform(rewardCoordinates.EntityId).MapID == MapId.Nullspace)
+            throw new InvalidOperationException("Cargo bounty rewards require a location on a map.");
+
         var marketGoods = new HashSet<EntityUid>();
         foreach (var sold in soldEntities)
         {
-            if (!TryFulfillSoldBounty(sold))
+            if (!TryFulfillSoldBounty(sold, rewardCoordinates))
                 marketGoods.Add(sold);
         }
 
@@ -186,7 +190,7 @@ public sealed partial class CargoSystem
         RaiseLocalEvent(ref sale);
     }
 
-    private bool TryFulfillSoldBounty(EntityUid sold)
+    private bool TryFulfillSoldBounty(EntityUid sold, EntityCoordinates rewardCoordinates)
     {
         if (!TryGetBountyLabel(sold, out _, out var label) ||
             label.AssociatedStationId is not { } station ||
@@ -203,7 +207,7 @@ public sealed partial class CargoSystem
         if (reward > 0)
         {
             if (!_economyCreditMode || bounty.Value.FundedReward < 0 && !IsCreditReward(prototype))
-                _stack.SpawnMultiple(rewardProto, reward, sold.ToCoordinates());
+                _stack.SpawnMultiple(rewardProto, reward, rewardCoordinates);
             _procurement.RecordBounty(_procurementPallet, bounty.Value.Bounty.Id, rewardProto, reward);
         }
 
