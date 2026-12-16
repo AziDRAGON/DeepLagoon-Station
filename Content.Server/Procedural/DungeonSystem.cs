@@ -138,8 +138,13 @@ public sealed partial class DungeonSystem : SharedDungeonSystem
     {
         if (!obj.ByType.TryGetValue(typeof(DungeonRoomPrototype), out var rooms))
         {
+            if (obj.ByType.ContainsKey(typeof(DungeonRoomPackPrototype)))
+                ClearRoomPrototypeCaches();
+
             return;
         }
+
+        ClearRoomPrototypeCaches();
 
         foreach (var proto in rooms.Modified.Values)
         {

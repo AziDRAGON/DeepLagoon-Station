@@ -1,12 +1,15 @@
 using System.Numerics;
+using System.Linq;
 using Content.Shared.Decals;
 using Content.Server._NF.StationEvents.Events;
 using Content.Shared.Maps;
 using Content.Shared.Procedural;
 using Content.Shared.Random.Helpers;
+using Content.Shared.Tag;
 using Content.Shared.Whitelist;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
@@ -17,6 +20,75 @@ public sealed partial class DungeonSystem
     // Temporary caches.
     private readonly HashSet<EntityUid> _entitySet = new();
     private readonly List<DungeonRoomPrototype> _availableRooms = new();
+    private List<DungeonRoomPrototype>? _roomPrototypes;
+    private Dictionary<Vector2i, List<DungeonRoomPackPrototype>>? _roomPacksBySize;
+    private readonly Dictionary<string, Dictionary<Vector2i, List<DungeonRoomPrototype>>> _roomsByWhitelist = new(StringComparer.Ordinal);
+
+    internal void ClearRoomPrototypeCaches()
+    {
+        _roomPrototypes = null;
+        _roomPacksBySize = null;
+        _roomsByWhitelist.Clear();
+    }
+
+    internal Dictionary<Vector2i, List<DungeonRoomPackPrototype>> GetRoomPacksBySize()
+    {
+        if (_roomPacksBySize != null)
+            return _roomPacksBySize;
+
+        var packsBySize = new Dictionary<Vector2i, List<DungeonRoomPackPrototype>>();
+        foreach (var pack in _prototype.EnumeratePrototypes<DungeonRoomPackPrototype>())
+        {
+            if (!packsBySize.TryGetValue(pack.Size, out var packs))
+                packsBySize.Add(pack.Size, packs = new());
+
+            packs.Add(pack);
+        }
+
+        // Keep the existing seeded-RNG ordering.
+        foreach (var packs in packsBySize.Values)
+        {
+            packs.Sort((x, y) => string.Compare(x.ID, y.ID, StringComparison.Ordinal));
+        }
+
+        return _roomPacksBySize = packsBySize;
+    }
+
+    internal Dictionary<Vector2i, List<DungeonRoomPrototype>> GetRoomsByTags(List<ProtoId<TagPrototype>>? tags)
+    {
+        if (tags == null || tags.Count == 0)
+            return new Dictionary<Vector2i, List<DungeonRoomPrototype>>();
+
+        var key = string.Join("\0", tags.Select(tag => tag.ToString()).OrderBy(tag => tag, StringComparer.Ordinal));
+        if (_roomsByWhitelist.TryGetValue(key, out var cached))
+            return cached;
+
+        var roomsBySize = new Dictionary<Vector2i, List<DungeonRoomPrototype>>();
+        foreach (var room in GetRoomPrototypes())
+        {
+            if (!tags.Any(room.Tags.Contains))
+                continue;
+
+            if (!roomsBySize.TryGetValue(room.Size, out var rooms))
+                roomsBySize.Add(room.Size, rooms = new());
+
+            rooms.Add(room);
+        }
+
+        // Keep the existing seeded-RNG ordering.
+        foreach (var rooms in roomsBySize.Values)
+        {
+            rooms.Sort((x, y) => string.Compare(x.ID, y.ID, StringComparison.Ordinal));
+        }
+
+        _roomsByWhitelist.Add(key, roomsBySize);
+        return roomsBySize;
+    }
+
+    private List<DungeonRoomPrototype> GetRoomPrototypes()
+    {
+        return _roomPrototypes ??= _prototype.EnumeratePrototypes<DungeonRoomPrototype>().ToList();
+    }
 
     /// <summary>
     /// Gets a random dungeon room matching the specified area, whitelist and size.
@@ -42,7 +114,7 @@ public sealed partial class DungeonSystem
 
         _availableRooms.Clear();
 
-        foreach (var proto in _prototype.EnumeratePrototypes<DungeonRoomPrototype>())
+        foreach (var proto in GetRoomPrototypes())
         {
             if (minSize is not null && (proto.Size.X < minSize.Value.X || proto.Size.Y < minSize.Value.Y))
                 continue;

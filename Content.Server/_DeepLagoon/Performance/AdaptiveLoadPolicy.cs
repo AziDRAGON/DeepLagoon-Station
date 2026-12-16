@@ -35,7 +35,7 @@ public sealed class AdaptiveLoadPolicy
         _lastSample = double.NegativeInfinity;
     }
 
-    public int Observe(double now, double tps, double workMs, int maximum, int forced, double degradeSeconds, double recoverSeconds,
+    public int Observe(double now, double fps, double tps, double workMs, int maximum, int forced, double degradeSeconds, double recoverSeconds,
         double? recoveryTps = null, double? recoveryWorkMs = null)
     {
         maximum = Math.Clamp(maximum, 0, 5);
@@ -45,21 +45,22 @@ public sealed class AdaptiveLoadPolicy
             _overloadedSince = _healthySince = null; _lastChange = _lastSample = now;
             return Level;
         }
-        if (!double.IsFinite(now) || !double.IsFinite(tps) || !double.IsFinite(workMs) || tps < 0 || workMs < 0)
+        if (!double.IsFinite(now) || !double.IsFinite(fps) || !double.IsFinite(tps) ||
+            !double.IsFinite(workMs) || fps < 0 || tps < 0 || workMs < 0)
             return Level;
         if (now < _lastSample)
             _overloadedSince = _healthySince = null;
         _lastSample = now;
         Level = Math.Min(Level, maximum);
-        var overloaded = tps < 28 || workMs > 32;
+        var overloaded = fps < 30 || tps < 28 || workMs > 32;
         // Degradation stays responsive; recovery uses a steadier observation when available.
-        var healthy = (recoveryTps ?? tps) >= 29.5 && (recoveryWorkMs ?? workMs) < 26;
+        var healthy = fps >= 30 && (recoveryTps ?? tps) >= 29.5 && (recoveryWorkMs ?? workMs) < 26;
         _overloadedSince = overloaded ? _overloadedSince ?? now : null;
         _healthySince = healthy ? _healthySince ?? now : null;
         if (_overloadedSince is { } bad && now - bad >= degradeSeconds && now - _lastChange >= degradeSeconds && Level < maximum)
         {
             Level++; _lastChange = now; _overloadedSince = now; _healthySince = null;
-            Reason = tps < 28 ? "tps_below_target" : "tick_budget";
+            Reason = fps < 30 ? "fps_below_target" : tps < 28 ? "tps_below_target" : "tick_budget";
         }
         else if (_healthySince is { } good && now - good >= recoverSeconds && now - _lastChange >= recoverSeconds && Level > 0)
         {
