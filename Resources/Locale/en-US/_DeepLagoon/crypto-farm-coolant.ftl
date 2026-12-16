@@ -1,0 +1,9 @@
+reagent-name-dl-crypto-synthetic-coolant = synthetic coolant
+reagent-desc-dl-crypto-synthetic-coolant = A high-efficiency fluid for crypto farm cooling and servicing. Runtime with a full reservoir depends on equipment settings.
+dl-crypto-farm-coolant-status = Reservoir: { $volume }/{ $capacity }u (lubricant: { $lubricant }, coolant: { $coolant }). Approximately { $minutes } min of active work remaining.
+dl-crypto-farm-coolant-empty = Mining stopped: refill the farm.
+dl-crypto-farm-coolant-low = Low coolant level.
+dl-crypto-farm-coolant-source-empty = The container is empty.
+dl-crypto-farm-coolant-invalid = Only space lubricant and synthetic coolant are accepted.
+dl-crypto-farm-coolant-full = The reservoir is full.
+dl-crypto-farm-coolant-filled = Added { $amount }u to the farm.

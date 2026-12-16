@@ -1,0 +1,8 @@
+- type: reagent
+  id: DLCryptoSyntheticCoolant
+  name: reagent-name-dl-crypto-synthetic-coolant
+  desc: reagent-desc-dl-crypto-synthetic-coolant
+  physicalDesc: reagent-physical-desc-shiny
+  flavor: bitter
+  color: "#3498db"
+  recognizable: true

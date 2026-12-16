@@ -133,14 +133,18 @@ public sealed partial class DungeonJob : Job<List<Dungeon>>
 
             foreach (var layer in layers)
             {
+                var previousDungeonCount = dungeons.Count;
                 await RunLayer(dungeons, data, position, layer, reservedTiles, seed, random);
 
                 if (config.ReserveTiles)
                 {
-                    foreach (var dungeon in dungeons)
+                    for (var dungeonIndex = previousDungeonCount; dungeonIndex < dungeons.Count; dungeonIndex++)
                     {
-                        reservedTiles.UnionWith(dungeon.AllTiles);
+                        reservedTiles.UnionWith(dungeons[dungeonIndex].AllTiles);
                     }
+
+                    if (dungeons.Count > 0 && layer is (CorridorDunGen or WormCorridorDunGen))
+                        reservedTiles.UnionWith(dungeons[^1].AllTiles);
                 }
 
                 await SuspendDungeon();

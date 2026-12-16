@@ -121,3 +121,10 @@ dl-exchange-new-password = Новый пароль (6–128 символов)
 dl-exchange-password_changed = Пароль изменён. Войдите в кошелёк с новым паролем.
 
 dl-exchange-available = Доступно
+
+
+dl-crypto-farm-repair-exit = Выход
+dl-crypto-farm-repair-status = Статус
+dl-crypto-farm-repair-step = Этап
+dl-crypto-farm-repair-active = Активно
+dl-crypto-farm-repair-failure = Сбой

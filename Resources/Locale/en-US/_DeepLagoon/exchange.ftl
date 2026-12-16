@@ -121,3 +121,10 @@ dl-exchange-new-password = New password (6–128 characters)
 dl-exchange-password_changed = Password changed. Sign in with the new password.
 
 dl-exchange-available = Available
+
+
+dl-crypto-farm-repair-exit = Exit
+dl-crypto-farm-repair-status = Status
+dl-crypto-farm-repair-step = Step
+dl-crypto-farm-repair-active = Active
+dl-crypto-farm-repair-failure = Fault
