@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Content.Client.Botany.UI;
+using Content.Client.Chemistry.UI;
 using Content.IntegrationTests.Tests.Interaction;
 using Content.Shared.Botany;
 using Content.Shared.Botany.Components;
@@ -7,13 +10,61 @@ using Content.Shared.Botany.Items.Components;
 using Content.Shared.Botany.Systems;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Interaction;
+using Robust.Client.UserInterface.Controls;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Localization;
+using Robust.Shared.Maths;
 
 namespace Content.IntegrationTests.Tests.Botany;
 
 [TestFixture]
 public sealed class PlantAnalyzerTests : InteractionTest
 {
+    [Test]
+    public async Task TrayWindowShowsLocalizedResourcesAndEmptySoil()
+    {
+        var tray = await SpawnTarget("hydroponicsTray");
+        await Client.WaitAssertion(() =>
+        {
+            var loc = Client.ResolveDependency<ILocalizationManager>();
+            var original = loc.DefaultCulture!;
+            try
+            {
+                loc.SetCulture(CultureInfo.GetCultureInfo("ru-RU"));
+                using var window = new PlantTrayWindow();
+                window.OpenCentered();
+                window.Update(ToClient(tray));
+                var water = window.FindControl<BotanyMetricControl>("Water");
+                var weeds = window.FindControl<BotanyMetricControl>("Weeds");
+                var pests = window.FindControl<BotanyMetricControl>("Pests");
+                var toxins = window.FindControl<BotanyMetricControl>("Toxins");
+                var reagents = window.FindControl<ReagentDisplayControl>("Reagents");
+                Assert.That(weeds.FindControl<Label>("Title").Text, Is.EqualTo("Сорняки"));
+                Assert.That(pests.FindControl<Label>("Title").Text, Is.EqualTo("Вредители"));
+                Assert.That(reagents.GetChild(0), Is.TypeOf<Label>());
+                Assert.That(((Label) reagents.GetChild(0)).Text, Is.EqualTo("В лотке нет реагентов."));
+
+                foreach (var size in new[] { new Vector2(710, 430), new Vector2(640, 350), new Vector2(710, 430) })
+                {
+                    window.SetSize = size;
+                    window.Measure(size);
+                    window.Arrange(UIBox2.FromDimensions(Vector2.Zero, size));
+                    var bar = water.FindControl<ProgressBar>("Progress");
+                    Assert.That(bar.Height, Is.Positive.And.LessThanOrEqualTo(6));
+                    Assert.That(toxins.Width, Is.GreaterThan(weeds.Width));
+                    Assert.That(toxins.GlobalPosition.Y + toxins.Height, Is.LessThanOrEqualTo(reagents.GlobalPosition.Y));
+                    Assert.That(reagents.Parent!.Height, Is.GreaterThanOrEqualTo(84));
+                    Assert.That(window.FindControl<ScrollContainer>("TrayScroll").HScrollEnabled, Is.EqualTo(size.X < 654));
+                }
+                window.Close();
+            }
+            finally
+            {
+                loc.DefaultCulture = original;
+            }
+        });
+    }
+
     [Test]
     public async Task SwitchBetweenTraySeedAndProduce()
     {

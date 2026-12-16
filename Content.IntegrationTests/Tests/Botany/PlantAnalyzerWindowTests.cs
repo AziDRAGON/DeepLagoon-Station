@@ -91,7 +91,7 @@ public sealed class PlantAnalyzerWindowTests
                         ["Bicaridine"] = 2,
                         ["Kelotane"] = 2,
                         ["Desoxyephedrine"] = 3,
-                        ["Vitamin"] = 1,
+                        ["Vitamin"] = 1.4f,
                     },
                     Candidates = ["seeds-extradimensionalorange-name", "seeds-lemon-name", "seeds-lime-name"],
                 });
@@ -102,6 +102,17 @@ public sealed class PlantAnalyzerWindowTests
                 var mutations = window.FindControl<BoxContainer>("Mutations");
                 Assert.That(chemicals.ChildCount, Is.EqualTo(5));
                 Assert.That(mutations.ChildCount, Is.EqualTo(3));
+                Assert.That(name.GetMessage(), Does.Contain("Внепространственный апельсин"));
+                var rule = window.FindControl<PanelContainer>("MutationRule");
+                Assert.That(rule.Visible, Is.True);
+                var vitamin = chemicals.GetChild(4);
+                var labels = vitamin.GetChild(0).Children.OfType<Label>().Select(label => label.Text);
+                Assert.That(labels, Is.EqualTo(new[] { "1,4", "ед." }));
+                // Base panel tints used to turn the custom blue backgrounds almost black.
+                Assert.That(vitamin.ActualModulateSelf, Is.EqualTo(Color.White));
+                Assert.That(chemicals.GetChild(3).ActualModulateSelf, Is.EqualTo(Color.White));
+                var health = window.FindControl<BotanyMetricControl>("Health");
+                Assert.That(health.FindControl<PanelContainer>("Surface").ActualModulateSelf, Is.EqualTo(Color.White));
 
                 // 1366x768 at 150% UI scale leaves about 514 logical pixels of height.
                 foreach (var height in new[] { 610, 513, 610 })
@@ -110,6 +121,13 @@ public sealed class PlantAnalyzerWindowTests
                     window.SetSize = size;
                     window.Measure(size);
                     window.Arrange(UIBox2.FromDimensions(Vector2.Zero, size));
+                    var level = window.FindControl<Label>("Mutation");
+                    var modifier = window.FindControl<Label>("MutationMod");
+                    Assert.That(rule.Width, Is.Positive);
+                    Assert.That(rule.GlobalPosition.Y, Is.GreaterThanOrEqualTo(level.GlobalPosition.Y + level.Height));
+                    Assert.That(rule.GlobalPosition.Y + rule.Height, Is.LessThanOrEqualTo(modifier.GlobalPosition.Y));
+                    var bar = health.FindControl<ProgressBar>("Progress");
+                    Assert.That(bar.GetChild(0).Width, Is.EqualTo(bar.Width).And.Positive);
                     Assert.That(name.GlobalPosition.X + name.Width, Is.LessThanOrEqualTo(chemicals.GlobalPosition.X));
                     Assert.That(delta.GlobalPosition.X + delta.Width, Is.LessThanOrEqualTo(chemicals.GlobalPosition.X));
                     var viewport = chemicals.Parent!;
@@ -200,6 +218,7 @@ public sealed class PlantAnalyzerWindowTests
                 Assert.That(Text("Mutations", 0), Does.Contain("Случайные мутации").And.Match(@"20.*/.*25"));
                 Assert.That(Text("Mutations", 1), Does.Contain("Сельскохозяйственные мутации").And.Match(@"20.*/.*25"));
                 Assert.That(window.FindControl<Label>("Mutation").Visible, Is.False);
+                Assert.That(window.FindControl<PanelContainer>("MutationRule").Visible, Is.False);
 
                 string Text(string name, int index) =>
                     ((RichTextLabel) window.FindControl<BoxContainer>(name).GetChild(index)).GetMessage() ?? string.Empty;

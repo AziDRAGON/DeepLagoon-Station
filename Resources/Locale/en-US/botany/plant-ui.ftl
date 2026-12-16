@@ -78,7 +78,7 @@ botany-analyzer-limit = At most { $limit }
 botany-analyzer-consumption = { $amount } u per cycle
 botany-analyzer-low-water = Low water in the tray.
 botany-analyzer-low-nutrients = Low nutrients in the tray.
-botany-analyzer-weeds = Weeds cause damage above level { $limit }.
+botany-analyzer-weeds = [color=#EBC48C][bold]Weeds[/bold][/color] cause damage above level { $limit }.
 botany-analyzer-cycles = { $count ->
     [one] { $count } cycle
    *[other] { $count } cycles

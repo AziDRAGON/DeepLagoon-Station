@@ -1807,6 +1807,17 @@ namespace Content.Client.Stylesheets
                     }),
 
                 // Plant analyzer. Only style lists belonging to this instrument.
+                Element<PanelContainer>().Class("AnalyzerHeader")
+                    .Prop(PanelContainer.StylePropertyPanel, AnalyzerPanel("#223F45", "#5A8989")),
+                Element<Label>().Class("AnalyzerTitle")
+                    .Prop(Label.StylePropertyFont, robotoMonoBold12)
+                    .Prop(Label.StylePropertyFontColor, Color.FromHex("#AFF0D2")),
+                Element<TextureButton>().Class("AnalyzerClose")
+                    .Prop(Control.StylePropertyModulateSelf, Color.FromHex("#A6BBC0")),
+                Element<PanelContainer>().Class("AnalyzerMetric")
+                    .Prop(PanelContainer.StylePropertyPanel, new StyleBoxFlat(Color.FromHex("#1B2B34"))),
+                Element<PanelContainer>().Class("AnalyzerDivider")
+                    .Prop(PanelContainer.StylePropertyPanel, new StyleBoxFlat(Color.FromHex("#354950"))),
                 Element<PanelContainer>().Class("AnalyzerShell")
                     .Prop(PanelContainer.StylePropertyPanel, AnalyzerPanel("#1B2B35", "#526E7B")),
                 Element<PanelContainer>().Class("AnalyzerPanel")
@@ -1827,9 +1838,11 @@ namespace Content.Client.Stylesheets
                     .Prop(Label.StylePropertyFontColor, Color.FromHex("#E4EEEF")),
                 Child().Parent(Element().Class("AnalyzerList"))
                     .Child(Element<PanelContainer>().Class(StyleClassBackgroundBaseLight))
+                    .Prop(Control.StylePropertyModulateSelf, Color.White)
                     .Prop(PanelContainer.StylePropertyPanel, AnalyzerRow("#1B2D36")),
                 Child().Parent(Element().Class("AnalyzerList"))
                     .Child(Element<PanelContainer>().Class(StyleClassBackgroundBaseDark))
+                    .Prop(Control.StylePropertyModulateSelf, Color.White)
                     .Prop(PanelContainer.StylePropertyPanel, AnalyzerRow("#142128")),
 
                 // Plant tray and analyzer metrics.

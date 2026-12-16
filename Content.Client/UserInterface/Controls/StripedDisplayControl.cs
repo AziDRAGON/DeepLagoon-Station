@@ -16,6 +16,7 @@ public abstract class StripedDisplayControl : BoxContainer
     public string? EmptyMessage { get; set; }
 
     public bool WrapNames { get; set; }
+    public bool MarkerAtStart { get; set; }
     public string ValueStyleClass { get; set; } = StyleNano.StyleClassLabelSecondaryColor;
 
     private bool _showingEmpty;
@@ -56,7 +57,9 @@ public abstract class StripedDisplayControl : BoxContainer
     /// <param name="value">The formatted value displayed after the name.</param>
     /// <param name="markerColor">The marker color, or <see langword="null"/> for the default marker style.</param>
     /// <param name="trailingControls">Optional controls appended after the marker.</param>
-    protected void AddRow(string name, string value, Color? markerColor, IEnumerable<Control>? trailingControls = null)
+    /// <param name="unit">Optional separate, subdued unit following the numeric value.</param>
+    protected void AddRow(string name, string value, Color? markerColor,
+        IEnumerable<Control>? trailingControls = null, string? unit = null)
     {
         if (_showingEmpty)
         {
@@ -69,27 +72,39 @@ public abstract class StripedDisplayControl : BoxContainer
         if (WrapNames)
         {
             var text = new RichTextLabel { HorizontalExpand = true };
-            text.SetMessage(name);
+            if (!string.IsNullOrEmpty(name))
+                name = string.Concat(char.ToUpper(name[0]).ToString(), name.Substring(1));
+            text.SetMessage(name, Color.FromHex("#E3EAED"));
             title = text;
         }
         else
             title = new Label { Text = $"{name}: " };
 
-        var row = new BoxContainer
+        var row = new BoxContainer { Orientation = LayoutOrientation.Horizontal };
+        var marker = CreateMarker(markerColor);
+        if (MarkerAtStart)
         {
-            Orientation = LayoutOrientation.Horizontal,
-            Children =
+            marker.Margin = new Thickness(0, 2, 5, 2);
+            row.AddChild(marker);
+        }
+
+        row.AddChild(title);
+        row.AddChild(new Label { Text = value, StyleClasses = { ValueStyleClass } });
+        if (unit != null)
+        {
+            row.AddChild(new Label
             {
-                title,
-                new Label
-                {
-                    Text = value,
-                    StyleClasses = { ValueStyleClass },
-                },
-                new Control { HorizontalExpand = !WrapNames, MinWidth = WrapNames ? 4 : 0 },
-                CreateMarker(markerColor),
-            },
-        };
+                Text = unit,
+                Margin = new Thickness(3, 0, 3, 0),
+                FontColorOverride = Color.FromHex("#B2C5CF"),
+            });
+        }
+
+        if (!MarkerAtStart)
+        {
+            row.AddChild(new Control { HorizontalExpand = !WrapNames, MinWidth = WrapNames ? 4 : 0 });
+            row.AddChild(marker);
+        }
 
         if (trailingControls != null)
         {

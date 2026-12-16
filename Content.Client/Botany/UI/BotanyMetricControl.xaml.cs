@@ -53,11 +53,15 @@ public sealed partial class BotanyMetricControl : PanelContainer
 
     internal void UseAnalyzerStyle()
     {
-        Surface.PanelOverride = new StyleBoxFlat(Color.FromHex("#192932"));
+        Surface.SetOnlyStyleClass("AnalyzerMetric");
         Surface.Margin = new Thickness(0);
         Metrics.SeparationOverride = Inline ? 4 : 1;
         Title.FontColorOverride = Color.FromHex("#B1C6CE");
         Value.AddStyleClass("AnalyzerValue");
+        if (Inline)
+            return;
+
+        Progress.AddChild(new AnalyzerScale { MouseFilter = MouseFilterMode.Ignore });
         Progress.MinHeight = 6;
         Progress.MaxHeight = 6;
         Progress.BackgroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#080F14"));

@@ -17,7 +17,7 @@ public sealed class PlantAnalyzerBoundUserInterface(EntityUid owner, Enum uiKey)
     {
         base.Open();
         _window = this.CreateWindow<PlantAnalyzerWindow>();
-        _window.Title = EntMan.GetComponent<MetaDataComponent>(Owner).EntityName;
+        _window.Title = BotanyWindow.Capitalize(EntMan.GetComponent<MetaDataComponent>(Owner).EntityName);
         if (State is BotanyAnalyzerState state)
             _window.Update(state);
     }

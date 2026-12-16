@@ -16,7 +16,7 @@ public sealed class PlantTrayBoundUserInterface(EntityUid owner, Enum uiKey) : B
     {
         base.Open();
         _window = this.CreateWindow<PlantTrayWindow>();
-        _window.Title = EntMan.GetComponent<MetaDataComponent>(Owner).EntityName;
+        _window.Title = BotanyWindow.Capitalize(EntMan.GetComponent<MetaDataComponent>(Owner).EntityName);
         Update();
     }
 

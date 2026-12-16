@@ -19,10 +19,13 @@ botany-ui-maturation = Созревание
 botany-ui-production = Период плодоношения
 botany-ui-potency = Потенция
 botany-ui-section-resources = Ресурсы лотка
+botany-ui-weeds = Сорняки
+botany-ui-pests = Вредители
 botany-ui-section-reagents = Реагенты в лотке
+botany-ui-reagents-none = В лотке нет реагентов.
 botany-ui-section-tray = Состояние лотка
 botany-ui-tray-empty = Лоток пуст.
-botany-ui-tray-plant = В лотке растёт [color=limegreen]{$plant}[/color].
+botany-ui-tray-plant = В лотке растёт [color=#97DB8E]{$plant}[/color].
 botany-ui-section-conditions = Необходимые условия
 botany-ui-condition-current-missing = недоступно
 botany-ui-section-consumed-gases = Поглощаемые газы
@@ -146,7 +149,7 @@ botany-analyzer-limit = Не выше { $limit }
 botany-analyzer-consumption = { $amount } ед. за цикл
 botany-analyzer-low-water = В лотке мало воды.
 botany-analyzer-low-nutrients = В лотке мало питания.
-botany-analyzer-weeds = Сорняки вредят растению при уровне выше { $limit }.
+botany-analyzer-weeds = [color=#EBC48C][bold]Сорняки[/bold][/color] вредят растению при уровне выше { $limit }.
 botany-analyzer-cycles = { $count ->
     [one] { $count } цикл
     [few] { $count } цикла

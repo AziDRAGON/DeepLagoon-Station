@@ -1,5 +1,5 @@
+using System.Numerics;
 using Content.Client.Stylesheets;
-using Content.Client.UserInterface.Controls;
 using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Systems;
 using Content.Shared.Chemistry.EntitySystems;
@@ -15,7 +15,7 @@ namespace Content.Client.Botany.UI;
 /// Window displaying the current state of a plant tray.
 /// </summary>
 [GenerateTypedNameReferences]
-public sealed partial class PlantTrayWindow : FancyWindow
+public sealed partial class PlantTrayWindow : BotanyWindow
 {
     [Dependency] private IEntityManager _entityManager = default!;
     private readonly SharedSolutionContainerSystem _solutionSystem;
@@ -27,6 +27,11 @@ public sealed partial class PlantTrayWindow : FancyWindow
         IoCManager.InjectDependencies(this);
         _solutionSystem = _entityManager.System<SharedSolutionContainerSystem>();
         _plantTraySystem = _entityManager.System<PlantTraySystem>();
+
+        foreach (var metric in new[] { Water, Nutrients, Weeds, Pests, Toxins })
+            metric.UseAnalyzerStyle();
+
+        InitializeLayout(TrayScroll, TrayColumns, new Vector2(710, 430));
     }
 
     public void Update(EntityUid owner)
@@ -35,7 +40,7 @@ public sealed partial class PlantTrayWindow : FancyWindow
             return;
 
         TraySprite.SetEntity(owner);
-        TrayName.Text = Identity.Name(owner, _entityManager);
+        TrayName.SetMessage(Capitalize(Identity.Name(owner, _entityManager)));
         UpdateStatus((owner, tray));
         UpdateResources(tray);
         UpdateReagents((owner, tray));
@@ -51,7 +56,7 @@ public sealed partial class PlantTrayWindow : FancyWindow
             status = Loc.GetString("botany-ui-tray-plant", ("plant", Loc.GetString(data.Name)));
         }
 
-        Status.SetMessage(FormattedMessage.FromMarkupPermissive(status));
+        Status.SetMessage(FormattedMessage.FromMarkupPermissive(status), Color.FromHex("#E3EAED"));
     }
 
     private void UpdateResources(PlantTrayComponent tray)
@@ -96,9 +101,9 @@ public sealed partial class PlantTrayWindow : FancyWindow
         {
             foreach (var warning in trayWarnings.Split('\n'))
             {
-                var label = new RichTextLabel { Margin = new Thickness(4, 1) };
-                label.SetMessage(FormattedMessage.FromMarkupPermissive($"[bullet/][font size=11]{warning}[/font]"),
-                    tagsAllowed: null);
+                var label = new RichTextLabel();
+                label.SetMessage(FormattedMessage.FromMarkupPermissive($"[color=#EBC48C]◆[/color] {warning}"),
+                    tagsAllowed: null, defaultColor: Color.FromHex("#E3EAED"));
                 Warnings.AddChild(label);
             }
         }

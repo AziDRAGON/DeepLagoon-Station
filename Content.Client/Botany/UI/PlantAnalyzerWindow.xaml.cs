@@ -2,7 +2,6 @@ using System.Linq;
 using System.Numerics;
 using Content.Client.Atmos.UI;
 using Content.Client.Stylesheets;
-using Content.Client.UserInterface.Controls;
 using Content.Shared.Atmos;
 using Content.Shared.Botany;
 using Content.Shared.Chemistry.Reagent;
@@ -18,16 +17,13 @@ namespace Content.Client.Botany.UI;
 /// Window displaying the results of a plant analysis.
 /// </summary>
 [GenerateTypedNameReferences]
-public sealed partial class PlantAnalyzerWindow : FancyWindow
+public sealed partial class PlantAnalyzerWindow : BotanyWindow
 {
     private const string Missing = "—";
 
     private static readonly Color Improved = Color.FromHex("#97DB8E");
     private static readonly Color Reduced = Color.FromHex("#FF9799");
     private static readonly Color Unchanged = Color.FromHex("#899EAA");
-    private static readonly Vector2 DefaultMinSize = new(200, 150);
-    private Vector2 _requestedSize = new(796, 610);
-    private Vector2 _lastFittedSize;
     private readonly BotanyMetricControl[] _metrics;
     private bool _compact;
 
@@ -38,20 +34,7 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         foreach (var metric in _metrics)
             metric.UseAnalyzerStyle();
 
-        SetSize = _lastFittedSize = _requestedSize;
-        FitToScreen();
-    }
-
-    protected override void EnteredTree()
-    {
-        base.EnteredTree();
-        UserInterfaceManager.WindowRoot.OnResized += FitToScreen;
-    }
-
-    protected override void ExitedTree()
-    {
-        UserInterfaceManager.WindowRoot.OnResized -= FitToScreen;
-        base.ExitedTree();
+        InitializeLayout(AnalyzerScroll, AnalyzerColumns, new Vector2(796, 610));
     }
 
     protected override Vector2 MeasureOverride(Vector2 availableSize)
@@ -61,46 +44,20 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         if (_compact != compact)
         {
             _compact = compact;
-            Readings.SeparationOverride = compact ? 3 : 5;
+            Readings.SeparationOverride = compact ? 3 : 6;
             Traits.SeparationOverride = compact ? 0 : 2;
             foreach (var metric in _metrics)
                 metric.SetAnalyzerCompact(compact);
         }
 
-        // Allow both columns to keep their minimum width in a narrow viewport.
-        var width = MathF.Min(availableSize.X, SetWidth);
-        var horizontalScroll = width < AnalyzerColumns.MinWidth + AnalyzerScroll.Margin.SumHorizontal + 16;
-        if (AnalyzerScroll.HScrollEnabled != horizontalScroll)
-            AnalyzerScroll.HScrollEnabled = horizontalScroll;
-
         return base.MeasureOverride(availableSize);
-    }
-
-    private void FitToScreen()
-    {
-        var viewport = UserInterfaceManager.WindowRoot.Size;
-        if (viewport.X <= 0 || viewport.Y <= 0)
-            return;
-
-        if (SetSize != _lastFittedSize)
-            _requestedSize = SetSize;
-
-        MinSize = Vector2.Min(DefaultMinSize, viewport);
-        MaxSize = viewport;
-        SetSize = _lastFittedSize = Vector2.Clamp(_requestedSize, MinSize, MaxSize);
-
-        if (Parent != null)
-        {
-            var position = Vector2.Clamp(Position, Vector2.Zero, viewport - SetSize);
-            LayoutContainer.SetPosition(this, position);
-        }
     }
 
     public void Update(BotanyAnalyzerState state)
     {
         PlantSprite.SetEntity(state.Target);
         var available = state.Traits.HasValue;
-        PlantName.SetMessage(state.Name is { } name ? Loc.GetString(name) : Loc.GetString("botany-analyzer-unavailable"));
+        PlantName.SetMessage(Capitalize(state.Name is { } name ? Loc.GetString(name) : Loc.GetString("botany-analyzer-unavailable")));
         UpdateTraits(state);
         UpdateStatus(state);
         UpdateConditions(state.Conditions, available);
@@ -145,7 +102,8 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         SetTrait(Potency, PotencyDelta, traits?.Potency, original?.Potency);
 
         MutationDivider.Visible = MutationValues.Visible = growth.HasValue;
-        MutationHeading.Visible = Mutation.Visible = growth.HasValue && state.MutationLevels.Count == 0;
+        MutationRule.Visible = MutationHeading.Visible = Mutation.Visible =
+            growth.HasValue && state.MutationLevels.Count == 0;
         Mutation.Text = growth is { MaxLevel: > 0 } level ? $"0 / {level.MaxLevel:0.##}" : Missing;
         MutationMod.Text = growth is { MaxModifier: > 0 } mod ? $"{mod.Modifier:0.##} / {mod.MaxModifier:0.##}" : Missing;
     }
@@ -213,7 +171,7 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
     }
 
     private static string Range(float? min, float? max, string unit) =>
-        min.HasValue && max.HasValue ? $"{min:0.##} – {max:0.##} {Loc.GetString(unit)}" : Missing;
+        min.HasValue && max.HasValue ? $"{min:0.##}–{max:0.##} {Loc.GetString(unit)}" : Missing;
 
     private static string Consumption(float? amount) => amount == null ? Missing :
         Loc.GetString("botany-analyzer-consumption", ("amount", $"{amount:0.###}"));
@@ -226,13 +184,15 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
             display.AddGas(gas, amount);
     }
 
-    private static void UpdateTextList(Control container, IEnumerable<string> lines, string emptyLoc)
+    private void UpdateTextList(Control container, IEnumerable<string> lines, string emptyLoc)
     {
         container.RemoveAllChildren();
         foreach (var line in lines.SelectMany(x => x.Split('\n')).Where(x => !string.IsNullOrEmpty(x)))
         {
             var label = new RichTextLabel();
-            label.SetMessage(FormattedMessage.FromMarkupPermissive($"[bullet/]{line}"), tagsAllowed: null);
+            var marker = container == Warnings ? "[color=#EBC48C]◆[/color] " : "[bullet/]";
+            label.SetMessage(FormattedMessage.FromMarkupPermissive(marker + line), tagsAllowed: null,
+                defaultColor: Color.FromHex("#E3EAED"));
             container.AddChild(label);
         }
 

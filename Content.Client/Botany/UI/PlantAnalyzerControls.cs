@@ -53,3 +53,62 @@ public sealed class AnalyzerPreview : Control
         }
     }
 }
+
+/// <summary>Separate the readings without changing their measured height.</summary>
+public sealed class AnalyzerTraitTable : BoxContainer
+{
+    private static readonly Color Rule = Color.FromHex("#2A3F49");
+
+    protected override void Draw(DrawingHandleScreen handle)
+    {
+        base.Draw(handle);
+        // Skip the section heading and the first row.
+        for (var i = 2; i < ChildCount; i++)
+        {
+            var y = (GetChild(i - 1).PixelRect.Bottom + GetChild(i).PixelRect.Top) / 2;
+            handle.DrawLine(new Vector2(0, y), new Vector2(PixelWidth, y), Rule);
+        }
+    }
+}
+
+internal sealed class AnalyzerScale : Control
+{
+    private static readonly Color Tick = Color.FromHex("#0B161B99");
+
+    protected override void Draw(DrawingHandleScreen handle)
+    {
+        for (var i = 1; i < 10; i++)
+        {
+            var x = PixelWidth * i / 10;
+            handle.DrawLine(new Vector2(x, 0), new Vector2(x, PixelHeight), Tick);
+        }
+    }
+}
+
+internal sealed class AnalyzerEmblem : Control
+{
+    private static readonly Color Leaf = Color.FromHex("#98DFBC");
+
+    public AnalyzerEmblem()
+    {
+        MinHeight = 28;
+    }
+
+    protected override void Draw(DrawingHandleScreen handle)
+    {
+        var origin = new Vector2(9 * UIScale, (PixelHeight - 14 * UIScale) / 2);
+        var step = 2 * UIScale;
+        // Two leaves and a stem on a seven-pixel grid.
+        Block(5, 0, 2, 2);
+        Block(4, 1, 2, 2);
+        Block(0, 1, 2, 2);
+        Block(1, 2, 2, 2);
+        Block(3, 3, 1, 4);
+
+        void Block(int x, int y, int w, int h)
+        {
+            var start = origin + new Vector2(x, y) * step;
+            handle.DrawRect(UIBox2.FromDimensions(start, new Vector2(w, h) * step), Leaf);
+        }
+    }
+}
