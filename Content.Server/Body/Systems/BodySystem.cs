@@ -76,6 +76,27 @@ public sealed partial class BodySystem : SharedBodySystem // Shitmed change: mad
         {
             _humanoidSystem.SetLayerVisibility(bodyEnt.Owner, layer.Value, true, null);
         }
+
+        // Restored arms and legs can already contain a hand or foot. RecursiveBodyUpdate
+        // links those children without raising BodyPartAddedEvent for their appearance.
+        if (partEnt.Comp.PartType is not (BodyPartType.Arm or BodyPartType.Leg))
+            return;
+
+        foreach (var (uid, child) in GetBodyPartChildren(partEnt, partEnt.Comp))
+        {
+            if (child.Body == bodyEnt.Owner || child.PartType is not (BodyPartType.Hand or BodyPartType.Foot)
+                || child.ToHumanoidLayers() is not { } childLayer)
+                continue;
+
+            TryComp(uid, out BodyPartAppearanceComponent? appearance);
+            if ((appearance?.ID?.Id ?? child.BaseLayerId) is { } id)
+                _humanoidSystem.SetBaseLayerId(bodyEnt, childLayer, id);
+
+            if (appearance != null && appearance.Type == childLayer)
+                UpdateAppearance(bodyEnt, appearance);
+            else
+                _humanoidSystem.SetLayerVisibility(bodyEnt.Owner, childLayer, true, null);
+        }
     }
 
     protected override void RemovePart(
