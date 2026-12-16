@@ -167,6 +167,40 @@ public sealed class SectorExpeditionWindowTests
             Assert.That(sent.Sector, Is.EqualTo("echo"));
             state.CanRevisit = false; window.Apply(state);
             Assert.That(All(window).Any(c => c.Name == "SectorRevisitButton"), Is.False);
+            state.Pirates = 3; state.Map.Bank = 4999;
+            window.Apply(state);
+            Assert.That(All(window).OfType<Button>().Single(b => b.Name == "SectorPayToll").Disabled, Is.True);
+            Assert.That(All(window).OfType<Button>().Single(b => b.Name == "SectorFightPirates").Disabled, Is.False);
+            state.Map.Bank = 5000; window.Apply(state);
+            Assert.That(All(window).OfType<Button>().Single(b => b.Name == "SectorPayToll").Disabled, Is.False);
+        });
+        await pair.Client.WaitRunTicks(2);
+        await Click(All(window).OfType<Button>().Single(b => b.Name == "SectorFightPirates"));
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(sent.Fight, Is.True);
+            Assert.That(sent.Pirates, Is.EqualTo(3));
+            Assert.That(sent.Order, Is.EqualTo(state.Orders[0].Id));
+        });
+        await Click(All(window).OfType<Button>().Single(b => b.Name == "SectorPayToll"));
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(sent.Fight, Is.False);
+            Assert.That(sent.Pirates, Is.EqualTo(3));
+            state.Hires = [new(Guid.NewGuid(), "Капитан", "Заказчик", "Разведчик", 15000, "echo", 1, false, true)];
+            window.Apply(state);
+            Assert.That(All(window).Any(c => c.Name == "SectorDismissHire"), Is.True);
+            state.Hires = [state.Hires[0] with { Departed = true }];
+            window.Apply(state);
+            Assert.That(All(window).Any(c => c.Name == "SectorDismissHire"), Is.False);
+            state.Map.Frontier[0] = 2;
+            window.Apply(state);
+            Assert.That(window.Map.IsSystemVisible("deep-0-1"), Is.False);
+            state.Map.Frontier[0] = 3;
+            state.Map.Known = ["echo", "sector-7-0", "deep-0-2"];
+            window.Apply(state);
+            Assert.That(window.Map.IsSystemVisible("deep-0-3"), Is.True);
+            Assert.That(All(window).Any(c => c.Name == "SystemLabel-deep-0-1"), Is.False);
             window.Close(); window.Dispose();
         });
         await pair.CleanReturnAsync();

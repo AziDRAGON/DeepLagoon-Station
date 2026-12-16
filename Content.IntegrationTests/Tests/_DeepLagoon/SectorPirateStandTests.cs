@@ -25,7 +25,9 @@ public sealed class SectorPirateStandTests
     [TestCase("ordinary")]
     [TestCase("legacy")]
     [TestCase("marked")]
-    public async Task DebugStandProvidesAnOwnedArmedShipAndActuallySpawnsAPirateForTheSelectedOrder(string orderKind)
+    [TestCase("paid")]
+    [TestCase("combat")]
+    public async Task SectorFlightHonoursPassageChoiceAndTrainingOrders(string orderKind)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
         var server = pair.Server; var e = server.EntMan; var home = await pair.CreateTestMap();
@@ -61,6 +63,21 @@ public sealed class SectorPirateStandTests
         });
         var tasks = server.ResolveDependency<ITaskManager>(); var db = server.ResolveDependency<IServerDbManager>();
         EntityUid training = default, terminal = default; string destination = ""; Guid selectedOrder = Guid.NewGuid();
+        var danger = orderKind is "paid" or "combat";
+        long balance = 0;
+        var slot = prefs.GetPreferences(player.UserId).SelectedCharacterIndex;
+        if (danger)
+        {
+            // The third ring has 20.5% pressure. Reveal only the approach to it.
+            await db.DiscoverSectorAsync(voyages.WorldSnapshot.Cycle, "sector-0-0");
+            await db.DiscoverSectorAsync(voyages.WorldSnapshot.Cycle, "sector-1-0");
+            await server.WaitAssertion(() =>
+            {
+                var refresh = voyages.RefreshGalaxy();
+                tasks.BlockWaitOnTask(refresh); refresh.GetAwaiter().GetResult();
+            });
+            balance = (await db.ReadEconomyAccountAsync(player.UserId.UserId, slot)).Bank;
+        }
         await server.WaitAssertion(() =>
         {
             var privateFlags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -69,6 +86,7 @@ public sealed class SectorPirateStandTests
             var graph = voyages.RouteGraph; var visible = VoyageVisibility.VisibleSystems(graph);
             destination = graph.Systems.First(s => s.Id != originallyPrepared && visible.Contains(s.Id) &&
                 !SectorResearchDefinition.Settled(s.Id) && graph.SurveyPath(s.Id).Length > 1).Id;
+            if (danger) destination = "sector-2-0";
             training = e.GetComponent<TransformComponent>(actor).GridUid!.Value;
             terminal = e.EntityQuery<Content.Shared.Salvage.Expeditions.SalvageExpeditionConsoleComponent, TransformComponent>().Single(g => g.Item2.GridUid == training).Item1.Owner;
             foreach (var (power, transform) in e.EntityQuery<Content.Server.Power.Components.ApcPowerReceiverComponent, TransformComponent>())
@@ -90,7 +108,9 @@ public sealed class SectorPirateStandTests
             }
             e.System<SharedUserInterfaceSystem>().OpenUi(terminal, Content.Shared.Salvage.Expeditions.SalvageConsoleUiKey.Expedition, actor);
             typeof(SectorExpeditionSystem).GetMethod("OnRequest", privateFlags)!.Invoke(sectors,
-                [new SectorExpeditionRequest { Console = e.GetNetEntity(terminal), Action = SectorExpeditionAction.AcceptResearch, Sector = destination, Order = selectedOrder }, new Robust.Shared.GameObjects.EntitySessionEventArgs(player)]);
+                [new SectorExpeditionRequest { Console = e.GetNetEntity(terminal), Action = SectorExpeditionAction.AcceptResearch,
+                    Sector = destination, Order = selectedOrder, Pirates = danger ? 1 : 0, Fight = orderKind == "combat" },
+                    new Robust.Shared.GameObjects.EntitySessionEventArgs(player)]);
         });
         var arrived = false;
         for (var i = 0; !arrived && i < 1000; i++)
@@ -109,6 +129,11 @@ public sealed class SectorPirateStandTests
             var map = e.GetComponent<TransformComponent>(training).MapUid!.Value;
             Assert.That(e.GetComponent<SectorExpeditionMapComponent>(map).Sector, Is.EqualTo(destination));
             var cores = e.EntityQuery<MetaDataComponent, TransformComponent>().Where(v => v.Item2.MapUid == map && v.Item1.EntityPrototype?.ID == "NpcStationAiAttackerSmart").ToArray();
+            if (orderKind == "paid")
+            {
+                Assert.That(cores, Is.Empty);
+                return;
+            }
             Assert.That(cores, Has.Length.EqualTo(1), "Selecting a different or restored order on the stand still requires one real pirate.");
             var pirateGrid = cores[0].Item2.GridUid!.Value;
             var iff = e.GetComponent<IFFComponent>(pirateGrid);
@@ -116,7 +141,19 @@ public sealed class SectorPirateStandTests
             Assert.That((iff.Flags & (IFFFlags.Hide | IFFFlags.HideLabel | IFFFlags.HideLabelAlways)), Is.EqualTo(IFFFlags.None),
                 "A cold pirate at arrival range must not vanish behind thermal-only detection.");
             Assert.That(e.EntityQuery<Content.Server._Mono.FireControl.FireControllableComponent, TransformComponent>().Any(g => g.Item2.GridUid == pirateGrid), Is.True);
+            if (orderKind == "combat") e.DeleteEntity(cores[0].Item1.Owner);
         });
+        if (danger)
+        {
+            var expected = balance + (orderKind == "combat" ? 10000 : -5000);
+            for (var i = 0; i < 80; i++)
+            {
+                if ((await db.ReadEconomyAccountAsync(player.UserId.UserId, slot)).Bank == expected) break;
+                await server.WaitRunTicks(10);
+                await Task.Delay(10);
+            }
+            Assert.That((await db.ReadEconomyAccountAsync(player.UserId.UserId, slot)).Bank, Is.EqualTo(expected));
+        }
         await pair.CleanReturnAsync();
     }
 }

@@ -59,6 +59,7 @@ public sealed class VoyageSnapshot : EntityEventArgs
     public Guid PlayerFlight;
     public double Risk;
     public Dictionary<string, double> Piracy = new();
+    public Dictionary<int, long> Frontier = new();
     public VoyageHireView[] HireOffers = [];
     public VoyageProductView[] Products = [];
     public VoyagePurchaseQuote? Quote;

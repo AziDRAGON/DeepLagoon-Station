@@ -130,8 +130,6 @@ public sealed class SectorExpeditionTests
         await Request(SectorExpeditionAction.PostResearch);
         await server.WaitAssertion(() =>
         {
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            Complete(tasks, db.SectorEncounterAsync(voyages.WorldSnapshot.Cycle, "echo", ["colossus", "helios", "echo"], 0, now, Guid.Empty, -1));
             Assert.That(Complete(tasks, db.ReadEconomyAccountAsync(player.UserId.UserId, before.Slot)).Bank, Is.EqualTo(before.Bank - 6000));
         });
         await Request(SectorExpeditionAction.Depart);
@@ -222,16 +220,22 @@ public sealed class SectorExpeditionTests
             var cache = Field<Dictionary<string, int>>(sectors, "_combatCatalogue");
             foreach (var vessel in server.ResolveDependency<Robust.Shared.Prototypes.IPrototypeManager>().EnumeratePrototypes<Content.Shared._NF.Shipyard.Prototypes.VesselPrototype>()) cache[vessel.ID] = 0;
             cache["Hunter"] = 40;
-            Complete(tasks, db.SectorEncounterAsync(voyages.WorldSnapshot.Cycle, "frontier", ["colossus", "boreas", "frontier"], 1, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Guid.Empty, -1));
-            var encounter = typeof(SectorExpeditionSystem).GetMethod("GetOrbit", Private)!.Invoke(sectors, ["frontier"])!;
+            pirateTrip = Field<System.Collections.IDictionary>(sectors, "_trips")[map.Grid.Owner]!;
+            pirateTrip.GetType().GetField("Combat")!.SetValue(pirateTrip, true);
+            var key = (string)pirateTrip.GetType().GetProperty("OrbitKey")!.GetValue(pirateTrip)!;
+            var encounter = typeof(SectorExpeditionSystem).GetMethod("GetOrbit", Private)!.Invoke(sectors, ["echo", key])!;
+            typeof(SectorExpeditionSystem).GetMethod("PopulatePirates", Private)!.Invoke(sectors, [encounter, 3, 1d, true]);
             pirateMap = (EntityUid)encounter.GetType().GetField("Map")!.GetValue(encounter)!;
+            Assert.That(pirateMap, Is.Not.EqualTo(orbit));
+            var peaceful = Field<System.Collections.IDictionary>(sectors, "_orbits")["echo"]!;
+            Assert.That((System.Collections.IList)peaceful.GetType().GetField("Pirates")!.GetValue(peaceful)!, Is.Empty);
+            orbit = pirateMap;
             e.System<SharedTransformSystem>().SetCoordinates(map.Grid, new EntityCoordinates(pirateMap, Vector2.Zero));
             typeof(SectorExpeditionSystem).GetMethod("UpdatePirates", Private)!.Invoke(sectors, null);
             pirateTrip = ((System.Collections.IDictionary)typeof(SectorExpeditionSystem).GetField("_trips", Private)!.GetValue(sectors)!)[map.Grid.Owner]!;
             reactionAt = (TimeSpan)pirateTrip.GetType().GetField("PirateAttackAt")!.GetValue(pirateTrip)!;
             Assert.That(reactionAt - server.ResolveDependency<IGameTiming>().CurTime, Is.EqualTo(TimeSpan.FromSeconds(10)));
         });
-        await Wait(() => !Field<HashSet<string>>(sectors, "_encounterBusy").Contains("frontier"));
         EntityUid[] cores = []; EntityUid[] guns = [];
         await server.WaitAssertion(() =>
         {
@@ -308,7 +312,12 @@ public sealed class SectorExpeditionTests
             e.RemoveComponent<FTLComponent>(map.Grid.Owner);
         });
         await server.WaitAssertion(() => { foreach (var core in cores) e.DeleteEntity(core); });
-        await Wait(() => Complete(tasks, db.ReadVoyageWorldAsync(false, [], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())).Research.GetValueOrDefault("frontier")?.DefeatedPirates.Count == 3);
+        await Wait(() =>
+        {
+            var key = (string)pirateTrip.GetType().GetProperty("OrbitKey")!.GetValue(pirateTrip)!;
+            var battle = Field<System.Collections.IDictionary>(sectors, "_orbits")[key]!;
+            return (bool)battle.GetType().GetField("VictoryRecorded")!.GetValue(battle)!;
+        });
         }
         await server.WaitAssertion(() =>
         {
@@ -358,19 +367,14 @@ public sealed class SectorExpeditionTests
             });
             await Request(SectorExpeditionAction.Depart, order: Guid.Empty);
             await Wait(() => e.GetComponent<TransformComponent>(map.Grid).MapUid is { } current && e.HasComponent<SectorExpeditionMapComponent>(current));
-            await Wait(() => !e.HasComponent<FTLComponent>(map.Grid) && !Field<HashSet<string>>(sectors, "_encounterBusy").Contains("echo"));
+            await Wait(() => !e.HasComponent<FTLComponent>(map.Grid));
             await server.WaitAssertion(() =>
             {
                 orbit = e.GetComponent<TransformComponent>(map.Grid).MapUid!.Value;
                 var orbits = (System.Collections.IDictionary)typeof(SectorExpeditionSystem).GetField("_orbits", Private)!.GetValue(sectors)!;
                 var current = orbits["echo"]!;
                 var pirates = (System.Collections.IList)current.GetType().GetField("Pirates")!.GetValue(current)!;
-                foreach (var pirate in pirates.Cast<object>())
-                {
-                    pirate.GetType().GetField("Counted")!.SetValue(pirate, true);
-                    var hull = (EntityUid)pirate.GetType().GetField("Grid")!.GetValue(pirate)!;
-                    if (e.EntityExists(hull)) e.DeleteEntity(hull);
-                }
+                Assert.That(pirates, Is.Empty, "A peaceful revisit must not roll an encounter.");
                 var position = (Vector2)typeof(SectorExpeditionSystem).GetMethod("PlanetPosition", Private)!.Invoke(sectors, ["echo", 0])!;
                 e.System<SharedTransformSystem>().SetCoordinates(map.Grid, new EntityCoordinates(orbit, position));
             });

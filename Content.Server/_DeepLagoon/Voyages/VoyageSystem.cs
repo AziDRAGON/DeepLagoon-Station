@@ -1,4 +1,5 @@
 using Robust.Shared.Configuration;
+using Content.Shared.Database;
 using System.Linq;
 using System.Threading.Tasks;
 using Content.Server._DeepLagoon.CrashRecovery;
@@ -318,7 +319,8 @@ public sealed partial class VoyageSystem : EntitySystem
             CartPending = _basketLaunches.Values.FirstOrDefault(b => b.Quote.User == session.UserId.UserId && b.Quote.Profile == profile)?.Quote.Id ?? Guid.Empty,
             Bank = state.Bank, Clock = Now / 1000d, TimeScale = Math.Clamp(_config.GetCVar(VoyageCVars.TravelTimeScale), .001f, 10), Orders = orders.Select(o => PersonalOrder(o, session.UserId.UserId, profile).View).ToArray(), Known = _known.ToArray(), Budgets = budgets,
             Crews = state.Crews.Select((c, i) => new VoyageCrewView(c.Id, c.Offer, i + 1, c.Level, c.Experience)).ToArray(),
-            Flights = PublicFlights(session.UserId.UserId, profile).Concat(state.Parcels.Select(j => FlightView(j, session.UserId.UserId, profile))).DistinctBy(f => f.Id).ToArray(),
+            Flights = PublicFlights(session.UserId.UserId, profile).Select(f => f.Kind == 4 && SectorTravelRules.Deep(f.Stops[^1])
+                ? f with { Stops = f.Stops[..^1] } : f).Concat(state.Parcels.Select(j => FlightView(j, session.UserId.UserId, profile))).DistinctBy(f => f.Id).ToArray(),
         }, session);
     }
     public VoyageOrderView[] SectorOrderViews() => Orders().Select(o => o.View).ToArray();

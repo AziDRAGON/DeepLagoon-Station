@@ -12,9 +12,15 @@ public sealed partial class VoyageSystem
     [Dependency] private ITaskManager _tasks = default!;
     private VoyageWorld _world = new();
     public VoyageWorld WorldSnapshot => _world;
-    public VoyageRouteModel RouteGraph => _galaxy;
+    public VoyageRouteModel RouteGraph { get; } = new();
     public bool Ready => _ready && _allowWorld && !_world.Closed;
-    public Task RefreshGalaxy() => RefreshWorld();
+    public async Task RefreshGalaxy()
+    {
+        // A read already in flight can predate the change that triggered this refresh.
+        // Wait for it, then share a fresh read with other concurrent writers.
+        if (_worldRefresh is { } pending) await pending;
+        await RefreshWorld();
+    }
     private VoyageRouteModel _galaxy = new();
     private readonly Guid _run = Guid.NewGuid();
     private readonly Dictionary<Guid, VoyageJob> _refunds = new();
@@ -70,7 +76,7 @@ public sealed partial class VoyageSystem
     }
     private async Task RefreshWorld()
     {
-        if (_worldRefresh is { } pending) { await pending; return; }
+        if (_worldRefresh is { IsCompleted: false } pending) { await pending; return; }
         var refresh = RefreshWorldCore();
         _worldRefresh = refresh;
         try { await refresh; }
@@ -84,6 +90,15 @@ public sealed partial class VoyageSystem
             var world = await _db.ReadVoyageWorldAsync(_allowWorld, _galaxy.Lanes.Select(l => VoyageWorld.Key(l.From, l.To)).ToArray(), Now);
             if (generation != _generation) return;
             _world = world; _galaxy.SetGalaxy(world.Seed, world.Cycle); _known.Clear(); _known.UnionWith(world.Known);
+            RouteGraph.SetGalaxy(world.Seed, world.Cycle);
+            RouteGraph.SetFrontier(world.Frontier);
+            for (var i = 0; i < RouteGraph.Systems.Count; i++)
+                if (_known.Contains(RouteGraph.Systems[i].Id)) RouteGraph.Systems[i] = RouteGraph.Systems[i] with { Known = true };
+            for (var i = 0; i < RouteGraph.Lanes.Count; i++)
+            {
+                var lane = RouteGraph.Lanes[i];
+                RouteGraph.Lanes[i] = lane with { Charted = RouteGraph.System(lane.From).Known && RouteGraph.System(lane.To).Known };
+            }
             for (var i = 0; i < _galaxy.Systems.Count; i++) if (_known.Contains(_galaxy.Systems[i].Id)) _galaxy.Systems[i] = _galaxy.Systems[i] with { Known = true };
             for (var i = 0; i < _galaxy.Lanes.Count; i++)
                 _galaxy.Lanes[i] = _galaxy.Lanes[i] with { Charted = _galaxy.System(_galaxy.Lanes[i].From).Known && _galaxy.System(_galaxy.Lanes[i].To).Known };
