@@ -1,11 +1,31 @@
 using System.Linq;
+using Content.Server._Crescent.Hardpoint;
+using Content.Shared._Crescent.Hardpoints;
 using Content.Shared._Mono.ShipRepair.Components;
+using Robust.Shared.Map.Components;
 using Robust.Shared.Network;
 
 namespace Content.Server._Mono.ShipRepair;
 
 public sealed partial class ShipRepairLineageSystem
 {
+    // Parallel repairs can finish in either order. MapInit already handles mount-first.
+    private void RestoreMountLink(Replacement entry)
+    {
+        if (!TryComp<HardpointComponent>(entry.Entity, out var mount) || mount.anchoring != null ||
+            !TryComp<MapGridComponent>(entry.Grid, out var grid))
+            return;
+
+        var maps = EntityManager.System<SharedMapSystem>();
+        foreach (var uid in maps.GetAnchoredEntities(entry.Grid, grid, Transform(entry.Entity).Coordinates))
+        {
+            if (TryComp<HardpointAnchorableOnlyComponent>(uid, out var equipment) && equipment.anchoredTo == null &&
+                TryComp<ShipRepairOriginComponent>(uid, out var origin) && origin.Restored &&
+                EntityManager.System<HardpointSystem>().TryAnchorToHardpoint(uid, equipment))
+                break;
+        }
+    }
+
     internal sealed record Replacement(EntityUid Entity, Guid Identity, long PreviousGeneration,
         ShipRepairEntitySpecifier Specifier, NetEntity? PreviousReference, EntityUid Grid,
         ShipRepairAuditContext Audit, string PreviousDescription);
@@ -55,6 +75,10 @@ public sealed partial class ShipRepairLineageSystem
                     }
                 }
             }
+
+            // Do not change existing links while a batch can still roll back.
+            foreach (var entry in Entries)
+                _owner.RestoreMountLink(entry);
         }
 
         public void Dispose()

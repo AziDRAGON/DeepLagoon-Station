@@ -6,6 +6,7 @@ using System.Numerics;
 using Content.IntegrationTests.Tests.Interaction;
 using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._DeepLagoon.Apartments;
+using Content.Shared._Crescent.Hardpoints;
 using Content.Shared._DeepLagoon.Apartments;
 using Content.Server._Mono.ShipRepair;
 using Content.Shared._Mono.ShipRepair.Components;
@@ -27,6 +28,59 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed partial class ShipRepairLineageTests : InteractionTest
 {
+    [TestCase("WeaponTurretLeviathan", false, false)]
+    [TestCase("WeaponTurretThanatos", false, false)]
+    [TestCase("WeaponTurretLeviathan", true, false)]
+    [TestCase("WeaponTurretLeviathan", true, true)]
+    public async Task ToolRestoresMountLinkInEitherOrder(string prototype, bool mountFirst, bool overlap)
+    {
+        const string mountPrototype = "HardpointBallisticSuperheavy";
+        var coords = new EntityCoordinates(MapData.Grid, new Vector2(1.5f, .5f));
+        await Server.WaitAssertion(() =>
+        {
+            MapMan.SetTile(MapData.Grid, new Vector2i(1, 0), new Tile(TileMan[Plating].TileId));
+            var mount = SEntMan.SpawnEntity(mountPrototype, coords);
+            var equipment = SEntMan.SpawnEntity(prototype, coords);
+            Assert.That(SEntMan.GetComponent<HardpointComponent>(mount).anchoring, Is.EqualTo(equipment));
+            SEntMan.System<ShipRepairSystem>().GenerateRepairData(MapData.Grid);
+
+            // Blueprint enumeration order is independent of the order the pair was installed.
+            var data = SEntMan.GetComponent<ShipRepairDataComponent>(MapData.Grid);
+            var chunk = data.Chunks[Vector2i.Zero];
+            var first = Specification(MapData.Grid, mountFirst ? mountPrototype : prototype);
+            chunk.Entities = chunk.Entities.OrderByDescending(pair => pair.Value == first)
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            SEntMan.DeleteEntity(equipment);
+            SEntMan.DeleteEntity(mount);
+        });
+
+        var tool = await PlaceInHands("ShipRepairDevice");
+        await Server.WaitPost(() =>
+        {
+            SEntMan.GetComponent<ShipRepairToolComponent>(ToServer(tool)).RepairTimeMultiplier = .01f;
+            SEntMan.System<SharedChargesSystem>().AddCharges(ToServer(tool), 300);
+        });
+        await RunTicks(20);
+        await Interact((EntityUid?)null, coords, awaitDoAfters: !overlap);
+        if (!overlap)
+        {
+            await Server.WaitAssertion(() => Assert.That(Children(MapData.Grid)
+                .Count(uid => SEntMan.HasComponent<HardpointComponent>(uid)), Is.EqualTo(mountFirst ? 1 : 0)));
+            await Server.WaitPost(() => SEntMan.System<SharedChargesSystem>().AddCharges(ToServer(tool), 300));
+        }
+        await Interact((EntityUid?)null, coords, awaitDoAfters: false);
+        if (overlap)
+            Assert.That(ActiveDoAfters.Count(), Is.EqualTo(2));
+        await AwaitDoAfters(2);
+        await Server.WaitAssertion(() =>
+        {
+            var mount = Children(MapData.Grid).Single(uid => SEntMan.HasComponent<HardpointComponent>(uid));
+            var equipment = Children(MapData.Grid).Single(uid => SEntMan.HasComponent<HardpointAnchorableOnlyComponent>(uid));
+            Assert.That(SEntMan.GetComponent<HardpointComponent>(mount).anchoring, Is.EqualTo(equipment));
+            Assert.That(SEntMan.GetComponent<HardpointAnchorableOnlyComponent>(equipment).anchoredTo, Is.EqualTo(mount));
+        });
+    }
+
     [Test]
     public async Task AdministrativeRepairCannotCreateAnUntrackedBluespaceGenerator()
     {
