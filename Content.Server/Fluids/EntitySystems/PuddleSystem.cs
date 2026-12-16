@@ -91,6 +91,10 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         SubscribeLocalEvent<PuddleComponent, SpreadNeighborsEvent>(OnPuddleSpread);
         SubscribeLocalEvent<PuddleComponent, SlipEvent>(OnPuddleSlip);
 
+        SubscribeLocalEvent<PuddleComponent, ComponentStartup>(OnPuddleStartup);
+        SubscribeLocalEvent<PuddleComponent, ComponentShutdown>(OnPuddleShutdown);
+        SubscribeLocalEvent<PuddleComponent, EntityPausedEvent>(OnPuddlePaused);
+        SubscribeLocalEvent<PuddleComponent, EntityUnpausedEvent>(OnPuddleUnpaused);
         SubscribeLocalEvent<PuddleComponent, MapInitEvent>(OnPuddleMapInit);
         SubscribeLocalEvent<EvaporationComponent, MapInitEvent>(OnEvaporationMapInit);
 
@@ -273,6 +277,7 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         _deletionQueue.Clear();
 
         TickEvaporation();
+        TickResidue();
     }
 
     private void OnSolutionUpdate(Entity<PuddleComponent> entity, ref SolutionContainerChangedEvent args)

@@ -10,14 +10,14 @@ namespace Content.Shared.Fluids.Components
     /// Puddle on a floor
     /// </summary>
     [RegisterComponent, NetworkedComponent, Access(typeof(SharedPuddleSystem))]
-    [AutoGenerateComponentState, AutoGenerateComponentPause]
+    [AutoGenerateComponentState]
     public sealed partial class PuddleComponent : Component
     {
         // DeepLagoon (AGPLv3). Only opted-in floor spills lose nonvolatile residue.
         [DataField]
         public TimeSpan? DryingDelay;
 
-        [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField, AutoNetworkedField]
+        [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoNetworkedField]
         public TimeSpan DryingStart;
 
         [DataField]

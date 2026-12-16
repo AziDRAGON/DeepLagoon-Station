@@ -168,6 +168,64 @@ namespace Content.IntegrationTests.Tests.Fluids
         }
 
         [Test]
+        public async Task SimultaneousSpillsDryInBatchesWithoutDrift()
+        {
+            await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+            var server = pair.Server;
+            var map = await pair.CreateTestMap();
+            var puddles = server.System<PuddleSystem>();
+            var maps = server.System<SharedMapSystem>();
+            var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
+
+            await server.WaitAssertion(() =>
+            {
+                var original = timing.TimeBase;
+                var start = timing.CurTime;
+                var ids = new EntityUid[64];
+                try
+                {
+                    for (var i = 0; i < ids.Length; i++)
+                    {
+                        maps.SetTile(map.Grid, new Vector2i(i, 0), map.Tile.Tile);
+                        var coords = new EntityCoordinates(map.Grid.Owner, i + 0.5f, 0.5f);
+                        Assert.That(puddles.TrySpillAt(coords, new Solution("Blood", FixedPoint2.New(i == 0 ? 0.1 : 1)),
+                            out ids[i], sound: false), Is.True);
+                    }
+
+                    timing.TimeBase = (start + TimeSpan.FromSeconds(119), timing.CurTick);
+                    for (var i = 0; i < 90; i++)
+                    {
+                        Assert.That(puddles.TryAddSolution(ids[0], new Solution("Blood", FixedPoint2.FromCents(1)),
+                            sound: false), Is.True);
+                    }
+
+                    server.EntMan.DeleteEntity(ids[^1]);
+                    var live = ids[..^1];
+                    for (var second = 0; second < 3; second++)
+                    {
+                        var expected = FixedPoint2.FromCents(100 - (second + 1) * 30);
+                        for (var tick = 0; tick < timing.TickRate; tick++)
+                        {
+                            timing.TimeBase = (start + TimeSpan.FromSeconds(120 + second) + timing.TickPeriod * tick,
+                                timing.CurTick);
+                            puddles.Update(0);
+                            if (tick == 0)
+                                Assert.That(live.Count(uid => puddles.CurrentVolume(uid) == expected),
+                                    Is.InRange(1, live.Length - 1));
+                        }
+
+                        Assert.That(live.Select(uid => puddles.CurrentVolume(uid)), Is.All.EqualTo(expected));
+                    }
+                }
+                finally
+                {
+                    timing.TimeBase = original;
+                }
+            });
+            await pair.CleanReturnAsync();
+        }
+
+        [Test]
         public async Task SpillOnDryingTickSurvivesDeletion()
         {
             await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
