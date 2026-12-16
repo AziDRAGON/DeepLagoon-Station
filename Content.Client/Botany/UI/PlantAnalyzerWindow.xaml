@@ -3,9 +3,9 @@
                       xmlns:chemistry="clr-namespace:Content.Client.Chemistry.UI"
                       xmlns:botany="clr-namespace:Content.Client.Botany.UI"
                       xmlns:atmos="clr-namespace:Content.Client.Atmos.UI"
-                      Resizable="True" SetSize="796 610" MinWidth="730" MinHeight="360">
-    <ScrollContainer HScrollEnabled="False" Margin="6">
-        <BoxContainer Orientation="Horizontal" SeparationOverride="6">
+                      Resizable="True">
+    <ScrollContainer Name="AnalyzerScroll" HScrollEnabled="False" Margin="6">
+        <BoxContainer Name="AnalyzerColumns" Orientation="Horizontal" MinWidth="730" SeparationOverride="6">
             <BoxContainer Orientation="Vertical" MinWidth="248" MaxWidth="248" SeparationOverride="4">
                 <PanelContainer StyleClasses="PanelBackgroundBaseDark">
                     <BoxContainer Orientation="Vertical" Margin="6 3">
@@ -132,7 +132,7 @@
                             </ScrollContainer>
                             <PanelContainer Name="MutationDivider" StyleClasses="LowDivider" MinWidth="2" />
                             <GridContainer Name="MutationValues" Columns="2" HSeparationOverride="10">
-                                <Label Text="{Loc 'botany-ui-mutation'}" StyleClasses="LabelSecondaryColor" />
+                                <Label Name="MutationHeading" Text="{Loc 'botany-ui-mutation'}" StyleClasses="LabelSecondaryColor" />
                                 <Label Name="Mutation" HorizontalAlignment="Right" />
                                 <Label Text="{Loc 'botany-ui-mutation-mod'}" StyleClasses="LabelSecondaryColor" />
                                 <Label Name="MutationMod" HorizontalAlignment="Right" />

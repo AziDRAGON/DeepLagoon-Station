@@ -19,6 +19,9 @@ public sealed class PlantAnalyzerTests : InteractionTest
     {
         var analyzer = await PlaceInHands("PlantAnalyzer", enableToggleable: false);
         var tray = await SpawnTarget("hydroponicsTray");
+        await Scan(tray);
+        await Client.WaitAssertion(() =>
+            Assert.That(UiMan.WindowRoot.Children.OfType<PlantAnalyzerWindow>(), Is.Empty));
         var seeds = NetEntity.Invalid;
         var plant = EntityUid.Invalid;
         var produce = NetEntity.Invalid;
@@ -29,6 +32,7 @@ public sealed class PlantAnalyzerTests : InteractionTest
             SEntMan.System<PlantTraySystem>().PlantingPlantInTray(ToServer(tray), plant);
             var holder = SEntMan.GetComponent<PlantHolderComponent>(plant);
             holder.NextUpdate = TimeSpan.MaxValue;
+            holder.ImproperHeat = true;
             var gases = SEntMan.System<SharedPlantConsumeExudeGasSystem>();
             gases.MutateRandomConsumeGasses(plant, 0.5f);
             gases.MutateRandomExudeGasses(plant, 0.6f);
@@ -49,6 +53,7 @@ public sealed class PlantAnalyzerTests : InteractionTest
         {
             var state = Read();
             Assert.That(state.Growth?.Stage, Is.EqualTo(1));
+            Assert.That(state.Warnings, Does.Contain(new AnalyzerWarning("plant-component-improper-heat-warning")));
             Assert.That(state.Consumed.Values.Single(), Is.EqualTo(0.5f));
             Assert.That(state.Exuded.Values.Single(), Is.EqualTo(6f));
             Assert.That(state.Chemicals["Dermaline"].Float(), Is.EqualTo(2));
@@ -74,13 +79,36 @@ public sealed class PlantAnalyzerTests : InteractionTest
             SEntMan.System<PlantTraySystem>().UpdateReagents(uid);
         });
         await RunTicks(5);
-        await Client.WaitAssertion(() => Assert.That(Read().Growth?.Level, Is.EqualTo(1)));
+        await Client.WaitAssertion(() => Assert.That(Read().MutationLevels, Is.EqualTo(new[]
+        {
+            new AnalyzerMutationLevel("RandomPlantMutations", 1),
+        })));
+
+        await Server.WaitAssertion(() =>
+        {
+            var holder = SEntMan.System<PlantHolderSystem>();
+            holder.AdjustsMutationLevel(plant, "RandomPlantMutations", 19);
+            holder.AdjustsMutationLevel(plant, "FarmingPlantMutations", 20);
+        });
+        await RunTicks(5);
+        await Client.WaitAssertion(() =>
+        {
+            var state = Read();
+            Assert.That(state.Growth?.MaxLevel, Is.EqualTo(25));
+            Assert.That(state.MutationLevels, Is.EquivalentTo(new[]
+            {
+                new AnalyzerMutationLevel("RandomPlantMutations", 20),
+                new AnalyzerMutationLevel("FarmingPlantMutations", 20),
+            }));
+        });
 
         await Scan(seeds);
         await Client.WaitAssertion(() =>
         {
             var state = Read();
             Assert.That(state.Growth, Is.Null);
+            Assert.That(state.MutationLevels, Is.Empty);
+            Assert.That(state.Warnings.Any(warning => warning.Key == "plant-component-improper-heat-warning"), Is.False);
             Assert.That(state.Consumed, Is.Empty);
             Assert.That(state.Exuded, Is.Empty);
             Assert.That(state.Traits?.Potency, Is.EqualTo(45));
@@ -110,7 +138,29 @@ public sealed class PlantAnalyzerTests : InteractionTest
         await RunTicks(5);
         await Client.WaitAssertion(() => Assert.That(Read().Chemicals["Aloe"].Float(), Is.EqualTo(1)));
 
-        await Server.WaitPost(() => SEntMan.DeleteEntity(ToServer(produce)));
+        var mushroom = await SpawnTarget("FoodSpaceshroom");
+        await Scan(mushroom);
+        await Client.WaitAssertion(() =>
+        {
+            var state = Read();
+            Assert.That(state.IsProduce, Is.True);
+            Assert.That(state.HasComposition, Is.True);
+            Assert.That(state.Traits, Is.Null);
+            Assert.That(state.Chemicals["Nutriment"].Float(), Is.GreaterThanOrEqualTo(3));
+            Assert.That(state.Chemicals.ContainsKey("Aloe"), Is.False);
+        });
+
+        await Server.WaitAssertion(() =>
+        {
+            var fruit = ToServer(mushroom);
+            var solutions = SEntMan.System<SharedSolutionContainerSystem>();
+            Assert.That(solutions.TryGetSolution(fruit, "food", out var solution, out _), Is.True);
+            Assert.That(solutions.RemoveReagent(solution!.Value, "Vitamin", 2), Is.True);
+        });
+        await RunTicks(5);
+        await Client.WaitAssertion(() => Assert.That(Read().Chemicals.ContainsKey("Vitamin"), Is.False));
+
+        await Server.WaitPost(() => SEntMan.DeleteEntity(ToServer(mushroom)));
         await RunTicks(6);
         await Client.WaitAssertion(() =>
             Assert.That(UiMan.WindowRoot.Children.OfType<PlantAnalyzerWindow>(), Is.Empty));

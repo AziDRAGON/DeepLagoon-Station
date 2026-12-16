@@ -22,10 +22,15 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
 {
     private const string Missing = "—";
 
+    private static readonly Vector2 DefaultMinSize = new(200, 150);
+    private Vector2 _requestedSize = new(796, 610);
+    private Vector2 _lastFittedSize;
+
     public PlantAnalyzerWindow()
     {
         RobustXamlLoader.Load(this);
-        MaxSize = UserInterfaceManager.WindowRoot.Size;
+        SetSize = _lastFittedSize = _requestedSize;
+        FitToScreen();
     }
 
     protected override void EnteredTree()
@@ -40,21 +45,35 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         base.ExitedTree();
     }
 
+    protected override Vector2 MeasureOverride(Vector2 availableSize)
+    {
+        // Allow both columns to keep their minimum width in a narrow viewport.
+        var width = MathF.Min(availableSize.X, SetWidth);
+        var horizontalScroll = width < AnalyzerColumns.MinWidth + AnalyzerScroll.Margin.SumHorizontal + 16;
+        if (AnalyzerScroll.HScrollEnabled != horizontalScroll)
+            AnalyzerScroll.HScrollEnabled = horizontalScroll;
+
+        return base.MeasureOverride(availableSize);
+    }
+
     private void FitToScreen()
     {
-        MaxSize = UserInterfaceManager.WindowRoot.Size;
-        UserInterfaceManager.DeferAction(() =>
-        {
-            if (Parent == null)
-                return;
+        var viewport = UserInterfaceManager.WindowRoot.Size;
+        if (viewport.X <= 0 || viewport.Y <= 0)
+            return;
 
-            var position = Vector2.Max((Parent.Size - Vector2.Min(SetSize, MaxSize)) / 2, Vector2.Zero);
-            LayoutContainer.SetMarginLeft(this, position.X);
-            LayoutContainer.SetMarginRight(this, position.X);
-            LayoutContainer.SetMarginTop(this, position.Y);
-            LayoutContainer.SetMarginBottom(this, position.Y);
-            Parent.InvalidateArrange();
-        });
+        if (SetSize != _lastFittedSize)
+            _requestedSize = SetSize;
+
+        MinSize = Vector2.Min(DefaultMinSize, viewport);
+        MaxSize = viewport;
+        SetSize = _lastFittedSize = Vector2.Clamp(_requestedSize, MinSize, MaxSize);
+
+        if (Parent != null)
+        {
+            var position = Vector2.Clamp(Position, Vector2.Zero, viewport - SetSize);
+            LayoutContainer.SetPosition(this, position);
+        }
     }
 
     public void Update(BotanyAnalyzerState state)
@@ -76,9 +95,15 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
 
         var candidates = state.Candidates.Select(id =>
             Loc.GetString("botany-analyzer-candidate", ("plant", Loc.GetString(id))));
-        UpdateTextList(Mutations, candidates.Concat(state.Mutations.Select(Loc.GetString)),
+        IEnumerable<string> levels = state.Growth is { MaxLevel: > 0 } growth
+            ? state.MutationLevels.Select(level => Loc.GetString("botany-analyzer-mutation-level",
+                ("table", MutationTableName(level.Table)),
+                ("level", $"{level.Level:0.##}"), ("max", $"{growth.MaxLevel:0.##}")))
+            : [];
+        UpdateTextList(Mutations, levels.Concat(candidates).Concat(state.Mutations.Select(Loc.GetString)),
             available ? "botany-analyzer-no-mutations" : "botany-analyzer-unavailable");
-        UpdateTextList(Warnings, state.Warnings, available ? "botany-ui-warnings-none" : "botany-analyzer-unavailable");
+        UpdateTextList(Warnings, state.Warnings.Select(warning => warning.Localize()),
+            available ? "botany-ui-warnings-none" : "botany-analyzer-unavailable");
     }
 
     private void UpdateTraits(BotanyAnalyzerState state)
@@ -100,9 +125,13 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         SetTrait(Potency, PotencyDelta, traits?.Potency, original?.Potency);
 
         MutationDivider.Visible = MutationValues.Visible = growth.HasValue;
-        Mutation.Text = growth is { MaxLevel: > 0 } level ? $"{level.Level:0.##} / {level.MaxLevel:0.##}" : Missing;
+        MutationHeading.Visible = Mutation.Visible = growth.HasValue && state.MutationLevels.Count == 0;
+        Mutation.Text = growth is { MaxLevel: > 0 } level ? $"0 / {level.MaxLevel:0.##}" : Missing;
         MutationMod.Text = growth is { MaxModifier: > 0 } mod ? $"{mod.Modifier:0.##} / {mod.MaxModifier:0.##}" : Missing;
     }
+
+    private static string MutationTableName(string table) =>
+        IoCManager.Resolve<ILocalizationManager>().TryGetString($"botany-analyzer-mutation-table-{table}", out var name) ? name : table;
 
     private static void SetTrait(Label value, Label change, float? current, float? baseline, bool invert = false)
     {
@@ -122,8 +151,9 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         if (state.Growth is not { } g || state.Traits is not { } traits)
         {
             PlantHeading.Text = Loc.GetString("botany-analyzer-profile");
-            Health.Update(Loc.GetString("botany-analyzer-source"), state.Traits == null ? Missing :
-                Loc.GetString(state.IsProduce ? "botany-analyzer-produce" : "botany-analyzer-seeds"));
+            Health.Update(Loc.GetString("botany-analyzer-source"), state.IsProduce
+                ? Loc.GetString("botany-analyzer-produce")
+                : state.Traits.HasValue ? Loc.GetString("botany-analyzer-seeds") : Missing);
             Growth.Update(Loc.GetString("botany-ui-maturation"), state.Traits is { Maturation: > 0 } profile
                 ? Loc.GetString("botany-analyzer-cycles", ("count", (int)MathF.Ceiling(profile.Maturation)))
                 : Missing);

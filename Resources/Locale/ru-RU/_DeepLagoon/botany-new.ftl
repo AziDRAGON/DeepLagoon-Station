@@ -152,3 +152,8 @@ botany-analyzer-cycles = { $count ->
     [few] { $count } цикла
    *[other] { $count } циклов
 }
+botany-analyzer-empty-tray = Лоток пуст.
+botany-analyzer-mutation-level = { $table }: { $level } / { $max }
+botany-analyzer-mutation-table-RandomPlantMutations = Случайные мутации
+botany-analyzer-mutation-table-FarmingPlantMutations = Сельскохозяйственные мутации
+botany-analyzer-mutation-table-EvilPlantMutations = Вредные мутации

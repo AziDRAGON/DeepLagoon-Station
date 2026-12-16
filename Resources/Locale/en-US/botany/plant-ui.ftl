@@ -83,3 +83,8 @@ botany-analyzer-cycles = { $count ->
     [one] { $count } cycle
    *[other] { $count } cycles
 }
+botany-analyzer-empty-tray = The tray is empty.
+botany-analyzer-mutation-level = { $table }: { $level } / { $max }
+botany-analyzer-mutation-table-RandomPlantMutations = Random mutations
+botany-analyzer-mutation-table-FarmingPlantMutations = Farming mutations
+botany-analyzer-mutation-table-EvilPlantMutations = Harmful mutations

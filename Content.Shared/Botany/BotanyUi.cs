@@ -45,7 +45,8 @@ public sealed class BotanyAnalyzerState : BoundUserInterfaceState
     public bool HasComposition;
     public List<string> Candidates = [];
     public List<string> Mutations = [];
-    public List<string> Warnings = [];
+    public List<AnalyzerWarning> Warnings = [];
+    public List<AnalyzerMutationLevel> MutationLevels = [];
 
     public bool Matches(BotanyAnalyzerState other)
     {
@@ -54,7 +55,8 @@ public sealed class BotanyAnalyzerState : BoundUserInterfaceState
                Conditions == other.Conditions && IsProduce == other.IsProduce && HasComposition == other.HasComposition &&
                Consumed.SequenceEqual(other.Consumed) && Exuded.SequenceEqual(other.Exuded) &&
                Chemicals.SequenceEqual(other.Chemicals) && Candidates.SequenceEqual(other.Candidates) &&
-               Mutations.SequenceEqual(other.Mutations) && Warnings.SequenceEqual(other.Warnings);
+               Mutations.SequenceEqual(other.Mutations) && Warnings.SequenceEqual(other.Warnings) &&
+               MutationLevels.SequenceEqual(other.MutationLevels);
     }
 }
 
@@ -64,7 +66,21 @@ public readonly record struct AnalyzerTraits(float Endurance, int Yield, float L
 
 [Serializable, NetSerializable]
 public readonly record struct AnalyzerGrowth(float Health, int Age, int Stage, int Stages, int HarvestAge,
-    bool Ready, bool Dead, float Level, float MaxLevel, float Modifier, float MaxModifier);
+    bool Ready, bool Dead, float MaxLevel, float Modifier, float MaxModifier);
+
+[Serializable, NetSerializable]
+public readonly record struct AnalyzerMutationLevel(string Table, float Level);
+
+[Serializable, NetSerializable]
+public readonly record struct AnalyzerWarning(string Key, string? HealthState = null, float? WeedLimit = null)
+{
+    public string Localize() => (HealthState, WeedLimit) switch
+    {
+        ({ } health, _) => Loc.GetString(Key, ("healthState", Loc.GetString(health))),
+        (_, { } limit) => Loc.GetString(Key, ("limit", $"{limit:0.##}")),
+        _ => Loc.GetString(Key),
+    };
+}
 
 [Serializable, NetSerializable]
 public readonly record struct AnalyzerConditions(float? MinHeat, float? MaxHeat, float? MinPressure,

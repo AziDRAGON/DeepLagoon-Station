@@ -8,6 +8,7 @@ using Content.Shared.Interaction;
 using Content.Shared.Interaction.Events;
 using Content.Shared.Item.ItemToggle;
 using Content.Shared.Item.ItemToggle.Components;
+using Content.Shared.Popups;
 using JetBrains.Annotations;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Containers;
@@ -39,6 +40,7 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
     [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private ItemToggleSystem _toggle = default!;
     [Dependency] private SharedAudioSystem _audio = default!;
+    [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
     [Dependency] private SharedInteractionSystem _interaction = default!;
     [Dependency] private PlantSystem _plant = default!;
@@ -60,7 +62,15 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
             return;
 
         if (!TryAnalyze(ref target, args.User, out _))
+        {
+            if (HasComp<PlantTrayComponent>(target))
+            {
+                _popup.PopupPredicted(Loc.GetString("botany-analyzer-empty-tray"), target, args.User);
+                args.Handled = true;
+            }
+
             return;
+        }
 
         args.Handled = _doAfter.TryStartDoAfter(new DoAfterArgs(EntityManager,
             args.User,
@@ -242,6 +252,21 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
     {
         solutionUid = null;
         var state = new BotanyAnalyzerState { Target = GetNetEntity(target) };
+        if (TryComp<ProduceComponent>(target, out var produce))
+        {
+            state.IsProduce = true;
+            if (_solutions.TryGetSolution(target, produce.TargetSolution, out var entity, out var solution))
+            {
+                solutionUid = entity.Value.Owner;
+                state.HasComposition = true;
+                foreach (var (reagent, amount) in solution.Contents)
+                {
+                    var id = reagent.Prototype;
+                    state.Chemicals[id] = state.Chemicals.GetValueOrDefault(id) + amount;
+                }
+            }
+        }
+
         if (source is { } snapshot && !HasComp<PlantComponent>(snapshot) ||
             !_botany.TryGetPlantComponent<PlantComponent>(source, prototype, out var plant))
             return state;
@@ -274,23 +299,25 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
         {
             state.Growth = new AnalyzerGrowth(holder.Health, holder.Age, _plant.GetGrowthStageValue((target, plant)),
                 plant.GrowthStages, _plant.GetNextHarvestAge((target, plant)), holder.ReadyForHarvest, holder.Dead,
-                holder.MutationLevels.Values.Sum(), holder.MaxMutationLevel, holder.MutationMod, holder.MaxMutationMod);
+                holder.MaxMutationLevel, holder.MutationMod, holder.MaxMutationMod);
+            foreach (var (table, level) in holder.MutationLevels.OrderBy(entry => entry.Key.Id, StringComparer.Ordinal))
+                state.MutationLevels.Add(new(table.Id, level));
 
-            AddWarning(_plant.GetPlantExamineMarkup((target, plant)));
-            AddWarning(_plant.GetPlantWarningsMarkup((target, holder)));
+            state.Warnings.AddRange(_plant.GetPlantHealthWarnings((target, plant)));
+            state.Warnings.AddRange(_plant.GetPlantWarnings((target, holder)));
             if (_plant.TryGetTray((target, plant), out var tray))
             {
                 multiplier = tray.Comp.TrayConsumptionMultiplier;
                 if (tray.Comp.WaterLevel <= 10)
-                    AddWarning(Loc.GetString("botany-analyzer-low-water"));
+                    state.Warnings.Add(new("botany-analyzer-low-water"));
                 if (tray.Comp.NutritionLevel <= 5)
-                    AddWarning(Loc.GetString("botany-analyzer-low-nutrients"));
+                    state.Warnings.Add(new("botany-analyzer-low-nutrients"));
             }
         }
 
         if (_botany.TryGetPlantComponent<PlantWeedPestComponent>(source, prototype, out var weeds) &&
             weeds.WeedDamageAmount > 0)
-            AddWarning(Loc.GetString("botany-analyzer-weeds", ("limit", $"{weeds.WeedTolerance:0.##}")));
+            state.Warnings.Add(new("botany-analyzer-weeds", WeedLimit: weeds.WeedTolerance));
 
         if (_botany.TryGetPlantComponent<PlantHarvestComponent>(source, prototype, out var harvest))
             state.Harvest = harvest.HarvestRepeat;
@@ -318,21 +345,7 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
             }
         }
 
-        if (TryComp<ProduceComponent>(target, out var produce))
-        {
-            state.IsProduce = true;
-            if (_solutions.TryGetSolution(target, produce.TargetSolution, out var entity, out var solution))
-            {
-                solutionUid = entity.Value.Owner;
-                state.HasComposition = true;
-                foreach (var (reagent, amount) in solution.Contents)
-                {
-                    var id = reagent.Prototype;
-                    state.Chemicals[id] = state.Chemicals.GetValueOrDefault(id) + amount;
-                }
-            }
-        }
-        else if (_botany.TryGetPlantComponent<PlantChemicalsComponent>(source, prototype, out var chemicals))
+        if (!state.IsProduce && _botany.TryGetPlantComponent<PlantChemicalsComponent>(source, prototype, out var chemicals))
         {
             state.HasComposition = true;
             foreach (var (id, quantity) in chemicals.Chemicals)
@@ -344,12 +357,6 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
         }
 
         return state;
-
-        void AddWarning(string message)
-        {
-            if (!string.IsNullOrWhiteSpace(message))
-                state.Warnings.Add(message);
-        }
     }
 
     private static AnalyzerTraits GetTraits(PlantComponent plant) =>
