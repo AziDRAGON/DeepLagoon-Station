@@ -30,10 +30,15 @@ public sealed partial class MechSpaceFlightComponent : Component
     [DataField] public float SafeImpactSpeed = 18f;
     [DataField] public float CriticalImpactSpeed = 78f;
     [DataField] public float CriticalImpactDamage = 8500f;
-    [DataField] public float RadarFireRange = 24f;
-    [DataField] public float RadarFireArc = 360f;
 
     [DataField] public EntityUid? CameraActionEntity;
     public float PendingEnergyUse;
+}
+
+[RegisterComponent, NetworkedComponent]
+public sealed partial class MechRadarComponent : Component
+{
+    [DataField] public float RadarFireRange = 24f;
+    [DataField] public float RadarFireArc = 360f;
     public TimeSpan NextRadarFireAttempt;
 }

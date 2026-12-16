@@ -32,8 +32,8 @@ public partial class ShuttleNavControl
         var heading = Vector2.Normalize(Vector2.TransformNormal(forward, worldToView));
         DrawArrowLine(handle, origin, origin + heading * 26f * UIScale, Color.Orange, 7f * UIScale);
 
-        if (ShowIFFDetailed && EntManager.TryGetComponent<MechSpaceFlightComponent>(mech, out var flight))
-            handle.DrawCircle(origin, flight.RadarFireRange * MinimapScale, Color.Orange.WithAlpha(0.35f), false);
+        if (ShowIFFDetailed && EntManager.TryGetComponent<MechRadarComponent>(mech, out var radar))
+            handle.DrawCircle(origin, radar.RadarFireRange * MinimapScale, Color.Orange.WithAlpha(0.35f), false);
 
         var velocity = EntManager.System<SharedPhysicsSystem>().GetMapLinearVelocity(mech);
         var velocityOnRadar = Vector2.TransformNormal(velocity, worldToView);

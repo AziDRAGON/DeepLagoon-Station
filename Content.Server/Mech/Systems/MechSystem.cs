@@ -77,7 +77,7 @@ public sealed partial class MechSystem : SharedMechSystem
         SubscribeLocalEvent<MechFuelCellComponent, EmpPulseEvent>(OnFuelCellPulse);
         SubscribeLocalEvent<MechComponent, MechEquipmentRemoveMessage>(OnRemoveEquipmentMessage);
         SubscribeLocalEvent<MechComponent, MechEquipmentSelectMessage>(OnSelectEquipmentMessage);
-        SubscribeLocalEvent<MechSpaceFlightComponent, MechRadarFireMessage>(OnMechRadarFire);
+        SubscribeLocalEvent<MechRadarComponent, MechRadarFireMessage>(OnMechRadarFire);
         SubscribeLocalEvent<MechComponent, RefreshMovementSpeedModifiersEvent>(OnMechRefreshMovementSpeed); // Mono
 
 

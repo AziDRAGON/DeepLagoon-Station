@@ -173,7 +173,7 @@ public sealed partial class RadarBlipSystem : EntitySystem
         var radarXform = Transform(uid);
         var radarGrid = radarXform.GridUid;
         var radarMapId = radarXform.MapID;
-        var mechScanner = HasComp<MechSpaceFlightComponent>(uid);
+        var mechScanner = HasComp<MechRadarComponent>(uid);
         ReadSourcePositions(sources);
         _reportGridPoses.Clear();
 

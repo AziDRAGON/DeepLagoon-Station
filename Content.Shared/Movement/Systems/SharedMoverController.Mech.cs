@@ -47,6 +47,9 @@ public abstract partial class SharedMoverController
     private bool HandleMechFlight(EntityUid uid, MechComponent mech, PhysicsComponent body,
         TransformComponent xform, float frameTime)
     {
+        if (mech.InfantrySpaceControl)
+            return mech.IsPowerDisabled(Timing.CurTime);
+
         var unsupported = _mech.IsUnsupportedInSpace(xform);
         if (!TryComp<MechSpaceFlightComponent>(uid, out var flight))
         {

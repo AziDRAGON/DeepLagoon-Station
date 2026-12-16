@@ -151,6 +151,8 @@ public sealed class MechShieldSystem : EntitySystem
         else
             args.ReplacementDamage = damage * (1 - absorbed / raw);
 
+        var hit = new MechShieldImpact(absorbed, gen.Collapsed, args.Tool, args.Origin);
+        RaiseLocalEvent(ent.Owner, ref hit);
         Publish(ent, gen, gen.Collapsed ? Broken : Active,
             gen.Collapsed ? MechShieldEffect.Collapse : MechShieldEffect.Hit);
     }
