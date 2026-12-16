@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Content.Server.Speech.Components;
 using Content.Shared.Chat; // Einstein Engines - Languages
 using System.Collections.Immutable;
 using Content.Shared.Chat.Prototypes;
@@ -149,7 +150,15 @@ public partial class ChatSystem
         // try to get specific sound for this emote
         SoundSpecifier? sound = null;
         var explicitSound = false;
+        var soundCollection = proto;
         proto?.Sounds.TryGetValue(emoteId, out sound);
+        if (sound == null && TryComp<TraitEmoteSoundsComponent>(uid, out var traitSounds) &&
+            traitSounds.Sounds.TryGetValue(emoteId, out var traitSoundCollectionId) &&
+            _prototypeManager.TryIndex(traitSoundCollectionId, out var traitSoundCollection) &&
+            traitSoundCollection.Sounds.TryGetValue(emoteId, out sound))
+        {
+            soundCollection = traitSoundCollection;
+        }
         if (sound == null)
         {
             if (_prototypeManager.TryIndex<EmotePrototype>(emoteId, out var emote))
@@ -164,7 +173,7 @@ public partial class ChatSystem
         }
 
         // optional override params > general params for all sounds in set > individual sound params
-        var param = audioParams ?? (explicitSound ? sound.Params : proto?.GeneralParams ?? sound.Params);
+        var param = audioParams ?? (explicitSound ? sound.Params : soundCollection?.GeneralParams ?? sound.Params);
         _audio.PlayPvs(sound, uid, param);
         return true;
     }

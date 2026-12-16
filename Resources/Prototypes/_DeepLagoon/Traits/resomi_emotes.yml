@@ -1,0 +1,23 @@
+- type: trait
+  id: ResomiEmotes
+  name: trait-resomi-emotes-name
+  description: trait-resomi-emotes-desc
+  category: Quirks
+  points: 0
+  cost: 0
+  slots: 0
+  functions:
+  - !type:TraitAddEmotes
+    emotes:
+    - Chirp
+    - Trill
+    - Scree
+    - Call
+    - Squawk
+    - Warble
+    - Wurble
+    - Bagawk
+    sounds:
+      Male: UnisexResomi
+      Female: UnisexResomi
+      Unsexed: UnisexResomi

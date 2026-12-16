@@ -1,0 +1,22 @@
+- type: trait
+  id: IpcEmotes
+  name: trait-ipc-emotes-name
+  description: trait-ipc-emotes-desc
+  category: Quirks
+  points: 0
+  cost: 0
+  slots: 0
+  functions:
+  - !type:TraitAddEmotes
+    emotes:
+    - Beep
+    - Boop
+    - Whirr
+    - Buzz
+    - Buzz-Two
+    - Chime
+    - Ping
+    sounds:
+      Male: UnisexIPC
+      Female: UnisexIPC
+      Unsexed: UnisexIPC

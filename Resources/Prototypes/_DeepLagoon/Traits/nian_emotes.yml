@@ -1,0 +1,17 @@
+- type: trait
+  id: NianEmotes
+  name: trait-nian-emotes-name
+  description: trait-nian-emotes-desc
+  category: Quirks
+  points: 0
+  cost: 0
+  slots: 0
+  functions:
+  - !type:TraitAddEmotes
+    emotes:
+    - Chitter
+    - Squeak
+    sounds:
+      Male: UnisexMoth
+      Female: UnisexMoth
+      Unsexed: UnisexMoth

@@ -1,0 +1,23 @@
+- type: trait
+  id: VulpkaninEmotes
+  name: trait-vulpkanin-emotes-name
+  description: trait-vulpkanin-emotes-desc
+  category: Quirks
+  points: 0
+  cost: 0
+  slots: 0
+  functions:
+  - !type:TraitAddEmotes
+    emotes:
+    - Bark
+    - Snarl
+    - Whine
+    - Howl
+    - Awoo
+    - Growl
+    - Yip
+    - Whimper
+    sounds:
+      Male: MaleVulpkanin
+      Female: FemaleVulpkanin
+      Unsexed: MaleVulpkanin
