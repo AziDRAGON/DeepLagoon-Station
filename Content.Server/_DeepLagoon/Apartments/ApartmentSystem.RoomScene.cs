@@ -30,6 +30,55 @@ public sealed partial class ApartmentSystem
     private bool IsWallFixture(EntityUid uid) => HasComp<WallMountComponent>(uid) || HasComp<Content.Shared.Light.Components.PoweredLightComponent>(uid)
         || TryComp<PlacementReplacementComponent>(uid, out var replacement) && replacement.Key == "lights";
 
+    private void RestoreFurnitureIdentities(Instance instance)
+    {
+        foreach (var entity in ApartmentEntities(instance.Grid))
+        {
+            if (!TryComp<ApartmentFurnitureIdentityComponent>(entity, out var identity))
+                continue;
+
+            var id = identity.Id;
+            if (instance.Furniture.TryAdd(id, entity))
+                continue;
+
+            // Legacy snapshots can contain an extra entity with the same editor ID.
+            // Keep the entity that best matches the saved placement and leave the other in the room.
+            var restored = instance.Furniture[id];
+            var baseline = instance.MapFurniture.GetValueOrDefault(id)?.Baseline
+                ?? instance.Template.Furniture.FirstOrDefault(item => item.Id == id);
+            var placement = instance.Delta.Changed.FirstOrDefault(item => item.Id == id)
+                ?? instance.Delta.Added.FirstOrDefault(item => item.Id == id)
+                ?? baseline;
+            var model = placement == null ? null : Catalog(instance, placement.Furniture);
+            var stored = instance.Delta.Removed.Contains(id);
+            var orphan = entity;
+            if (Rank(entity).CompareTo(Rank(restored)) > 0)
+            {
+                instance.Furniture[id] = entity;
+                orphan = restored;
+            }
+
+            RemComp<ApartmentFurnitureIdentityComponent>(orphan);
+            Log.Warning("Removed duplicate apartment furniture identity {Id} from {Entity} while restoring {Owner}/{Template}",
+                id, orphan, instance.Owner, instance.Template.ID);
+
+            (bool Prototype, bool Model, bool Storage, bool Cell, int Order) Rank(EntityUid candidate)
+            {
+                var component = Comp<ApartmentFurnitureIdentityComponent>(candidate);
+                var transform = Transform(candidate);
+                var cell = transform.LocalPosition;
+                var matchesCell = placement != null && transform.ParentUid == instance.Grid && !component.Stored &&
+                    MathF.Floor(cell.X) == placement.X && MathF.Floor(cell.Y) == placement.Y;
+                var yamlOrder = TryComp<YamlUidComponent>(candidate, out var yaml) ? yaml.Uid : int.MaxValue;
+                return (model != null && MetaData(candidate).EntityPrototype?.ID == model.Entity.Id,
+                    placement != null && component.Furniture == placement.Furniture,
+                    component.Stored == stored,
+                    matchesCell,
+                    -yamlOrder);
+            }
+        }
+    }
+
     private void RegisterMapFurniture(Instance instance)
     {
         instance.Shell = ApartmentShell(instance);
@@ -60,7 +109,11 @@ public sealed partial class ApartmentSystem
                 // Layout-only saves still refer to authored map IDs. A fixed wall
                 // no longer has an editable baseline for Resolve to apply them to.
                 if (TryComp<YamlUidComponent>(uid, out var wallYaml))
-                    ForgetFixedFurnitureChanges(instance, "map_" + wallYaml.Uid);
+                {
+                    var wallId = "map_" + wallYaml.Uid;
+                    if (!instance.Furniture.ContainsKey(wallId) && !instance.MapFurniture.ContainsKey(wallId))
+                        ForgetFixedFurnitureChanges(instance, wallId);
+                }
                 continue;
             }
             // The visit owns temporary equipment; it must never become persistent furniture.
@@ -72,7 +125,8 @@ public sealed partial class ApartmentSystem
             if (metadata.EntityPrototype is not { } prototype || prototype.ID == BitrunBarrier.Id ||
                 prototype.Components.ContainsKey("TimedDespawn")) continue;
             var id = "map_" + (TryComp<YamlUidComponent>(uid, out var yaml) ? yaml.Uid.ToString() : GetNetEntity(uid).ToString());
-            if (instance.MapFurniture.ContainsKey(id)) id = "map_" + Guid.NewGuid().ToString("N");
+            if (instance.MapFurniture.ContainsKey(id) || instance.Furniture.ContainsKey(id))
+                id = "map_" + Guid.NewGuid().ToString("N");
             instance.MapFurniture.Add(id, new ApartmentMapFurniture
             {
                 Baseline = new ApartmentPlacement { Id = id, Furniture = id, X = cell.X, Y = cell.Y,

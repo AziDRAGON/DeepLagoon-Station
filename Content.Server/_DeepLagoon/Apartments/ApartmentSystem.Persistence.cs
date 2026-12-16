@@ -187,12 +187,21 @@ public sealed partial class ApartmentSystem
         stage = "snapshot_build";
         diagnostics?.Stage("snapshot_build");
         var data = serializer.Write();
-        foreach (var entity in serializer.EntityData.Values)
+        foreach (var (uid, node) in serializer.EntityData.Values)
         {
-            if (!entity.Node.TryGet<SequenceDataNode>("components", out var components)) continue;
-            foreach (var component in components.Cast<MappingDataNode>())
+            if (!node.TryGet<SequenceDataNode>("components", out var components)) continue;
+            for (var index = components.Count - 1; index >= 0; index--)
             {
+                var component = components.Cast<MappingDataNode>(index);
                 var type = component.Get<ValueDataNode>("type").Value;
+                // Other entities on the grid can still carry a copied or stale editor identity.
+                if (type == "ApartmentFurnitureIdentity" &&
+                    (!component.TryGet<ValueDataNode>("id", out var id) ||
+                     !instance.Furniture.TryGetValue(id.Value, out var registered) || registered != uid))
+                {
+                    components.RemoveAt(index);
+                    continue;
+                }
                 if (type == "Strap" && component.TryGet<SequenceDataNode>("buckledEntities", out var buckled))
                     foreach (var entry in buckled.Cast<ValueDataNode>().Where(entry => entry.Value == "invalid").ToArray()) buckled.Remove(entry);
                 if (type != "ContainerContainer" || !component.TryGet<MappingDataNode>("containers", out var containers)) continue;
@@ -419,8 +428,7 @@ public sealed partial class ApartmentSystem
             var instance = new Instance { Owner = owner, Template = template, Grid = grid.Value.Owner, Position = position, Delta = layout,
                 Guests = _guestAccess.GetValueOrDefault(owner) ?? new ApartmentGuestAccess() };
             foreach (var mapped in snapshot.MapFurniture) instance.MapFurniture.Add(mapped.Baseline.Id, mapped);
-            foreach (var entity in ApartmentEntities(instance.Grid))
-                if (TryComp<ApartmentFurnitureIdentityComponent>(entity, out var identity)) instance.Furniture.Add(identity.Id, entity);
+            RestoreFurnitureIdentities(instance);
             RegisterMapFurniture(instance);
             RestoreReturnBuffers(instance);
             RestoreStowedKits(instance);

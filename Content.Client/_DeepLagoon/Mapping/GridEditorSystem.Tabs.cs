@@ -56,6 +56,8 @@ public sealed partial class GridEditorSystem
         public string? DraftUpload;
         public string UploadPurpose = "apply";
         public string UploadName = "";
+        public bool UploadToClipboard;
+        public string? ClipboardCopyRequest;
         public bool ReferenceImporting;
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
@@ -15,7 +16,10 @@ using Content.Shared.GameTicking;
 using Content.Shared.MagicMirror;
 using Content.Shared.Paper;
 using Content.Shared.Storage;
+using Content.Shared.Tag;
 using Robust.Shared.Containers;
+using Robust.Shared.EntitySerialization;
+using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Log;
 using Robust.Shared.Map;
@@ -277,6 +281,69 @@ public sealed class ApartmentPersistenceTests
             Assert.That(apartments.Leave(session.UserId, out message), Is.True, message);
             pair.Server.PlayerMan.SetAttachedEntity(session, null);
             entities.DeleteEntity(body);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task DuplicateFurnitureIdentityPreservesBothEntitiesAndOriginalBinding(bool legacySnapshot)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            pair.Server.CfgMan.SetCVar(ApartmentCVars.Enabled, true);
+            pair.Server.CfgMan.SetCVar(ApartmentCVars.DefaultTemplate, "DLApartmentBasic");
+            pair.Server.ResolveDependency<Robust.Shared.Prototypes.IPrototypeManager>()
+                .Index<ApartmentTemplatePrototype>("DLApartmentBasic").ExistingOnly = false;
+            var entities = pair.Server.EntMan;
+            var owner = pair.Server.PlayerMan.Sessions.Single().UserId;
+            var apartments = entities.System<ApartmentSystem>();
+            var home = apartments.PrepareElevatorApartment(owner);
+            var mapped = home.MapFurniture.Values.First(item => item.Prototype == "PottedPlant2");
+            var id = mapped.Baseline.Id;
+            var tags = entities.System<TagSystem>();
+            var shellWall = entities.EntityQuery<TransformComponent>()
+                .First(transform => transform.ParentUid == home.Grid && tags.HasTag(transform.Owner, "Wall") &&
+                    !home.Furniture.ContainsValue(transform.Owner) &&
+                    home.Shell.Contains(new Vector2i((int) MathF.Floor(transform.LocalPosition.X), (int) MathF.Floor(transform.LocalPosition.Y))));
+            var shellPosition = shellWall.LocalPosition;
+            var wallPrototype = entities.GetComponent<MetaDataComponent>(shellWall.Owner).EntityPrototype!.ID;
+            var duplicate = entities.AddComponent<ApartmentFurnitureIdentityComponent>(shellWall.Owner);
+            duplicate.Id = duplicate.Furniture = id;
+
+            using var legacyGrid = new StringWriter();
+            if (legacySnapshot)
+            {
+                var loader = entities.System<MapLoaderSystem>();
+                Assert.That(loader.TrySaveGrid(home.Grid, legacyGrid, new SerializationOptions { ExpectPreInit = false }), Is.True);
+                Assert.That(IdentityCount(legacyGrid.ToString()), Is.EqualTo(2));
+            }
+
+            apartments.RefreshActivity(home);
+            Unload(apartments, home);
+            var store = (IApartmentLayoutStore) typeof(ApartmentSystem).GetProperty("Store", Private)!.GetValue(apartments)!;
+            var snapshot = store.LoadSnapshot(owner.UserId, home.Template.ID)!;
+            Assert.That(IdentityCount(snapshot.Grid), Is.EqualTo(1));
+            if (legacySnapshot)
+            {
+                snapshot.Grid = legacyGrid.ToString();
+                store.SaveSnapshot(owner.UserId, home.Template.ID, snapshot, snapshot);
+            }
+
+            var restored = apartments.PrepareElevatorApartment(owner);
+            var plant = restored.Furniture[id];
+            Assert.That(restored.MapFurniture[id].Baseline.SameAs(mapped.Baseline), Is.True);
+            Assert.That(entities.GetComponent<MetaDataComponent>(plant).EntityPrototype!.ID, Is.EqualTo("PottedPlant2"));
+            Assert.That(entities.GetComponent<ApartmentFurnitureIdentityComponent>(plant).Furniture, Is.EqualTo(id));
+            var restoredWall = entities.EntityQuery<TransformComponent>().Single(transform => transform.ParentUid == restored.Grid &&
+                transform.LocalPosition == shellPosition && entities.GetComponent<MetaDataComponent>(transform.Owner).EntityPrototype?.ID == wallPrototype);
+            Assert.That(restored.Furniture.ContainsValue(restoredWall.Owner), Is.False);
+            Assert.That(entities.HasComponent<ApartmentFurnitureIdentityComponent>(restoredWall.Owner), Is.False);
+            Assert.That(apartments.SaveApartment(restored), Is.True);
+            Assert.That(IdentityCount(store.LoadSnapshot(owner.UserId, home.Template.ID)!.Grid), Is.EqualTo(1));
+
+            int IdentityCount(string yaml) => yaml.Split('\n').Count(line => line.Trim() == $"id: {id}");
         });
         await pair.CleanReturnAsync();
     }

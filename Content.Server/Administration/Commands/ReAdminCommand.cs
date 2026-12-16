@@ -28,7 +28,7 @@ namespace Content.Server.Administration.Commands
                 return;
             }
 
-            mgr.ReAdmin(player);
+            mgr.ReAdmin(player, selfInitiated: true);
         }
     }
 }

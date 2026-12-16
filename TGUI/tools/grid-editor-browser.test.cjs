@@ -15,7 +15,29 @@ async function main() {
   source += `\nimport { GridSceneCache, itemChunks } from '${root}/packages/tgui/interfaces/gridEditorSceneCache.mjs';
 import * as model from '${root}/packages/tgui/interfaces/gridEditorModel.mjs';
 import {tintSprite} from '${root}/packages/tgui/interfaces/gridEditorTint.mjs';
+import {GridEditorDecalSprite} from '${root}/packages/tgui/interfaces/GridEditorDecalSprite.jsx';
+import {flushSync} from 'react-dom';
 window.testing = {GridSceneCache, itemChunks, model, tintSprite};
+window.testing.deliverDecalAfterUnmount = () => {
+  const host = document.createElement('div'); document.body.appendChild(host);
+  const root = createRoot(host), OriginalImage = window.Image;
+  let pending, delivered = false;
+  window.Image = class extends OriginalImage { constructor() { super(); pending = this; } };
+  try {
+    flushSync(() => root.render(<GridEditorDecalSprite image={{url:catalog.find(entry => entry.kind === 'decal').images[0].url}}
+      color="#ff5500ff" cellSize={32} />));
+  } finally { window.Image = OriginalImage; }
+  const target = host.querySelector('canvas'), onload = pending.onload;
+  function AfterRemoval() {
+    React.useLayoutEffect(() => {
+      if (!target.isConnected) { delivered = true; onload.call(pending); }
+    }, []);
+    return null;
+  }
+  try { flushSync(() => root.render(<AfterRemoval />)); }
+  finally { root.unmount(); host.remove(); }
+  return delivered;
+};
 window.prepareCount = 0; window.sceneTimings = []; window.sceneCaches = [];
 const paint = GridSceneCache.prototype.paint, prepare = GridSceneCache.prototype.prepare;
 GridSceneCache.prototype.paint = function(...args) { const start=performance.now(); const result=paint.apply(this,args); window.sceneTimings.push(performance.now()-start); return result; };
@@ -121,6 +143,14 @@ GridSceneCache.prototype.prepare = async function(...args) {
     console.log('Decal search and scroll', report.decalSearch);
     assert.equal(report.decalSearch.scenePrepares, 0, 'Catalog pages must not rebuild the 62,500-tile scene');
     assert.equal(await page.evaluate(() => window.fixtureGetData().catalog.length), 12);
+    const scrollList = drawer.locator('.GridEditor__entries');
+    for (let index = 0; index < 12; index++) {
+      await scrollList.evaluate((node, atEnd) => { node.scrollTop = atEnd ? node.scrollHeight : 0; }, index % 2 !== 0);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    }
+    await drawer.locator('button[title="ColdDecal959"]').waitFor();
+    assert.equal(await page.evaluate(() => window.testing.deliverDecalAfterUnmount()), true);
+    assert.deepEqual(errors, [], 'Late decal images must not crash a recycled catalog row');
     await drawer.locator('button[title="ColdDecal959"]').click();
     await page.waitForFunction(() => window.sceneCaches.some(cache =>
       cache.prepared?.visuals.has('decal:ColdDecal959') && !cache.prepared?.visuals.has('decal:ColdDecal0')));

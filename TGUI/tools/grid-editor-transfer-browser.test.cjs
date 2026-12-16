@@ -13,7 +13,8 @@ const visuals=['Plating','ChairWood','GasPipeHalfAlt2','GasPipeHalf','DisposalPi
 const item=(id,prototype,x,y,fields={})=>({id,prototype,kind:'entity',x,y,rotation:0,anchored:true,color:'#FFFFFFFF',z:0,flags:0,variant:0,mirror:0,...fields});
 const initial={token:'transfer',grid:'test',x:0,y:0,width:8,height:8,copySupported:true,routeDevices:devices,
 items:[...Array.from({length:64},(_,i)=>({...item('t:'+i,'Plating',i%8,Math.floor(i/8)),kind:'tile'})),
-item('e:chair','ChairWood',1.5,5.5,{anchored:false}),item('gas-end','GasPipeHalfAlt2',3.5,2.5,{pipeLayer:2}),
+item('e:chair','ChairWood',1.5,5.5,{anchored:false}),item('e:chair-near','ChairWood',0.5,5.5,{anchored:false}),
+item('e:chair-far','ChairWood',6.5,6.5,{anchored:false}),item('gas-end','GasPipeHalfAlt2',3.5,2.5,{pipeLayer:2}),
 item('gas-neighbor','GasPipeHalfAlt2',3.5,1.5,{rotation:180,pipeLayer:2}),item('parallel','GasPipeHalf',3.5,2.5,{pipeLayer:0}),
 item('disposal-end','DisposalPipe',5.5,2.5),item('disposal-neighbor','DisposalPipe',5.5,1.5)],
 visuals,catalog:[],catalogCount:0,hotbar:[],favorites:[],templates:[]};
@@ -28,7 +29,11 @@ function App(){const[data,setData]=useState(initial);window.data=()=>data;const 
     if(p.index+1<u.chunks){update({[key+'Next']:p.index+1});return;}
     const items=u.encoding?JSON.parse(u.text):u.items;
     if(preview){update({previewFinished:p.id});return;}
-    if(u.purpose==='copy'){update({copyItems:items.map(i=>({...i,entityData:i.kind==='entity'?native:'',entityGroup:'captured'})),copyVersion:p.id,resultVersion:p.id,success:true});return;}
+    if(u.purpose==='copy'){
+      const copyItems=items.map(i=>({...i,entityData:i.kind==='entity'?native:'',entityGroup:'captured'}));
+      if(u.systemClipboard)window.deviceClipboard='DeepLagoon GridEditor 1\\n'+JSON.stringify(copyItems);
+      update({copyItems,copyVersion:p.id,resultVersion:p.id,success:true});return;
+    }
     window.submissions.push(items);update({resultVersion:p.id,success:true});
   }
  };return <Context.Provider value={{data,act}}><GridEditor/></Context.Provider>;
@@ -76,12 +81,68 @@ function App(){const[data,setData]=useState(initial);window.data=()=>data;const 
   const copiedOnTap = await page.evaluate(() => window.data().copyVersion);
   await page.keyboard.press('Control+c');
   await page.waitForFunction(previous => window.data().copyVersion !== previous, copiedOnTap);
+  const clipboard = await page.evaluate(() => window.deviceClipboard);
+  assert.ok(clipboard.startsWith('DeepLagoon GridEditor 1\n'));
+  assert.equal(JSON.parse(clipboard.split('\n')[1])[0].id, 'e:chair');
+  assert.ok(JSON.parse(clipboard.split('\n')[1])[0].entityData.length > 100000);
+
+  // Reload the entire editor so the in-memory clipboard is empty.
+  await page.reload();
+  await page.waitForSelector('.GridEditor__loading',{state:'hidden'});
+  await page.locator('.GridEditor__canvas').waitFor();
   await page.mouse.move((await point(1,4)).x,(await point(1,4)).y);await page.locator('.GridEditor__canvas').focus();
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('grid-editor-key',{detail:{code:'KeyV',ctrlKey:true,down:true}})));
+  const pasteFromDevice = (text, image = false) => page.locator('.GridEditor__canvas').evaluate((canvas, { text, image }) => {
+    const data = new DataTransfer();
+    if (text) data.setData('text/plain', text);
+    if (image) {
+      const png = document.createElement('canvas'); png.width = 32; png.height = 64;
+      const bytes = Uint8Array.from(atob(png.toDataURL().split(',')[1]), char => char.charCodeAt(0));
+      data.items.add(new File([bytes], 'reference.png', { type: 'image/png' }));
+    }
+    canvas.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, { text, image });
+  await pasteFromDevice(clipboard, true);
+  assert.equal(await page.locator('.GridEditor__reference').count(), 0);
   await page.getByRole('button',{name:'Применить',exact:true}).click();await page.waitForFunction(()=>window.submissions.length===1);
   const copied=await page.evaluate(()=>window.submissions[0].find(item=>item.prototype==='ChairWood'));
   assert.ok(copied.entityData.length>100000);assert.ok(copied.entityGroup!=='captured');
   assert.ok(await page.evaluate(()=>window.actions.filter(a=>a.action==='applyChunk'||a.action==='previewChunk').every(a=>JSON.stringify(a).length<8192)));
+
+  await page.locator('button[aria-label="Подложка"]').click();
+  await pasteFromDevice(clipboard, true);
+  const overlay = page.locator('.GridEditor__reference');
+  await overlay.waitFor();
+  const width = page.getByRole('spinbutton', { name: 'Ширина скриншота' });
+  await width.press('ArrowUp');
+  assert.equal(await width.inputValue(), '1.5');
+  await page.getByRole('spinbutton', { name: 'X подложки' }).fill('-2.5');
+  await page.getByRole('spinbutton', { name: 'Y подложки' }).fill('3.25');
+  const position = await overlay.evaluate(element => {
+    const cell = parseFloat(element.style.width) / 1.5;
+    return [parseFloat(element.style.left) / cell, 8 - (parseFloat(element.style.top) + parseFloat(element.style.height)) / cell];
+  });
+  assert.ok(Math.abs(position[0] + 2.5) < 1e-4 && Math.abs(position[1] - 3.25) < 1e-4);
+  await page.getByRole('button', { name: /Повернуть скриншот/ }).click();
+  assert.equal(await page.getByRole('spinbutton', { name: 'X подложки' }).inputValue(), '-3.25');
+  assert.equal(await page.getByRole('spinbutton', { name: 'Y подложки' }).inputValue(), '4');
+  await page.getByRole('button', { name: 'Убрать скриншот', exact: true }).click();
+
+  const openMatches = async () => {
+    await click(1, 5, 'right');
+    await page.getByRole('button', { name: 'Копировать однотипные', exact: true }).click();
+  };
+  const copyMatching = async (label, radius) => {
+    const previous = await page.evaluate(() => window.deviceClipboard);
+    await openMatches();
+    const input = page.getByRole('spinbutton', { name: 'Радиус копирования' });
+    if (radius) { assert.equal(await input.inputValue(), '10'); await input.fill(radius); }
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await page.waitForFunction(value => window.deviceClipboard !== value, previous);
+    return page.evaluate(() => JSON.parse(window.deviceClipboard.split('\n')[1]).map(item => item.id.startsWith('new_') ? 'draft-chair' : item.id));
+  };
+  assert.deepEqual((await copyMatching('В радиусе', '1')).sort(), ['draft-chair', 'e:chair', 'e:chair-near']);
+  assert.deepEqual((await copyMatching('На всём гриде')).sort(), ['draft-chair', 'e:chair', 'e:chair-far', 'e:chair-near']);
+  await page.locator('button[aria-label="Слои"]').click();
   await page.getByRole('button',{name:'Сети',exact:true}).click();
   const select=async(name,value)=>{await page.getByRole('combobox',{name,exact:true}).click();await page.getByRole('option',{name:value,exact:true}).click();};
   await select('Режим трассы','Газовые трубы');await select('Тип сети','Газовые трубы · слой 3');await select('Устройство','GasVentScrubberVox');

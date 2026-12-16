@@ -1,0 +1,75 @@
+- type: entity
+  id: PinpointerDetector
+  parent: BaseItem
+  name: pinpointer detector
+  description: Beeps near an item with an active pinpointer signal. Use it on an item to check for a stored pinpointer link.
+  components:
+  - type: Item
+    sprite: _RMC14/Objects/Tools/motion_detector.rsi
+  - type: Sprite
+    sprite: _RMC14/Objects/Tools/motion_detector.rsi
+    layers:
+    - state: detector
+    - state: detector-o
+      shader: unshaded
+      visible: false
+      map: ["enum.ToggleableVisuals.Layer"]
+  - type: Appearance
+  - type: GenericVisualizer
+    visuals:
+      enum.ToggleableVisuals.Enabled:
+        enum.ToggleableVisuals.Layer:
+          True: { visible: true }
+          False: { visible: false }
+  - type: ItemToggle
+    soundActivate:
+      path: /Audio/Weapons/click.ogg
+      params:
+        maxDistance: 1
+  - type: PinpointerDetector
+    range: 5
+  - type: Beeper
+    isMuted: true
+    minBeepInterval: 0.25
+    maxBeepInterval: 1.5
+    beepSound:
+      path: /Audio/_RMC14/Effects/motion_detector.ogg
+
+- type: listing
+  id: UplinkUndergroundPinpointerDetector
+  name: pinpointer-detector-listing-name
+  description: pinpointer-detector-listing-desc
+  productEntity: PinpointerDetector
+  cost:
+    Telecrystal: 5
+  categories: [UplinkDisruption]
+  conditions:
+  - !type:StoreWhitelistCondition
+    whitelist:
+      tags: [UndergroundVoucherVendor]
+
+- type: listing
+  id: UplinkPDVPinpointerDetector
+  name: pinpointer-detector-listing-name
+  description: pinpointer-detector-listing-desc
+  productEntity: PinpointerDetector
+  cost:
+    Doubloon: 2
+  categories: [UplinkPirateUtility]
+  conditions:
+  - !type:StoreWhitelistCondition
+    whitelist:
+      tags: [PirateUplink]
+
+- type: listing
+  id: UplinkTSFPinpointerDetector
+  name: pinpointer-detector-listing-name
+  description: pinpointer-detector-listing-desc
+  productEntity: PinpointerDetector
+  cost:
+    FederationMilitaryCredit: 2
+  categories: [UplinkSecurityUtility]
+  conditions:
+  - !type:StoreWhitelistCondition
+    whitelist:
+      tags: [SecurityUplink]

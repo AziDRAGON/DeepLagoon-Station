@@ -83,6 +83,8 @@ function App() {
 
     if (fail && ['applyStart', 'download'].includes(action)) { setData(d => ({ ...d, status: 'Проверочный отказ сервера: карта была изменена другим маппером. Обновите grid.', success: false, resultVersion: Date.now() })); return; }
     if (action === 'routeVisuals') setData(d=>({...d,routeVisuals:catalog.filter(i=>payload.prototypes.includes(i.id))}));
+    if (action === 'clipboardVisuals') setData(d => ({ ...d, clipboardVisualAck: payload.request,
+      clipboardVisuals: searchCatalog.filter(entry => payload.entries.some(item => item.kind === entry.kind && item.id === entry.id)) }));
     if (action === 'search') { const entries = searchCatalog.filter(i => (payload.category === 'all' || i.category === payload.category || payload.category === 'favorites' && data.favorites.some(f => f.id === i.id && f.kind === i.kind)) && (i.name.toLowerCase().includes(payload.query.toLowerCase()) || i.id.toLowerCase().includes(payload.query.toLowerCase()))); setData(d => ({ ...d, catalog: entries.slice(payload.page * payload.pageSize, (payload.page + 1) * payload.pageSize), catalogCount: entries.length, catalogPage: payload.page, catalogCategory: payload.category, catalogQuery: payload.query })); }
     if (action === 'favorite') setData(d => ({ ...d, favorites: d.favorites.some(f => f.kind === payload.kind && f.id === payload.id) ? d.favorites.filter(f => f.kind !== payload.kind || f.id !== payload.id) : [...d.favorites, payload] }));
     if (action === 'hotbarSet') setData(d => ({ ...d, hotbar: [...(d.hotbar || []).filter(entry => entry.slot !== payload.slot), ...(payload.id ? [payload] : [])] }));
@@ -98,6 +100,7 @@ function App() {
       upload.items.push(...payload.items);
       if (payload.index + 1 < upload.chunks) setData(d => ({ ...d, uploadNext: payload.index + 1 }));
       else if (upload.purpose === 'template') setData(d => ({ ...d, templates: [...d.templates, { id: upload.id, name: upload.name, items: upload.items }], libraryVisuals: catalog, status: 'Шаблон сохранён (браузерный макет)', success: true, resultVersion: Date.now() }));
+      else if (upload.purpose === 'copy') setData(d => ({ ...d, copyVersion: upload.id, copyItems: upload.items, success: true, resultVersion: Date.now() }));
       else { ownPreview=[];ownExpansion={left:0,right:0,bottom:0,top:0};broadcastPreview();channel.postMessage({type:'world',from:peerId,changes:upload.items});
       setData(d => ({ ...d, items:mergeItems(d.items,upload.items),previewGeneration:(d.previewGeneration||0)+1, patchItems: upload.items.filter(i => i.kind !== 'remove'), patchRemoved: upload.items.filter(i => i.kind === 'remove').map(i => ({id:i.id})), patchVisuals: catalog, patchVersion:(d.patchVersion || 0)+1, patchApplied:true,
         ...(upload.expansion ? { x:d.x-upload.expansion.left, y:d.y-upload.expansion.bottom, width:d.width+upload.expansion.left+upload.expansion.right, height:d.height+upload.expansion.bottom+upload.expansion.top } : {}),

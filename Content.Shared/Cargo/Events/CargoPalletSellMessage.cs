@@ -13,8 +13,13 @@ public sealed class CargoPalletSellMessage : BoundUserInterfaceMessage
 }
 
 [Serializable, NetSerializable]
-public sealed class CargoPalletSaleQuote(Guid quote, long payment, long fullPrice, long discounted) : BoundUserInterfaceMessage
+public sealed class CargoPalletSaleQuote(Guid quote, long payment, long fullPrice, long discounted, int count,
+    bool guaranteedOnly = false, string error = "") : BoundUserInterfaceMessage
 {
+    // An appraisal has no confirmation token and cannot authorize a sale.
     public readonly Guid Quote = quote;
     public readonly long Payment = payment, FullPrice = fullPrice, Discounted = discounted;
+    public readonly int Count = count;
+    public readonly bool GuaranteedOnly = guaranteedOnly;
+    public readonly string Error = error;
 }

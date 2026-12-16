@@ -2,7 +2,7 @@
   parent: BaseItem
   id: OverwatchJammer
   name: overwatch jammer
-  description: A modified brick of C-4, the explosive inside has been replaced with a radio transmitter that constantly emits garbage noise. Overwatch consoles will not be able to detect whichever poor soul has this device attached to them.
+  description: A modified brick of C-4 with a radio transmitter. Once attached, it hides the wearer from Overwatch consoles and jams pinpointers within six meters of the wearer, including signals from nearby tracked objects.
   components:
   - type: Item
     size: Small
@@ -20,6 +20,7 @@
       components:
       - HumanoidAppearance
   - type: JamOverwatchOnStuck
+    pinpointerJamRange: 6
   - type: ExtendDescription
     descriptionList: 
     - description: prototype-text-entity-OverwatchJammer-description-4c9d7d8d04
