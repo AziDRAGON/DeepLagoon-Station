@@ -19,6 +19,37 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class ShipArmamentTests
 {
     [Test]
+    public async Task ShipWeaponRecipesDescribeTheProductAndKeepTheKitName()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Destructive = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var prototypes = pair.Client.ProtoMan;
+            var lathe = pair.Client.EntMan.System<SharedLatheSystem>();
+            var entities = pair.Client.EntMan;
+            var embedded = entities.SpawnEntity("WeaponTurretPaladin", MapCoordinates.Nullspace);
+            var paladin = entities.GetComponent<MetaDataComponent>(embedded);
+            Assert.That(paladin.EntityName, Does.Contain("Паладин"));
+            Assert.That(paladin.EntityDescription, Does.Match("[А-Яа-яЁё]"));
+            entities.DeleteEntity(embedded);
+            var recipes = prototypes.EnumeratePrototypes<LatheRecipePrototype>()
+                .Where(r => r.Categories.Contains("DLShipWeaponKits")).ToArray();
+            Assert.That(recipes, Is.Not.Empty);
+            foreach (var recipe in recipes)
+            {
+                var kit = prototypes.Index(recipe.Result!.Value);
+                var product = prototypes.Index<Robust.Shared.Prototypes.EntityPrototype>(
+                    ((Robust.Shared.Utility.SpriteSpecifier.EntityPrototype) recipe.Icon!).EntityPrototypeId);
+                Assert.That(lathe.GetRecipeName(recipe), Is.EqualTo(kit.Name));
+                Assert.That(kit.Description, Does.Match("[А-Яа-яЁё]"), recipe.ID);
+                Assert.That(lathe.GetRecipeDescription(recipe), Is.EqualTo(product.Description), recipe.ID);
+                Assert.That(product.Description, Is.Not.Empty.And.Not.EqualTo(kit.Description), recipe.ID);
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
     public async Task ServerTypeAndPrerequisitesControlRecipeAccess()
     {
         await using var pair = await PoolManager.GetServerClient();

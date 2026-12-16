@@ -203,6 +203,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretFlare
   result: DLShipAssemblyKitWeaponTurretFlare
+  descriptionEntity: WeaponTurretFlare
   completetime: 5
   icon:
     entity: WeaponTurretFlare
@@ -216,6 +217,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretVanyk
   result: DLShipAssemblyKitWeaponTurretVanyk
+  descriptionEntity: WeaponTurretVanyk
   completetime: 8
   icon:
     entity: WeaponTurretVanyk
@@ -230,6 +232,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretM25
   result: DLShipAssemblyKitWeaponTurretM25
+  descriptionEntity: WeaponTurretM25Assembled
   completetime: 8
   icon:
     entity: WeaponTurretM25
@@ -244,6 +247,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretL85Autocannon
   result: DLShipAssemblyKitWeaponTurretL85Autocannon
+  descriptionEntity: WeaponTurretL85Autocannon
   completetime: 8
   icon:
     entity: WeaponTurretL85Autocannon
@@ -257,6 +261,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretAdderScattercannon
   result: DLShipAssemblyKitWeaponTurretAdderScattercannon
+  descriptionEntity: WeaponTurretAdderScattercannon
   completetime: 8
   icon:
     entity: WeaponTurretAdderScattercannon
@@ -270,6 +275,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretType35
   result: DLShipAssemblyKitWeaponTurretType35
+  descriptionEntity: WeaponTurretType35
   completetime: 12
   icon:
     entity: WeaponTurretType35
@@ -284,6 +290,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretAK570
   result: DLShipAssemblyKitWeaponTurretAK570
+  descriptionEntity: WeaponTurretAK570
   completetime: 8
   icon:
     entity: WeaponTurretAK570
@@ -297,6 +304,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretRAC30
   result: DLShipAssemblyKitWeaponTurretRAC30
+  descriptionEntity: WeaponTurretRAC30
   completetime: 12
   icon:
     entity: WeaponTurretRAC30
@@ -311,6 +319,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretAC-35
   result: DLShipAssemblyKitWeaponTurretAC-35
+  descriptionEntity: WeaponTurretAC-35
   completetime: 12
   icon:
     entity: WeaponTurretAC-35
@@ -324,6 +333,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretDravon
   result: DLShipAssemblyKitWeaponTurretDravon
+  descriptionEntity: WeaponTurretDravon
   completetime: 12
   icon:
     entity: WeaponTurretDravon
@@ -337,6 +347,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretVespera
   result: DLShipAssemblyKitWeaponTurretVespera
+  descriptionEntity: WeaponTurretVespera
   completetime: 12
   icon:
     entity: WeaponTurretVespera
@@ -351,6 +362,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretTarnyxReload
   result: DLShipAssemblyKitWeaponTurretTarnyxReload
+  descriptionEntity: WeaponTurretTarnyxReload
   completetime: 12
   icon:
     entity: WeaponTurretTarnyxReload
@@ -366,6 +378,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretType54
   result: DLShipAssemblyKitWeaponTurretType54
+  descriptionEntity: WeaponTurretType54
   completetime: 12
   icon:
     entity: WeaponTurretType54
@@ -380,6 +393,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretSerpentMissile
   result: DLShipAssemblyKitWeaponTurretSerpentMissile
+  descriptionEntity: WeaponTurretSerpentMissile
   completetime: 12
   icon:
     entity: WeaponTurretSerpentMissile
@@ -394,6 +408,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretPaladin
   result: DLShipAssemblyKitWeaponTurretPaladin
+  descriptionEntity: WeaponTurretPaladin
   completetime: 20
   icon:
     entity: WeaponTurretPaladin
@@ -408,6 +423,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretCerberus
   result: DLShipAssemblyKitWeaponTurretCerberus
+  descriptionEntity: WeaponTurretCerberus
   completetime: 20
   icon:
     entity: WeaponTurretCerberus
@@ -422,6 +438,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretFang
   result: DLShipAssemblyKitWeaponTurretFang
+  descriptionEntity: WeaponTurretFang
   completetime: 20
   icon:
     entity: WeaponTurretFang
@@ -435,6 +452,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretHydra
   result: DLShipAssemblyKitWeaponTurretHydra
+  descriptionEntity: WeaponTurretHydra
   completetime: 20
   icon:
     entity: WeaponTurretHydra
@@ -448,6 +466,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretDymere
   result: DLShipAssemblyKitWeaponTurretDymere
+  descriptionEntity: WeaponTurretDymere
   completetime: 30
   icon:
     entity: WeaponTurretDymere
@@ -462,6 +481,7 @@
 - type: latheRecipe
   id: DLShipAssemblyWeaponTurretScylla
   result: DLShipAssemblyKitWeaponTurretScylla
+  descriptionEntity: WeaponTurretScylla
   completetime: 30
   icon:
     entity: WeaponTurretScylla
