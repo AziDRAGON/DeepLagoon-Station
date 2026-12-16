@@ -348,6 +348,9 @@ public abstract partial class SharedLatheSystem : EntitySystem
         if (!string.IsNullOrWhiteSpace(proto.Description))
             return Loc.GetString(proto.Description);
 
+        if (proto.DescriptionEntity is { } product)
+            return _proto.Index(product).Description;
+
         if (proto.Result is {} result)
         {
             return _proto.Index(result).Description;

@@ -48,6 +48,7 @@ public sealed class RecoveryEquipmentIntegrityTests
             var asset = new RecoveryAsset(Guid.NewGuid(), 1, Guid.NewGuid(), 123, 1, "JawsOfLifeLeftArm", RecoveryLocation.Carried, null,
                 ["body_root_part", "body_part_slot_left arm"], "uid: 1\ncomponents: []\n");
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            pair.Server.CfgMan.SetCVar(RecoveryCVars.Enabled, true);
             var recovery = em.System<CrashRecoverySystem>();
             var bundles = (Array) typeof(CrashRecoverySystem).GetMethod("BuildIncidentBundles", BindingFlags.Static | BindingFlags.NonPublic)!
                 .Invoke(null, new object[] { new RecoveryBoot([new(new(Guid.NewGuid(), "crashed", DateTime.UtcNow), [asset], [])]), new HashSet<Guid>() })!;

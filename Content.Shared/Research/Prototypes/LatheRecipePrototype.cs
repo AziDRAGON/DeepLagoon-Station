@@ -37,6 +37,10 @@ namespace Content.Shared.Research.Prototypes
         [DataField]
         public LocId? Description;
 
+        /// <summary>Show the assembled product's description when the printed result is a kit.</summary>
+        [DataField]
+        public EntProtoId? DescriptionEntity;
+
         /// <summary>
         ///     The prototype name of the resulting entity when the recipe is printed.
         /// </summary>
