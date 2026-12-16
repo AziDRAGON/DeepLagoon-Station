@@ -79,8 +79,9 @@ namespace Content.Shared.Construction
 
             using (args.PushGroup(nameof(MachinePartComponent)))
             {
-                args.PushMarkup(Loc.GetString("machine-part-component-on-examine-rating-text",
-                    ("rating", component.Rating)));
+                args.PushMarkup(component.StockPartTier is { } tier
+                    ? Loc.GetString("machine-part-component-on-examine-tier-text", ("tier", tier), ("rating", component.Rating))
+                    : Loc.GetString("machine-part-component-on-examine-rating-text", ("rating", component.Rating)));
                 args.PushMarkup(Loc.GetString("machine-part-component-on-examine-type-text", ("type",
                     Loc.GetString(_prototype.Index<MachinePartPrototype>(component.PartType).Name))));
             }
