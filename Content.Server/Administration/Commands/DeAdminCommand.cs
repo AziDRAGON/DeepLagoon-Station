@@ -23,7 +23,7 @@ namespace Content.Server.Administration.Commands
             }
 
             var mgr = IoCManager.Resolve<IAdminManager>();
-            mgr.DeAdmin(player);
+            mgr.DeAdmin(player, selfInitiated: true);
         }
     }
 }
