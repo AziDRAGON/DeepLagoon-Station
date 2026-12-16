@@ -91,11 +91,16 @@ public sealed partial class CargoSystem
             return;
         }
 
-        // Frontier: per-object market modification
-        GetPalletGoods(uid, gridUid, out var toSell, out var amount, out var noModAmount, out var blackMarketTaxAmount, out var frontierTaxAmount, out var nfsdTaxAmount, out var medicalTaxAmount, out _, out _);
-
-        amount += noModAmount;
-        // End Frontier
+        var personal = EntityManager.System<Content.Server._DeepLagoon.Economy.SectorEconomySystem>().Enabled;
+        var appraisal = 0;
+        var count = 0;
+        if (!personal)
+        {
+            GetPalletGoods(uid, gridUid, out var toSell, out var amount, out var noModAmount,
+                out _, out _, out _, out _, out _, out _);
+            appraisal = (int)(amount + noModAmount);
+            count = toSell.Count;
+        }
 
         // Monolith: display multiplier
         var station = _station.GetOwningStation(uid);
@@ -110,8 +115,8 @@ public sealed partial class CargoSystem
 
         _uiSystem.SetUiState(uid.Owner,
             CargoPalletConsoleUiKey.Sale, // Frontier: uid<uid.Owner
-            new CargoPalletConsoleInterfaceState((int)amount, toSell.Count, true, tradeCrateMultiplier, otherMultiplier,
-                EconomySaleStatus(uid)));
+            new CargoPalletConsoleInterfaceState(appraisal, count, true, tradeCrateMultiplier, otherMultiplier,
+                EconomySaleStatus(uid)) { PersonalAppraisal = personal });
         // End Monolith
     }
 
@@ -130,6 +135,14 @@ public sealed partial class CargoSystem
 
     private void OnPalletAppraise(EntityUid uid, CargoPalletConsoleComponent component, CargoPalletAppraiseMessage args)
     {
+        if (EntityManager.System<Content.Server._DeepLagoon.Economy.SectorEconomySystem>().Enabled &&
+            _uiSystem.TryGetUiState<CargoPalletConsoleInterfaceState>(uid, CargoPalletConsoleUiKey.Sale, out var state) &&
+            state.PersonalAppraisal)
+        {
+            AppraiseEconomyPallet(uid, component, args.Actor);
+            return;
+        }
+
         UpdatePalletConsoleInterface((uid, component)); // Frontier: EntityUid<Entity
     }
 
