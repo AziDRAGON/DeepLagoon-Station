@@ -17,6 +17,9 @@ public sealed partial class LanguageSystem : SharedLanguageSystem
         SubscribeLocalEvent<LanguageSpeakerComponent, MapInitEvent>(OnInitLanguageSpeaker);
         SubscribeLocalEvent<LanguageSpeakerComponent, ComponentGetState>(OnGetLanguageState);
         SubscribeLocalEvent<UniversalLanguageSpeakerComponent, DetermineEntityLanguagesEvent>(OnDetermineUniversalLanguages);
+        SubscribeLocalEvent<XenoglossyComponent, DetermineEntityLanguagesEvent>(OnDetermineXenoglossyLanguages);
+        SubscribeLocalEvent<XenoglossyComponent, ComponentStartup>((uid, _, _) => UpdateEntityLanguages(uid));
+        SubscribeLocalEvent<XenoglossyComponent, ComponentRemove>((uid, _, _) => UpdateEntityLanguages(uid));
         SubscribeNetworkEvent<LanguagesSetMessage>(OnClientSetLanguage);
 
         SubscribeLocalEvent<UniversalLanguageSpeakerComponent, MapInitEvent>((uid, _, _) => UpdateEntityLanguages(uid));
@@ -50,6 +53,11 @@ public sealed partial class LanguageSystem : SharedLanguageSystem
             ev.SpokenLanguages.Add(PsychomanticPrototype);
     }
 
+    private void OnDetermineXenoglossyLanguages(Entity<XenoglossyComponent> entity, ref DetermineEntityLanguagesEvent ev)
+    {
+        if (entity.Comp.Running)
+            ev.SpokenLanguages.Add(PsychomanticPrototype);
+    }
 
     private void OnClientSetLanguage(LanguagesSetMessage message, EntitySessionEventArgs args)
     {
@@ -72,7 +80,12 @@ public sealed partial class LanguageSystem : SharedLanguageSystem
         if (language == PsychomanticPrototype || language == UniversalPrototype || TryComp<UniversalLanguageSpeakerComponent>(ent, out var uni) && uni.Enabled)
             return true;
 
-        return Resolve(ent, ref ent.Comp, logMissing: false) && ent.Comp.UnderstoodLanguages.Contains(language);
+        if (Resolve(ent, ref ent.Comp, logMissing: false) && ent.Comp.UnderstoodLanguages.Contains(language))
+            return true;
+
+        return TryComp<XenoglossyComponent>(ent, out var xenoglossy)
+            && xenoglossy.Running
+            && !xenoglossy.RestrictedLanguages.Contains(language);
     }
 
     public bool CanSpeak(Entity<LanguageSpeakerComponent?> ent, ProtoId<LanguagePrototype> language)

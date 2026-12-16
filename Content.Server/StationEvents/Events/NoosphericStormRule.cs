@@ -28,7 +28,8 @@ internal sealed partial class NoosphericStormRule : StationEventSystem<Noospheri
             if (!HasComp<LatentPsychicComponent>(psion)
                 || !psionic.Roller
                 || _mobStateSystem.IsDead(psion)
-                || HasComp<PsionicInsulationComponent>(psion))
+                || HasComp<PsionicInsulationComponent>(psion)
+                || !_psionicAbilitiesSystem.CanReceiveRandomPsionicPower(psion))
                 continue;
 
             validList.Add(psion);

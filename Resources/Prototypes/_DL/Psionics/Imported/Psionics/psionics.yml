@@ -60,7 +60,15 @@
   initializeFunctions:
     - !type:AddPsionicPowerComponents
       components:
-        - type: UniversalLanguageSpeaker
+        - type: Xenoglossy
+          restrictedLanguages:
+          - RobotTalk
+          - DroneTalk
+          - NovaCygniBasic
+          - Eldritch
+          - Blob
+          - Elyran
+          - Freespeak
     - !type:PsionicFeedbackPopup
     - !type:PsionicFeedbackSelfChat
       feedbackMessage: xenoglossy-power-initialization-feedback
@@ -69,7 +77,8 @@
   removalFunctions:
     - !type:RemovePsionicPowerComponents
       components:
-        - type: Telepathy
+        - type: Xenoglossy
+          restrictedLanguages: []
     - !type:RemoveAssayFeedback
       assayFeedback: psionic-language-power-feedback
   powerSlotCost: 0
