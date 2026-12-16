@@ -1,6 +1,7 @@
 // Adapted from Lua-Frontier/Monolith-DS (a51b8f502a4b4fc7a949eb97a5bbb3f9e9dcdce3).
 using Content.Server.Shuttles.Components;
 using Content.Server.Worldgen.Components;
+using Content.Server.Worldgen.Components.Debris;
 using Content.Shared._DeepLagoon.Performance;
 using Content.Shared.GameTicking;
 using Content.Shared.Ghost;
@@ -19,6 +20,12 @@ public sealed partial class WorldControllerSystem
     private readonly HashSet<EntityUid> _activeHelmGrids = new();
     private readonly Stack<EntityUid> _pendingHelmGrids = new();
     private TimeSpan _nextChunkCountLog;
+    private TimeSpan _nextChunkPrune;
+    private readonly List<EntityUid> _prunedChunks = new();
+    private static readonly TimeSpan ChunkPruneInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ChunkPruneAfter = TimeSpan.FromSeconds(300);
+    // Match the local staged deletion step limit.
+    private const int MaxChunksPrunedPerPass = 128;
     private int _skippedHelms;
     private float _adaptiveWorldgenInterval;
     private bool _idleHelmsSkip;
@@ -32,6 +39,8 @@ public sealed partial class WorldControllerSystem
             _activeHelmGrids.Clear();
             _pendingHelmGrids.Clear();
             _nextChunkCountLog = TimeSpan.Zero;
+            _nextChunkPrune = TimeSpan.Zero;
+            _prunedChunks.Clear();
         });
     }
 
@@ -56,6 +65,36 @@ public sealed partial class WorldControllerSystem
 
         _unneededSince.Remove(chunk);
         return true;
+    }
+
+    // DeepLagoon, 2026-12-16: prune only empty worldgen markers. Even a null
+    // OwnedDebris slot reserves a spawn point for a saved space region.
+    // Keep seeded noise generators to avoid rerolling a biome on return.
+    private void PruneIdleChunks()
+    {
+        var now = _gameTiming.CurTime;
+        if (now < _nextChunkPrune)
+            return;
+
+        _nextChunkPrune = now + ChunkPruneInterval;
+        _prunedChunks.Clear();
+        var loaded = GetEntityQuery<LoadedChunkComponent>();
+        var placers = GetEntityQuery<DebrisFeaturePlacerControllerComponent>();
+        var query = EntityQueryEnumerator<WorldChunkComponent>();
+        while (_prunedChunks.Count < MaxChunksPrunedPerPass && query.MoveNext(out var uid, out var chunk))
+        {
+            if (loaded.HasComp(uid) || chunk.UnloadedAt is not { } since || now - since < ChunkPruneAfter ||
+                !_chunksToLoad.TryGetValue(chunk.Map, out var demand) || demand.ContainsKey(chunk.Coordinates) ||
+                HasComp<NoiseIndexComponent>(uid) ||
+                placers.TryComp(uid, out var placer) && placer.OwnedDebris.Count != 0)
+                continue;
+
+            if (MetaData(uid).EntityPrototype?.ID == "WorldChunk" && Transform(uid) is { MapUid: null, ChildCount: 0 })
+                _prunedChunks.Add(uid);
+        }
+
+        foreach (var uid in _prunedChunks)
+            Del(uid);
     }
 
     private void CollectActiveHelmGrids()

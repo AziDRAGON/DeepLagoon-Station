@@ -1,0 +1,5 @@
+Content.Server/Worldgen/Components/WorldChunkComponent.cs
+Content.Server/_DeepLagoon/Performance/WorldControllerSystem.Monolith.cs
+Copyright (c) 2026 C_Quarian (LuaM, GNU AGPL v3).
+Adapted-from: https://github.com/Lua-Frontier/Monolith-DS/commit/2cffe0e64e0bbd9978a2ca14f73c14385cbf8158
+DeepLagoon, 2026-12-16: limited pruning to empty world generation markers.

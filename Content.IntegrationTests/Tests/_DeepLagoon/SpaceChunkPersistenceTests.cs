@@ -14,6 +14,10 @@ using Content.Server._DeepLagoon.Salvage;
 using Content.Server._DeepLagoon.SpaceChunks;
 using Content.Server.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
+using Content.Server.Worldgen.Components;
+using Content.Server.Worldgen.Components.Debris;
+using Content.Server.Worldgen.Prototypes;
+using Content.Server.Worldgen.Systems;
 using Content.Shared._DeepLagoon.SpaceEnvironment;
 using Content.Shared._Goobstation.Dash;
 using Content.Shared.Actions;
@@ -37,6 +41,8 @@ using Robust.Shared.Maths;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Systems;
+using Robust.Shared.Prototypes;
+using Robust.Shared.Serialization.Manager;
 using Robust.Shared.Timing;
 using Robust.Shared.Log;
 using Robust.UnitTesting;
@@ -231,6 +237,58 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             ExpireIdle(em);
         });
         await Pump(pair, () => !em.EntityExists(hull) && em.System<SpaceChunkSystem>().SleepingRegions == 1);
+        await Finish(pair, disk);
+    }
+
+    [Test]
+    public async Task OnlyEmptyUnloadedWorldgenMarkersExpire()
+    {
+        await using var pair = await StartHarness();
+        await using var disk = await UseDisk(pair);
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            ProtoId<WorldgenConfigPrototype> config = "MonoDefault";
+            pair.Server.ProtoMan.Index(config).Apply(map.MapUid, pair.Server.ResolveDependency<ISerializationManager>(), em);
+            var world = em.GetComponent<WorldControllerComponent>(map.MapUid);
+            var system = em.System<WorldControllerSystem>();
+
+            EntityUid Unload(int x, int age)
+            {
+                var uid = system.GetOrCreateChunk(new Vector2i(x, 0), map.MapUid)!.Value;
+                em.AddComponent<LoadedChunkComponent>(uid);
+                em.RemoveComponent<LoadedChunkComponent>(uid);
+                var chunk = em.GetComponent<WorldChunkComponent>(uid);
+                Assert.That(chunk.UnloadedAt, Is.Not.Null);
+#pragma warning disable RA0002
+                chunk.UnloadedAt -= TimeSpan.FromSeconds(age);
+#pragma warning restore RA0002
+                return uid;
+            }
+
+            var empty = Unload(10, 301);
+            var recent = Unload(11, 299);
+            var occupied = Unload(12, 301);
+            var saved = Unload(13, 301);
+            var returned = Unload(0, 301);
+            var resident = Unload(14, 301);
+            var seeded = Unload(15, 301);
+            em.System<NoiseIndexSystem>().Get(seeded, "DensityHigh");
+            em.AddComponent<LoadedChunkComponent>(resident);
+#pragma warning disable RA0002
+            em.EnsureComponent<DebrisFeaturePlacerControllerComponent>(occupied).OwnedDebris[Vector2.Zero] = map.Grid;
+            em.EnsureComponent<DebrisFeaturePlacerControllerComponent>(saved).OwnedDebris[Vector2.Zero] = null;
+#pragma warning restore RA0002
+            em.AddComponent<WorldLoaderComponent>(map.Grid);
+            typeof(WorldControllerSystem).GetField("_nextChunkPrune", Private)!.SetValue(system, TimeSpan.Zero);
+            system.Update(1f);
+
+            Assert.That(em.EntityExists(empty), Is.False);
+            Assert.That(system.TryGetExistingChunk(new Vector2i(10, 0), world, out _), Is.False);
+            foreach (var uid in new[] { recent, occupied, saved, returned, resident, seeded, map.Grid.Owner })
+                Assert.That(em.EntityExists(uid), Is.True, $"Unexpected deletion of {uid}");
+        });
         await Finish(pair, disk);
     }
 
@@ -446,6 +504,111 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             Assert.That(em.GetComponent<DoorComponent>(a).State, Is.EqualTo(DoorState.Closed));
             Assert.That(em.GetComponent<DoorComponent>(b).State, Is.EqualTo(DoorState.Closed));
         });
+        await Finish(pair, disk);
+    }
+
+    [TestCase("NFAsteroidDebrisSmall")]
+    [TestCase("NFWreckDebrisSmall")]
+    public async Task DebrisKeepsEditedFloorAndCargoAcrossTwoRestores(string prototype)
+    {
+        await using var pair = await StartHarness();
+        await using var disk = await UseDisk(pair);
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        EntityUid cell = default, grid = default;
+        Vector2 point = default;
+        Dictionary<Vector2i, Tile> Tiles()
+        {
+            var tiles = new Dictionary<Vector2i, Tile>();
+            foreach (var tile in em.System<SharedMapSystem>().GetAllTiles(grid, em.GetComponent<MapGridComponent>(grid)))
+                tiles.Add(tile.GridIndices, tile.Tile);
+            return tiles;
+        }
+        Dictionary<Vector2i, Tile> saved = null;
+        await pair.Server.WaitAssertion(() =>
+        {
+            cell = CreateDroneCell(pair, map, prototype);
+            var entry = em.GetComponent<DebrisFeaturePlacerControllerComponent>(cell).OwnedDebris.Single();
+            point = entry.Key;
+            grid = entry.Value!.Value;
+            Assert.That(Tiles().Count, Is.GreaterThan(1));
+            var floor = new Tile(pair.Server.ResolveDependency<ITileDefinitionManager>()["FloorSteelCheckerLight"].TileId);
+            em.System<SharedMapSystem>().SetTile(grid, em.GetComponent<MapGridComponent>(grid), Vector2i.Zero, floor);
+            saved = Tiles();
+            var tool = em.SpawnEntity("Crowbar", new EntityCoordinates(grid, new Vector2(.5f)));
+            em.System<MetaDataSystem>().SetEntityName(tool, "DL-debris-cargo");
+        });
+        for (var cycle = 0; cycle < 2; cycle++)
+        {
+            await pair.Server.WaitAssertion(() =>
+            {
+                em.RemoveComponent<LoadedChunkComponent>(cell);
+                ExpireIdle(em);
+            });
+            await Pump(pair, () => !em.EntityExists(grid) && em.System<SpaceChunkSystem>().SleepingRegions == 1);
+            await pair.Server.WaitAssertion(() => em.System<SpaceChunkSystem>().PrepareArrival(new EntityCoordinates(map.MapUid, point)));
+            await Pump(pair, () => em.System<SpaceChunkSystem>().SleepingRegions == 0);
+            await pair.Server.WaitAssertion(() =>
+            {
+                ReloadDroneCell(em, cell);
+                var entry = em.GetComponent<DebrisFeaturePlacerControllerComponent>(cell).OwnedDebris.Single();
+                Assert.That(entry.Key, Is.EqualTo(point));
+                grid = entry.Value!.Value;
+                Assert.That(Tiles(), Is.EqualTo(saved));
+                Assert.That(em.GetComponent<TransformComponent>(Named(em, "DL-debris-cargo")).GridUid, Is.EqualTo(grid));
+            });
+        }
+        await Finish(pair, disk);
+    }
+
+    [Test]
+    public async Task ProductionDoesNotDelayAnIndependentHullInTheSameCell()
+    {
+        await using var pair = await StartHarness();
+        await using var disk = await UseDisk(pair);
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        EntityUid farm = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            em.EnsureComponent<SpaceEnvironmentComponent>(map.MapUid);
+            var maps = em.System<SharedMapSystem>();
+            var other = maps.CreateGridEntity(map.MapId);
+            maps.SetTile(other, Vector2i.Zero, map.Tile.Tile);
+            em.System<SharedTransformSystem>().SetCoordinates(other, new EntityCoordinates(map.MapUid, new Vector2(50, 0)));
+            farm = em.SpawnEntity("DatafarmCrypto", new EntityCoordinates(other, new Vector2(.5f)));
+            ExpireIdle(em);
+        });
+        await Pump(pair, () => !em.EntityExists(map.Grid) && em.System<SpaceChunkSystem>().SleepingRegions == 1);
+        await pair.Server.WaitAssertion(() => Assert.That(em.GetComponent<MetaDataComponent>(farm).EntityPaused, Is.False));
+        await Finish(pair, disk);
+    }
+
+    [Test]
+    public async Task DriftingItemLetsDistantHullSleepAndWakesItAheadOfImpact()
+    {
+        await using var pair = await StartHarness();
+        await using var disk = await UseDisk(pair);
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        EntityUid item = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            em.EnsureComponent<SpaceEnvironmentComponent>(map.MapUid);
+            em.System<SharedTransformSystem>().SetCoordinates(map.Grid, new EntityCoordinates(map.MapUid, new Vector2(800, 0)));
+            item = em.SpawnEntity("Crowbar", new EntityCoordinates(map.MapUid, Vector2.Zero));
+            em.System<SharedPhysicsSystem>().SetLinearVelocity(item, new Vector2(2, 0));
+        });
+        await pair.RunTicksSync(4);
+        await pair.Server.WaitAssertion(() => ExpireIdle(em));
+        await Pump(pair, () => !em.EntityExists(map.Grid) && em.System<SpaceChunkSystem>().SleepingRegions == 1);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(em.GetComponent<PhysicsComponent>(item).LinearVelocity.X, Is.GreaterThan(1));
+            em.System<SharedPhysicsSystem>().SetLinearVelocity(item, new Vector2(100, 0));
+        });
+        await Pump(pair, () => em.System<SpaceChunkSystem>().SleepingRegions == 0);
+        await pair.Server.WaitAssertion(() => Assert.That(em.GetComponent<TransformComponent>(item).LocalPosition.X, Is.LessThan(750)));
         await Finish(pair, disk);
     }
 
@@ -701,6 +864,44 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         finally { await pair.Server.WaitPost(() => em.System<SpaceChunkSystem>().Log.Level = previous); }
         await Pump(pair, () => em.System<SpaceChunkSystem>().SleepingRegions == 0);
         await pair.Server.WaitAssertion(() => Assert.That(em.EntityExists(Named(em, "DL-retry-hull")), Is.True));
+        await Finish(pair, disk);
+    }
+
+    [Test]
+    public async Task ReturningPlayerCancelsPendingCaptureAndKeepsOriginalCargo()
+    {
+        await using var pair = await StartHarness(connected: true);
+        await using var disk = await UseDisk(pair);
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        var system = em.System<SpaceChunkSystem>();
+        var field = typeof(SpaceChunkSystem).GetField("_work", Private)!;
+        EntityUid cargo = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            em.EnsureComponent<SpaceEnvironmentComponent>(map.MapUid);
+            cargo = em.SpawnEntity("SheetSteel1", map.GridCoords);
+            em.System<MetaDataSystem>().SetEntityName(cargo, "returning-player-cargo");
+            ExpireIdle(em);
+        });
+        await Pump(pair, () => field.GetValue(system) is { } work &&
+            (bool)work.GetType().GetField("Watching")!.GetValue(work)!);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(em.GetComponent<MetaDataComponent>(cargo).EntityPaused, Is.True);
+            var traveler = em.SpawnEntity("MobHumanDummy", new EntityCoordinates(map.MapUid, new Vector2(100, 0)));
+            pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), traveler);
+        });
+        await Pump(pair, () => field.GetValue(system) == null &&
+            !em.GetComponent<MetaDataComponent>(map.Grid).EntityPaused &&
+            !em.GetComponent<MetaDataComponent>(cargo).EntityPaused);
+        await pair.RunTicksSync(30);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(system.SleepingRegions, Is.Zero);
+            Assert.That(Named(em, "returning-player-cargo"), Is.EqualTo(cargo));
+            Assert.That(em.GetComponent<TransformComponent>(cargo).GridUid, Is.EqualTo(map.Grid.Owner));
+        });
         await Finish(pair, disk);
     }
 

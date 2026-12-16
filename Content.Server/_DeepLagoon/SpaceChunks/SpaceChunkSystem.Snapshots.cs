@@ -49,6 +49,7 @@ public sealed partial class SpaceChunkSystem
         public readonly Dictionary<EntityUid, (GameTick Tick, int Children, EntityUid Parent)> Stamps = new();
         public IEnumerator<bool>? Steps;
         public bool Watching, Changed, Committed;
+        public EntityUid? ProductionRoot;
         public Box2 Bounds;
         public Task<Region>? Write;
         public Region? Result;
@@ -100,7 +101,10 @@ public sealed partial class SpaceChunkSystem
                     component is Content.Shared.Atmos.Components.GasMinerComponent { MinerState: not Content.Shared.Atmos.Components.GasMinerState.Disabled } ||
                     component is Content.Shared._NF.Atmos.Components.GasDepositExtractorComponent { Enabled: true } ||
                     component is Content.Shared.Lathe.LatheComponent { Queue.Count: > 0 })
+                {
+                    work.ProductionRoot = RootOf(uid, work.Map);
                     throw new InvalidOperationException("Production keeps this space graph active.");
+                }
             }
             var xform = Transform(uid);
             work.Stamps[uid] = (MetaData(uid).EntityLastModifiedTick, xform.ChildCount, xform.ParentUid);
@@ -138,14 +142,25 @@ public sealed partial class SpaceChunkSystem
         }
         work.Watching = true;
         var serialization = _dependencies.Resolve<ISerializationManager>();
-        var preparation = ((SerializationManager)serialization).PrepareWritersAsync(types); Observe(preparation);
-        while (!preparation.IsCompleted) yield return true;
-        preparation.GetAwaiter().GetResult();
+        // Planning runs on the simulation thread. Bound each call before
+        // yielding to the tick budget, even when compilation is already cached.
+        foreach (var batch in types.Chunk(8))
+        {
+            var preparation = ((SerializationManager)serialization).PrepareWritersAsync(batch);
+            if (!preparation.IsCompleted)
+            {
+                Observe(preparation);
+                while (!preparation.IsCompleted) yield return false;
+            }
+            preparation.GetAwaiter().GetResult();
+            yield return true;
+        }
+
         var writer = new EntitySerializer(_dependencies, new SerializationOptions
         { Category = FileCategory.Save, MissingEntityBehaviour = MissingEntityBehaviour.Ignore, RejectExternalReferences = true });
         var alias = writer.ReserveExternalMap(work.Map);
         writer.OnIsSerializeable += (Entity<MetaDataComponent> entity, ref bool allowed) => allowed &= work.Graph.Contains(entity.Owner);
-        foreach (var uid in work.Graph) { writer.ReserveYamlIds([uid]); yield return true; }
+        foreach (var uid in work.Graph) { writer.ReserveYamlId(uid); yield return true; }
         var ownership = new List<Owned>(); var lifecycle = new List<Link>();
         foreach (var uid in work.Graph)
         {
@@ -208,7 +223,7 @@ public sealed partial class SpaceChunkSystem
             }
             catch { DeleteFiles(file); throw; }
         });
-        Observe(write); while (!write.IsCompleted) yield return true;
+        Observe(write); while (!write.IsCompleted) yield return false;
         var saved = write.GetAwaiter().GetResult();
         foreach (var (uid, stamp) in work.Stamps)
         {
@@ -254,7 +269,8 @@ public sealed partial class SpaceChunkSystem
                     Log.Info($"Space region sleeping: id={region.Id}, roots={region.Roots.Length}, entities={region.Count}, hash={region.Hash}");
                     return;
                 }
-                if (Stopwatch.GetElapsedTime(start) >= budget) return;
+                // A pending task cannot advance synchronously this tick.
+                if (!work.Steps.Current || Stopwatch.GetElapsedTime(start) >= budget) return;
             }
         }
         catch (Exception error)
@@ -264,7 +280,14 @@ public sealed partial class SpaceChunkSystem
                 work.Steps?.Dispose(); work.Steps = RetireGraph(work).GetEnumerator();
                 Log.Error($"Space graph retirement retry {work.Seed}: {error}"); return;
             }
-            foreach (var root in work.Roots.Append(work.Seed)) if (_roots.TryGetValue(root, out var entry)) entry.Idle = _clock.RealTime + TimeSpan.FromMinutes(5);
+            var retry = _clock.RealTime + TimeSpan.FromMinutes(5);
+            // A batch can include unrelated neighbours. Defer the producer first.
+            // If a deferred producer is reached again via a link, back off the connected capture too.
+            if (work.ProductionRoot is { } producer && _roots.TryGetValue(producer, out var active) && active.Idle <= _clock.RealTime)
+                active.Idle = retry;
+            else
+                foreach (var root in work.Roots.Append(work.Seed))
+                    if (_roots.TryGetValue(root, out var entry)) entry.Idle = retry;
             if (error is not OperationCanceledException) Log.Debug($"Space snapshot retained resident graph {work.Seed}: {error.Message}");
             CancelCapture();
         }

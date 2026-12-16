@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Content.Shared.Item;
 using Content.Shared.Projectiles;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Shuttles.Systems;
@@ -62,10 +63,11 @@ public sealed partial class SpaceChunkSystem
         var shots = EntityQueryEnumerator<ProjectileComponent, TransformComponent>();
         while (shots.MoveNext(out var uid, out _, out _)) DemandEntity(uid);
         foreach (var uid in _moving)
-            if (!TerminatingOrDeleted(uid) && TryComp<PhysicsComponent>(uid, out var body) && body.LinearVelocity.LengthSquared() > .0001f) DemandEntity(uid);
+            if (!TerminatingOrDeleted(uid) && TryComp<PhysicsComponent>(uid, out var body) && body.LinearVelocity.LengthSquared() > .0001f)
+                DemandEntity(uid, driftingItem: HasComp<ItemComponent>(uid));
     }
 
-    private void DemandEntity(EntityUid uid)
+    private void DemandEntity(EntityUid uid, bool driftingItem = false)
     {
         if (!_eyes.Add(uid) || TerminatingOrDeleted(uid) || !TryComp<TransformComponent>(uid, out var xform) ||
             xform.MapUid is not { } map || !World(map)) return;
@@ -77,12 +79,24 @@ public sealed partial class SpaceChunkSystem
             radius = Math.Max(radius, _radarRanges.GetValueOrDefault(grid, SharedRadarConsoleSystem.DefaultMaxRange));
             if (TryComp<MapGridComponent>(grid, out var hull)) radius += hull.LocalAABB.Size.Length() * .5f;
         }
-        var area = Box2.CenteredAround(position, new Vector2(radius * 2));
+        // Sessions, subscribed eyes and projectiles already requested their full range.
+        // Loose items only need the travel guard's clearance along their predicted path.
+        var area = driftingItem && xform.GridUid == null
+            ? Bounds(uid).Enlarged(32)
+            : Box2.CenteredAround(position, new Vector2(radius * 2));
         var ahead = area.Translated(_physics.GetMapLinearVelocity(uid) * Lookahead);
         _demand.Add((map, Box2.Union(area, ahead)));
     }
 
-    private bool Demanded(EntityUid map, Box2 bounds) => _demand.Any(d => d.Map == map && d.Bounds.Intersects(bounds));
+    private bool Demanded(EntityUid map, Box2 bounds)
+    {
+        foreach (var demand in _demand)
+            if (demand.Map == map && demand.Bounds.Intersects(bounds))
+                return true;
+
+        return false;
+    }
+
     private static IEnumerable<Vector2i> Cells(Box2 box)
     {
         var min = Content.Server.Worldgen.WorldGen.WorldToChunkCoords(box.BottomLeft).Floored();
@@ -100,13 +114,14 @@ public sealed partial class SpaceChunkSystem
     private void FindCold(EntityUid map, Box2 area)
     {
         _candidates.Clear();
-        if (ScanRegionsDirectly(area, out _, out _))
+        if (ScanRegionsDirectly(area, out var min, out var max))
         {
             foreach (var (id, region) in _cold) if (region.Map == map && region.Bounds.Intersects(area)) _candidates.Add(id);
             return;
         }
-        foreach (var cell in Cells(area))
-            if (_coldCells.TryGetValue((map, cell), out var regions))
+        for (var x = min.X; x <= max.X; x++)
+        for (var y = min.Y; y <= max.Y; y++)
+            if (_coldCells.TryGetValue((map, new Vector2i(x, y)), out var regions))
                 foreach (var id in regions)
                     if (_cold.TryGetValue(id, out var region) && region.Bounds.Intersects(area)) _candidates.Add(id);
     }
@@ -212,6 +227,9 @@ public sealed partial class SpaceChunkSystem
     }
     private void ProtectTravel(float frameTime)
     {
+        if (_cold.Count == 0 && _work == null && _held.Count == 0)
+            return;
+
         // The large predictive halo normally completes reads long before entry.
         // At the last boundary, wait instead of tunnelling through an unloaded hull.
         _movingFrame.Clear(); _movingFrame.AddRange(_moving);

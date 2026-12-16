@@ -18,5 +18,8 @@ public sealed partial class WorldChunkComponent : Component
     ///     The map this chunk belongs to.
     /// </summary>
     [DataField("map")] public EntityUid Map;
+
+    // Never-loaded cells have no idle age.
+    [ViewVariables] public TimeSpan? UnloadedAt;
 }
 

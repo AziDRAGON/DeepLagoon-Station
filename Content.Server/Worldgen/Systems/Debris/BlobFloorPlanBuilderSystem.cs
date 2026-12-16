@@ -26,6 +26,10 @@ public sealed partial class BlobFloorPlanBuilderSystem : BaseWorldSystem
     private void OnBlobFloorPlanBuilderStartup(EntityUid uid, BlobFloorPlanBuilderComponent component,
         ComponentStartup args)
     {
+        // SpaceChunks has already restored the saved tiles, including player edits.
+        if (EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>().IsStagingMap(Transform(uid).MapUid))
+            return;
+
         PlaceFloorplanTiles(uid, component, Comp<MapGridComponent>(uid));
     }
 
