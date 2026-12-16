@@ -1,0 +1,149 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Content.Server._DeepLagoon.Ahelp;
+using Content.Shared._DeepLagoon.Ahelp;
+using NUnit.Framework;
+
+namespace Content.Tests.Server;
+
+[TestFixture]
+public sealed class MentorTicketTest
+{
+    private readonly Guid _author = Guid.NewGuid();
+    private readonly Guid _helper = Guid.NewGuid();
+    private readonly Guid _lead = Guid.NewGuid();
+    private AhelpStore _store = default!;
+    private Guid _id;
+
+    [SetUp]
+    public void Start()
+    {
+        _store = new AhelpStore(":memory:");
+        _id = _store.Send(default, _author, "Player", _author, "Player", false, false, "help", "new", 1,
+            new AhelpStore.Attachment("file.png", "image/png", [1]), mentor: true).Event!.Ticket.Id;
+    }
+
+    [TearDown]
+    public void End() => _store.Dispose();
+
+    private AhelpStore.Result Act(Guid user, AhelpAction action, long assignment = 0, string text = "")
+        => _store.MentorChange(_id, user, "Actor", user == _lead ? MentorAccess.Lead : MentorAccess.Mentor,
+            action, text, Guid.NewGuid().ToString(), 10, assignment);
+
+    private AhelpStore.Result Answer(Guid user)
+        => _store.Send(_id, _author, "Player", user, "Helper", false, false, "answer", Guid.NewGuid().ToString(),
+            9, mentor: true, access: MentorAccess.Mentor);
+
+    [Test]
+    public void SeparateQueuesAndPrivatePayloads()
+    {
+        var adminTicket = _store.Send(default, _author, "Player", _author, "Player", false, false,
+            "private", "other", 2).Event!.Ticket;
+        var queue = _store.Read(_helper, false, _id, default, 0, mentor: true, access: MentorAccess.Mentor);
+        Assert.That(queue.Tickets.Single().Player, Is.EqualTo(Guid.Empty));
+        Assert.That(queue.Tickets.Single().PlayerName, Is.Empty);
+        Assert.That(queue.Lines, Is.Empty);
+        Assert.That(_store.Read(_helper, true, _id, default, 0).Lines, Is.Empty);
+        Assert.That(_store.Read(_helper, true, adminTicket.Id, default, 0, mentor: true, access: MentorAccess.Lead).Lines, Is.Empty);
+        Assert.That(_store.ReadAttachment(1, _helper, true, false, MentorAccess.Mentor), Is.Null);
+        Assert.That(_store.Pending(4, false).Single().Ticket.Id, Is.EqualTo(adminTicket.Id));
+        Assert.That(_store.Unread(_helper, false, MentorAccess.Mentor), Is.EqualTo((0, 1)));
+        Assert.That(Act(_author, AhelpAction.Claim).Applied, Is.False);
+        Assert.That(Answer(_helper).Applied, Is.False);
+        Assert.That(_store.Change(_id, _helper, "A", AhelpAction.Claim, "", "fake", 3).Applied, Is.False);
+        Assert.That(Act(_helper, AhelpAction.Claim).Applied, Is.True);
+        Assert.That(_store.ReadAttachment(1, _helper, false, false, MentorAccess.Mentor), Is.Not.Null);
+        Assert.That(_store.Read(_helper, false, _id, default, 0, mentor: true, access: MentorAccess.Mentor).Lines.Single().Text, Is.EqualTo("help"));
+        Assert.That(_store.Unread(_helper, false, MentorAccess.Mentor), Is.EqualTo((0, 0)));
+        Assert.That(_store.Read(_author, false, default, default, 0).Selected!.Id, Is.EqualTo(adminTicket.Id));
+    }
+
+    [Test]
+    public async Task OnlyCurrentAnswerCanEarnOneRewardEvenOnParallelConfirmation()
+    {
+        var first = Act(_helper, AhelpAction.Claim).Event!.Ticket.Assignment;
+        Assert.That(Act(_author, AhelpAction.Accept, first).Applied, Is.False);
+        Assert.That(Answer(_helper).Applied, Is.True);
+        Assert.That(Act(_helper, AhelpAction.Accept, first).Applied, Is.False);
+        Assert.That(Act(_helper, AhelpAction.Close, first).Applied, Is.False);
+        Assert.That(Act(_helper, AhelpAction.Resolve, first, "done").Applied, Is.False);
+        Assert.That(Act(_author, AhelpAction.Release, first).Applied, Is.True);
+        Assert.That(_store.ReadAttachment(1, _helper, false, false, MentorAccess.Mentor), Is.Null);
+        var second = Act(_lead, AhelpAction.Claim).Event!.Ticket.Assignment;
+        Assert.That(Act(_author, AhelpAction.Accept, second).Applied, Is.False);
+        Assert.That(Answer(_lead).Applied, Is.True);
+        Assert.That(Act(_lead, AhelpAction.Resolve, second, "done").Applied, Is.False);
+        Assert.That(Act(_author, AhelpAction.Accept, first).Applied, Is.False);
+        var both = await Task.WhenAll(Task.Run(() => Act(_author, AhelpAction.Accept, second)),
+            Task.Run(() => Act(_author, AhelpAction.Accept, second)));
+        Assert.That(both.Count(result => result.Applied), Is.EqualTo(1));
+        var reward = _store.Rewards().Single();
+        Assert.That(reward.Ticket.Assignee, Is.EqualTo(_lead));
+        Assert.That(reward.Line.Author, Is.EqualTo(_author));
+        _store.MarkReward(reward.Id);
+        Assert.That(_store.Rewards(), Is.Empty);
+        Assert.That(_store.Read(_helper, false, _id, default, 0, history: true, mentor: true, access: MentorAccess.Mentor).Lines, Is.Empty);
+        Assert.That(_store.Read(_lead, false, _id, default, 0, history: true, mentor: true, access: MentorAccess.Lead).Lines, Is.Not.Empty);
+    }
+
+    [Test]
+    public void LeadCanInterveneButDoesNotPay()
+    {
+        var claim = Act(_helper, AhelpAction.Claim).Event!.Ticket.Assignment;
+        Assert.That(Act(_helper, AhelpAction.Escalate).Event!.Ticket.Escalated, Is.True);
+        Assert.That(Act(_lead, AhelpAction.Suspend, claim, "reason").Applied, Is.True);
+        Assert.That(Act(_helper, AhelpAction.Claim).Applied, Is.False);
+        Assert.That(Act(_lead, AhelpAction.Resolve).Applied, Is.False);
+        Assert.That(Act(_lead, AhelpAction.Resolve, text: "resolved").Applied, Is.True);
+        Assert.That(_store.Rewards(), Is.Empty);
+    }
+
+    [Test]
+    public void ForwardRequiresAuthorAndKeepsAdminConversationSeparate()
+    {
+        Assert.That(_store.Forward(_id, _helper, "Helper", "forward1", 4, 1).Applied, Is.False);
+        var admin = _store.Forward(_id, _author, "Author", "forward2", 5, 1).Event!.Ticket;
+        Assert.That(admin.Mentor, Is.False);
+        Assert.That(_store.Forward(_id, _author, "Author", "forward3", 6, 1).Applied, Is.False);
+        Assert.That(_store.Read(_author, false, admin.Id, default, 0).Lines.Last().Text, Is.EqualTo("help"));
+        Assert.That(_store.Get(_id)!.Status, Is.EqualTo(AhelpStatus.New));
+    }
+
+    [Test]
+    public void RoundAndRestartPreserveAssignmentAndDiscordDelivery()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mentor-{Guid.NewGuid()}.sqlite3");
+        try
+        {
+            _store.Dispose();
+            using (var first = AhelpStore.OpenForServer(path, 1))
+            {
+                _store = first;
+                _id = first.Send(default, _author, "Player", _author, "Player", false, false, "q", "q", 2, mentor: true).Event!.Ticket.Id;
+                first.Ack(first.Pending(3).Single().Id, true, 0);
+                Assert.That(first.Reserve(_id), Is.True);
+                Act(_helper, AhelpAction.Claim);
+                Answer(_helper);
+                Assert.That(first.CloseOpenTickets("round", 12), Is.Empty);
+            }
+            _store = AhelpStore.OpenForServer(path, 13);
+            Assert.That(_store.Pending(14).Single().Kind, Is.EqualTo("claimed"));
+            var ticket = _store.Get(_id)!;
+            Assert.That(ticket.Answered, Is.True);
+            Assert.That(Act(_author, AhelpAction.Accept, ticket.Assignment).Applied, Is.True);
+            _store.ResetRound("next", 16);
+            Assert.That(_store.Rewards(), Is.Empty);
+            _store.Complete(_id, 17);
+            Assert.That(_store.Rewards().Single().Ticket.Assignee, Is.EqualTo(_helper));
+        }
+        finally
+        {
+            _store.Dispose();
+            File.Delete(path);
+            File.Delete(path + "-shm");
+            File.Delete(path + "-wal");
+        }
+    }
+}

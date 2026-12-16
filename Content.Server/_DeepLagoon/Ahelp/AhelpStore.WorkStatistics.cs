@@ -19,7 +19,7 @@ public sealed partial class AhelpStore
             INSERT OR IGNORE INTO ahelp_state(name,value) VALUES('work_tracking_since',$now);
             INSERT OR IGNORE INTO ahelp_work(ticket,author,outcome,completed)
             SELECT t.id,t.assignee,t.outcome,MIN(e.created) FROM tickets t JOIN events e ON e.ticket=t.id
-            WHERE t.outcome IN (3,4) AND t.assignee IS NOT NULL AND t.assignee<>t.player
+            WHERE t.mentor=0 AND t.outcome IN (3,4) AND t.assignee IS NOT NULL AND t.assignee<>t.player
                 AND t.assignee<>'00000000-0000-0000-0000-000000000000'
                 AND e.author=t.assignee AND e.kind IN ('closing','finished')
             GROUP BY t.id HAVING MIN(e.created)>=$start;

@@ -482,6 +482,10 @@ namespace Content.Server.Administration.Managers
                     }
                 }
 
+                // A flagless mentor rank is a ticket role, not an active admin session.
+                if (flags == AdminFlags.None && dbData.AdminRank?.Name is "Ментор" or "Главный ментор")
+                    return null;
+
                 var data = new AdminData
                 {
                     Flags = flags,
