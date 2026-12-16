@@ -4,10 +4,10 @@ import { GridEditorVisuals } from './gridEditorVisuals.mjs';
 import { GridEditorScenePool } from './gridEditorScenePool.mjs';
 import { updateItemIndex } from './gridEditorModel.mjs';
 import { gridEditorTabEntries } from './gridEditorTabs.mjs';
-import { gridEditorTransfer } from './gridEditorTransfer.mjs';
+import { gridEditorTransfer, readGridClipboard } from './gridEditorTransfer.mjs';
 import { useBackend } from '../backend';
 import { ColorSquare } from '../components/PlayerColorPicker';
-import { visibleItem, editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, rebaseExpansion, resizeExpansion, copyItems, sameDraft, inside, stamp, draftIssues, makeTemplate, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, ensureWallFloors, cellOf, cellRectangle, eraseRectangle, moveSelection, drawOrder, replaceConflicts, mirrorChanges, reflectSelection } from './gridEditorModel.mjs';
+import { visibleItem, editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, rebaseExpansion, resizeExpansion, copyItems, sameDraft, inside, stamp, draftIssues, makeTemplate, templateOrigin, matchingItems, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, ensureWallFloors, cellOf, cellRectangle, eraseRectangle, moveSelection, drawOrder, replaceConflicts, mirrorChanges, reflectSelection } from './gridEditorModel.mjs';
 import './GridEditor.scss';
 import { EditorMenus, GridIcon, LayerVisibility, useEditorScale } from './GridEditorChrome';
 import { useGridEditorReference } from './GridEditorReference';
@@ -102,7 +102,8 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     [key]: typeof value === 'function' ? value(previous[key]) : value }))];
   const failureTitle = useRef('Действие не выполнено');
   const act = (action, payload) => {
-    if (action === 'applyStart') failureTitle.current = payload?.purpose === 'template' ? 'Не удалось сохранить шаблон' : 'Не удалось применить изменения';
+    if (action === 'applyStart') failureTitle.current = payload?.purpose === 'copy' ? 'Не удалось скопировать фрагмент' :
+      payload?.purpose === 'template' ? 'Не удалось сохранить шаблон' : 'Не удалось применить изменения';
     else if (action === 'setGridEnvironment') failureTitle.current = 'Не удалось изменить настройки грида';
     else if (action === 'fillAtmos') failureTitle.current = 'Не удалось заполнить атмосферу';
     else if (action === 'diagnoseAtmos') failureTitle.current = 'Не удалось проверить герметичность';
@@ -124,6 +125,8 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [draft, setDraft] = useState(data.items || []);
   const [undo, setUndo] = useState([]), [redo, setRedo] = useState([]);
   const [selected, setSelected] = useState([]);
+  const [copyMatches, setCopyMatches] = useState(null);
+  const [copyRadius, setCopyRadius] = useState('10');
   const selectionIds = useMemo(() => new Set(selected), [selected]);
   const [movePreview, setMovePreview] = useState(null);
   const [decalMode, setDecalMode] = useState(false), [z, setZ] = useState(0);
@@ -134,6 +137,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [category, setCategory] = sharedField('category'), [query, setQuery] = useState('');
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [activePanel, setActivePanel] = useState(() => window.innerWidth >= 700 ? 'layers' : null);
+  const referenceOpen = activePanel === 'reference' && !catalogOpen;
   const panel = useRef(null);
   const panelGroup = !activePanel || activePanel === 'issues' ? activePanel :
     ['layers', 'networks', 'atmos'].includes(activePanel) ? 'layers' : 'properties';
@@ -264,6 +268,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [exporting, setExporting] = useState(false);
   const space = useRef(false);
   const buildingPasteKey = useRef(false);
+  const clipboardVisualQueue = useRef(null);
   const deleteHold = useRef(false), [deleteHeld, setDeleteHeld] = useState(false);
   const selectHold = useRef(false), [selectHeld, setSelectHeld] = useState(false);
   const selectShortcutItem = useRef(null);
@@ -293,6 +298,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   const [shift, setShift] = useState(false), [panning, setPanning] = useState(false);
   const [catalogRows, setCatalogRows] = useState([]), [catalogScroll, setCatalogScroll] = useState(0);
   const catalogView = useRef(null), requestedPages = useRef(new Set()), catalogRequest = useRef(null);
+  const catalogScrolledAt = useRef(0);
   const [catalogSize, setCatalogSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const node = catalogView.current;
@@ -519,7 +525,13 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     if (applied) { setPending(false); upload.current = null; }
     act('patchAck', { version: patchCursor.current });
   }, [data.patchVersion, data.snapshotId]);
-  useEffect(() => { setPending(false); if (data.success === false && data.status) setFailure({ title: failureTitle.current, message: data.status }); }, [data.resultVersion]);
+  useEffect(() => {
+    setPending(false);
+    if (data.success === false && data.status) {
+      if (copying?.token === data.token) setCopying(false);
+      setFailure({ title: failureTitle.current, message: data.status });
+    }
+  }, [data.resultVersion]);
   useEffect(() => {
     const transfer = draftFile.current;
     if (transfer && data.draftFileId === transfer.id && data.draftFileNext < transfer.chunks.length)
@@ -547,14 +559,15 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     if (transfer && data.uploadId === transfer.id && data.uploadNext < transfer.chunks.length)
       act('applyChunk', { id: transfer.id, index: data.uploadNext, [transfer.encoding ? 'text' : 'items']: transfer.chunks[data.uploadNext] });
   }, [data.uploadId, data.uploadNext]);
-  const startTransfer = (items, purpose = 'apply', name = '') => {
+  const startTransfer = (items, purpose = 'apply', name = '', systemClipboard = false) => {
     const id = `${Date.now()}_${counter.current++}`;
     let transfer;
     try { transfer = gridEditorTransfer(items); }
     catch (error) { setPending(false); setCopying(false); setFailure({title:'Не удалось передать сцену', message:error.message}); return; }
     const {encoding, chunks} = transfer;
     upload.current = { id, chunks, encoding }; setPending(true);
-    act('applyStart', { id, count: items.length, chunks: chunks.length, encoding, purpose, name, ...(purpose === 'apply' ? { expansion: { left: baseArea.x - area.x, right: area.x + area.width - baseArea.x - baseArea.width, bottom: baseArea.y - area.y, top: area.y + area.height - baseArea.y - baseArea.height } } : {}) });
+    act('applyStart', { id, count: items.length, chunks: chunks.length, encoding, purpose, name, systemClipboard,
+      ...(purpose === 'apply' ? { expansion: { left: baseArea.x - area.x, right: area.x + area.width - baseArea.x - baseArea.width, bottom: baseArea.y - area.y, top: area.y + area.height - baseArea.y - baseArea.height } } : {}) });
     return id;
   };
   const apply = () => {
@@ -586,8 +599,11 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   }, [data.catalog, data.catalogPage, data.catalogCategory, data.catalogQuery]);
   useEffect(() => {
     if (!active || !catalogOpen || catalogRequest.current !== null || category === 'templates' || data.catalogCategory !== category || data.catalogQuery !== query) return;
-    for (let page = Math.floor(catalogStart / catalogPageSize); page <= Math.floor(Math.max(0, catalogEnd - 1) / catalogPageSize); page++)
-      if (!requestedPages.current.has(page)) { requestedPages.current.add(page); catalogRequest.current = page; search(page); break; }
+    const timer = setTimeout(() => {
+      for (let page = Math.floor(catalogStart / catalogPageSize); page <= Math.floor(Math.max(0, catalogEnd - 1) / catalogPageSize); page++)
+        if (!requestedPages.current.has(page)) { requestedPages.current.add(page); catalogRequest.current = page; search(page); break; }
+    }, category === 'decal' ? Math.max(0, 40 - (performance.now() - catalogScrolledAt.current)) : 0);
+    return () => clearTimeout(timer);
   }, [active, catalogOpen, catalogStart, catalogEnd, category, query, data.catalogCategory, data.catalogQuery, data.catalog]);
   const at = (event) => {
     const rect = canvas.current.getBoundingClientRect();
@@ -804,23 +820,62 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     if (!data.copyVersion || copying?.id !== data.copyVersion) return;
     clipboardRef.current = copyItems(data.copyItems || []); setClipboard(clipboardRef.current); setCopying(false);
   }, [data.copyVersion]);
-  const copySelection = items => {
-    if (!items.length) return;
-    if (data.copySupported && items.some(item => item.kind === 'entity' && item.id.startsWith('e:'))) {
-      const id = startTransfer(items, 'copy'); if (id) setCopying({token:data.token, id});
+  const copySelection = (items, systemClipboard = false) => {
+    if (!items.length || copying) return;
+    if (systemClipboard || data.copySupported && items.some(item => item.kind === 'entity' && item.id.startsWith('e:'))) {
+      const id = startTransfer(items, 'copy', '', systemClipboard);
+      if (id) setCopying({ token: data.token, id });
     } else { clipboardRef.current=copyItems(items);setClipboard(clipboardRef.current); }
   };
-  const paste = () => {
+  const sendClipboardVisuals = () => {
+    const queue = clipboardVisualQueue.current;
+    if (!queue || queue.offset >= queue.entries.length) { clipboardVisualQueue.current = null; return; }
+    queue.request = `${queue.id}:${queue.offset}`;
+    act('clipboardVisuals', { request: queue.request, entries: queue.entries.slice(queue.offset, queue.offset + 12) });
+    queue.offset += 12;
+  };
+  useEffect(() => {
+    if (clipboardVisualQueue.current?.request === data.clipboardVisualAck) sendClipboardVisuals();
+  }, [data.clipboardVisualAck]);
+  const paste = (items = clipboardRef.current) => {
     if (editingLocked.current || gesture.current || copying) return;
-    const copied=decalMode ? decalTemplate(clipboardRef.current, z) : clipboardRef.current;
+    const copied = decalMode ? decalTemplate(items, z) : items;
     if (!copied.length) return;
-    const origin = { x: Math.min(...copied.map((i) => Math.floor(i.x))), y: Math.min(...copied.map((i) => Math.floor(i.y))) };
-    const location=lastPointer.current;
-    const target=location&&inside(location,area)?{x:Math.floor(location.x),y:Math.floor(location.y)}:hover||{x:origin.x+1,y:origin.y+1};
-    const added = projectTemplate(copied, target);
-    const outside = added.filter(item => !inside(item, area));
-    if (outside.length) setFailure({title:'Часть объектов не вставлена', message:outside.map(item => `${item.prototype}: вне области редактирования (${item.x}, ${item.y}).`).join('\n')});
-    change(insertTemplate(current.current, copied, target, 0, nextId, item => inside(item, area))); setSelected([]);
+    const origin = templateOrigin(copied);
+    const location = lastPointer.current;
+    const target = location && inside(location, area) ? cellOf(location) : hover || { x: origin.x + 1, y: origin.y + 1 };
+    let outside = 0;
+    const missing = new Map();
+    const next = insertTemplate(current.current, copied, target, 0, nextId, item => {
+      if (!inside(item, area)) { outside++; return false; }
+      const key = `${item.kind}:${item.prototype}`;
+      if (!visuals.has(key)) missing.set(key, { kind: item.kind, id: item.prototype });
+      return true;
+    });
+    if (missing.size) {
+      clipboardVisualQueue.current = { id: `${Date.now()}_${counter.current++}`, entries: [...missing.values()], offset: 0 };
+      sendClipboardVisuals();
+    }
+    change(next); setSelected([]);
+    if (outside) setFailure({ title: 'Часть объектов не вставлена', message: `За пределами области редактирования: ${outside}.` });
+  };
+  const pasteFromDevice = event => {
+    if (event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
+    buildingPasteKey.current = false;
+    const imageOnly = reference.imagePasteOnly.current;
+    reference.imagePasteOnly.current = false;
+    if (!active || locked || gesture.current || failure || contextMenu || confirmClose || copyMatches) {
+      event.preventDefault();
+      return;
+    }
+    if ((referenceOpen || imageOnly) && reference.handlePaste(event)) return;
+    event.preventDefault();
+    if (referenceOpen || imageOnly) {
+      setFailure({ title: 'Не удалось вставить скриншот', message: 'В буфере обмена нет изображения.' });
+      return;
+    }
+    try { paste(readGridClipboard(event.clipboardData?.getData('text/plain')) ?? undefined); }
+    catch (error) { setFailure({ title: 'Не удалось прочитать фрагмент грида', message: error.message }); }
   };
   const menuItems = contextMenu ? contextMenu.ids.map(id => current.current.find(item => item.id === id)).filter(item => item && editable(item)) : [];
   const menuItem = contextMenu ? menuItems.find(item => item.id === contextMenu.item) : null;
@@ -829,7 +884,8 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     if (locked || !contextMenu) return;
     const targets = menuTargets;
     if (action === 'select' && menuItem) { setSelected([menuItem.id]); setTool('select'); }
-    if (action === 'copy' && targets.length) { copySelection(targets); setSelected(targets.map(item => item.id)); setTool('select'); }
+    if (action === 'copy' && targets.length) { copySelection(targets, true); setSelected(targets.map(item => item.id)); setTool('select'); }
+    if (action === 'copyMatches' && menuItem) setCopyMatches(menuItem);
     if (action === 'duplicate') {
       const source = targets.length ? targets : clipboard;
       const copied = decalMode ? decalTemplate(source, z) : source;
@@ -847,13 +903,23 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     }
     setContextMenu(null);
   };
+  const copyMatching = radius => {
+    if (locked || copying) return;
+    const origin = current.current.find(item => item.id === copyMatches?.id);
+    setCopyMatches(null);
+    if (!origin || origin.kind !== copyMatches.kind || origin.prototype !== copyMatches.prototype) {
+      setFailure({ title: 'Не удалось скопировать однотипные', message: 'Исходный объект изменился. Выберите его заново.' });
+      return;
+    }
+    copySelection(matchingItems(current.current, origin, radius, item => !decalMode || item.z === z), true);
+  };
   useEffect(() => {
     if (!active) { stopKeyboardPan(); return; }
     const key = (event) => {
       if (event.ctrlKey && event.code === 'KeyS') { event.preventDefault(); downloadDraft(); return; }
       if (event.target?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=separator],[role=combobox]')) return;
-      if (failure || contextMenu || confirmClose) {
-        if (editorKey(event) === 'escape') { event.preventDefault(); if (failure) setFailure(null); else if (contextMenu) setContextMenu(null); else setConfirmClose(false); }
+      if (failure || contextMenu || confirmClose || copyMatches) {
+        if (editorKey(event) === 'escape') { event.preventDefault(); if (failure) setFailure(null); else if (contextMenu) setContextMenu(null); else if (copyMatches) setCopyMatches(null); else setConfirmClose(false); }
         return;
       }
       const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.code || event.key];
@@ -890,10 +956,16 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       const key = editorKey(event);
       if (event.ctrlKey && key === 'z') { event.preventDefault(); if(tool==='route'&&(event.shiftKey?route.canRedo:route.canUndo))route.undo(event.shiftKey);else step(event.shiftKey); }
       else if (event.ctrlKey && key === 'y') { event.preventDefault(); if(tool==='route'&&route.canRedo)route.undo(true);else step(true); }
-      else if (event.ctrlKey && key === 'c') { event.preventDefault(); copySelection(current.current.filter((i) => selectionIds.has(i.id))); }
+      else if (event.ctrlKey && key === 'c') {
+        if (window.getSelection()?.toString()) return;
+        event.preventDefault();
+        if (!event.repeat) copySelection(current.current.filter(item => selectionIds.has(item.id)), true);
+      }
       else if (event.ctrlKey && key === 'v' && !event.altKey && !event.shiftKey && !event.repeat) {
-        if (event.nativeBridge) paste();
-        else buildingPasteKey.current = !reference.imagePasteOnly.current;
+        if (!referenceOpen && !reference.imagePasteOnly.current) {
+          if (event.nativeBridge) paste();
+          else buildingPasteKey.current = true;
+        }
       }
       else if ((event.code==='Enter'||key==='enter')&&tool==='route'&&route.editing) {event.preventDefault();route.finish();}
       else if (key === 'delete') { event.preventDefault(); remove(); }
@@ -912,7 +984,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       if (event.code === 'KeyV' && buildingPasteKey.current) {
         buildingPasteKey.current = false;
         // CEF may omit the paste event on an empty system clipboard.
-        paste();
+        if (!referenceOpen) paste();
       }
       if (event.code === 'KeyS') {
         const item = selectShortcutItem.current;
@@ -933,7 +1005,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     const nativeKey = event => { const input = { ...event.detail, nativeBridge: true, target: document.activeElement, preventDefault() {} }; if (input.down) key(input); else release(input); };
     document.addEventListener('keydown', key, true); document.addEventListener('keyup', release, true); window.addEventListener('blur', blur); window.addEventListener('grid-editor-key', nativeKey);
     return () => { document.removeEventListener('keydown', key, true); document.removeEventListener('keyup', release, true); window.removeEventListener('blur', blur); window.removeEventListener('grid-editor-key', nativeKey); };
-  }, [active, draft, selected, locked, tool, selectHeld, undo, redo, hover, clipboard, failure, contextMenu, confirmClose, mirror, area, zoom, layers,
+  }, [active, draft, selected, locked, tool, selectHeld, undo, redo, hover, clipboard, failure, contextMenu, confirmClose, copyMatches, referenceOpen, mirror, area, zoom, layers,
     exporting, data.downloading, data.gridName, data.alwaysPowered, data.forceGravity, data.safeAtmosphere, data.apartmentProtected, decalMode, z, editLayers, expansion, data.gridX, data.gridY, data.gridWidth, data.gridHeight, pointer, route.graph, route.canUndo, route.canRedo, visuals, copying]);
   useEffect(() => {
     if (active) return;
@@ -1092,15 +1164,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
   }} onPointerDownCapture={() => act('focus')}
     onPointerMoveCapture={moveBrushDrag} onPointerUpCapture={event => endBrushDrag(event)} onPointerCancelCapture={event => endBrushDrag(event, true)}
     onClickCapture={event => { if (suppressCatalogClick.current) { event.preventDefault(); event.stopPropagation(); suppressCatalogClick.current = false; } }}
-    onPasteCapture={event => {
-      if (event.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])')) return;
-      const imageOnly = reference.imagePasteOnly.current; reference.imagePasteOnly.current = false;
-      if (reference.handlePaste(event)) buildingPasteKey.current = false;
-      else {
-        event.preventDefault();
-        if (imageOnly) setFailure({ title: 'Не удалось вставить скриншот', message: 'В буфере обмена нет изображения.' });
-      }
-    }}
+    onPasteCapture={pasteFromDevice}
     onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
     onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); reference.importFile(event.dataTransfer.files[0]); } }}
     onFocusCapture={e => act('editing', { active: !!e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=slider]') })}
@@ -1144,7 +1208,10 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
           <button disabled={locked || !selected.length || selected.length > 512 || !templateName.trim()} onClick={() =>
             startTransfer(makeTemplate(draft.filter((i) => selectionIds.has(i.id))), 'template', templateName.trim())}>Сохранить выделение</button>
         </div>}
-        <div ref={catalogView} className="GridEditor__entries" onScroll={event => setCatalogScroll(event.currentTarget.scrollTop)}>
+        <div ref={catalogView} className="GridEditor__entries" onScroll={event => {
+          catalogScrolledAt.current = performance.now();
+          setCatalogScroll(event.currentTarget.scrollTop);
+        }}>
           {category === 'templates' ? (data.templates || [])
             .filter(entry => entry.name.toLowerCase().includes(query.toLowerCase()))
             .map(entry => <div key={entry.id} className="GridEditor__entry">
@@ -1336,8 +1403,8 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
             onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value)) patchSelected({ [axis]: value }); }} /></label>)}
         <button disabled={locked || !selected.length} onClick={() => reflect()}>Отразить · M</button>
         <button disabled={locked || !selected.length} onClick={remove}>Удалить · D / Delete</button>
-        <button disabled={locked || !selected.length} onClick={() => copySelection(draft.filter((i) => selectionIds.has(i.id)))}>Копировать · Ctrl+C</button>
-        <button disabled={locked || copying || !clipboard.length} onClick={paste}>{copying ? 'Копирование компонентов…' : 'Вставить · Ctrl+V'}</button>
+        <button disabled={locked || !selected.length} onClick={() => copySelection(draft.filter(item => selectionIds.has(item.id)), true)}>Копировать · Ctrl+C</button>
+        <button disabled={locked || copying || !clipboard.length} onClick={() => paste()}>{copying ? 'Копирование компонентов…' : 'Вставить · Ctrl+V'}</button>
         </section>
         {sectionButton('grid')}
         <section className="GridEditor__panelSection" data-panel="grid" hidden={activePanel !== 'grid'}>
@@ -1443,6 +1510,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
         <div className="GridEditor__cellItems"><strong>Клетка {contextMenu.cell.x}, {contextMenu.cell.y}</strong>
           <div>{menuItems.length ? menuItems.map(item => <button key={item.id} className={menuItem?.id === item.id ? 'active' : ''} title={`${item.prototype} · ${item.kind}`} onClick={() => setContextMenu(previous => ({ ...previous, item: item.id }))}>{visual(item)?.name || item.prototype}</button>) : <small>Пустая клетка</small>}</div>
           <button disabled={locked || !menuItems.length} onClick={() => { setSelected(menuItems.map(item => item.id)); setTool('select'); setContextMenu(null); }}>Выбрать всё ({menuItems.length})</button>
+          {menuItem && <button disabled={locked || copying} onClick={() => menuAction('copyMatches')}>Копировать однотипные</button>}
         </div>
         {[['select', 'Выбрать'], ['copy', 'Копировать'], ['duplicate', menuItem ? 'Дублировать' : 'Вставить'], ['rotate', 'Повернуть'], ['delete', 'Удалить'], ['pick', 'Пипетка']].map(([action, label], index) => <button key={action} className={`GridEditor__radialAction action-${action}`} disabled={locked || (action === 'duplicate' ? !menuItem && !clipboard.length : !menuItem || action === 'rotate' && menuTargets.every(item => item.kind === 'tile'))}
           style={{ left: `calc(50% + ${Math.cos((index * 60 - 90) * Math.PI / 180) * 132}px)`, top: `calc(50% + ${Math.sin((index * 60 - 90) * Math.PI / 180) * 132}px)` }} onClick={() => menuAction(action)}>{label}</button>)}
@@ -1453,6 +1521,16 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       else if (confirmClose === true) act('close'); else if (confirmClose.deleteTemplate) { act('deleteTemplate', { id: confirmClose.deleteTemplate }); setConfirmClose(false); }
       else { act('region', confirmClose); setConfirmClose(false); }
     }}>{confirmClose.reset ? 'Сбросить правки' : confirmClose.deleteTemplate ? 'Удалить шаблон' : confirmClose === true ? 'Отказаться и закрыть' : 'Отказаться и перейти'}</button></div></div>}
+    {copyMatches && <div className="GridEditor__veil"><div role="dialog" aria-modal="true" aria-label="Копировать однотипные" className="GridEditor__copyMatches"
+      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setCopyMatches(null); } }}>
+      <strong>{visual(copyMatches)?.name || copyMatches.prototype}</strong>
+      <button disabled={locked || copying} onClick={() => copyMatching(Infinity)}>На всём гриде</button>
+      <label>Радиус в клетках <input aria-label="Радиус копирования" type="number" min="0" step="any" autoFocus
+        value={copyRadius} onChange={event => setCopyRadius(event.target.value)} /></label>
+      <button disabled={locked || copying || copyRadius === '' || !Number.isFinite(Number(copyRadius)) || Number(copyRadius) < 0}
+        onClick={() => copyMatching(Number(copyRadius))}>В радиусе</button>
+      <button onClick={() => setCopyMatches(null)}>Отмена</button>
+    </div></div>}
     {failure && <div className="GridEditor__veil GridEditor__failure"><div role="alertdialog" aria-modal="true" aria-label="Ошибка редактора grid"><strong>{failure.title}</strong><p>{failure.message}</p>{!!issues.length && <button onClick={() => showIssue(issues[0])}>Показать ошибку на карте</button>}<button className="primary" autoFocus onClick={() => setFailure(null)}>Понятно</button></div></div>}
   </div>;
 };

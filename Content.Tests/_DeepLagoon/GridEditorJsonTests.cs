@@ -11,6 +11,21 @@ namespace Content.Tests._DeepLagoon;
 [TestFixture]
 public sealed class GridEditorJsonTests
 {
+    [Test]
+    public void ClipboardTextIncludesPortableNativeState()
+    {
+        var item = new GridEditorItem { Id = "e:42", Kind = "entity", Prototype = "ChairWood", X = -1.5f,
+            Y = 4.5f, Rotation = 90, Anchored = true, EntityData = "root: 42\nname: \"Стул\"", EntityGroup = "frozen" };
+        const string header = "DeepLagoon GridEditor 1\n";
+        var text = GridEditorJson.ClipboardText(new[] { item });
+        Assert.That(text, Does.StartWith(header));
+        using var parsed = JsonDocument.Parse(text[header.Length..]);
+        var copied = parsed.RootElement[0];
+        Assert.That(copied.GetProperty("x").GetSingle(), Is.EqualTo(item.X));
+        Assert.That(copied.GetProperty("entityData").GetString(), Is.EqualTo(item.EntityData));
+        Assert.That(copied.GetProperty("entityGroup").GetString(), Is.EqualTo(item.EntityGroup));
+    }
+
     [TestCase(0)]
     [TestCase(0x305)]
     public void StreamingItemsMatchExistingEncodingIncludingEscapesAndNonFiniteNumbers(int gasPorts)

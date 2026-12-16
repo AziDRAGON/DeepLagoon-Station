@@ -2,13 +2,34 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { spriteLayers } from '../packages/tgui/interfaces/gridEditorSprites.mjs';
-import { gridEditorTransfer } from '../packages/tgui/interfaces/gridEditorTransfer.mjs';
+import { gridEditorTransfer, readGridClipboard } from '../packages/tgui/interfaces/gridEditorTransfer.mjs';
 import assert from 'node:assert/strict';
-import { editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, overlayLocalEdits, rebaseExpansion, resizeExpansion, previewPatch, peerPreview, stamp, copyItems, validateDraft, changeCount, makeTemplate, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, itemsInRect, expansionCount, expansionRects, ensureWallFloors, cellRectangle, eraseRectangle, moveSelection, replaceConflicts, mirrorChanges, reflectedItem, reflectSelection } from '../packages/tgui/interfaces/gridEditorModel.mjs';
+import { editableItem, scopeDecalChanges, decalTemplate, collaborativeDraft, discardSuperseded, cellsBetween, trackLocalEdits, overlayLocalEdits, rebaseExpansion, resizeExpansion, previewPatch, peerPreview, stamp, copyItems, validateDraft, changeCount, makeTemplate, projectTemplate, insertTemplate, makePatch, itemsAtPoint, editorKey, indexItems, nearbyItems, itemsInRect, expansionCount, expansionRects, ensureWallFloors, cellRectangle, eraseRectangle, moveSelection, replaceConflicts, mirrorChanges, reflectedItem, reflectSelection, matchingItems } from '../packages/tgui/interfaces/gridEditorModel.mjs';
 const options = { rotation: 90, color: '#ffffff', z: 0, cleanable: false, replace: true, isWall: (id) => id === 'Wall' };
 let id = 0;
 const nextId = () => `new_${id++}`;
 const area = { x: -4, y: -4, width: 16, height: 16 };
+
+test('portable clipboard retains native entity data and rejects invalid fragments', () => {
+  const header = 'DeepLagoon GridEditor 1\r\n';
+  const item = { id: 'e:1', kind: 'entity', prototype: 'Chair', x: -2.5, y: 1.5, rotation: 90,
+    anchored: true, entityData: 'root: 1\nname: "Стул"', entityGroup: 'captured' };
+  assert.deepEqual(readGridClipboard(header + JSON.stringify([item])), [item]);
+  assert.equal(readGridClipboard('обычный текст'), null);
+  assert.throws(() => readGridClipboard(header + '{'), /повреждённый фрагмент/);
+  assert.throws(() => readGridClipboard(header + JSON.stringify([item, item])));
+  assert.throws(() => readGridClipboard(header + JSON.stringify([{ ...item, color: {} }])));
+});
+
+test('mass copy uses the same kind and prototype within a circular radius and current decal layer', () => {
+  const source = { id: 'd:1', kind: 'decal', prototype: 'Arrow', x: -2, y: 1, z: 2 };
+  const items = [source, { ...source, id: 'd:edge', x: 1, y: 5 }, { ...source, id: 'd:outside', x: 2, y: 5 },
+    { ...source, id: 'd:other-layer', z: 3 }, { ...source, id: 'd:other-prototype', prototype: 'Line' },
+    { ...source, id: 'e:1', kind: 'entity' }];
+  const activeLayer = item => item.z === source.z;
+  assert.deepEqual(matchingItems(items, source, 5, activeLayer).map(item => item.id), ['d:1', 'd:edge']);
+  assert.deepEqual(matchingItems(items, source, Infinity, activeLayer).map(item => item.id), ['d:1', 'd:edge', 'd:outside']);
+});
 
 test('copying a native scene preserves authored overlapping structures while replacing older occupancy', () => {
   const old={id:'old',kind:'entity',prototype:'WallSolid',x:.5,y:.5};
