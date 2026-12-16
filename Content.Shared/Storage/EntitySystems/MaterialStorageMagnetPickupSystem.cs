@@ -23,17 +23,18 @@ public sealed partial class MaterialStorageMagnetPickupSystem : EntitySystem
     // Adapted from Lua-Frontier/Monolith-DS@a185868c2.
     [Dependency] private INetManager _net = default!;
     [Dependency] private IRobustRandom _random = default!;
-    [Dependency] private SharedTransformSystem _transform = default!;
 
     private static readonly TimeSpan ScanDelay = TimeSpan.FromSeconds(1);
     private const int MaxEntitiesToInsert = 15; // Mono
 
-    private readonly HashSet<Entity<MaterialComponent>> _nearby = new();
+    private readonly HashSet<EntityUid> _nearby = new();
+    private EntityQuery<MaterialComponent> _materialQuery;
     private EntityQuery<PhysicsComponent> _physicsQuery;
 
     public override void Initialize()
     {
         base.Initialize();
+        _materialQuery = GetEntityQuery<MaterialComponent>();
         _physicsQuery = GetEntityQuery<PhysicsComponent>();
         SubscribeLocalEvent<MaterialStorageMagnetPickupComponent, MapInitEvent>(OnMagnetMapInit);
         SubscribeLocalEvent<MaterialStorageMagnetPickupComponent, ExaminedEvent>(OnExamined);  // Frontier
@@ -128,13 +129,14 @@ public sealed partial class MaterialStorageMagnetPickupSystem : EntitySystem
             var count = 0; // Mono
 
             _nearby.Clear();
-            _lookup.GetEntitiesInRange(_transform.GetMapCoordinates(uid, xform), comp.Range, _nearby, LookupFlags.Dynamic | LookupFlags.Sundries);
-            foreach (var (near, material) in _nearby)
+            // Typed lookups can reject overlapping fixtures by their center when few materials exist.
+            _lookup.GetEntitiesInRange(uid, comp.Range, _nearby, LookupFlags.Dynamic | LookupFlags.Sundries);
+            foreach (var near in _nearby)
             {
                 if (count >= MaxEntitiesToInsert) // Mono
                     break;
 
-                if (near == uid || near == parentUid)
+                if (near == parentUid || !_materialQuery.TryGetComponent(near, out var material))
                     continue;
 
                 if (!_physicsQuery.TryGetComponent(near, out var physics) || physics.BodyStatus != BodyStatus.OnGround)
