@@ -1,12 +1,14 @@
 using System.Linq;
 using Content.Server.Database;
 using Content.Server._DeepLagoon.CrashRecovery;
+using Content.Shared._Mono.Traits.Physical;
+using Content.Shared._Shitmed.Body.Part;
 using Content.Shared.Body.Part;
 using Content.Shared.Body.Systems;
 using Content.Shared.Humanoid;
-using Content.Shared._Shitmed.Body.Part;
-using Content.Shared.Storage;
+using Content.Shared.Humanoid.Markings;
 using Content.Shared.Instruments;
+using Content.Shared.Storage;
 using Robust.Client.GameObjects;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
@@ -34,6 +36,7 @@ public sealed class CrashRecoveryLongRoundTests
     [Test]
     public async Task RecoveredLimbLayersSurviveReconnect()
     {
+        const string footMarking = "GauzeLowerLegLeft";
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, InLobby = true });
         var map = await pair.CreateTestMap();
         var scope = "test" + Guid.NewGuid().ToString("N");
@@ -73,6 +76,8 @@ public sealed class CrashRecoveryLongRoundTests
                 var client = pair.Client.EntMan;
                 var uid = client.GetEntity(net);
                 var appearance = client.GetComponent<HumanoidAppearanceComponent>(uid);
+                Assert.That(appearance.MarkingSet.Markings[MarkingCategories.Feet]
+                    .Count(marking => marking.MarkingId == footMarking), Is.EqualTo(1), stage);
                 var sprite = client.GetComponent<SpriteComponent>(uid);
                 var ids = layers.Select(layer => appearance.BaseLayers[layer].ID).ToArray();
                 if (originalLayers.Length == 0)
@@ -94,7 +99,8 @@ public sealed class CrashRecoveryLongRoundTests
             pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), observer);
             var mob = Body();
             Replace(mob, em.SpawnEntity("JawsOfLifeLeftArm", map.GridCoords));
-            Replace(mob, em.SpawnEntity("SpeedLeftLeg", map.GridCoords));
+            em.System<SharedHumanoidAppearanceSystem>().AddMarking(mob, footMarking, forced: true);
+            em.EnsureComponent<BionicLegsComponent>(mob);
             recovery.RegisterBody(mob, user, 1);
         });
         await Check("Before save");

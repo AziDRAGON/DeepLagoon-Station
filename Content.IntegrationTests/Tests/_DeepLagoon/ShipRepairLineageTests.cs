@@ -28,20 +28,22 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed partial class ShipRepairLineageTests : InteractionTest
 {
-    [TestCase("WeaponTurretLeviathan", false, false)]
-    [TestCase("WeaponTurretThanatos", false, false)]
-    [TestCase("WeaponTurretLeviathan", true, false)]
-    [TestCase("WeaponTurretLeviathan", true, true)]
-    public async Task ToolRestoresMountLinkInEitherOrder(string prototype, bool mountFirst, bool overlap)
+    [TestCase("WeaponTurretLeviathan", false, false, false)]
+    [TestCase("WeaponTurretThanatos", false, false, false)]
+    [TestCase("WeaponTurretLeviathan", true, false, false)]
+    [TestCase("WeaponTurretLeviathan", true, true, false)]
+    [TestCase("WeaponTurretLeviathan", false, false, true)]
+    public async Task ToolRestoresMountLinkInEitherOrder(string prototype, bool mountFirst, bool overlap, bool returnOriginals)
     {
         const string mountPrototype = "HardpointBallisticSuperheavy";
         var coords = new EntityCoordinates(MapData.Grid, new Vector2(1.5f, .5f));
+        EntityUid originalMount = default, originalEquipment = default;
         await Server.WaitAssertion(() =>
         {
             MapMan.SetTile(MapData.Grid, new Vector2i(1, 0), new Tile(TileMan[Plating].TileId));
-            var mount = SEntMan.SpawnEntity(mountPrototype, coords);
-            var equipment = SEntMan.SpawnEntity(prototype, coords);
-            Assert.That(SEntMan.GetComponent<HardpointComponent>(mount).anchoring, Is.EqualTo(equipment));
+            originalMount = SEntMan.SpawnEntity(mountPrototype, coords);
+            originalEquipment = SEntMan.SpawnEntity(prototype, coords);
+            Assert.That(SEntMan.GetComponent<HardpointComponent>(originalMount).anchoring, Is.EqualTo(originalEquipment));
             SEntMan.System<ShipRepairSystem>().GenerateRepairData(MapData.Grid);
 
             // Blueprint enumeration order is independent of the order the pair was installed.
@@ -50,8 +52,13 @@ public sealed partial class ShipRepairLineageTests : InteractionTest
             var first = Specification(MapData.Grid, mountFirst ? mountPrototype : prototype);
             chunk.Entities = chunk.Entities.OrderByDescending(pair => pair.Value == first)
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
-            SEntMan.DeleteEntity(equipment);
-            SEntMan.DeleteEntity(mount);
+            if (returnOriginals)
+                MoveMountedEquipmentToFragment(originalMount, originalEquipment);
+            else
+            {
+                SEntMan.DeleteEntity(originalEquipment);
+                SEntMan.DeleteEntity(originalMount);
+            }
         });
 
         var tool = await PlaceInHands("ShipRepairDevice");
@@ -76,8 +83,43 @@ public sealed partial class ShipRepairLineageTests : InteractionTest
         {
             var mount = Children(MapData.Grid).Single(uid => SEntMan.HasComponent<HardpointComponent>(uid));
             var equipment = Children(MapData.Grid).Single(uid => SEntMan.HasComponent<HardpointAnchorableOnlyComponent>(uid));
+            if (returnOriginals)
+            {
+                Assert.That(mount, Is.EqualTo(originalMount));
+                Assert.That(equipment, Is.EqualTo(originalEquipment));
+            }
             Assert.That(SEntMan.GetComponent<HardpointComponent>(mount).anchoring, Is.EqualTo(equipment));
             Assert.That(SEntMan.GetComponent<HardpointAnchorableOnlyComponent>(equipment).anchoredTo, Is.EqualTo(mount));
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ShipyardLinksReturnedEquipmentWhenMountRepairCommits(bool rebuildMount)
+    {
+        const string mountPrototype = "HardpointBallisticSuperheavy";
+        const string weaponPrototype = "WeaponTurretLeviathan";
+        await Server.WaitAssertion(() =>
+        {
+            var repairs = SEntMan.System<ShipRepairSystem>();
+            var mount = SEntMan.SpawnEntity(mountPrototype, MapData.GridCoords);
+            var equipment = SEntMan.SpawnEntity(weaponPrototype, MapData.GridCoords);
+            repairs.GenerateRepairData(MapData.Grid);
+            MoveMountedEquipmentToFragment(mount, equipment);
+
+            using var batch = SEntMan.System<ShipRepairLineageSystem>().BeginBatch();
+            var equipmentPart = repairs.GetShipyardRepairs(MapData.Grid).Single(part => part.Prototype == weaponPrototype);
+            Assert.That(repairs.ApplyShipyardRepair(MapData.Grid, equipmentPart), Is.EqualTo(equipment));
+            if (rebuildMount)
+                SEntMan.DeleteEntity(mount);
+            var mountPart = repairs.GetShipyardRepairs(MapData.Grid).Single(part => part.Prototype == mountPrototype);
+            var repairedMount = repairs.ApplyShipyardRepair(MapData.Grid, mountPart)!.Value;
+            var weapon = SEntMan.GetComponent<HardpointAnchorableOnlyComponent>(equipment);
+            var hardpoint = SEntMan.GetComponent<HardpointComponent>(repairedMount);
+            Assert.That(weapon.anchoredTo, Is.Null, "A repair that can still roll back must defer the link.");
+            batch.Commit();
+            Assert.That(weapon.anchoredTo, Is.EqualTo(repairedMount));
+            Assert.That(hardpoint.anchoring, Is.EqualTo(equipment));
         });
     }
 
@@ -399,6 +441,20 @@ public sealed partial class ShipRepairLineageTests : InteractionTest
         Transform.SetLocalPosition(grid, new Vector2(x, 0));
         maps.SetTile(grid, Vector2i.Zero, new Tile(TileMan[Plating].TileId));
         return grid.Owner;
+    }
+
+    private void MoveMountedEquipmentToFragment(EntityUid mount, EntityUid equipment)
+    {
+        var fragment = NewGrid(20);
+        SEntMan.EnsureComponent<ShipRepairFragmentComponent>(fragment).SourceGrids.Add(SEntMan.GetNetEntity(MapData.Grid));
+        Transform.Unanchor(equipment);
+        foreach (var entity in new[] { mount, equipment })
+        {
+            Transform.Unanchor(entity);
+            Transform.SetCoordinates(entity, new EntityCoordinates(fragment, new Vector2(.5f)));
+            Assert.That(Transform.AnchorEntity(entity), Is.True);
+        }
+        Assert.That(SEntMan.GetComponent<HardpointComponent>(mount).anchoring, Is.EqualTo(equipment));
     }
 
     private IEnumerable<EntityUid> Children(EntityUid grid)
