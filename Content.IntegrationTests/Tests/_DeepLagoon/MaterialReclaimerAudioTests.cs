@@ -3,11 +3,13 @@ using Content.Server.Materials;
 using Content.Server.Power.Components;
 using Content.Server.Storage.Components;
 using Content.Shared.Audio;
+using Content.Shared.CCVar;
 using Content.Shared.Foldable;
 using Content.Shared.Materials;
 using Content.Shared.Power;
 using Content.Shared.Storage.EntitySystems;
 using Robust.Shared.Audio.Components;
+using Robust.Shared.Configuration;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Timing;
 
@@ -120,6 +122,60 @@ public sealed class MaterialReclaimerAudioTests
         });
         await pair.RunTicksSync(10);
         await pair.Client.WaitAssertion(() => CheckClient(false));
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task SimultaneousProcessingRespectsTheClientLimitForOneSound()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        var map = await pair.CreateTestMap();
+        var server = pair.Server.EntMan;
+        var client = pair.Client.EntMan;
+        var machines = new EntityUid[7];
+        var netMachines = new NetEntity[machines.Length];
+        await pair.Client.WaitAssertion(() =>
+            pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.MaxAmbientSources, 16));
+        await pair.Server.WaitAssertion(() =>
+        {
+            var session = pair.Server.PlayerMan.Sessions.Single();
+            pair.Server.PlayerMan.SetAttachedEntity(session, server.SpawnEntity("MobHuman", map.GridCoords));
+            pair.Server.PlayerMan.JoinGame(session);
+
+            for (var i = 0; i < machines.Length; i++)
+            {
+                var machine = server.SpawnEntity("MaterialReclaimer", map.GridCoords);
+                server.GetComponent<ApcPowerReceiverComponent>(machine).NeedsPower = false;
+                server.GetComponent<MaterialReclaimerMagnetPickupComponent>(machine).MagnetEnabled = false;
+                machines[i] = machine;
+                netMachines[i] = server.GetNetEntity(machine);
+            }
+        });
+        await pair.RunSeconds(1);
+
+        await pair.Server.WaitAssertion(() =>
+        {
+            var reclaimer = server.System<MaterialReclaimerSystem>();
+            foreach (var machine in machines)
+            {
+                var item = server.SpawnEntity("Screwdriver", map.GridCoords);
+                Assert.That(reclaimer.TryStartProcessItem(machine, item, predictSound: false), Is.True);
+            }
+        });
+        await pair.RunTicksSync(10);
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            var ambient = client.System<Content.Client.Audio.AmbientSoundSystem>();
+            var active = netMachines.Count(netMachine =>
+            {
+                var machine = client.GetEntity(netMachine);
+                var source = client.GetComponent<AmbientSoundComponent>(machine);
+                Assert.That(source.Enabled, Is.True);
+                return ambient.IsActive((machine, source));
+            });
+            Assert.That(active, Is.EqualTo(6));
+        });
         await pair.CleanReturnAsync();
     }
 
