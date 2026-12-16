@@ -332,6 +332,9 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
     "Robust.Shared/Physics/Systems/SharedPhysicsSystem.ContactDiagnostics.cs",
     "Tools/PhysicsProfileRunner/PhysicsProfileRunner.csproj",
     "Tools/PhysicsProfileRunner/Program.cs",
+    # b7aefefcb pages grids server-side using the existing full and delta component states.
+    "Robust.Server/GameStates/PvsSystem.GridBudget.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsGridBudgetTest.cs",
 })
 
 # Explicit local development only; never accepted as release metadata.
