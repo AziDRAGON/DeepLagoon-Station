@@ -72,7 +72,7 @@ public sealed partial class MechGunSystem : EntitySystem
             provider ??= CompOrNull<HitscanBatteryAmmoProviderComponent>(uid);
             if (provider != null)
             {
-                if (mech.Energy < _mech.ShotCost(mech, upgrades, provider.FireCost))
+                if (mech.Energy < upgrades.ShotCost(mech, provider.FireCost))
                     args.Cancelled = true;
                 return;
             }

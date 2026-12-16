@@ -30,7 +30,9 @@ public sealed partial class MechChargerSystem : EntitySystem
     [Dependency] private SharedTransformSystem _transform = default!;
 
     private readonly HashSet<Entity<MechComponent>> _nearby = new();
-    private readonly HashSet<EntityUid> _charged = new();
+    private readonly HashSet<EntityUid> _chargeClaims = new();
+    private readonly List<(EntityUid Uid, MechChargerComponent Charger, ApcPowerReceiverComponent Power)>
+        _idleStations = new();
     private readonly HashSet<EntityUid> _repaired = new();
     private readonly List<Entity<DamageableComponent>> _repairCandidates = new();
     private readonly List<Entity<DamageableComponent>> _damaged = new();
@@ -39,7 +41,7 @@ public sealed partial class MechChargerSystem : EntitySystem
         int Start, int End, bool Underfunded)> _repairRequests = new();
     private float _elapsed;
 
-    private readonly record struct ChargingTarget(EntityUid Mech, EntityUid Cell, BatteryComponent Battery, float Missing);
+    private readonly record struct ChargingTarget(EntityUid Cell, BatteryComponent Battery, float Missing);
 
     public override void Initialize()
     {
@@ -144,16 +146,26 @@ public sealed partial class MechChargerSystem : EntitySystem
             return;
 
         _elapsed %= Interval;
-        _charged.Clear();
+        _chargeClaims.Clear();
         _repaired.Clear();
         var query = EntityQueryEnumerator<MechChargerComponent, ApcPowerReceiverComponent>();
         while (query.MoveNext(out var uid, out var charger, out var power))
         {
-            if (CanOperate(uid, charger, power))
-                ChargeNearby(uid, charger, power);
-            else
+            if (!CanOperate(uid, charger, power))
                 SetInactive(uid, charger, power);
+            else if (power.NeedsPower && power.PowerReceived <= charger.IdlePower)
+                _idleStations.Add((uid, charger, power));
+            else
+                ChargeNearby(uid, charger, power);
         }
+
+        // Let already powered stations use their allocation before idle neighbors request the same cell.
+        foreach (var (uid, charger, power) in _idleStations)
+        {
+            if (!TerminatingOrDeleted(uid) && CanOperate(uid, charger, power))
+                ChargeNearby(uid, charger, power);
+        }
+        _idleStations.Clear();
 
         // Publish every station's charging demand before reserving optional power.
         // GetNetworkSparePower includes the requests already admitted on the same APC.
@@ -178,7 +190,7 @@ public sealed partial class MechChargerSystem : EntitySystem
         }
         _repairCandidates.Clear();
         _repairRequests.Clear();
-        _charged.Clear();
+        _chargeClaims.Clear();
         _repaired.Clear();
     }
 
@@ -214,7 +226,7 @@ public sealed partial class MechChargerSystem : EntitySystem
 
             var cell = component.BatterySlot.ContainedEntity;
             var battery = CompOrNull<BatteryComponent>(cell);
-            var charging = !_charged.Contains(mech) && cell is { } id && battery != null &&
+            var charging = !_chargeClaims.Contains(mech) && cell is { } id && battery != null &&
                 battery.CurrentCharge < battery.MaxCharge && _battery.CanRecharge(id);
             if (!repair && !charging)
                 continue;
@@ -234,7 +246,9 @@ public sealed partial class MechChargerSystem : EntitySystem
                 continue;
 
             var missing = battery.MaxCharge - battery.CurrentCharge;
-            _targets.Add(new(mech, batteryId, battery, missing));
+            // Claim when requesting power, even during the first interval before delivery.
+            _chargeClaims.Add(mech);
+            _targets.Add(new(batteryId, battery, missing));
             demand += missing;
         }
         _nearby.Clear();
@@ -258,7 +272,6 @@ public sealed partial class MechChargerSystem : EntitySystem
             if (!_battery.TrySetCharge(target.Cell, target.Battery.CurrentCharge + amount, target.Battery))
                 continue;
 
-            _charged.Add(target.Mech);
             remaining -= amount;
             charger.ChargingCount++;
         }

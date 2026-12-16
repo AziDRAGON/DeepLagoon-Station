@@ -193,7 +193,7 @@
   tier: 2
   cost: 40000
   allowRecipeDisks: false
-  position: 3, 10
+  position: 3, 9
   technologyPrerequisites:
   - Broadsword
   recipeUnlocks:
@@ -221,6 +221,6 @@
   tier: 4
   cost: 30000
   allowRecipeDisks: false
-  position: 4, 10
+  position: 4, 9
   technologyPrerequisites: [MechChargingStations]
   recipeUnlocks: [MechRepairBoard]

@@ -26,7 +26,8 @@ public sealed partial class MechMenu : FancyWindow
     public event Action<EntityUid>? OnRemoveButtonPressed;
     public event Action<EntityUid>? OnSelectButtonPressed;
     public event Action<EntityUid>? OnEquipmentRemoved;
-    public event Action? OnShieldToggle;
+    private bool _requestedShieldState;
+    public event Action<bool>? OnShieldSet;
 
     public MechMenu()
     {
@@ -35,7 +36,7 @@ public sealed partial class MechMenu : FancyWindow
         HullBar.ForegroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#336456"));
         ChargeBar.ForegroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#385C7B"));
         ShieldBar.ForegroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#435A93"));
-        ShieldToggle.OnPressed += _ => OnShieldToggle?.Invoke();
+        ShieldToggle.OnPressed += _ => OnShieldSet?.Invoke(_requestedShieldState);
 
         CollapseButton.OnPressed += _ =>
         {
@@ -86,6 +87,7 @@ public sealed partial class MechMenu : FancyWindow
         if (!ShieldRow.Visible)
             return;
 
+        _requestedShieldState = !upgrades.Enabled;
         ShieldToggle.Text = Loc.GetString(upgrades.Enabled ? "mech-shield-disable" : "mech-shield-enable");
         ShieldBar.Value = upgrades.Shield / (float)Math.Max(1, upgrades.Maximum);
         ShieldInfo.Text = Loc.GetString("mech-shield-display", ("hp", upgrades.Shield), ("max", upgrades.Maximum),

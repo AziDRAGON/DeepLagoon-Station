@@ -1,4 +1,5 @@
 using Content.Shared.Examine;
+using Content.Shared.Mech.Components;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.GameStates;
@@ -110,6 +111,20 @@ public abstract partial class SharedGunSystem
 
     private void OnBatteryAmmoCount(EntityUid uid, BatteryAmmoProviderComponent component, ref GetAmmoCountEvent args)
     {
+        // EquipmentOwner is server-only. The equipment container is synchronized on both sides.
+        var owner = Transform(uid).ParentUid;
+        if (TryComp<MechUpgradesComponent>(owner, out var upgrades) &&
+            TryComp<MechComponent>(owner, out var mech) && mech.EquipmentContainer.Contains(uid))
+        {
+            var cost = upgrades.ShotCost(mech, component.FireCost).Value;
+            if (cost > 0)
+            {
+                args.Count = mech.Energy.Value / cost;
+                args.Capacity = mech.MaxEnergy.Value / cost;
+                return;
+            }
+        }
+
         args.Count = component.Shots;
         args.Capacity = component.Capacity;
     }

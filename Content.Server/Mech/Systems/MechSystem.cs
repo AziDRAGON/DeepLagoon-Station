@@ -401,9 +401,6 @@ public sealed partial class MechSystem : SharedMechSystem
         _actionBlocker.UpdateCanMove(uid);
     }
 
-    public FixedPoint2 ShotCost(MechComponent mech, MechUpgradesComponent upgrades, float cost) =>
-        (FixedPoint2)(cost * 0.95f * mech.WeaponEnergyUseMultiplier * upgrades.WeaponFactor);
-
     public override bool TryChangeEnergy(EntityUid uid, FixedPoint2 delta, MechComponent? component = null)
     {
         if (!Resolve(uid, ref component))

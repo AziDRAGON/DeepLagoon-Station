@@ -35,7 +35,7 @@ public sealed class MechShieldSystem : EntitySystem
                 Refresh((uid, comp));
         });
         SubscribeLocalEvent<MechUpgradesComponent, EntRemovedFromContainerMessage>(OnRemoved);
-        SubscribeLocalEvent<MechUpgradesComponent, MechShieldToggleMessage>(OnToggle);
+        SubscribeLocalEvent<MechUpgradesComponent, MechShieldSetMessage>(OnSetShield);
         SubscribeLocalEvent<MechUpgradesComponent, BeforeDamageChangedEvent>(OnDamage);
     }
 
@@ -77,14 +77,15 @@ public sealed class MechShieldSystem : EntitySystem
             Publish((uid, comp), gen, Off);
     }
 
-    private void OnToggle(EntityUid uid, MechUpgradesComponent comp, MechShieldToggleMessage msg)
+    private void OnSetShield(EntityUid uid, MechUpgradesComponent comp, MechShieldSetMessage msg)
     {
         var mech = Comp<MechComponent>(uid);
         if (!Equals(msg.UiKey, MechUiKey.Key) || mech.Broken ||
-            mech.PilotSlot.ContainedEntity != msg.Actor || !Generator(uid, out var gen))
+            mech.PilotSlot.ContainedEntity != msg.Actor || comp.Enabled == msg.Enabled ||
+            !Generator(uid, out var gen))
             return;
 
-        if (comp.Enabled)
+        if (!msg.Enabled)
             Publish((uid, comp), gen, Off);
         else if (PayUpkeep((uid, comp), mech, gen))
             Publish((uid, comp), gen, gen.Collapsed ? Broken : Active,

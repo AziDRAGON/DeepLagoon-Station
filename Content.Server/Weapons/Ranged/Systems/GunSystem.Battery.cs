@@ -29,7 +29,7 @@ public sealed partial class GunSystem
         if (!TryComp<MechComponent>(owner, out var mech) || !mech.EquipmentContainer.Contains(uid))
             return 0;
 
-        var cost = _mechPower.ShotCost(mech, upgrades, component.FireCost);
+        var cost = upgrades.ShotCost(mech, component.FireCost);
         shots = Math.Min(shots, component.Capacity);
         var paid = 0;
         while (paid < shots && _mechPower.TryChangeEnergy(owner, -cost, mech))

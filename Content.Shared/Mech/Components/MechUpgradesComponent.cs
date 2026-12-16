@@ -1,3 +1,4 @@
+using Content.Shared.FixedPoint;
 using Robust.Shared.GameStates;
 using Robust.Shared.Serialization;
 
@@ -27,6 +28,9 @@ public sealed partial class MechUpgradesComponent : Component
     public float ShieldUpkeepFactor => ShieldUpkeepFactors[TierIndex];
     public float ShieldFactor => ShieldFactors[TierIndex];
 
+    public FixedPoint2 ShotCost(MechComponent mech, float cost) =>
+        (FixedPoint2)(cost * 0.95f * mech.WeaponEnergyUseMultiplier * WeaponFactor);
+
     public static int GetTier(int rating) => rating switch
     {
         <= 1 => 1,
@@ -49,4 +53,7 @@ public enum MechShieldEffect : byte
 }
 
 [Serializable, NetSerializable]
-public sealed class MechShieldToggleMessage : BoundUserInterfaceMessage;
+public sealed class MechShieldSetMessage(bool enabled) : BoundUserInterfaceMessage
+{
+    public readonly bool Enabled = enabled;
+}

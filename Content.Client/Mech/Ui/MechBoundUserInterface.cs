@@ -25,7 +25,7 @@ public sealed class MechBoundUserInterface : BoundUserInterface
 
         _menu = this.CreateWindowCenteredLeft<MechMenu>();
         _menu.SetEntity(Owner, CreateEquipmentFragment);
-        _menu.OnShieldToggle += () => SendMessage(new MechShieldToggleMessage());
+        _menu.OnShieldSet += enabled => SendMessage(new MechShieldSetMessage(enabled));
         _menu.OnEquipmentRemoved += uid => _fragments.Remove(uid);
 
         _menu.OnRemoveButtonPressed += uid =>

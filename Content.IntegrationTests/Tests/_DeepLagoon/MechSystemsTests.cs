@@ -26,6 +26,7 @@ using Content.Shared.Research.Components;
 using Content.Shared.Research.Prototypes;
 using Content.Shared.Shuttles.BUIStates;
 using Content.Shared.Weapons.Ranged.Components;
+using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.GameObjects;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
@@ -303,28 +304,84 @@ public sealed class MechSystemsTests
             power.SetCharge(chassis.BatterySlot.ContainedEntity!.Value, 100);
             power.SetCharge(gun, 0);
             var battery = em.GetComponent<BatteryComponent>(gun);
+            int Projectiles() => em.EntityQuery<ProjectileComponent>().Count(p => p.Weapon == gun);
+            Assert.That(Projectiles(), Is.Zero);
+            Assert.That(Ammo(em, gun).Count, Is.EqualTo(1));
             var guns = em.System<GunSystem>();
             var weapon = em.GetComponent<GunComponent>(gun);
             weapon.NextFire = pair.Server.ResolveDependency<IGameTiming>().CurTime + TimeSpan.FromSeconds(1);
             guns.AttemptShoot(mech, gun, weapon, target);
+            Assert.That(Projectiles(), Is.Zero);
             Assert.That(chassis.Energy.Float(), Is.EqualTo(100));
             Assert.That(battery.CurrentCharge, Is.Zero);
             weapon.NextFire = TimeSpan.Zero;
             guns.AttemptShoot(mech, gun, weapon, target);
+            Assert.That(Projectiles(), Is.EqualTo(1));
+            Assert.That(Ammo(em, gun).Count, Is.Zero);
             Assert.That(chassis.Energy.Float(), Is.EqualTo(20.2f).Within(0.02f));
             Assert.That(battery.CurrentCharge, Is.Zero);
 
             em.System<MechSystem>().RemoveEquipment(mech, gun);
+            Assert.That(Projectiles(), Is.EqualTo(1));
+            Assert.That(Ammo(em, gun).Count, Is.Zero);
             var other = em.SpawnEntity("AFInterceptorM", origin);
             PrepareMech(em, other, em.SpawnEntity("MobHuman", origin), gun, origin);
             var s3 = em.GetComponent<MechComponent>(other);
             Assert.That(s3.EquipmentContainer.Contains(gun), Is.True);
             power.SetCharge(s3.BatterySlot.ContainedEntity!.Value, 0);
+            Assert.That(Projectiles(), Is.EqualTo(1));
+            Assert.That(Ammo(em, gun).Count, Is.Zero);
             weapon.NextFire = TimeSpan.Zero;
             guns.AttemptShoot(other, gun, weapon, target);
-            Assert.That(em.EntityQuery<ProjectileComponent>().Count(p => p.Weapon == gun), Is.EqualTo(1));
+            Assert.That(Projectiles(), Is.EqualTo(1));
+            Assert.That(battery.CurrentCharge, Is.Zero);
         });
         await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task S4ClientAmmoTracksExternalPowerAndCapacitor()
+    {
+        await using var pair = await PoolManager.GetServerClient(
+            new PoolSettings { Destructive = true, Connected = true });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        var client = pair.Client.EntMan;
+        EntityUid mech = default;
+        NetEntity netGun = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            mech = em.SpawnEntity("AFFlail", map.GridCoords);
+            var pilot = em.SpawnEntity("MobHuman", map.GridCoords);
+            pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), pilot);
+            var gun = em.SpawnEntity("MediumMechDMR", map.GridCoords);
+            var system = em.System<MechSystem>();
+            var cell = em.SpawnEntity("PowerCellHigh", map.GridCoords);
+            system.InsertBattery(mech, cell);
+            Assert.That(system.TryInsert(mech, pilot), Is.True);
+            system.InsertEquipment(mech, gun);
+            em.System<BatterySystem>().SetCharge(gun, 0);
+            em.System<BatterySystem>().SetCharge(cell, 100);
+            netGun = em.GetNetEntity(gun);
+        });
+        await pair.RunTicksSync(30);
+        await pair.Client.WaitAssertion(() => Assert.That(Ammo(client, client.GetEntity(netGun)).Count, Is.EqualTo(1)));
+        await pair.Server.WaitAssertion(() =>
+        {
+            var cap = em.SpawnEntity("QuadraticCapacitorStockPart", map.GridCoords);
+            Assert.That(em.System<ItemSlotsSystem>().TryInsert(mech,
+                MechUpgradesComponent.CapacitorSlot, cap, null), Is.True);
+        });
+        await pair.RunTicksSync(30);
+        await pair.Client.WaitAssertion(() => Assert.That(Ammo(client, client.GetEntity(netGun)).Count, Is.EqualTo(2)));
+        await pair.CleanReturnAsync();
+    }
+
+    private static GetAmmoCountEvent Ammo(IEntityManager em, EntityUid gun)
+    {
+        var ammo = new GetAmmoCountEvent();
+        em.EventBus.RaiseLocalEvent(gun, ref ammo);
+        return ammo;
     }
 
     [Test]
@@ -367,16 +424,21 @@ public sealed class MechSystemsTests
                 var power = entities.System<BatterySystem>();
                 var target = launch.Offset(new Vector2(500, 0));
                 power.SetCharge(battery, cost - 1);
+                Assert.That(Ammo(entities, weapon).Count, Is.Zero, name);
                 var gun = entities.GetComponent<GunComponent>(weapon);
                 var next = gun.NextFire;
                 entities.System<GunSystem>().AttemptShoot(mech, weapon, gun, target);
                 Assert.That(gun.NextFire, Is.EqualTo(next));
                 Assert.That(chassis.Energy.Float(), Is.EqualTo(cost - 1).Within(0.02));
+                power.SetCharge(battery, cost * 3 + 1);
+                Assert.That(Ammo(entities, weapon).Count, Is.EqualTo(3), name);
                 power.SetCharge(battery, cost + 1);
+                Assert.That(Ammo(entities, weapon).Count, Is.EqualTo(1), name);
                 FireFromRadar(entities, mech, pilot, weapon, target);
                 Assert.That(gun.NextFire, Is.GreaterThan(next));
                 entities.System<GunSystem>().AttemptShoot(mech, weapon, gun, target);
                 Assert.That(chassis.Energy.Float(), Is.EqualTo(1).Within(0.02));
+                Assert.That(Ammo(entities, weapon).Count, Is.Zero, name);
             }
         });
         await pair.CleanReturnAsync();
