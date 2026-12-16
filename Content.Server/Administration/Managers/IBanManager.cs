@@ -49,6 +49,14 @@ public interface IBanManager
     /// <param name="unbanTime">The time at which this role ban was pardoned.</param>
     public Task<string> PardonRoleBan(int banId, NetUserId? unbanningAdmin, DateTimeOffset unbanTime);
 
+    /// <summary>Checks the final destination and tells the sender why a message was blocked.</summary>
+    bool CanSendChat(ICommonSession player, string role);
+    Task<string> CreateChatBanAsync(NetUserId target, string name, NetUserId? admin, string role,
+        uint minutes, NoteSeverity severity, string reason, DateTimeOffset now);
+    Task<string> PardonChatBanAsync(int banId, NetUserId? admin);
+    Task<string> PardonChatBanAsync(NetUserId target, string role, NetUserId? admin);
+    Task RefreshChatBansAsync(NetUserId target);
+
     /// <summary>
     /// Sends role bans to the target
     /// </summary>

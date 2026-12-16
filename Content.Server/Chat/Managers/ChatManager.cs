@@ -39,6 +39,7 @@ internal sealed partial class ChatManager : IChatManager
     [Dependency] private IReplayRecordingManager _replay = default!;
     [Dependency] private IServerNetManager _netManager = default!;
     [Dependency] private IAdminManager _adminManager = default!;
+    [Dependency] private IBanManager _bans = default!;
     [Dependency] private IAdminLogManager _adminLogger = default!;
     [Dependency] private IServerPreferencesManager _preferencesManager = default!;
     [Dependency] private IConfigurationManager _configurationManager = default!;
@@ -284,6 +285,9 @@ internal sealed partial class ChatManager : IChatManager
 
     private void SendOOC(ICommonSession player, string message)
     {
+        if (!_bans.CanSendChat(player, ChatBanRoles.Ooc))
+            return;
+
         if (_adminManager.IsAdmin(player))
         {
             if (!_adminOocEnabled)
