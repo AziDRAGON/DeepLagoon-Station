@@ -72,7 +72,7 @@ uplink-pirate-radio-jammer-name = Radio Jammer
 uplink-pirate-radio-jammer-desc = This device will disrupt any nearby outgoing radio communication as well as suit sensors when activated.
 
 uplink-pirate-overwatch-jammer-name = Overwatch Jammer
-uplink-pirate-overwatch-jammer-desc = This device will prevent overwatch consoles from detecting the corpse it's attached to. Make sure to attach one before transporting a corpse to Helios!
+uplink-pirate-overwatch-jammer-desc = Once attached, hides the wearer from Overwatch and jams pinpointers and tracked objects within six meters.
 
 uplink-pirate-hypopen-name = Hypopen
 uplink-pirate-hypopen-desc = A chemical hypospray disguised as a pen, capable of instantly injecting up to 10u of reagents. Starts empty.
