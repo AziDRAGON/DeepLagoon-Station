@@ -6,6 +6,7 @@ namespace Content.Shared.Mech;
 public enum MechChargerVisuals : byte
 {
     State,
+    Repairing,
 }
 
 [Serializable, NetSerializable]

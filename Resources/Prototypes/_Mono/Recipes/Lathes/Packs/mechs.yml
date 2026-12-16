@@ -96,11 +96,13 @@
   - SpyglassHarness
   - MaceHarness
   - PowerCageMech
+  - MechShieldGenerator
 
 - type: latheRecipePack
   id: S2MechBoards
   recipes:
   - MechChargingStationCircuitboard
+  - MechRepairBoard
   - BroadswordCentralElectronics
   - BroadswordPeripheralsElectronics
   - BroadswordTargetingElectronics
