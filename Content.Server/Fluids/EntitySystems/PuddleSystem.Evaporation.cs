@@ -9,6 +9,19 @@ public sealed partial class PuddleSystem
 {
     private static readonly TimeSpan EvaporationCooldown = TimeSpan.FromSeconds(1);
 
+    // DeepLagoon (AGPLv3). Refilling a spill must keep the original deadline.
+    private static readonly FixedPoint2 ResiduePerSecond = FixedPoint2.New(0.3);
+    private TimeSpan _nextResidueCheck;
+
+    private void OnPuddleMapInit(Entity<PuddleComponent> puddle, ref MapInitEvent args)
+    {
+        if (puddle.Comp.DryingDelay is not { } delay)
+            return;
+
+        puddle.Comp.DryingStart = _timing.CurTime + delay;
+        Dirty(puddle);
+    }
+
     private void OnEvaporationMapInit(Entity<EvaporationComponent> entity, ref MapInitEvent args)
     {
         entity.Comp.NextTick = _timing.CurTime + EvaporationCooldown;
@@ -33,24 +46,47 @@ public sealed partial class PuddleSystem
 
     private void TickEvaporation()
     {
-        var query = EntityQueryEnumerator<EvaporationComponent, PuddleComponent>();
-        var xformQuery = GetEntityQuery<TransformComponent>();
+        // DeepLagoon (AGPLv3). Apply both losses before updating chemistry or removing the puddle.
         var curTime = _timing.CurTime;
-        while (query.MoveNext(out var uid, out var evaporation, out var puddle))
-        {
-            if (evaporation.NextTick > curTime)
-                continue;
+        var checkResidue = curTime >= _nextResidueCheck;
+        if (checkResidue)
+            _nextResidueCheck = curTime + EvaporationCooldown;
 
-            evaporation.NextTick += EvaporationCooldown;
+        var evaporationQuery = GetEntityQuery<EvaporationComponent>();
+        var xformQuery = GetEntityQuery<TransformComponent>();
+        var query = EntityQueryEnumerator<PuddleComponent>();
+        while (query.MoveNext(out var uid, out var puddle))
+        {
+            var dry = checkResidue && puddle.DryingDelay != null && curTime >= puddle.DryingStart;
+            var evaporate = evaporationQuery.TryGetComponent(uid, out var evaporation) && evaporation.NextTick <= curTime;
+            if (!dry && !evaporate)
+                continue;
 
             if (!_solutionContainerSystem.ResolveSolution(uid, puddle.SolutionName, ref puddle.Solution, out var puddleSolution))
                 continue;
 
-            foreach ((string evaporatingReagent, FixedPoint2 evaporatingSpeed) in GetEvaporationSpeeds(puddleSolution))
+            if (evaporate)
+                evaporation!.NextTick += EvaporationCooldown;
+
+            var previousVolume = puddleSolution.Volume;
+            foreach (var (reagent, quantity) in puddleSolution.GetReagentPrototypes(_prototypeManager))
             {
-                var reagentTick = evaporation.EvaporationAmount * EvaporationCooldown.TotalSeconds * evaporatingSpeed;
-                puddleSolution.SplitSolutionWithOnly(reagentTick, evaporatingReagent);
+                if (reagent.EvaporationSpeed > FixedPoint2.Zero)
+                {
+                    if (evaporate)
+                    {
+                        var amount = evaporation!.EvaporationAmount * EvaporationCooldown.TotalSeconds * reagent.EvaporationSpeed;
+                        puddleSolution.SplitSolutionWithOnly(amount, reagent.ID);
+                    }
+                }
+                else if (dry)
+                {
+                    puddleSolution.RemoveReagent(reagent.ID, FixedPoint2.Min(quantity, ResiduePerSecond), ignoreReagentData: true);
+                }
             }
+
+            if (previousVolume == puddleSolution.Volume)
+                continue;
 
             // Despawn if we're done
             if (puddleSolution.Volume == FixedPoint2.Zero)

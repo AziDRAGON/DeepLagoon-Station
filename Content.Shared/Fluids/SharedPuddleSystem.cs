@@ -10,6 +10,7 @@ using Content.Shared.Movement.Events;
 using Content.Shared.StepTrigger.Components;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Timing;
 
 namespace Content.Shared.Fluids;
 
@@ -17,6 +18,8 @@ public abstract partial class SharedPuddleSystem : EntitySystem
 {
     [Dependency] private IPrototypeManager _prototypeManager = default!;
     [Dependency] private SharedSolutionContainerSystem _solutionContainerSystem = default!;
+    [Dependency] private MetaDataSystem _metadata = default!;
+    [Dependency] private IGameTiming _clock = default!;
     [Dependency] private SharedDoAfterSystem _doAfterSystem = default!;
 
     /// <summary>
@@ -96,11 +99,26 @@ public abstract partial class SharedPuddleSystem : EntitySystem
                 args.PushMarkup(Loc.GetString("puddle-component-examine-is-slippery-text"));
             }
 
-            if (HasComp<EvaporationComponent>(entity) &&
-                _solutionContainerSystem.ResolveSolution(entity.Owner, entity.Comp.SolutionName,
+            // DeepLagoon (AGPLv3). Show the deadline only while residue is present.
+            if (!_solutionContainerSystem.ResolveSolution(entity.Owner, entity.Comp.SolutionName,
                     ref entity.Comp.Solution, out var solution))
             {
-                if (CanFullyEvaporate(solution))
+                args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating-no"));
+                return;
+            }
+
+            var evaporates = CanFullyEvaporate(solution);
+            if (!evaporates && entity.Comp.DryingDelay != null)
+            {
+                var elapsed = _clock.CurTime - _metadata.GetPauseTime(entity);
+                var seconds = (int) System.Math.Ceiling((entity.Comp.DryingStart - elapsed).TotalSeconds);
+                args.PushMarkup(seconds <= 0
+                    ? Loc.GetString("dl-puddle-drying")
+                    : Loc.GetString("dl-puddle-drying-countdown", ("seconds", seconds)));
+            }
+            else if (HasComp<EvaporationComponent>(entity))
+            {
+                if (evaporates)
                     args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating"));
                 else if (solution.GetTotalPrototypeQuantity(GetEvaporatingReagents(solution)) > FixedPoint2.Zero)
                     args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating-partial"));

@@ -91,6 +91,7 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         SubscribeLocalEvent<PuddleComponent, SpreadNeighborsEvent>(OnPuddleSpread);
         SubscribeLocalEvent<PuddleComponent, SlipEvent>(OnPuddleSlip);
 
+        SubscribeLocalEvent<PuddleComponent, MapInitEvent>(OnPuddleMapInit);
         SubscribeLocalEvent<EvaporationComponent, MapInitEvent>(OnEvaporationMapInit);
 
         InitializeTransfers();
@@ -678,7 +679,8 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
                 continue;
             }
 
-            if (!puddleQuery.TryGetComponent(ent, out var puddle))
+            // A spill later in the same tick must survive the old puddle's queued deletion.
+            if (!puddleQuery.TryGetComponent(ent, out var puddle) || EntityManager.IsQueuedForDeletion(ent.Value))
                 continue;
 
             if (TryAddSolution(ent.Value, solution, sound, puddleComponent: puddle))
@@ -732,7 +734,7 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 
         while (anc.MoveNext(out var ent))
         {
-            if (!puddleQuery.HasComponent(ent.Value))
+            if (!puddleQuery.HasComponent(ent.Value) || EntityManager.IsQueuedForDeletion(ent.Value))
                 continue;
 
             puddleUid = ent.Value;

@@ -54,17 +54,21 @@ public sealed class ApartmentPuddlePersistenceTests
                 Assert.That(solutions.TryAddSolution(mopSolution.Value, new Solution("Water", FixedPoint2.New(50))), Is.True);
                 Assert.That(puddles.TrySpillAt(new EntityCoordinates(home.Grid, 1.5f, 2.5f),
                     new Solution("Blood", FixedPoint2.New(5)), out var firstPuddle, sound: false), Is.True);
+                Assert.That(puddles.TrySpillAt(new EntityCoordinates(home.Grid, 3.5f, 3.5f),
+                    new Solution("Blood", FixedPoint2.New(5)), out var savedPuddle, sound: false), Is.True);
+                var dryingStart = entities.GetComponent<PuddleComponent>(savedPuddle).DryingStart;
+                timing.TimeBase = (timing.CurTime + TimeSpan.FromSeconds(60), timing.CurTick);
                 entities.System<AbsorbentSystem>().Mop(body, firstPuddle, mop, entities.GetComponent<AbsorbentComponent>(mop));
                 Assert.That(delays.IsDelayed(mop), Is.True);
                 if (!activeCooldown)
-                    timing.TimeBase = (TimeSpan.FromHours(10) + TimeSpan.FromSeconds(2), timing.CurTick);
+                    timing.TimeBase = (timing.CurTime + TimeSpan.FromSeconds(2), timing.CurTick);
                 Assert.That(delays.IsDelayed(mop), Is.EqualTo(activeCooldown));
-                Assert.That(puddles.TrySpillAt(new EntityCoordinates(home.Grid, 3.5f, 3.5f),
-                    new Solution("Blood", FixedPoint2.New(5)), out _, sound: false), Is.True);
+                var remainingDryingDelay = dryingStart - timing.CurTime;
                 Assert.That(apartments.Leave(session.UserId, out message), Is.True, message);
                 Unload(apartments, entities, pair.Server.ResolveDependency<ITaskManager>(), home);
 
                 timing.TimeBase = originalTimeBase;
+                var loadTime = timing.CurTime;
                 Assert.That(apartments.Enter(session, session.UserId, out message), Is.True, message);
                 var restored = apartments.Instances[session.UserId];
                 var restoredMop = entities.EntityQuery<AbsorbentComponent, TransformComponent>()
@@ -80,6 +84,13 @@ public sealed class ApartmentPuddlePersistenceTests
                 if (activeCooldown)
                     timing.TimeBase = (timing.CurTime + TimeSpan.FromSeconds(2), timing.CurTick);
                 Assert.That(delays.IsDelayed(restoredMop), Is.False);
+                var restoredDryingStart = entities.GetComponent<PuddleComponent>(restoredPuddle).DryingStart;
+                Assert.That(restoredDryingStart - loadTime,
+                    Is.EqualTo(remainingDryingDelay));
+                timing.TimeBase = (restoredDryingStart, timing.CurTick);
+                puddles.Update(0);
+                Assert.That(solutions.TryGetSolution(restoredPuddle, "puddle", out _, out var partiallyDried), Is.True);
+                Assert.That(partiallyDried.GetTotalPrototypeQuantity("Blood"), Is.EqualTo(FixedPoint2.New(4.7)));
                 entities.System<AbsorbentSystem>().Mop(body, restoredPuddle, restoredMop,
                     entities.GetComponent<AbsorbentComponent>(restoredMop));
                 Assert.That(solutions.TryGetSolution(restoredPuddle, "puddle", out _, out var remaining), Is.True);
