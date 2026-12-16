@@ -92,6 +92,10 @@ public sealed class CryptoFarmWalletTests
             miner.NeedsAnchored = false;
             miner.SpawnChance = 1;
             miner.MinedSound = null;
+            var emptyCheck = new ItemMinerCheckEvent(miner.Proto);
+            e.EventBus.RaiseLocalEvent(farm, ref emptyCheck);
+            Assert.That(emptyCheck.Cancelled, Is.True, "A bound but empty farm cannot mine.");
+            binding.LubricantUnits = 100;
             miner.NextAt = server.ResolveDependency<IGameTiming>().CurTime;
             e.System<ItemMinerSystem>().Update(0);
             Assert.That(binding.HasPendingMining, Is.True);
@@ -149,6 +153,8 @@ public sealed class CryptoFarmWalletTests
             binding.WalletUser = binding.MiningUser = owner.UserId.UserId;
             binding.WalletProfileId = binding.MiningProfileId = initial.ProfileId;
             binding.WalletCharacter = "Parked character";
+            binding.LubricantUnits = 25.125;
+            binding.CoolantUnits = 40.25;
             binding.MiningOperation = Guid.NewGuid();
             var request = new ExchangeMiningRequest(binding.MiningOperation, binding.MiningUser, binding.MiningProfileId);
             var first = parking.LoadSnapshot(parking.FilteredSnapshot(map.Grid));
@@ -158,6 +164,8 @@ public sealed class CryptoFarmWalletTests
             Assert.That(restored.WalletUser, Is.EqualTo(binding.WalletUser));
             Assert.That(restored.WalletProfileId, Is.EqualTo(binding.WalletProfileId));
             Assert.That(restored.WalletCharacter, Is.EqualTo(binding.WalletCharacter));
+            Assert.That(restored.LubricantUnits, Is.EqualTo(25.125).Within(0.000001));
+            Assert.That(restored.CoolantUnits, Is.EqualTo(40.25).Within(0.000001));
             Assert.That(restored.MiningOperation, Is.EqualTo(request.Operation));
             Assert.That(restored.MiningUser, Is.EqualTo(request.User));
             Assert.That(restored.MiningProfileId, Is.EqualTo(request.ProfileId));

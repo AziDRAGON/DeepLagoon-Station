@@ -1,0 +1,10 @@
+dl-crypto-farm-broken = Криптоферма замкнула. Добыча остановлена. Нажмите на ферму пустой рукой для перекалибровки.
+dl-crypto-farm-short-circuit = Криптоферма замкнула!
+dl-crypto-farm-repair-verb = Перекалибровать ферму
+dl-crypto-farm-repair-busy = Кто-то уже перекалибровывает эту ферму.
+dl-crypto-farm-repair-success = Перекалибровка завершена. Криптоферма исправна.
+dl-crypto-farm-repair-title = ПЕРЕКАЛИБРОВКА КРИПТОФЕРМЫ
+dl-crypto-farm-repair-instruction = Выберите последнюю цифру результата каждого примера по порядку.
+dl-crypto-farm-repair-loading = Загрузка диагностических данных…
+dl-crypto-farm-repair-progress = Калибровка: { $step } / { $total }
+dl-crypto-farm-repair-failed = Ошибка калибровки! Начните заново. { $step } / { $total }

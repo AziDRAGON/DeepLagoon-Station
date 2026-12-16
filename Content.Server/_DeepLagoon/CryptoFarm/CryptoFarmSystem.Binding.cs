@@ -44,7 +44,7 @@ public sealed partial class CryptoFarmSystem
 
     private void OnBindWallet(EntityUid uid, CryptoFarmComponent farm, InteractUsingEvent args)
     {
-        if (args.Handled || !CanSwipe(uid, args.User, args.Used)) return;
+        if (args.Handled || TryRefuel(uid, farm, args) || !CanSwipe(uid, args.User, args.Used)) return;
         args.Handled = true;
         if (!EntityManager.System<ExchangeSystem>().Enabled)
         { Popup("disabled", uid, args.User); return; }
@@ -91,6 +91,9 @@ public sealed partial class CryptoFarmSystem
             ? Loc.GetString("dl-crypto-farm-wallet", ("character", farm.WalletCharacter))
             : Loc.GetString(farm.WalletUser == Guid.Empty ? "dl-crypto-farm-unbound" : "dl-crypto-farm-missing-character"));
         if (farm.HasPendingMining) args.PushText(Loc.GetString("dl-crypto-farm-pending"));
+        ExamineCoolant(farm, args);
+        if (farm.Broken)
+            args.PushText(Loc.GetString("dl-crypto-farm-broken"));
     }
 
     private void Popup(string key, EntityUid uid, EntityUid actor)

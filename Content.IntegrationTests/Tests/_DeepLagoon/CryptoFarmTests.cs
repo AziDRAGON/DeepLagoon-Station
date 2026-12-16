@@ -18,6 +18,35 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class CryptoFarmTests
 {
+    [TestCase(100, 0, 1800)]
+    [TestCase(0, 100, 3600)]
+    [TestCase(50, 50, 2700)]
+    [TestCase(50, 0, 900)]
+    public void CoolantLastsForTheConfiguredActiveTime(double lubricant, double coolant, int seconds)
+    {
+        var farm = new CryptoFarmComponent { LubricantUnits = lubricant, CoolantUnits = coolant };
+        Assert.That(farm.GetRemainingCoolantSeconds(), Is.EqualTo(seconds));
+        // Sub-second work must not be rounded to zero or overcharged each tick.
+        const double step = 0.125;
+        for (var i = 0; i < seconds / step - 1; i++)
+            Assert.That(CryptoFarmSystem.ConsumeCoolant(farm, step), Is.True);
+        Assert.That(farm.GetRemainingCoolantSeconds(), Is.EqualTo(step).Within(0.000001));
+        Assert.That(CryptoFarmSystem.ConsumeCoolant(farm, step), Is.True);
+        Assert.That(farm.CoolantVolume, Is.Zero);
+        Assert.That(CryptoFarmSystem.ConsumeCoolant(farm, step), Is.False);
+    }
+
+    [Test]
+    public void CoolantDoesNotAllowAnUnfundedFrame()
+    {
+        var farm = new CryptoFarmComponent { LubricantUnits = 1 };
+        Assert.That(CryptoFarmSystem.ConsumeCoolant(farm, 19), Is.False);
+        Assert.That(farm.CoolantVolume, Is.Zero);
+        farm.CoolantUnits = 1;
+        Assert.That(CryptoFarmSystem.ConsumeCoolant(farm, 0), Is.True);
+        Assert.That(farm.CoolantVolume, Is.EqualTo(1));
+    }
+
     [Test]
     public async Task WalletOnlyFarmHasNoStorageAndAnUnboundFarmCannotProduceCoins()
     {

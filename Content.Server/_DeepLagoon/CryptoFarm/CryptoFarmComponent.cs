@@ -15,6 +15,21 @@ public sealed partial class CryptoFarmComponent : Component
     [DataField] public Guid MiningUser;
     [DataField] public int MiningProfileId;
 
+    // A dedicated service reservoir, saved with the farm, including parked grids.
+    [DataField] public double LubricantUnits;
+    [DataField] public double CoolantUnits;
+
+    public double CoolantVolume => LubricantUnits + CoolantUnits;
+    public double GetRemainingCoolantSeconds(CryptoFarmSettings? settings = null)
+    {
+        var balance = settings ?? CryptoFarmSettings.Default;
+        return LubricantUnits * balance.LubricantSecondsPerUnit + CoolantUnits * balance.CoolantSecondsPerUnit;
+    }
+
+    [DataField] public bool Broken;
+    [DataField] public double LubricantWorkSeconds;
+    [DataField] public double CoolantWorkSeconds;
+
     public bool IsBound => WalletUser != Guid.Empty && WalletProfileId > 0;
     public bool HasPendingMining => MiningOperation != Guid.Empty;
 }
