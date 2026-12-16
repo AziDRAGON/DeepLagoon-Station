@@ -35,6 +35,7 @@ using Content.Shared.Ghost;
 using Content.Shared.Mind.Components;
 using Content.Shared.Item;
 using Content.Shared.Power.Generator;
+using Content.Shared.Prototypes;
 using Content.Shared.Research.Components;
 using Content.Shared.Storage;
 using Content.Shared.Storage.Components;
@@ -578,7 +579,15 @@ public sealed partial class ParkingSystem
             // These legacy fields contain absolute times from the source session.
             // Post-mapinit snapshots skip the magnets' MapInit timer reset.
             if (TryComp<MaterialStorageMagnetPickupComponent>(entity, out var storageMagnet))
-                storageMagnet.NextScan = _timing.CurTime;
+            {
+                // Older snapshots can explicitly restore a magnet removed from the lathe prototype.
+                if (TryPrototype(entity, out var prototype) &&
+                    !prototype.HasComponent<MaterialStorageMagnetPickupComponent>(_components) &&
+                    _prototypes.EnumerateAllParents<EntityPrototype>(prototype.ID).Any(parent => parent.id == "BaseLathe"))
+                    RemComp<MaterialStorageMagnetPickupComponent>(entity);
+                else
+                    storageMagnet.NextScan = _timing.CurTime;
+            }
             if (TryComp<MaterialReclaimerMagnetPickupComponent>(entity, out var reclaimerMagnet))
                 reclaimerMagnet.NextScan = _timing.CurTime;
             if (TryComp<MagnetPickupComponent>(entity, out var pickupMagnet))

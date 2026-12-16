@@ -18067,8 +18067,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 6F6E-6F86
@@ -18138,8 +18136,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 4A84-FD3F
@@ -40023,8 +40019,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 13F6-F698
@@ -51573,8 +51567,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 61FB-1C43
@@ -51749,8 +51741,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 79BD-FFEC
@@ -80059,8 +80049,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 47D9-8622
@@ -91853,8 +91841,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 19B3-DB2D
@@ -91922,8 +91908,6 @@ entities:
       currentTechnologyCards:
       - BasicParts
       - UniversalMaterialResearchT1
-    - type: MaterialStorageMagnetPickup
-      nextScan: 703.33263
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 1353-2A4F

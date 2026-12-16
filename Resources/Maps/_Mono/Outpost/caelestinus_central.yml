@@ -36596,8 +36596,6 @@ entities:
       solutions: null
       containers:
       - lube
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 527E-BBB7
@@ -94936,8 +94934,6 @@ entities:
       - Diamond
       - Plasteel
       - Bluespace
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 5F9A-DF01
@@ -94989,8 +94985,6 @@ entities:
       solutions: null
       containers:
       - lube
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 4EA4-7ED1
@@ -151235,8 +151229,6 @@ entities:
     - type: MaterialStorage
       materialWhiteList:
       - Biomass
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 2ABF-0306
@@ -151372,8 +151364,6 @@ entities:
       - Bluespace
       - Gold
       - Plasteel
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 27EC-C8F4
@@ -185220,8 +185210,6 @@ entities:
           Oxygen: 1.7459903
           Nitrogen: 6.568249
         immutable: False
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 0DE3-2BFF
@@ -185304,8 +185292,6 @@ entities:
       - UraniumFissile
       - Bluespace
       - Uranium
-    - type: MaterialStorageMagnetPickup
-      nextScan: 114590.5187427
     - type: DeviceNetwork
       receiveFrequency: 1280
       address: 6E59-A99F
