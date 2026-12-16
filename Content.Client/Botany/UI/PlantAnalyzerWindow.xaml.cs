@@ -22,13 +22,22 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
 {
     private const string Missing = "—";
 
+    private static readonly Color Improved = Color.FromHex("#97DB8E");
+    private static readonly Color Reduced = Color.FromHex("#FF9799");
+    private static readonly Color Unchanged = Color.FromHex("#899EAA");
     private static readonly Vector2 DefaultMinSize = new(200, 150);
     private Vector2 _requestedSize = new(796, 610);
     private Vector2 _lastFittedSize;
+    private readonly BotanyMetricControl[] _metrics;
+    private bool _compact;
 
     public PlantAnalyzerWindow()
     {
         RobustXamlLoader.Load(this);
+        _metrics = [Health, Growth, Temperature, Pressure, Light, Toxins, Water, Nutrients];
+        foreach (var metric in _metrics)
+            metric.UseAnalyzerStyle();
+
         SetSize = _lastFittedSize = _requestedSize;
         FitToScreen();
     }
@@ -47,6 +56,17 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
 
     protected override Vector2 MeasureOverride(Vector2 availableSize)
     {
+        // Keep the text size and both columns when a high UI scale limits vertical space.
+        var compact = MathF.Min(availableSize.Y, SetHeight) < 560;
+        if (_compact != compact)
+        {
+            _compact = compact;
+            Readings.SeparationOverride = compact ? 3 : 5;
+            Traits.SeparationOverride = compact ? 0 : 2;
+            foreach (var metric in _metrics)
+                metric.SetAnalyzerCompact(compact);
+        }
+
         // Allow both columns to keep their minimum width in a narrow viewport.
         var width = MathF.Min(availableSize.X, SetWidth);
         var horizontalScroll = width < AnalyzerColumns.MinWidth + AnalyzerScroll.Margin.SumHorizontal + 16;
@@ -140,9 +160,9 @@ public sealed partial class PlantAnalyzerWindow : FancyWindow
         change.Text = delta is null ? string.Empty : $"({delta:+0.##;-0.##;0})";
         change.FontColorOverride = delta switch
         {
-            > 0f => invert ? Color.Crimson : Color.LimeGreen,
-            < 0f => invert ? Color.LimeGreen : Color.Crimson,
-            _ => Color.Gray,
+            > 0f => invert ? Reduced : Improved,
+            < 0f => invert ? Improved : Reduced,
+            _ => Unchanged,
         };
     }
 

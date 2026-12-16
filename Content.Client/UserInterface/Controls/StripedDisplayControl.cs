@@ -16,6 +16,7 @@ public abstract class StripedDisplayControl : BoxContainer
     public string? EmptyMessage { get; set; }
 
     public bool WrapNames { get; set; }
+    public string ValueStyleClass { get; set; } = StyleNano.StyleClassLabelSecondaryColor;
 
     private bool _showingEmpty;
     private int _rowCount;
@@ -83,7 +84,7 @@ public abstract class StripedDisplayControl : BoxContainer
                 new Label
                 {
                     Text = value,
-                    StyleClasses = { StyleNano.StyleClassLabelSecondaryColor },
+                    StyleClasses = { ValueStyleClass },
                 },
                 new Control { HorizontalExpand = !WrapNames, MinWidth = WrapNames ? 4 : 0 },
                 CreateMarker(markerColor),

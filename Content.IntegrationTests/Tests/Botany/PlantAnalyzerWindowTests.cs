@@ -66,6 +66,68 @@ public sealed class PlantAnalyzerWindowTests
     }
 
     [Test]
+    public async Task ReadingsStayInTheirColumnsWhenHeightChanges()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var loc = pair.Client.ResolveDependency<ILocalizationManager>();
+            var originalCulture = loc.DefaultCulture!;
+            try
+            {
+                loc.SetCulture(CultureInfo.GetCultureInfo("ru-RU"));
+                using var window = new PlantAnalyzerWindow();
+                window.OpenCentered();
+                window.Update(new BotanyAnalyzerState
+                {
+                    Name = "seeds-extradimensionalorange-name",
+                    Traits = new AnalyzerTraits(100, 6, 25, 10, 3, 25),
+                    Baseline = new AnalyzerTraits(100, 3, 25, 10, 3, 10),
+                    Growth = new AnalyzerGrowth(100, 15, 6, 6, 13, true, false, 25, 1, 3),
+                    HasComposition = true,
+                    Chemicals =
+                    {
+                        ["Nutriment"] = 2,
+                        ["Bicaridine"] = 2,
+                        ["Kelotane"] = 2,
+                        ["Desoxyephedrine"] = 3,
+                        ["Vitamin"] = 1,
+                    },
+                    Candidates = ["seeds-extradimensionalorange-name", "seeds-lemon-name", "seeds-lime-name"],
+                });
+
+                var chemicals = window.FindControl<ReagentDisplayControl>("Chemicals");
+                var name = window.FindControl<RichTextLabel>("PlantName");
+                var delta = window.FindControl<Label>("PotencyDelta");
+                var mutations = window.FindControl<BoxContainer>("Mutations");
+                Assert.That(chemicals.ChildCount, Is.EqualTo(5));
+                Assert.That(mutations.ChildCount, Is.EqualTo(3));
+
+                // 1366x768 at 150% UI scale leaves about 514 logical pixels of height.
+                foreach (var height in new[] { 610, 513, 610 })
+                {
+                    var size = new Vector2(796, height);
+                    window.SetSize = size;
+                    window.Measure(size);
+                    window.Arrange(UIBox2.FromDimensions(Vector2.Zero, size));
+                    Assert.That(name.GlobalPosition.X + name.Width, Is.LessThanOrEqualTo(chemicals.GlobalPosition.X));
+                    Assert.That(delta.GlobalPosition.X + delta.Width, Is.LessThanOrEqualTo(chemicals.GlobalPosition.X));
+                    var viewport = chemicals.Parent!;
+                    Assert.That(viewport.GlobalPosition.Y + viewport.Height, Is.LessThanOrEqualTo(mutations.GlobalPosition.Y));
+                    var last = chemicals.GetChild(height == 610 ? 4 : 2);
+                    Assert.That(last.GlobalPosition.Y + last.Height, Is.LessThanOrEqualTo(viewport.GlobalPosition.Y + viewport.Height));
+                }
+                window.Close();
+            }
+            finally
+            {
+                loc.DefaultCulture = originalCulture;
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
     public async Task FitsViewportAtOpeningAndAfterResize()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });

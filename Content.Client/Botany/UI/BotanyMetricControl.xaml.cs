@@ -44,17 +44,28 @@ public sealed partial class BotanyMetricControl : PanelContainer
         }
     }
 
-    public float ProgressHeight
-    {
-        get => Progress.MaxHeight;
-        set => Progress.MaxHeight = value;
-    }
-
     public BotanyMetricControl()
     {
         RobustXamlLoader.Load(this);
         Progress.ForegroundStyleBoxOverride = _progressStyle;
         AccentColor = Color.White;
+    }
+
+    internal void UseAnalyzerStyle()
+    {
+        Surface.PanelOverride = new StyleBoxFlat(Color.FromHex("#192932"));
+        Surface.Margin = new Thickness(0);
+        Metrics.SeparationOverride = Inline ? 4 : 1;
+        Title.FontColorOverride = Color.FromHex("#B1C6CE");
+        Value.AddStyleClass("AnalyzerValue");
+        Progress.MinHeight = 6;
+        Progress.MaxHeight = 6;
+        Progress.BackgroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#080F14"));
+    }
+
+    internal void SetAnalyzerCompact(bool compact)
+    {
+        Metrics.Margin = new Thickness(6, compact ? 1 : Inline ? 2 : 4);
     }
 
     protected override void StylePropertiesChanged()

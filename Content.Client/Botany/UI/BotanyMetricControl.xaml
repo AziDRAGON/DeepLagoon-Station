@@ -4,7 +4,7 @@
     <PanelContainer.PanelOverride>
         <gfx:StyleBoxFlat BorderThickness="3 0 0 0"/>
     </PanelContainer.PanelOverride>
-    <PanelContainer StyleClasses="PanelBackgroundBaseLight" Margin="2 0 0 0">
+    <PanelContainer Name="Surface" StyleClasses="PanelBackgroundBaseLight" Margin="2 0 0 0">
         <BoxContainer Name="Metrics" Orientation="Vertical" Margin="6 4">
             <Label Name="Title" StyleClasses="LabelSecondaryColor" />
             <Label Name="Value" />
