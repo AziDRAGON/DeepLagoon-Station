@@ -1,8 +1,10 @@
 using System.Linq;
 using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Server._DeepLagoon.Mapping;
+using Content.Server._DeepLagoon.PersonalStorage;
 using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._DeepLagoon.SpaceEnvironment;
+using Content.Server._Mono.GridClaimer;
 using Content.Server._NF.GameRule;
 using Content.Server._NF.Shuttles.Components;
 using Content.Server.GameTicking;
@@ -97,6 +99,7 @@ public sealed partial class AdminCleanupSystem
         while (grids.MoveNext(out var uid, out _, out var x, out var meta))
         {
             if (job.Mode == Mode.Grids && PlayerShipTrace(uid)) Keep(job, uid, "player_ship_including_offline_owner");
+            if (TryComp<ClaimableGridComponent>(uid, out var claim) && claim.Claimed) Keep(job, uid, "claimed_grid");
             if (Canon(meta.EntityName) == "POSTALPHA" || x.MapUid is { } map && Canon(Name(map)) == "POSTALPHA") Keep(job, uid, "Post Alpha", true);
             if (HasComp<MapComponent>(uid) || HasComp<ApartmentProtectedGridComponent>(uid)) Keep(job, uid, "map_or_apartment");
             if (HasComp<AdminCleanupProtectedComponent>(uid)) Keep(job, uid, "explicit_map_protection");
@@ -160,6 +163,22 @@ public sealed partial class AdminCleanupSystem
         return claims.Count == 0 ? Guid.Empty : claims.Single();
     }
 
+    // Missing ownership metadata is not evidence that a ship was abandoned.
+    // Only the explicit administrative orphan path may release a blank marker.
+    private void CheckOrphan(EntityUid grid)
+    {
+        if (!TryComp<ShipOwnershipComponent>(grid, out var owner) || owner.OwnerUserId.UserId != Guid.Empty ||
+            owner.IsOwnerOnline || owner.LastStatusChangeTime != TimeSpan.Zero ||
+            HasComp<ParkingShuttleComponent>(grid) || HasComp<RecoveryShipOwnerComponent>(grid) ||
+            HasComp<RecoveryShipIdentityComponent>(grid) || HasComp<ShuttleDeedComponent>(grid) ||
+            EntityManager.System<AgeCleanupSystem>().IsKeptGrid(grid))
+            throw new InvalidOperationException("unverified_orphan");
+        var deeds = AllEntityQuery<ShuttleDeedComponent>();
+        while (deeds.MoveNext(out var deed))
+            if (deed.ShuttleUid == grid)
+                throw new InvalidOperationException("orphan_has_deed");
+    }
+
     private void InspectGrid(Operation job, EntityUid uid)
     {
         if (TerminatingOrDeleted(uid)) { Count(job.Excluded, "missing"); return; }
@@ -172,6 +191,7 @@ public sealed partial class AdminCleanupSystem
                 if (job.Mode == Mode.ParkShips)
                 {
                     target.Owner = RecordedOwner(uid); target.DeleteOrphan = target.Owner == Guid.Empty;
+                    if (target.DeleteOrphan) CheckOrphan(uid);
                     if (!target.DeleteOrphan)
                     {
                         if (_parking.AdministrativeParkingBlocker(uid) is { } blocker) throw new InvalidOperationException(blocker);
@@ -220,6 +240,7 @@ public sealed partial class AdminCleanupSystem
         if (job.Mode == Mode.ParkShips)
         {
             if (RecordedOwner(target.Uid) != target.Owner) throw new InvalidOperationException("recorded_owner_changed");
+            if (target.DeleteOrphan) CheckOrphan(target.Uid);
             if (!target.DeleteOrphan)
             {
                 if (_parking.AdministrativeParkingBlocker(target.Uid) is { } blocker) throw new InvalidOperationException(blocker);

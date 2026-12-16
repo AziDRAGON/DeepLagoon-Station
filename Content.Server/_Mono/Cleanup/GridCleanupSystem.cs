@@ -73,9 +73,17 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
         if (!beforeFirstBranch)
             return _ageCleanup.IsUnclaimedCleanupGrid(uid);
 
-        return HasComp<GridCleanupGridComponent>(uid) &&
-               TryPrepareCleanup(uid, out var state, out _, revalidatePending: true) &&
-               state.CleanupAccumulator >= _duration;
+        if (!HasComp<GridCleanupGridComponent>(uid) ||
+            !TryPrepareCleanup(uid, out var state, out _, revalidatePending: true) ||
+            state.CleanupAccumulator < _duration)
+            return false;
+
+        // A cancelled retirement can be reappraised with the same low price.
+        // Never allow that or IgnorePrice to bypass a protected deposit.
+        if (!_ageCleanup.HasProtectedGridContents(uid))
+            return true;
+        state.CleanupAccumulator = TimeSpan.Zero;
+        return false;
     }
 
     private bool TryPrepareCleanup(EntityUid uid, out GridCleanupGridComponent state, out float scale,

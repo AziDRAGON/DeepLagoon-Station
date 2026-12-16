@@ -480,7 +480,7 @@ public sealed partial class ShipyardSystem : SharedShipyardSystem
         // Add ship access control
         AddShipAccessToEntities(shuttleUid);
 
-        // Ensure cleanup on ship sale
+        // Track split grids for the hull's lifetime. Sale and parking detach them.
         EnsureComp<LinkedLifecycleGridParentComponent>(shuttleUid);
 
         // Mono: if parent grid has ApplyIFFFlagsToDockedShips make sure to apply it to purchased ships too.

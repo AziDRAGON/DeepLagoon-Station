@@ -19,6 +19,8 @@ using Content.Shared._DeepLagoon.SpaceEnvironment;
 using Content.Shared._Goobstation.Dash;
 using Content.Shared._Mono.VendingMachine;
 using Content.Shared.Actions;
+using Content.Shared.Damage;
+using Content.Shared.Damage.Systems;
 using Content.Shared.Doors;
 using Content.Shared.Doors.Components;
 using Content.Shared.Doors.Systems;
@@ -686,6 +688,7 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             region = ((IDictionary)typeof(SpaceChunkSystem).GetField("_cold", Private)!.GetValue(system)!).Values.Cast<object>().Single();
             file = (string)region.GetType().GetField("File")!.GetValue(region)!;
             saved = File.ReadAllBytes(file); File.WriteAllText(file, "corrupt fixture document");
+            File.WriteAllText(file + ".bak", "corrupt fixture backup");
             previous = system.Log.Level; system.Log.Level = LogLevel.Fatal; // Only the deliberately injected read failure is expected.
             Assert.That(system.PrepareArrival(new EntityCoordinates(map.MapUid, Vector2.Zero), 64), Is.False);
         });
@@ -778,6 +781,11 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             if (pathSong) mission.SelectedSong = new Robust.Shared.Audio.ResolvedPathSpecifier("/Audio/Misc/notice1.ogg");
             selectedSong = mission.SelectedSong.ToString();
             em.System<Content.Server.Salvage.SalvageSystem>().RestoreSettledSectorSurface(map.MapUid, true);
+            var wall = em.SpawnEntity("WallSolid", new EntityCoordinates(map.MapUid, new Vector2(.5f)));
+            em.System<MetaDataSystem>().SetEntityName(wall, "DL-damaged-planet-wall");
+            em.System<DamageableSystem>().TryChangeDamage(wall,
+                new DamageSpecifier { DamageDict = new() { ["Blunt"] = 7 } }, ignoreResistances: true);
+            Assert.That(em.GetComponent<DamageableComponent>(wall).TotalDamage.Float(), Is.EqualTo(7));
             var loot = em.SpawnEntity("Crowbar", new EntityCoordinates(map.MapUid, new Vector2(.5f)));
             em.System<SharedTransformSystem>().SetCoordinates(loot, new EntityCoordinates(map.MapUid, new Vector2(.6f)));
             lootDue = em.GetComponent<LooseItemCleanupComponent>(loot).Due;
@@ -821,6 +829,13 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             Assert.That(purchase.PurchaseGrid, Is.EqualTo(vendorGrid));
         });
         await Pump(pair, () => !em.EntityExists(map.MapUid) && ((IDictionary)Field("_sleepingPlanets")).Count == 1);
+        if (pathSong)
+        {
+            // Exercise the same mission and loot assertions using only the verified backup.
+            var file = Directory.GetFiles(disk.Path, "*.yml", SearchOption.AllDirectories).Single();
+            Assert.That(File.Exists(file + ".bak"), Is.True);
+            File.WriteAllText(file, "damaged planet primary");
+        }
         Task restore = null;
         await pair.Server.WaitAssertion(() => restore = (Task)type.GetMethod("RestoreSleepingPlanet", Private)!.Invoke(system, new object[] { key })!);
         await Pump(pair, () => restore.IsCompleted);
@@ -833,6 +848,10 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             Assert.That((mission.MissionParams.Seed, mission.Completed, mission.ObjectivesTotal, mission.ObjectivesCompleted, mission.RewardAmount), Is.EqualTo((71, true, 5, 3, 12345)));
             Assert.That(em.System<Content.Server.Salvage.SalvageSystem>().IsSettledSectorSurface(restored), Is.True);
             Assert.That(mission.SelectedSong.ToString(), Is.EqualTo(selectedSong));
+            var wall = Named(em, "DL-damaged-planet-wall");
+            Assert.That(em.GetComponent<TransformComponent>(wall).MapUid, Is.EqualTo(restored));
+            Assert.That(em.GetComponent<DamageableComponent>(wall).Damage.DamageDict["Blunt"].Float(), Is.EqualTo(7));
+            Assert.That(em.GetComponent<DamageableComponent>(wall).TotalDamage.Float(), Is.EqualTo(7));
             var biome = em.GetComponent<Content.Shared.Parallax.Biomes.BiomeComponent>(restored);
             Assert.That(biome.Seed, Is.EqualTo(71));
             Assert.That(biome.LoadedChunks, Does.Contain(Vector2i.Zero));

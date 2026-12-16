@@ -1,6 +1,5 @@
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Content.Server.DeviceNetwork.Systems;
 using Content.Server.StationEvents.Components;
@@ -18,18 +17,6 @@ namespace Content.Server._DeepLagoon.SpaceChunks;
 
 public sealed partial class SpaceChunkSystem
 {
-    private static TextReader OpenRegion(Region region)
-    {
-        var file = new FileStream(region.File, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        try
-        {
-            if (Convert.ToHexString(SHA256.HashData(file)) != region.Hash)
-                throw new InvalidDataException("Space snapshot checksum mismatch.");
-            file.Position = 0; return new StreamReader(file);
-        }
-        catch { file.Dispose(); throw; }
-    }
-
     private sealed class Load(Region region, EntityUid staging, MapLoaderSystem.IncrementalRegionLoad reader)
     {
         public readonly Region Region = region;
@@ -77,7 +64,8 @@ public sealed partial class SpaceChunkSystem
                 staging = _maps.CreateMap(out var mapId, runMapInit: false);
                 _maps.SetPaused(mapId, true);
                 _staging.Add(staging);
-                var reader = _loader.BeginIncrementalRegionLoad(region.Map, staging, region.Alias, () => OpenRegion(region));
+                var reader = _loader.BeginIncrementalRegionLoad(region.Map, staging, region.Alias,
+                    () => Performance.RuntimeSnapshotFiles.Open(region.File, region.Hash));
                 _load = new(region, staging, reader) { Urgent = urgent };
                 return true;
             }

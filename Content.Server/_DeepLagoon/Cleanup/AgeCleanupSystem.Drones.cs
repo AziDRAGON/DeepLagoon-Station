@@ -3,10 +3,12 @@ using Content.Server._DeepLagoon.PersonalStorage;
 using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._DeepLagoon.SpaceEnvironment;
 using Content.Server._Mono.Cleanup;
+using Content.Server._Mono.GridClaimer;
 using Content.Server._NF.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
 using Content.Shared._DeepLagoon.Apartments;
 using Content.Shared._NF.Shipyard.Components;
+using Content.Shared.Item;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Station.Components;
 using Content.Shared.Weapons.Misc;
@@ -17,7 +19,11 @@ namespace Content.Server._DeepLagoon.Cleanup;
 
 public sealed partial class AgeCleanupSystem
 {
-    private bool HasShipClaim(EntityUid uid) => HasComp<ShipOwnershipComponent>(uid) ||
+    internal bool IsKeptGrid(EntityUid uid) => HasComp<AdminCleanupProtectedComponent>(uid) ||
+        EntityManager.System<AdminCleanupSystem>().IsManuallyKept(uid) ||
+        TryComp<ClaimableGridComponent>(uid, out var claim) && claim.Claimed;
+
+    internal bool HasShipClaim(EntityUid uid) => HasComp<ShipOwnershipComponent>(uid) ||
         HasComp<ParkingShuttleComponent>(uid) || HasComp<ParkingStagingSnapshotComponent>(uid) ||
         HasComp<RecoveryShipOwnerComponent>(uid) || HasComp<RecoveryShipIdentityComponent>(uid) ||
         HasComp<ShuttleDeedComponent>(uid);
@@ -30,7 +36,7 @@ public sealed partial class AgeCleanupSystem
             !HasComp<MapGridComponent>(uid) || HasComp<MapComponent>(uid) ||
             !TryComp<TransformComponent>(uid, out var transform) || transform.MapUid is not { } map ||
             transform.ParentUid != map || HasComp<MapGridComponent>(map) ||
-            HasComp<CleanupImmuneComponent>(uid) || HasComp<AdminCleanupProtectedComponent>(uid) ||
+            HasComp<CleanupImmuneComponent>(uid) || IsKeptGrid(uid) ||
             HasComp<StationMemberComponent>(uid) || HasComp<ApartmentProtectedGridComponent>(uid) ||
             HasComp<ForceAnchorComponent>(uid) || HasComp<SpaceJunkExclusionComponent>(uid) ||
             HasShipClaim(uid) || HasComp<FTLComponent>(uid) ||
@@ -53,6 +59,33 @@ public sealed partial class AgeCleanupSystem
                 return false;
         return IsUnclaimedCleanupGrid(uid);
     }
+
+    // Called only by the original spawner, never by component startup. On load
+    // and grid split the graph may already contain player cargo.
+    internal void RegisterDroneStock(EntityUid root, NpcDroneCleanupComponent drone)
+    {
+        if (drone.StockIdentity != Guid.Empty)
+            return;
+
+        drone.StockIdentity = Guid.NewGuid();
+        var pending = new Stack<EntityUid>();
+        pending.Push(root);
+        while (pending.TryPop(out var uid))
+        {
+            if (HasComp<ItemComponent>(uid))
+                EnsureComp<NpcDroneStockComponent>(uid).Identity = drone.StockIdentity;
+            var children = Transform(uid).ChildEnumerator;
+            while (children.MoveNext(out var child))
+                pending.Push(child);
+        }
+    }
+
+    // Once dismantling starts, newly attached cargo invalidates the staged
+    // removal. The remaining graph need only be scanned before the first cut.
+    internal bool CanContinueDroneCleanup(EntityUid uid, bool beforeFirstBranch) =>
+        TryComp<AgeCleanupComponent>(uid, out var age) && age.Kind == AgeCleanupKind.DefeatedDrone &&
+        _clock.CurTime >= age.Due && !MetaData(uid).EntityPaused && IsUnclaimedDefeatedDrone(uid) &&
+        (!beforeFirstBranch || !ContainsProtectedContents(uid, age.Kind));
 
     private void LostDroneCore(EntityUid grid, EntityUid core, NpcDroneCleanupComponent drone)
     {
@@ -79,6 +112,7 @@ public sealed partial class AgeCleanupSystem
             return;
 
         var fragment = EnsureComp<NpcDroneCleanupComponent>(args.Grid);
+        fragment.StockIdentity = source.Comp.StockIdentity;
         // Startup rebuilds the core list from the new grid. In particular a
         // fragment carrying a live core must not inherit the wreck's timer.
         if (fragment.CoresInitialized && fragment.Cores.Count == 0)

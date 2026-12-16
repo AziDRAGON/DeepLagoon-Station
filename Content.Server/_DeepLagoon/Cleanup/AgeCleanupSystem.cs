@@ -1,11 +1,14 @@
 using System.Linq;
 using Content.Server._DV.Mail.Components;
+using Content.Server._DeepLagoon.Apartments;
 using Content.Server._DeepLagoon.Performance;
+using Content.Server._DeepLagoon.PersonalStorage;
 using Content.Server._Mono.Cleanup;
 using Content.Server.Atmos.Components;
 using Content.Server.NPC.HTN;
 using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Ghost;
+using Content.Shared.Item;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Projectiles;
@@ -66,6 +69,12 @@ public sealed partial class AgeCleanupSystem : EntitySystem
         SubscribeLocalEvent<NpcDroneCoreCleanupComponent, EntityTerminatingEvent>(OnCoreTerminating);
         SubscribeLocalEvent<NpcDroneCoreCleanupComponent, ComponentStartup>(OnCoreStartup);
         SubscribeLocalEvent<NpcDroneCoreCleanupComponent, EntParentChangedMessage>(OnCoreParentChanged);
+        SubscribeLocalEvent<NpcDroneStockComponent, StackCountChangedEvent>((_, stock, args) =>
+        {
+            // A deposit into an existing stack need not create a new entity.
+            if (args.NewCount > args.OldCount)
+                stock.Identity = Guid.Empty;
+        });
         InitializeOrgans();
     }
 
@@ -158,7 +167,7 @@ public sealed partial class AgeCleanupSystem : EntitySystem
     public bool IsSpaceDebris(EntityUid uid)
     {
         // Loose items have their own movement-based lifetime, including in space.
-        if (HasComp<Content.Shared.Item.ItemComponent>(uid))
+        if (HasComp<ItemComponent>(uid))
             return false;
         if (!TryComp<TransformComponent>(uid, out var transform) || transform.MapUid is not { } map
             || transform.ParentUid != map || transform.GridUid != null || transform.Anchored
@@ -240,7 +249,7 @@ public sealed partial class AgeCleanupSystem : EntitySystem
 
         return !MetaData(uid).EntityPaused &&
                _clock.CurTime >= age.Due &&
-               !ContainsProtectedContents(uid, age.Kind == AgeCleanupKind.SpaceDebris) &&
+               !ContainsProtectedContents(uid, age.Kind) &&
                (age.Kind != AgeCleanupKind.LooseOrgan ||
                 !IsOrganObserved(uid));
     }
@@ -277,18 +286,41 @@ public sealed partial class AgeCleanupSystem : EntitySystem
         return deleted;
     }
 
-    private bool ContainsProtectedContents(EntityUid root, bool protectCargo)
+    // Ordinary wrecks may be cheap enough to scrap even with a full bag, or
+    // have IgnorePrice. Keep cargo safe independently of its appraisal.
+    internal bool HasProtectedGridContents(EntityUid root, EntityUid? branch = null) =>
+        ContainsProtectedContents(root, null, branch);
+
+    private bool ContainsProtectedContents(EntityUid root, AgeCleanupKind? kind, EntityUid? branch = null)
     {
+        var protectCargo = kind is null or AgeCleanupKind.SpaceDebris or AgeCleanupKind.DefeatedDrone;
+        var drone = CompOrNull<NpcDroneCleanupComponent>(root);
+        var stock = drone?.StockIdentity ?? Guid.Empty;
+        var cleanup = EntityManager.System<AdminCleanupSystem>();
+        var storage = EntityManager.System<PersonalStorageSystem>();
         _playerCheckStack.Clear();
-        _playerCheckStack.Push(root);
+        _playerCheckStack.Push(branch ?? root);
 
         try
         {
             while (_playerCheckStack.TryPop(out var uid))
             {
-                if (protectCargo && (uid != root && HasComp<Content.Shared.Item.ItemComponent>(uid) ||
-                                     EntityManager.System<AdminCleanupSystem>().FullStorage(uid)) ||
-                    HasComp<ActorComponent>(uid) ||
+                if (protectCargo)
+                {
+                    if (cleanup.FullStorage(uid) || HasComp<AdminCleanupProtectedComponent>(uid) ||
+                        storage.IsReserved(uid) || HasComp<ApartmentElevatorReservedComponent>(uid))
+                        return true;
+                    if (uid != root && HasComp<ItemComponent>(uid))
+                    {
+                        if (HasComp<LooseItemCleanupComponent>(uid) || HasComp<CleanupImmuneComponent>(uid))
+                            return true;
+                        if ((kind != null || drone != null) &&
+                            (stock == Guid.Empty || !TryComp<NpcDroneStockComponent>(uid, out var item) || item.Identity != stock))
+                            return true;
+                    }
+                }
+
+                if (HasComp<ActorComponent>(uid) ||
                     TryComp<MindContainerComponent>(
                         uid, out var mind) && mind.HasMind)
                 {

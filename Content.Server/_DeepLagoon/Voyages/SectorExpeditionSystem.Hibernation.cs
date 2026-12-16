@@ -11,6 +11,7 @@ using Content.Server.DeviceLinking.Systems;
 using Content.Server.DeviceNetwork.Systems;
 using Content.Server.Salvage.Expeditions;
 using Content.Server.Shuttles.Components;
+using Content.Shared.Damage;
 using Content.Shared.DeviceNetwork.Components;
 using Content.Shared.Mind.Components;
 using Content.Shared._Mono.VendingMachine;
@@ -102,6 +103,7 @@ public sealed partial class SectorExpeditionSystem
     private bool PlanetCanSleep(EntityUid map)
     {
         if (TerminatingOrDeleted(map) || !MetaData(map).EntityPaused || !_retainedPlanets.Contains(map) ||
+            EntityManager.System<Content.Server._DeepLagoon.Cleanup.AgeCleanupSystem>().IsKeptGrid(map) ||
             EntityManager.System<StagedMapDeletionSystem>().IsPending(map) || _completions.ContainsKey(map) || _settling.Contains(map) ||
             HasPendingSectorLanding(map) || !TryComp<SalvageExpeditionComponent>(map, out var mission) || mission.MissionParams == null ||
             !_landingOrigins.ContainsKey(map) || mission.Stage != ExpeditionStage.Running) return false;
@@ -223,6 +225,9 @@ public sealed partial class SectorExpeditionSystem
             }
             if (HasComp<MapGridComponent>(uid))
                 foreach (var _ in serializer.PrepareGridComponentSteps(uid)) yield return true;
+            if (TryComp<DamageableComponent>(uid, out var damaged) && damaged.Damage.DamageDict.Values.Any(value => value != 0))
+                foreach (var _ in serializer.PrepareComponentSteps(uid, "Damageable",
+                             context => RuntimeSnapshotDamage.Prepare(damaged, serialization, context))) yield return true;
             if (HasComp<Content.Shared.Parallax.Biomes.BiomeComponent>(uid))
             {
                 var chunks = biomes.CaptureResumingChunks(uid);
@@ -329,6 +334,7 @@ public sealed partial class SectorExpeditionSystem
                 using var check = File.OpenRead(temporary);
                 var hash = Convert.ToHexString(SHA256.HashData(check)); check.Close();
                 File.Move(temporary, file);
+                RuntimeSnapshotFiles.VerifyAndBackUp(file, hash);
                 // A small state manifest accompanies the native map document. It
                 // contains mission/reward state and no duplicate YAML string.
                 File.WriteAllText(file + ".json.tmp", JsonSerializer.Serialize(new
@@ -341,7 +347,7 @@ public sealed partial class SectorExpeditionSystem
             }
             catch
             {
-                File.Delete(file); File.Delete(file + ".json"); File.Delete(file + ".json.tmp");
+                RuntimeSnapshotFiles.Delete(file);
                 throw;
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -426,16 +432,7 @@ public sealed partial class SectorExpeditionSystem
             // Staged removal must finish before the same state can be restored.
             if (Exists(work.Snapshot.RetiringMap)) return;
             work.Load ??= _loader.BeginIncrementalMapLoad(() =>
-            {
-                var check = File.OpenRead(work.Snapshot.File);
-                try
-                {
-                    if (Convert.ToHexString(SHA256.HashData(check)) != work.Snapshot.Hash) throw new InvalidDataException("Planet checksum mismatch.");
-                    check.Position = 0;
-                    return new StreamReader(check);
-                }
-                catch { check.Dispose(); throw; }
-            });
+                RuntimeSnapshotFiles.Open(work.Snapshot.File, work.Snapshot.Hash));
             if (work.Load.IsReading) return;
             var started = Stopwatch.GetTimestamp();
             for (var i = 0; i < 256; i++)
@@ -541,11 +538,7 @@ public sealed partial class SectorExpeditionSystem
             }, TaskScheduler.Default));
     }
 
-    private static void DeletePlanetSnapshot(SleepingPlanet snapshot)
-    {
-        File.Delete(snapshot.File); File.Delete(snapshot.File + ".json");
-        File.Delete(snapshot.File + ".tmp"); File.Delete(snapshot.File + ".json.tmp");
-    }
+    private static void DeletePlanetSnapshot(SleepingPlanet snapshot) => RuntimeSnapshotFiles.Delete(snapshot.File);
 
     private static void DeletePlanetSnapshotLater(SleepingPlanet snapshot) => ObservePlanetTask(Task.Run(() => DeletePlanetSnapshot(snapshot)));
 

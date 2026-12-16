@@ -60,12 +60,15 @@ public sealed partial class SpaceChunkSystem
         var roots = new HashSet<EntityUid>();
         foreach (var region in regions.Values)
         {
-            using (OpenRegion(region)) { }
+            // Explicit fast retirement is stricter than ordinary loading. Do
+            // not consume the last live copy if the primary file is damaged.
+            using (RuntimeSnapshotFiles.OpenVerified(region.File, region.Hash)) { }
             foreach (var root in region.RetiringRoots)
             {
                 if (TerminatingOrDeleted(root) || EntityManager.IsQueuedForDeletion(root)) continue;
                 if (protectedShips.Contains(root) || !_retiring.Contains(root) || !deletion.IsPending(root) ||
-                    !MetaData(root).EntityPaused || Transform(root).MapUid != region.Map)
+                    !MetaData(root).EntityPaused || ProtectedOriginal(root) ||
+                    !OriginalOnExpectedMap(root, region))
                     throw new InvalidOperationException($"Удаление отменено: не подтверждена старая копия {ToPrettyString(root)}.");
 
                 var todo = new Stack<EntityUid>();
@@ -87,7 +90,7 @@ public sealed partial class SpaceChunkSystem
         // All input, checksums and live graphs have passed validation.
         foreach (var root in roots)
         {
-            if (deletion.AnyRetirementProtected(roots))
+            if (deletion.AnyRetirementProtected(roots) || !CanRetireBranch(root, root, wholeTree: true))
                 throw new InvalidOperationException("Восстановление остановлено. Старая копия защищена игроком, кораблём или входящим рейсом.");
             deletion.DeleteBranch(root);
         }

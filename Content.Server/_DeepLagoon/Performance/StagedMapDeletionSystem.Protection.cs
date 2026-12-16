@@ -42,7 +42,8 @@ public sealed partial class StagedMapDeletionSystem
     private void OnProtectionMoved(ref EntParentChangedMessage args)
     {
         if (_roots.Count != 0 && args.Transform.GridUid is { } grid && grid != args.Entity &&
-            _roots.TryGetValue(grid, out var pending) && pending.Value.AutomaticGrid && pending.Value.Branches == 0)
+            _roots.TryGetValue(grid, out var pending) && pending.Value.AutomaticGrid &&
+            !TerminatingOrDeleted(args.Entity) && !HasComp<Robust.Shared.Audio.Components.AudioComponent>(args.Entity))
             pending.Value.NewCargo = true;
         if (!_indexedRoot.IsValid() || !args.Transform.ParentUid.IsValid()) return;
         if (args.Entity == _indexedRoot || args.Transform.MapUid == _indexedRoot ||

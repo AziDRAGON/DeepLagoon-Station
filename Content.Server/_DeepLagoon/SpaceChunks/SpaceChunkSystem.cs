@@ -1,8 +1,8 @@
 using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Linq;
 using System.Numerics;
+using Content.Server._DeepLagoon.Cleanup;
 using Content.Server._DeepLagoon.Performance;
-using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._DeepLagoon.SpaceEnvironment;
 using Content.Server._NF.Bank;
 using Content.Server.Shuttles.Components;
@@ -13,7 +13,6 @@ using Content.Server.Worldgen.Systems.Debris;
 using Content.Shared.GameTicking;
 using Content.Shared.Mind.Components;
 using Content.Shared.Shuttles.Components;
-using Content.Shared._NF.Shipyard.Components;
 using Content.Shared._DeepLagoon.SpaceEnvironment;
 using Robust.Server.GameObjects;
 using Robust.Shared.Audio.Components;
@@ -62,10 +61,15 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     private readonly Dictionary<(EntityUid Map, Vector2i Cell), HashSet<Guid>> _coldCells = new();
     private readonly Dictionary<Guid, Region> _cold = new();
     private readonly HashSet<EntityUid> _retiring = new();
-    private sealed class RetirementBatch(int roots, int entities)
+    private sealed class RetirementBatch(Region region, HashSet<EntityUid> graph)
     {
-        public int Remaining = roots;
-        public readonly int Entities = entities;
+        public int Remaining = region.RetiringRoots.Length;
+        public readonly Region Region = region;
+        // Reuse the capture set only while originals exist. A foreign entity
+        // must never be treated as part of the durable copy.
+        public readonly HashSet<EntityUid> Graph = graph;
+        public EntityUid Staging;
+        public bool Ready;
     }
     // Account for a large hull even when it is the sole root. Charge the
     // entire snapshot until its last original has actually left ECS.
@@ -118,8 +122,8 @@ public sealed partial class SpaceChunkSystem : EntitySystem
         !HasComp<Content.Server._DeepLagoon.Voyages.SectorExpeditionMapComponent>(map);
 
     public bool RetainWorldgen(EntityUid chunk) => (Enabled || _cold.Count != 0 || _work != null || _load != null) && TryComp<WorldChunkComponent>(chunk, out var world) && World(world.Map);
-    public bool ProtectFromWorldgenGc(EntityUid uid) => Enabled && TryComp<TransformComponent>(uid, out var xform) &&
-        xform.MapUid is { } map && World(map) && !_retiring.Contains(uid);
+    public bool ProtectFromWorldgenGc(EntityUid uid) => _retiring.Contains(uid) ||
+        Enabled && TryComp<TransformComponent>(uid, out var xform) && xform.MapUid is { } map && World(map);
     public bool IsRetiring(EntityUid uid) => _retiring.Contains(uid);
 
     // A ship travelling to map coordinates cannot enter Arriving until
@@ -166,9 +170,22 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     }
     private void OnDeleted(Entity<MetaDataComponent> entity)
     {
+        _staging.Remove(entity.Owner);
         OnChanged(entity); RemoveResidentRoot(entity.Owner); _moving.Remove(entity.Owner); _retiring.Remove(entity.Owner);
         if (_retiringBatches.Remove(entity.Owner, out var batch) && --batch.Remaining == 0)
-            _retiringEntities -= batch.Entities;
+        {
+            _retiringEntities -= batch.Region.Count;
+            if (batch.Staging.IsValid() && !TerminatingOrDeleted(batch.Staging))
+            {
+                if (Transform(batch.Staging).ChildCount == 0)
+                {
+                    _staging.Remove(batch.Staging);
+                    EntityManager.System<StagedMapDeletionSystem>().Queue(batch.Staging);
+                }
+                else
+                    Log.Warning($"Retained non-empty space retirement map {batch.Staging} for region {batch.Region.Id}.");
+            }
+        }
     }
     private void Track(EntityUid uid)
     {
@@ -261,14 +278,18 @@ public sealed partial class SpaceChunkSystem : EntitySystem
         }
     }
 
-    private bool EligibleRoot(EntityUid uid, EntityUid map) => !TerminatingOrDeleted(uid) && World(map) &&
+    private bool EligibleRoot(EntityUid uid, EntityUid map) => !_retiring.Contains(uid) && CanFreezeRoot(uid, map);
+
+    private bool ProtectedOriginal(EntityUid uid) => HasComp<FTLComponent>(uid) ||
+        EntityManager.System<AgeCleanupSystem>().HasShipClaim(uid) ||
+        EntityManager.System<AgeCleanupSystem>().IsKeptGrid(uid) || _stations.GetOwningStation(uid) != null;
+
+    private bool CanFreezeRoot(EntityUid uid, EntityUid map) => !TerminatingOrDeleted(uid) && World(map) &&
         (HasComp<MapGridComponent>(uid) || HasComp<PhysicsComponent>(uid) || HasComp<Content.Shared.Item.ItemComponent>(uid)) &&
-        Transform(uid).ParentUid == map && !_retiring.Contains(uid) && !HasComp<FTLComponent>(uid) &&
-        !HasComp<ParkingShuttleComponent>(uid) && !HasComp<ShipOwnershipComponent>(uid) &&
+        Transform(uid).ParentUid == map && !ProtectedOriginal(uid) &&
         // The abandoned wreck's lifetime runs in ECS. The graph walk calls
         // this for connected roots too, so no neighbour can put it to sleep.
-        !EntityManager.System<Content.Server._DeepLagoon.Cleanup.AgeCleanupSystem>().IsUnclaimedDefeatedDrone(uid) &&
-        !HasComp<ShuttleDeedComponent>(uid) && _stations.GetOwningStation(uid) == null &&
+        !EntityManager.System<AgeCleanupSystem>().IsUnclaimedDefeatedDrone(uid) &&
         !EntityManager.System<StagedMapDeletionSystem>().IsPending(uid);
 
     private Box2 Bounds(EntityUid uid) => TryComp<MapGridComponent>(uid, out var grid)
@@ -308,7 +329,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
         _cold.Clear(); _coldCells.Clear(); _roots.Clear(); _residentCells.Clear(); _scan.Clear();
         _requested.Clear(); _requestQueue.Clear();
         _urgentRequestQueue.Clear(); _waitingForRetirement = false;
-        _retiringBatches.Clear(); _retiringEntities = 0;
+        _retiringBatches.Clear(); _retiringEntities = 0; _staging.Clear();
         _demand.Clear(); _retiring.Clear(); _held.Clear(); _moving.Clear(); _deferredWorldgen.Clear(); _deferredWorldgenQueue.Clear();
         foreach (var garbage in _garbage) garbage.Dispose(); _garbage.Clear();
     }

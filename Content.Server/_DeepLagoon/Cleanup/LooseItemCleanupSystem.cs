@@ -10,7 +10,9 @@ using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.GameTicking;
 using Content.Shared.Item;
 using Content.Shared.Mind.Components;
+using Content.Shared.Stacks;
 using Content.Shared.Weapons.Misc;
+using Robust.Server.Physics;
 using Robust.Shared.Containers;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics;
@@ -41,6 +43,8 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
 {
     [Dependency] private IGameTiming _clock = default!;
     [Dependency] private SharedContainerSystem _containers = default!;
+    [Dependency] private SharedTransformSystem _transform = default!;
+    [Dependency] private PersonalStorageSystem _personalStorage = default!;
     [Dependency] private SpaceChunkSystem _chunks = default!;
     [Dependency] private AdminCleanupSystem _cleanup = default!;
 
@@ -55,6 +59,8 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
         base.Initialize();
         SubscribeLocalEvent<ItemComponent, MoveEvent>(OnMoved);
         SubscribeLocalEvent<ItemComponent, EntGotRemovedFromContainerMessage>(OnRemovedFromContainer);
+        SubscribeLocalEvent<LooseItemRecallComponent, PostGridSplitEvent>(OnGridSplit);
+        SubscribeLocalEvent<LooseItemCleanupComponent, StackCountChangedEvent>(OnStackChanged);
         SubscribeLocalEvent<LooseItemCleanupComponent, EntGotInsertedIntoContainerMessage>(OnContained);
         SubscribeLocalEvent<LooseItemCleanupComponent, ComponentStartup>(OnStartup);
         SubscribeLocalEvent<LooseItemCleanupComponent, ComponentRemove>((uid, age, _) => Unschedule(uid, age));
@@ -81,7 +87,38 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
             args.ParentChanged && _chunks.IsStagingMap(args.OldPosition.EntityId))
             return;
 
+        // Splitting a grid rebases its loose items before PostGridSplitEvent.
+        // The parent and local coordinates change, but the world position does not.
+        if (args.ParentChanged && HasComp<MapGridComponent>(args.OldPosition.EntityId) &&
+            HasComp<MapGridComponent>(args.NewPosition.EntityId))
+        {
+            var before = _transform.ToMapCoordinates(args.OldPosition);
+            var after = _transform.ToMapCoordinates(args.NewPosition);
+            // Allow for float rounding on rotated grids far from the map origin.
+            var tolerance = MathF.Max(0.0001f, before.Position.Length() * 3e-7f);
+            if (before.InRange(after, tolerance))
+                return;
+        }
+
         RecordMovement(item.Owner, args.Component, args.Entity.Comp2);
+    }
+
+    private void OnGridSplit(Entity<LooseItemRecallComponent> original, ref PostGridSplitEvent args)
+    {
+        if (original.Comp.Round != _round || original.Comp.Earliest <= _clock.RealTime.Ticks)
+            return;
+
+        var recall = EnsureComp<LooseItemRecallComponent>(args.Grid);
+        recall.Round = _round;
+        recall.Earliest = original.Comp.Earliest;
+    }
+
+    private void OnStackChanged(EntityUid uid, LooseItemCleanupComponent age, StackCountChangedEvent args)
+    {
+        // Newly deposited units must not expire with the old stack. Untouched
+        // map loot has no running deadline and stays exempt.
+        if (args.NewCount > args.OldCount && age.Round == _round && age.Due > 0)
+            RecordMovement(uid, Transform(uid), MetaData(uid));
     }
 
     private void OnRemovedFromContainer(EntityUid uid, ItemComponent item, EntGotRemovedFromContainerMessage args)
@@ -186,7 +223,7 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
             !TryComp<MapComponent>(map, out var world) || !world.MapInitialized ||
             _chunks.IsStagingMap(map) || _chunks.IsRetiring(uid) || _chunks.IsRetiring(xform.ParentUid) ||
             HasComp<OrganComponent>(uid) || HasComp<MailComponent>(uid) || HasComp<MindContainerComponent>(uid) ||
-            HasComp<PersonalStorageReservedComponent>(uid) || HasComp<ApartmentElevatorReservedComponent>(uid) ||
+            _personalStorage.IsReserved(uid) || HasComp<ApartmentElevatorReservedComponent>(uid) ||
             HasComp<TetheredComponent>(uid) || TryComp<JointComponent>(uid, out var joint) && joint.JointCount != 0 ||
             TryComp<JointRelayTargetComponent>(uid, out var relay) && relay.Relayed.Count != 0 ||
             _containers.IsEntityOrParentInContainer(uid))
@@ -200,7 +237,7 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
         {
             if (!HasComp<ContainedSolutionComponent>(child) || !HasComp<SolutionComponent>(child) ||
                 HasComp<ItemComponent>(child) || Transform(child).ChildCount != 0 ||
-                HasComp<MindContainerComponent>(child) || HasComp<PersonalStorageReservedComponent>(child) ||
+                HasComp<MindContainerComponent>(child) || _personalStorage.IsReserved(child) ||
                 HasComp<ApartmentElevatorReservedComponent>(child))
                 return false;
         }

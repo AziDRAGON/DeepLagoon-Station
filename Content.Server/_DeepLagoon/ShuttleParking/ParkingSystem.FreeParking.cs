@@ -243,6 +243,7 @@ public sealed partial class ParkingSystem
     private async Task RecallParked(Context context, Robust.Shared.GameObjects.NetEntity? dock)
     {
         var generation = _freeParkingGeneration;
+        await WaitForParkingRetirement(context);
         await _freeParkingRecallGate.WaitAsync();
         try
         {
@@ -293,6 +294,18 @@ public sealed partial class ParkingSystem
         throw new InvalidOperationException("На карте нет вашего припаркованного шаттла.");
     }
 
+    // Never hold the shared deserialization gate while a protected original
+    // is still retiring. Other owners must remain able to recall their ships.
+    private Task WaitForParkingRetirement(Context context)
+    {
+        if (OwnedShip(context) != null || RecoverableParking(context) is not { } snapshot ||
+            !_parkingRetirements.TryGetValue(snapshot.Identity, out var retiring))
+            return Task.CompletedTask;
+
+        EntityManager.System<StagedMapDeletionSystem>().Prioritize(retiring.Map);
+        return retiring.Completion.Task;
+    }
+
     // Shared by recall and the parking UI: restoring a resident graph does not consume
     // the durable snapshot or deliver the ship. Only the publication claim does that.
     private async Task LoadParkedResident(Context context, uint generation)
@@ -300,7 +313,10 @@ public sealed partial class ParkingSystem
         if (OwnedShip(context) != null) return;
         {
             var snapshot = RecoverableParking(context) ?? throw new InvalidOperationException("На карте нет вашего припаркованного шаттла.");
-            if (_parkingRetirements.TryGetValue(snapshot.Identity, out var retiring)) await retiring.Completion.Task;
+            // Selection may have changed while waiting for the gate. Never
+            // materialize a second hull before the original is gone.
+            if (_parkingRetirements.ContainsKey(snapshot.Identity))
+                throw new InvalidOperationException("Выгрузка шаттла ещё не завершена. Повторите запрос позже.");
             var read = await _store.ReadFreeParkingAsync(snapshot);
             var yaml = read.Grid;
             if (generation != _freeParkingGeneration || GetContext(context.Console, context.Actor)?.Card != context.Card || OwnedShip(context) != null)

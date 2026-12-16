@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Numerics;
+using Content.Server._DeepLagoon.Cleanup;
 using Content.Server.Worldgen.Components;
 using Content.Server.Worldgen.Components.Debris;
 using Content.Server.Worldgen.Systems.GC;
@@ -50,6 +51,7 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
     private void OnTryCancelGC(EntityUid uid, OwnedDebrisComponent component, ref TryCancelGC args)
     {
         args.Cancelled |= EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>().ProtectFromWorldgenGc(uid);
+        args.Cancelled |= EntityManager.System<AgeCleanupSystem>().IsKeptGrid(uid);
         args.Cancelled |= HasComp<LoadedChunkComponent>(component.OwningController);
     }
 
@@ -58,6 +60,12 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
     /// </summary>
     private void OnDebrisMove(EntityUid uid, OwnedDebrisComponent component, ref MoveEvent args)
     {
+        // Moving the saved original to its private retirement map must not
+        // release the worldgen slot occupied by the sleeping copy.
+        var chunks = EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>();
+        if (chunks.IsRetiring(uid) && chunks.IsStagingMap(args.Component.MapUid))
+            return;
+
         if (!HasComp<WorldChunkComponent>(component.OwningController))
             return; // Redundant logic, prolly needs it's own handler for your custom system.
 
@@ -112,10 +120,13 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
         // gate: cleanup may permanently delete that debris while we are away.
         // On the next load, existing owners and DeferWorldgen prevent duplicates.
         component.DoSpawns = true;
-        if (EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>().RetainWorldgen(args.Chunk)) return;
+        var chunks = EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>();
+        if (chunks.RetainWorldgen(args.Chunk)) return;
         foreach (var (_, debris) in component.OwnedDebris) // Mono Re-add
         {
-            if (debris is not null)
+            // A full GC queue or an entity with no GC component goes straight
+            // to QueueDel and never receives TryCancelGC.
+            if (debris is { } grid && !chunks.ProtectFromWorldgenGc(grid) && !EntityManager.System<AgeCleanupSystem>().IsKeptGrid(grid))
                 _gc.TryGCEntity(debris.Value); // gonb.
         }
     }

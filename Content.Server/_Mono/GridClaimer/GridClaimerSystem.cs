@@ -58,8 +58,9 @@ public sealed partial class GridClaimerSystem : EntitySystem
 
     private void OnParentChanged(Entity<GridClaimerComponent> ent, ref EntParentChangedMessage args)
     {
-        // unclaim if we move offgrid
-        if (ent.Comp.ClaimingGrid != null)
+        // Loading a snapshot reparents the flag to the same (remapped) hull.
+        // Only sever its claim when it actually leaves that hull.
+        if (ent.Comp.ClaimingGrid is { } grid && args.Transform.ParentUid != grid && args.Transform.GridUid != grid)
             UnclaimGrid(ent);
     }
 
@@ -77,9 +78,9 @@ public sealed partial class GridClaimerSystem : EntitySystem
         if (popup)
             _popup.PopupEntity(Loc.GetString(claimable.Claimed ? "grid-claimer-claim-already" : "grid-claimer-claim"), with);
 
+        // Keep the worldgen cell and its key intact while the hull is claimed.
+        // Removing OwnedDebris and recreating it would lose the original owner.
         claimable.ClaimedBy.Add(with);
-        if (!claimable.Claimed)
-            with.Comp.WasDebris = RemComp<OwnedDebrisComponent>(gridUid);
     }
 
     public void UnclaimGrid(Entity<GridClaimerComponent> from, bool popup = false)

@@ -6,6 +6,7 @@ using Content.Server.Salvage.Expeditions;
 using Content.Shared.Mind.Components;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Shuttles.Systems;
+using Content.Shared.Stacks;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -65,9 +66,18 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         EntityManager.ComponentAdded += OnProtectionAdded;
         SubscribeLocalEvent<Content.Shared.GameTicking.RoundRestartCleanupEvent>(_ => ClearRetirementIndex());
         SubscribeLocalEvent<EntParentChangedMessage>(OnProtectionMoved);
+        SubscribeLocalEvent<StackComponent, StackCountChangedEvent>(OnStackChanged);
         // Audio starts in nullspace. EntityPausedEvent fires before the transform
         // gets its new map UID, so inspect the destination after reparenting.
         SubscribeLocalEvent<AudioComponent, EntParentChangedMessage>(OnAudioParentChanged);
+    }
+
+    private void OnStackChanged(EntityUid uid, StackComponent stack, StackCountChangedEvent args)
+    {
+        if (_roots.Count != 0 && args.NewCount > args.OldCount &&
+            TryComp<TransformComponent>(uid, out var transform) && transform.GridUid is { } grid &&
+            _roots.TryGetValue(grid, out var pending) && pending.Value.AutomaticGrid)
+            pending.Value.NewCargo = true;
     }
 
     private void OnAudioParentChanged(EntityUid uid, AudioComponent sound, ref EntParentChangedMessage args)
@@ -164,6 +174,10 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
     /// </summary>
     public bool IsPendingAt(EntityCoordinates coordinates)
     {
+        // The isolated graph is already private while its lifecycle links
+        // are being detached, before the first root is added to this queue.
+        if (EntityManager.System<SpaceChunks.SpaceChunkSystem>().IsStagingMap(_transform.GetMap(coordinates)))
+            return true;
         if (_roots.Count == 0)
             return false;
 
@@ -266,13 +280,7 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
             }
             if (cancel)
             {
-                // A repaired or reclaimed wreck must not retain an old deletion intent.
-                RemoveHead(removal);
-                if (removal.DestinationWasEnabled && TryComp<FTLDestinationComponent>(removal.Root, out var dest))
-                {
-                    dest.Enabled = true;
-                    Dirty(removal.Root, dest);
-                }
+                CancelAutomaticRemoval(removal);
                 continue;
             }
             if (protect)
@@ -323,7 +331,25 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
                 }
                 if (grid) { removal.Parents.Push(child); continue; }
             }
-            if (_retirementProtection.Contains(parent) || _retirementProtection.Contains(child))
+            try
+            {
+                // A storage reservation can appear without a move or a new
+                // component. Recheck only the branch about to be consumed.
+                if (removal.AutomaticGrid && removal.Branches > 0 && child != removal.Root &&
+                    EntityManager.System<AgeCleanupSystem>().HasProtectedGridContents(removal.Root, child))
+                {
+                    CancelAutomaticRemoval(removal);
+                    continue;
+                }
+                protect = _retirementProtection.Contains(parent) || _retirementProtection.Contains(child) ||
+                    !EntityManager.System<SpaceChunks.SpaceChunkSystem>().CanRetireBranch(removal.Root, child);
+            }
+            catch (Exception ex)
+            {
+                Defer(removal, "branch_check_failed: " + ex.Message);
+                continue;
+            }
+            if (protect)
             {
                 Defer(removal, "protected_branch_or_linked_grid");
                 continue;
@@ -331,6 +357,10 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
 
             var finalizingGrid = child == parent && (HasComp<MapGridComponent>(child) || HasComp<MapComponent>(child));
             var before = System.Diagnostics.Stopwatch.GetTimestamp();
+            // Only this hull was appraised. A split fragment has its own
+            // inactivity clock, docking state, claim flags and cargo.
+            if (removal.AutomaticGrid && child == removal.Root)
+                EntityManager.System<Content.Server._NF.Shipyard.Systems.ShipyardSystem>().DetachShuttleFragments(child);
             DeleteBranch(child);
             if (child == parent && removal.Parents.Count > 0 && removal.Parents.Peek() == parent)
                 removal.Parents.Pop();
@@ -369,17 +399,24 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         }
     }
 
+    private void CancelAutomaticRemoval(Removal removal)
+    {
+        RemoveHead(removal);
+        if (removal.DestinationWasEnabled && TryComp<FTLDestinationComponent>(removal.Root, out var destination))
+        {
+            destination.Enabled = true;
+            Dirty(removal.Root, destination);
+        }
+    }
+
     private bool StillAbandoned(Removal removal)
     {
         var uid = removal.Root;
+        // The appraisal becomes stale on an incoming subtree even after the
+        // first quantum. IgnorePrice never grants permission to destroy it.
+        if (removal.NewCargo) return false;
         if (removal.DefeatedDrone)
-            return TryComp<AgeCleanupComponent>(uid, out var age) && age.Kind == AgeCleanupKind.DefeatedDrone &&
-                _timing.CurTime >= age.Due && EntityManager.System<AgeCleanupSystem>().IsUnclaimedDefeatedDrone(uid);
-        // A newly attached object can change the price by any amount. Cancel
-        // the old appraisal and let the next normal pass price the new graph.
-        if (removal.Branches == 0 && removal.NewCargo &&
-            TryComp<GridCleanupGridComponent>(uid, out var state) && !state.IgnorePrice)
-            return false;
+            return EntityManager.System<AgeCleanupSystem>().CanContinueDroneCleanup(uid, removal.Branches == 0);
         return !(removal.Branches == 0 && TryComp<NpcDroneCleanupComponent>(uid, out var drone) && drone.Defeated) &&
             EntityManager.System<GridCleanupSystem>().CanContinueGridCleanup(uid, removal.Branches == 0);
     }

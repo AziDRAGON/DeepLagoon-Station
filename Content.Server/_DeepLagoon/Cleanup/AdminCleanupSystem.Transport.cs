@@ -7,6 +7,7 @@ using Content.Server.Atmos.EntitySystems;
 using Content.Server.Station.Components;
 using Content.Shared._DeepLagoon.Apartments;
 using Content.Shared._Mono.Company;
+using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Roles;
@@ -245,8 +246,12 @@ public sealed partial class AdminCleanupSystem
             _transform.SetCoordinates(target.Uid, new EntityCoordinates(retired, Vector2.Zero));
             if (Occupants(target.Uid).Count != 0 || job.Mode == Mode.Grids && PlayerShipTrace(target.Uid) || job.Mode == Mode.ParkShips && RecordedOwner(target.Uid) != Guid.Empty)
                 throw new InvalidOperationException("occupant_or_owner_appeared_during_isolation");
+            if (job.Mode == Mode.ParkShips && target.DeleteOrphan) CheckOrphan(target.Uid);
             _deletion.Queue(retired);
             if (!_deletion.IsPending(retired)) throw new InvalidOperationException("staged_deletion_not_accepted");
+            EntityManager.System<Content.Server._NF.Shipyard.Systems.ShipyardSystem>().DetachShuttleFragments(target.Uid);
+            if (job.Mode == Mode.ParkShips && target.DeleteOrphan)
+                RemComp<ShipOwnershipComponent>(target.Uid);
             target.Retirement = retired;
         }
         catch

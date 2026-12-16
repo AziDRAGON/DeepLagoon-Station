@@ -218,6 +218,7 @@ public sealed partial class SpaceChunkSystem
     /// <summary>Used by FTL before leaving hyperspace. A failed disk read never permits arrival into an absent hull.</summary>
     public bool PrepareArrival(EntityCoordinates coordinates, float radius = 256)
     {
+        if (_staging.Count > 0 && IsStagingMap(_transform.GetMap(coordinates))) return false;
         if (_cold.Count == 0 && _work == null && _load == null) return true;
         if (!Exists(coordinates.EntityId) || _transform.GetMap(coordinates) is not { } map || !World(map)) return true;
         return AreaReady(map, Box2.CenteredAround(_transform.ToMapCoordinates(coordinates).Position, new Vector2(radius * 2)));

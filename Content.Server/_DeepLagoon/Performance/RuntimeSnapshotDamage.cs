@@ -3,14 +3,13 @@ using Robust.Shared.EntitySerialization;
 using Robust.Shared.Serialization.Manager;
 using Robust.Shared.Serialization.Markdown.Mapping;
 
-namespace Content.Server._DeepLagoon.SpaceChunks;
+namespace Content.Server._DeepLagoon.Performance;
 
-public sealed partial class SpaceChunkSystem
+internal static class RuntimeSnapshotDamage
 {
-    private IEnumerable<MappingDataNode?> PrepareDamageSnapshot(EntityUid uid, EntitySerializer context)
+    internal static IEnumerable<MappingDataNode?> Prepare(DamageableComponent damaged,
+        ISerializationManager serialization, EntitySerializer context)
     {
-        var damaged = Comp<DamageableComponent>(uid);
-        var serialization = _dependencies.Resolve<ISerializationManager>();
         var data = serialization.WriteValueAs<MappingDataNode>(typeof(DamageableComponent), damaged,
             alwaysWrite: true, context: context);
         // Damageable.Damage and DamageSpecifier.DamageDict are read-only to the

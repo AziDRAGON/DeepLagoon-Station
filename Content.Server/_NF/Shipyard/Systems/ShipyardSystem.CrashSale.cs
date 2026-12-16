@@ -207,7 +207,10 @@ public sealed partial class ShipyardSystem
         // A failed sale still belongs to the player. Never release a different grid
         // or a ship which has since been moved out of this transaction's private map.
         if (work.Committed && !TerminatingOrDeleted(work.Grid) && Transform(work.Grid).MapUid == map)
+        {
+            DetachShuttleFragments(work.Grid);
             RemComp<ShipOwnershipComponent>(work.Grid);
+        }
         EntityManager.System<StagedMapDeletionSystem>().Queue(map);
         work.Map = null;
     }

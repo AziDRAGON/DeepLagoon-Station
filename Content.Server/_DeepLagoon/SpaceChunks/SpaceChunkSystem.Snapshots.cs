@@ -11,6 +11,7 @@ using Content.Shared.Mind.Components;
 using Content.Shared.Damage;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.EntitySerialization;
+using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
@@ -54,6 +55,8 @@ public sealed partial class SpaceChunkSystem
         public Task<Region>? Write;
         public Task? Preparation;
         public Region? Result;
+        public RetirementBatch? Batch;
+        public Task? Verification;
     }
     private readonly Queue<EntityUid> _wake = new();
 
@@ -157,7 +160,8 @@ public sealed partial class SpaceChunkSystem
             if (++inspected % 16 == 0) yield return true;
             if (HasComp<MapGridComponent>(uid)) foreach (var _ in writer.PrepareGridComponentSteps(uid)) yield return true;
             if (TryComp<DamageableComponent>(uid, out var damaged) && damaged.Damage.DamageDict.Values.Any(value => value != 0))
-                foreach (var _ in writer.PrepareComponentSteps(uid, "Damageable", context => PrepareDamageSnapshot(uid, context))) yield return true;
+                foreach (var _ in writer.PrepareComponentSteps(uid, "Damageable",
+                             context => Performance.RuntimeSnapshotDamage.Prepare(damaged, serialization, context))) yield return true;
             if (HasComp<OwnedDebrisComponent>(uid))
             {
                 var owned = _debris.ReadPersistenceOwner(uid);
@@ -244,6 +248,32 @@ public sealed partial class SpaceChunkSystem
                 return;
             }
             if (!Enabled || work.Changed || Demanded(work.Map, work.Bounds)) throw new OperationCanceledException("Space graph became active.");
+            if (work.Batch is { } registered)
+            {
+                // Keep watching until the independent read-back completes. A
+                // change here can still be rolled back without touching links.
+                if (work.Verification == null)
+                {
+                    var region = registered.Region;
+                    work.Verification = Task.Run(() => Performance.RuntimeSnapshotFiles.VerifyAndBackUp(region.File, region.Hash));
+                    Observe(work.Verification);
+                    return;
+                }
+                if (!work.Verification.IsCompleted) return;
+                work.Verification.GetAwaiter().GetResult();
+                if (work.Roots.Any(root => !CanFreezeRoot(root, work.Map) || !MetaData(root).EntityPaused) ||
+                    EntityManager.System<Performance.StagedMapDeletionSystem>().AnyRetirementProtected(work.Roots))
+                    throw new OperationCanceledException("Space graph became protected before retirement.");
+                work.Watching = false;
+                // Isolate in the same update as the last ownership check. No
+                // lifecycle link or queue entry changes until all roots move.
+                IsolateOriginals(work, registered);
+                registered.Ready = true;
+                work.Committed = true;
+                work.Steps = RetireGraph(work).GetEnumerator();
+                Log.Info($"Space region sleeping: id={registered.Region.Id}, roots={work.Roots.Count}, entities={registered.Region.Count}, hash={registered.Region.Hash}");
+                return;
+            }
             if (work.Preparation is { IsCompleted: false } || work.Write is { IsCompleted: false }) return;
             var start = Stopwatch.GetTimestamp();
             for (var i = 0; i < WorkStepLimit; i++)
@@ -253,7 +283,8 @@ public sealed partial class SpaceChunkSystem
                     var region = work.Result ?? throw new InvalidDataException("No space snapshot.");
                     // A mind or a flight can acquire an external reference without
                     // changing a single entity in the graph while its file is written.
-                    if (EntityManager.System<Performance.StagedMapDeletionSystem>().AnyRetirementProtected(work.Roots))
+                    if (work.Roots.Any(root => !EligibleRoot(root, work.Map)) ||
+                        EntityManager.System<Performance.StagedMapDeletionSystem>().AnyRetirementProtected(work.Roots))
                         throw new OperationCanceledException("Space graph became protected before commit.");
                     _cold.Add(region.Id, region);
                     foreach (var cell in Cells(region.Bounds))
@@ -261,8 +292,7 @@ public sealed partial class SpaceChunkSystem
                         if (!_coldCells.TryGetValue((region.Map, cell), out var ids)) _coldCells[(region.Map, cell)] = ids = new();
                         ids.Add(region.Id);
                     }
-                    work.Committed = true; work.Watching = false;
-                    var batch = new RetirementBatch(work.Roots.Count, region.Count);
+                    var batch = work.Batch = new RetirementBatch(region, work.Graph);
                     _retiringEntities += region.Count;
                     foreach (var root in work.Roots)
                     {
@@ -270,8 +300,8 @@ public sealed partial class SpaceChunkSystem
                         _retiringBatches[root] = batch;
                         RemoveResidentRoot(root);
                     }
-                    work.Steps.Dispose(); work.Steps = RetireGraph(work).GetEnumerator();
-                    Log.Info($"Space region sleeping: id={region.Id}, roots={region.Roots.Length}, entities={region.Count}, hash={region.Hash}");
+                    work.Steps.Dispose();
+                    work.Steps = null;
                     return;
                 }
                 if (work.Preparation is { IsCompleted: false } || work.Write is { IsCompleted: false } ||
@@ -296,6 +326,44 @@ public sealed partial class SpaceChunkSystem
             CancelCapture();
         }
     }
+    private void IsolateOriginals(Work work, RetirementBatch batch)
+    {
+        // Paused grids on a live map still adopt items spawned at their map
+        // coordinates. Isolate a connected hull before starting any deletion.
+        if (!work.Roots.Any(root => HasComp<MapGridComponent>(root))) return;
+        batch.Staging = _maps.CreateMap(out var id, runMapInit: false);
+        _staging.Add(batch.Staging);
+        _maps.SetPaused(id, true);
+        foreach (var root in work.Roots)
+        {
+            if (TerminatingOrDeleted(root) || Transform(root).ParentUid != work.Map ||
+                !MetaData(root).EntityPaused || ProtectedOriginal(root))
+                throw new InvalidOperationException($"Original {root} no longer belongs to the frozen graph.");
+            _transform.SetCoordinates(root, new EntityCoordinates(batch.Staging, Transform(root).LocalPosition));
+        }
+        foreach (var root in work.Roots)
+            if (TerminatingOrDeleted(root) || Transform(root).ParentUid != batch.Staging ||
+                !MetaData(root).EntityPaused || ProtectedOriginal(root))
+                throw new InvalidOperationException($"Could not isolate original {root}.");
+    }
+
+    private void UndoIsolation(Work work, RetirementBatch batch)
+    {
+        foreach (var root in work.Roots)
+        {
+            if (TerminatingOrDeleted(root))
+                throw new InvalidOperationException($"Original {root} disappeared during isolation.");
+            if (Transform(root).ParentUid == batch.Staging)
+                _transform.SetCoordinates(root, new EntityCoordinates(work.Map, Transform(root).LocalPosition));
+        }
+        // Moving back to a running map may release an explicit pause.
+        foreach (var uid in work.Graph)
+            if (!work.PausedByUs.Contains(uid) && !TerminatingOrDeleted(uid) && !MetaData(uid).EntityPaused)
+                _meta.SetEntityPaused(uid, true);
+        if (!TerminatingOrDeleted(batch.Staging) && Transform(batch.Staging).ChildCount == 0)
+            EntityManager.System<Performance.StagedMapDeletionSystem>().Queue(batch.Staging);
+    }
+
     private IEnumerable<bool> RetireGraph(Work work)
     {
         foreach (var uid in work.Linked)
@@ -312,12 +380,34 @@ public sealed partial class SpaceChunkSystem
         work.Watching = false; work.Steps?.Dispose(); _work = null;
         if (!work.Committed)
         {
+            if (work.Batch is { } batch)
+            {
+                if (batch.Staging.IsValid())
+                {
+                    try { UndoIsolation(work, batch); }
+                    catch (Exception ex)
+                    {
+                        // Keep both copies and block publication of this region.
+                        // Other ships must still be able to request their loads.
+                        Log.Error($"Space retirement rollback failed. Retained {batch.Region.Id} and staging {batch.Staging}: {ex}");
+                        return;
+                    }
+                }
+                ForgetRegion(batch.Region);
+                foreach (var root in work.Roots)
+                {
+                    _retiring.Remove(root);
+                    if (_retiringBatches.Remove(root) && --batch.Remaining == 0)
+                        _retiringEntities -= batch.Region.Count;
+                    Track(root);
+                }
+            }
             foreach (var uid in work.PausedByUs) _wake.Enqueue(uid);
-            if (work.Write is { } write) Observe(write.ContinueWith(task =>
-            { if (task.Status == TaskStatus.RanToCompletion) DeleteFiles(task.GetAwaiter().GetResult().File); }, TaskScheduler.Default));
+            if (work.Write is { } write) Observe((work.Verification ?? write).ContinueWith(_ =>
+            { if (write.Status == TaskStatus.RanToCompletion) DeleteFiles(write.GetAwaiter().GetResult().File); }, TaskScheduler.Default));
         }
     }
     private static void Observe(Task task) => _ = task.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
-    private static void DeleteFiles(string file) { File.Delete(file); File.Delete(file + ".json"); File.Delete(file + ".tmp"); File.Delete(file + ".json.tmp"); }
+    private static void DeleteFiles(string file) => Performance.RuntimeSnapshotFiles.Delete(file);
     private static void DeleteLater(string file) => Observe(Task.Run(() => DeleteFiles(file)));
 }

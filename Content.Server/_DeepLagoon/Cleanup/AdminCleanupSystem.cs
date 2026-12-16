@@ -34,6 +34,8 @@ public sealed partial class AdminCleanupSystem : EntitySystem
     private int _configurationVersion;
     private readonly HashSet<EntityUid> _manualKeep = [];
 
+    internal bool IsManuallyKept(EntityUid grid) => _manualKeep.Contains(grid);
+
     internal sealed class Target
     {
         public required EntityUid Uid;

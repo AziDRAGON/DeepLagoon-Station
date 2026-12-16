@@ -933,7 +933,7 @@ public sealed partial class ParkingSystem
         while (deeds.MoveNext(out var entity, out var deed)) if (entity != grid && deed.ShuttleUid == grid) cards.Add(entity);
         foreach (var card in cards) RemComp<Content.Shared._NF.Shipyard.Components.ShuttleDeedComponent>(card);
         // Split-off grids are not part of this single-grid snapshot and must not be deleted with it.
-        RemComp<Content.Server.StationEvents.Components.LinkedLifecycleGridParentComponent>(grid);
+        _shipyard.DetachShuttleFragments(grid);
         Del(grid);
         if (ship.ReturnStation is { } former && Exists(former) && TryComp<Content.Shared.Station.Components.StationDataComponent>(former, out var formerData) && formerData.Grids.Count == 0)
             _stations.DeleteStation(former, formerData);
