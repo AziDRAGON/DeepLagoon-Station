@@ -134,6 +134,12 @@ public sealed partial class ApartmentSystem : EntitySystem
     private TimeSpan _nextUpdate;
     private const int ApartmentGap = 2;
     private const int ApartmentRowWidth = 192;
+    private const int MinApartmentSide = 5;
+    private const int MaxApartmentSide = 40;
+
+    private static bool ValidApartmentSize(int width, int height) =>
+        width is >= MinApartmentSide and <= MaxApartmentSide &&
+        height is >= MinApartmentSide and <= MaxApartmentSide;
 
     public bool Enabled => _config.GetCVar(ApartmentCVars.Enabled);
     public IReadOnlyDictionary<NetUserId, Instance> Instances => _instances;
@@ -349,7 +355,7 @@ public sealed partial class ApartmentSystem : EntitySystem
         if (!CatalogOwnerAllowed(template.ID, owner)) throw new InvalidOperationException("Эта квартира доступна только её владельцу.");
         if (!ignoreSaved && (template.ExistingOnly || template.GrantOnly) && !OwnsTemplate(owner, template))
             throw new InvalidOperationException("Apartment template is restricted to existing owners.");
-        if (template.Width is < 5 or > 32 || template.Height is < 5 or > 32) throw new InvalidOperationException("Unsupported template bounds.");
+        if (!ValidApartmentSize(template.Width, template.Height)) throw new InvalidOperationException("Unsupported template bounds.");
         var delta = saved ?? ApartmentLayout.Diff(template, template.Furniture, 0);
         if (!ignoreSaved && Store.LoadSnapshot(owner.UserId, template.ID) is { } snapshot)
             return RestoreApartment(owner, template, saved, snapshot);
@@ -668,8 +674,9 @@ public sealed partial class ApartmentSystem : EntitySystem
     private async void OnApply(ApartmentApplyEvent ev, EntitySessionEventArgs args)
     {
         var session = args.SenderSession;
-        var mapCount = _visits.TryGetValue(session.UserId, out var current) ? current.Apartment.MapFurniture.Count : _lobbyEditors.GetValueOrDefault(session.UserId)?.MapFurniture.Count ?? 0;
-        if (ev.Layout == null || ev.Layout.Count > ApartmentLayout.SafetyLimit || ev.Layout.Any(p => p == null))
+        var instance = InLobby(session) ? _lobbyEditors.GetValueOrDefault(session.UserId) : _visits.GetValueOrDefault(session.UserId)?.Apartment;
+        var limit = instance?.Template.FurnitureLimit ?? ApartmentLayout.SafetyLimit;
+        if (ev.Layout == null || ev.Layout.Count > limit || ev.Layout.Any(p => p == null))
         { Result(session, false, "Некорректный проект квартиры.", -1); return; }
         try
         {

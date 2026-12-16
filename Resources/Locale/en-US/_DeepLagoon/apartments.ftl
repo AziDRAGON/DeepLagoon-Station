@@ -69,6 +69,43 @@ dl-apartment-snowcabin-description = Apartment description 5.
 
 dl-apartment-strip = Apartment 6
 dl-apartment-strip-description = Apartment description 6.
+
+dl-apartment-lizard-room = A Warm Corner for an Unathi
+dl-apartment-lizard-room-description = Step out of the elevator into a garden crisscrossed by sandy paths. Fruit lies on the grass, a heater stands by the bed, and winter coats are ready for a cold shift.
+
+dl-apartment-gadyushnik = The Dump
+dl-apartment-gadyushnik-description = Four mattresses, a handful of dice, and an ashtray long overdue for a cleaning. The last tenant left in a hurry and bequeathed you everything down to the last cigarette butt.
+
+dl-apartment-library = Home Library
+dl-apartment-library-description = Behind the red curtains is a reading room lined with bookshelves and armchairs by the fire. A little bedroom next door awaits anyone who reads until dawn.
+
+dl-apartment-chem-lab = Home Chemistry Lab
+dl-apartment-chem-lab-description = The ChemMaster is just a few steps from bed. A centrifuge, a temperature controller, and a reagent dispenser line the work aisle. Reference books lie by the pillow.
+
+dl-apartment-kennel = The Kennel
+dl-apartment-kennel-description = “I only come here to sleep.” Bed on the right, sink on the left, elevator a step away. You can even reach the terminal from bed.
+
+dl-apartment-beach-cabin = Surfside Cabin
+dl-apartment-beach-cabin-description = Walk barefoot from the wooden cabin straight onto the sand. The beach ball is waiting. After a swim, gather your friends at the bar for a cold drink.
+
+dl-apartment-high-rise = Apartment from a Bygone Age
+dl-apartment-high-rise-description = Behind concrete walls are a bedroom with a bunk bed, a kitchen, and a shared living room. A full set of dice is ready for game night.
+
+dl-apartment-blank-canvas = Blank Canvas
+dl-apartment-blank-canvas-description = A spacious open-plan apartment with utilities in place. You decide where to sleep, how much room to give the lounge, and whether to put up any partitions at all.
+
+dl-apartment-hotel-spa = Quiet Orbit Spa Hotel
+dl-apartment-hotel-spa-description = A long hallway leads from the elevator to your suite and the spa. Colorful towels are stacked by the water, and pizza and cake have already been served for the evening.
+
+dl-apartment-artist-cabin = The Mad Artist’s Apartment
+dl-apartment-artist-cabin-description = This studio comes with ten frames for future paintings, a canvas, a brush, and a spray can. Paper doors conceal a bedroom and a tiny garden with a pine tree.
+
+dl-apartment-forest-cabin = Forest Cabin
+dl-apartment-forest-cabin-description = The elevator opens onto a forest clearing with a private pond, a well, and a spot to gather around the campfire. The owners left a piano for musical evenings.
+
+dl-apartment-orbital-oasis = Orbital Oasis
+dl-apartment-orbital-oasis-description = A private resort in open space. The upper level has a desert oasis with a stone pool, skeletal artifacts, and a barbecue area. The central section has a bar with a card table, a bedroom, and a snowy courtyard with a frozen lake and evergreens.
+
 dl-apartment-bitrun = Bitrun Safehouse
 dl-apartment-bitrun-description = Everything here feels almost like home. On the table, someone left two ways to find out what “almost” means.
 dl-apartment-bitrun-no-bed = It seems there's nowhere to sleep here tonight.
