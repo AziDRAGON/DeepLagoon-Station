@@ -269,13 +269,14 @@ public sealed class AdminCleanupTests
             var map = e.System<MapSystem>().CreateMap(out _, runMapInit: true);
             var coordinates = new EntityCoordinates(map, Vector2.Zero);
             var now = pair.Server.ResolveDependency<Robust.Shared.Timing.IGameTiming>().CurTime;
-            due = e.SpawnEntity("Screwdriver", coordinates);
+            // An ordinary portable item is no longer governed by the short space-debris timer.
+            due = e.SpawnEntity(null, coordinates);
             var age = e.EnsureComponent<AgeCleanupComponent>(due);
             age.Kind = AgeCleanupKind.SpaceDebris; age.Since = now - TimeSpan.FromMinutes(20); age.Due = now - TimeSpan.FromSeconds(1);
-            var future = e.SpawnEntity("Screwdriver", coordinates);
+            var future = e.SpawnEntity(null, coordinates);
             var futureAge = e.EnsureComponent<AgeCleanupComponent>(future);
             futureAge.Kind = AgeCleanupKind.SpaceDebris; futureAge.Due = now + TimeSpan.FromHours(1);
-            var immune = e.SpawnEntity("Screwdriver", coordinates);
+            var immune = e.SpawnEntity(null, coordinates);
             var immuneAge = e.EnsureComponent<AgeCleanupComponent>(immune);
             immuneAge.Kind = AgeCleanupKind.SpaceDebris; immuneAge.Due = now - TimeSpan.FromSeconds(1);
             e.EnsureComponent<Content.Server._Mono.Cleanup.CleanupImmuneComponent>(immune);

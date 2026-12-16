@@ -29,6 +29,7 @@ public sealed partial class WorldControllerSystem
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ =>
         {
             _unneededSince.Clear();
+            _chunkChecks.Clear();
             _activeHelmGrids.Clear();
             _pendingHelmGrids.Clear();
             _nextChunkCountLog = TimeSpan.Zero;

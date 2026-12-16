@@ -4,24 +4,34 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Content.Server._DeepLagoon.Cleanup;
+using Content.Server._DeepLagoon.Performance;
+using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._DeepLagoon.SpaceChunks;
+using Content.Server._Mono.Cleanup;
 using Content.Server._Mono.Spawning;
+using Content.Server.Power.Components;
 using Content.Server.Power.EntitySystems;
+using Content.Server.Shuttles.Components;
 using Content.Server.Spawners.Components;
 using Content.Server.Worldgen.Components;
 using Content.Server.Worldgen.Components.Debris;
 using Content.Server.Worldgen.Systems;
 using Content.Shared.Damage;
+using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Damage.Systems;
+using Content.Shared.Mind;
 using Content.Shared.Power.Components;
+using Content.Shared.Shuttles.Components;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
 using Robust.Shared.GameObjects;
+using Robust.Server.Physics;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Containers;
+using Robust.Shared.Timing;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
@@ -206,6 +216,7 @@ public sealed partial class SpaceChunkPersistenceTests
             em.System<MetaDataSystem>().SetEntityName(original, "DL-drone-saved-grid");
             coreCount = em.GetComponent<NpcDroneCleanupComponent>(original).Cores.Count;
             Assert.That(coreCount, Is.GreaterThan(0));
+            em.EnsureComponent<GridCleanupGridComponent>(original).CleanupAccumulator = TimeSpan.FromSeconds(41);
             var coords = new EntityCoordinates(original, Vector2.Zero);
             var bag = em.SpawnEntity("ClothingBackpack", coords);
             em.System<MetaDataSystem>().SetEntityName(bag, "DL-drone-saved-bag");
@@ -235,6 +246,8 @@ public sealed partial class SpaceChunkPersistenceTests
                 Assert.That(em.GetComponent<OwnedDebrisComponent>(restored).OwningController, Is.EqualTo(chunk));
                 var drone = em.GetComponent<NpcDroneCleanupComponent>(restored);
                 Assert.That(drone.Cores.Count, Is.EqualTo(coreCount));
+                Assert.That(em.GetComponent<GridCleanupGridComponent>(restored).CleanupAccumulator,
+                    Is.EqualTo(TimeSpan.FromSeconds(41)), "Ordinary grid cleanup progress must survive hibernation.");
                 Assert.That(drone.Cores.All(uid => em.EntityExists(uid) && em.GetComponent<TransformComponent>(uid).GridUid == restored), Is.True);
                 Assert.That(drone.Defeated, Is.False);
                 Assert.That(em.GetComponent<DamageableComponent>(Named(em, "DL-drone-damaged-wall")).Damage.DamageDict["Blunt"].Float(), Is.EqualTo(7));
@@ -277,7 +290,7 @@ public sealed partial class SpaceChunkPersistenceTests
     }
 
     [Test]
-    public async Task DefeatedWorldgenDroneDoesNotRegainItsAiAfterColdReload()
+    public async Task DefeatedWorldgenDroneRemainsEligibleForTimedCleanupWithoutAnotherVisit()
     {
         await using var pair = await StartHarness();
         await using var disk = await UseDisk(pair);
@@ -291,24 +304,199 @@ public sealed partial class SpaceChunkPersistenceTests
             Assert.That(drone.Cores, Is.Not.Empty);
             foreach (var core in drone.Cores.ToArray()) em.DeleteEntity(core);
             Assert.That(drone.Defeated, Is.True);
-            PauseDrone(em, original);
             em.RemoveComponent<LoadedChunkComponent>(chunk);
             ExpireIdle(em);
+            Assert.That(em.System<AgeCleanupSystem>().IsUnclaimedDefeatedDrone(original), Is.True);
+            Assert.That(typeof(SpaceChunkSystem).GetMethod("EligibleRoot", Private)!
+                .Invoke(em.System<SpaceChunkSystem>(), new object[] { original, map.MapUid }), Is.False);
         });
-        await Pump(pair, () => !em.EntityExists(original) && em.System<SpaceChunkSystem>().SleepingRegions == 1);
-        await pair.Server.WaitAssertion(() => em.AddComponent<LoadedChunkComponent>(chunk));
-        await Pump(pair, () => em.System<SpaceChunkSystem>().SleepingRegions == 0);
+        await pair.RunTicksSync(3);
         await pair.Server.WaitAssertion(() =>
         {
-            var restored = DroneGrids(em, map.MapUid).Single();
-            var drone = em.GetComponent<NpcDroneCleanupComponent>(restored);
-            Assert.That(drone.Defeated, Is.True);
-            Assert.That(drone.Cores, Is.Empty);
-            Assert.That(em.GetComponent<AgeCleanupComponent>(restored).Kind, Is.EqualTo(AgeCleanupKind.DefeatedDrone));
+            var age = em.GetComponent<AgeCleanupComponent>(original);
+            Assert.That(age.Kind, Is.EqualTo(AgeCleanupKind.DefeatedDrone));
+            Assert.That(age.Due - age.Since, Is.EqualTo(TimeSpan.FromMinutes(15)));
+            Assert.That(em.System<AgeCleanupSystem>().IsDue(original), Is.False);
+            age.Due = pair.Server.ResolveDependency<IGameTiming>().CurTime;
+            Assert.That(em.System<AgeCleanupSystem>().DeleteEligible([em.GetNetEntity(original)]), Is.EqualTo(1));
+            Assert.That(em.System<StagedMapDeletionSystem>().IsPending(original), Is.True);
+            Assert.That(em.IsQueuedForDeletion(original), Is.False);
+        });
+        await Pump(pair, () => !em.EntityExists(original));
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(em.HasComponent<LoadedChunkComponent>(chunk), Is.False);
+            Assert.That(em.System<SpaceChunkSystem>().SleepingRegions, Is.Zero);
+            Assert.That(em.GetComponent<DebrisFeaturePlacerControllerComponent>(chunk).OwnedDebris, Is.Empty);
             ReloadDroneCell(em, chunk);
-            Assert.That(DroneGrids(em, map.MapUid), Is.EquivalentTo(new[] { restored }));
+            Assert.That(DroneGrids(em, map.MapUid).Single(), Is.Not.EqualTo(original));
         });
         await Finish(pair, disk);
+    }
+
+    [Test]
+    public async Task DroneSplitClassifiesOnlyUnclaimedFragmentsWithoutLiveCoresAsWrecks()
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var maps = em.System<SharedMapSystem>();
+            var age = em.System<AgeCleanupSystem>();
+            var old = map.Grid.Owner;
+            em.SpawnEntity("NpcDroneAiMedusa", map.GridCoords);
+            var source = em.EnsureComponent<NpcDroneCleanupComponent>(old);
+            Assert.That(source.Cores, Has.Count.EqualTo(1));
+
+            var offset = 0;
+            EntityUid Fragment(bool hasCore)
+            {
+                var part = maps.CreateGridEntity(map.MapId);
+                em.System<SharedTransformSystem>().SetCoordinates(part.Owner,
+                    new EntityCoordinates(map.MapUid, new Vector2(offset += 8, 0)));
+                maps.SetTile(part, Vector2i.Zero, map.Tile.Tile);
+                if (hasCore)
+                    em.SpawnEntity("NpcDroneAiMedusa", new EntityCoordinates(part.Owner, new Vector2(.5f)));
+                var split = new PostGridSplitEvent(old, part.Owner);
+                em.EventBus.RaiseLocalEvent(old, ref split);
+                return part.Owner;
+            }
+
+            var live = Fragment(true);
+            Assert.That(em.GetComponent<NpcDroneCleanupComponent>(live).Cores, Has.Count.EqualTo(1));
+            Assert.That(em.HasComponent<AgeCleanupComponent>(live), Is.False);
+            var wreck = Fragment(false);
+            Assert.That(age.IsUnclaimedDefeatedDrone(wreck), Is.True);
+            Assert.That(em.GetComponent<AgeCleanupComponent>(wreck).Kind, Is.EqualTo(AgeCleanupKind.DefeatedDrone));
+            Assert.That(age.IsUnclaimedDefeatedDrone(old), Is.False);
+
+            var dock = em.AddComponent<DockingComponent>(em.SpawnEntity(null, new EntityCoordinates(wreck, new Vector2(.5f))));
+            dock.DockedWith = old;
+            Assert.That(age.IsUnclaimedDefeatedDrone(wreck), Is.False);
+            dock.DockedWith = null;
+            Assert.That(age.IsUnclaimedDefeatedDrone(wreck), Is.True);
+            em.AddComponent<ParkingShuttleComponent>(wreck);
+            Assert.That(age.IsUnclaimedDefeatedDrone(wreck), Is.False);
+
+            em.AddComponent<ShipOwnershipComponent>(old);
+            var claimed = Fragment(false);
+            Assert.That(em.HasComponent<NpcDroneCleanupComponent>(claimed), Is.False);
+            Assert.That(em.HasComponent<AgeCleanupComponent>(claimed), Is.False);
+            Assert.That(em.System<GridCleanupSystem>().CanContinueGridCleanup(old, beforeFirstBranch: false), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task CargoArrivingAfterAppraisalCancelsStaleGridRetirement()
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var retirement = em.System<StagedMapDeletionSystem>();
+            var grid = map.Grid.Owner;
+            var state = em.EnsureComponent<GridCleanupGridComponent>(grid);
+            state.CleanupAccumulator = TimeSpan.MaxValue;
+            state.IgnorePowered = state.IgnoreIFF = true;
+            Assert.That(retirement.QueueGridCleanup(grid), Is.True);
+            var cargo = em.SpawnEntity(null, map.GridCoords);
+            em.EnsureComponent<Content.Shared.Cargo.Components.StaticPriceComponent>(cargo).Price = 100000;
+            for (var i = 0; i < 10 && retirement.IsPending(grid); i++) retirement.Update(0);
+            Assert.That(retirement.IsPending(grid), Is.False);
+            Assert.That(em.EntityExists(grid) && em.EntityExists(cargo), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task PlayerClaimBeforeFirstBranchCancelsAutomaticGridRetirement()
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var retirement = em.System<StagedMapDeletionSystem>();
+            var cargo = em.SpawnEntity("Crowbar", map.GridCoords);
+            var state = em.EnsureComponent<GridCleanupGridComponent>(map.Grid);
+            state.CleanupAccumulator = TimeSpan.MaxValue;
+            state.IgnorePrice = true;
+            Assert.That(retirement.QueueGridCleanup(map.Grid.Owner), Is.True);
+            Assert.That(em.System<GridCleanupSystem>().CanContinueGridCleanup(map.Grid.Owner, beforeFirstBranch: true), Is.True);
+            em.EnsureComponent<ShipOwnershipComponent>(map.Grid);
+            retirement.Update(0f);
+            Assert.That(retirement.IsPending(map.Grid.Owner), Is.False);
+            Assert.That(em.EntityExists(map.Grid), Is.True);
+            Assert.That(em.EntityExists(cargo), Is.True);
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GridRetirementRechecksRestoredPowerAndVisibleIffBeforeFirstBranch(bool restorePower)
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var retirement = em.System<StagedMapDeletionSystem>();
+            var cleanup = em.System<GridCleanupSystem>();
+            var grid = map.Grid.Owner;
+            var cargo = em.SpawnEntity("Crowbar", map.GridCoords);
+            var apc = em.GetComponent<ApcComponent>(em.SpawnEntity("APCBasic", map.GridCoords));
+            apc.MainBreakerEnabled = false;
+            var state = em.EnsureComponent<GridCleanupGridComponent>(grid);
+            state.IgnorePrice = true;
+            state.CleanupAccumulator = TimeSpan.MaxValue;
+            Assert.That(cleanup.ShouldCleanupGrid(grid), Is.True);
+            Assert.That(retirement.QueueGridCleanup(grid), Is.True);
+            Assert.That(cleanup.CanContinueGridCleanup(grid, beforeFirstBranch: true), Is.True);
+            state.CleanupAccumulator = TimeSpan.FromSeconds(1);
+            Assert.That(cleanup.CanContinueGridCleanup(grid, beforeFirstBranch: true), Is.False);
+            Assert.That(state.CleanupAccumulator, Is.EqualTo(TimeSpan.FromSeconds(1)));
+            state.CleanupAccumulator = TimeSpan.MaxValue;
+            if (restorePower)
+                apc.MainBreakerEnabled = true;
+            else
+                em.EnsureComponent<IFFComponent>(grid);
+
+            retirement.Update(0f);
+            Assert.That(retirement.IsPending(grid), Is.False);
+            Assert.That(state.CleanupAccumulator, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(em.EntityExists(grid), Is.True);
+            Assert.That(em.EntityExists(cargo), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task NearbyPlayerOffGridCancelsPendingCleanupBeforeFirstBranch()
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var retirement = em.System<StagedMapDeletionSystem>();
+            var grid = map.Grid.Owner;
+            var cargo = em.SpawnEntity("Crowbar", map.GridCoords);
+            var state = em.EnsureComponent<GridCleanupGridComponent>(grid);
+            state.IgnorePrice = true;
+            state.DistanceOverride = 20;
+            state.CleanupAccumulator = TimeSpan.MaxValue;
+            Assert.That(em.System<GridCleanupSystem>().ShouldCleanupGrid(grid), Is.True);
+            Assert.That(retirement.QueueGridCleanup(grid), Is.True);
+
+            var player = em.SpawnEntity("MobHuman", new EntityCoordinates(map.MapUid, new Vector2(4, 0)));
+            var minds = em.System<SharedMindSystem>();
+            minds.TransferTo(minds.CreateMind(null), player);
+            Assert.That(em.GetComponent<TransformComponent>(player).GridUid, Is.Null);
+            retirement.Update(0f);
+            Assert.That(retirement.IsPending(grid), Is.False);
+            Assert.That(state.CleanupAccumulator, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(em.EntityExists(cargo), Is.True);
+        });
     }
 
     [Test]

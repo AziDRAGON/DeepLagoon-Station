@@ -20,5 +20,9 @@ public sealed partial class WorldControllerComponent : Component
     ///     An index of chunks owned by the controller.
     /// </summary>
     [DataField("chunks")] public Dictionary<Vector2i, EntityUid> Chunks = new();
+
+    // Keep a single source of randomness for the map instead of retaining a
+    // generator for every channel of every cell ever visited.
+    [DataField] public int? ChunkNoiseSeed;
 }
 

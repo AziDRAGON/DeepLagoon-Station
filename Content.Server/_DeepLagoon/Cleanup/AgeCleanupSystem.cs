@@ -1,5 +1,6 @@
 using System.Linq;
 using Content.Server._DV.Mail.Components;
+using Content.Server._DeepLagoon.Performance;
 using Content.Server._Mono.Cleanup;
 using Content.Server.Atmos.Components;
 using Content.Server.NPC.HTN;
@@ -23,13 +24,17 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Content.Server._DeepLagoon.Cleanup;
 
-public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponent>
+public sealed partial class AgeCleanupSystem : EntitySystem
 {
     [Dependency] private IGameTiming _clock = default!;
     [Dependency] private IConfigurationManager _configuration = default!;
     [Dependency] private SharedContainerSystem _containers = default!;
     [Dependency] private IPrototypeManager _prototypes = default!;
     private readonly HashSet<EntityUid> _tracked = new();
+    private readonly Queue<EntityUid> _checks = new();
+    private readonly HashSet<EntityUid> _scheduled = new();
+    private TimeSpan _nextPass;
+    private int _remaining;
     private readonly Stack<EntityUid> _playerCheckStack = new();
     private static readonly TimeSpan DebrisLifetime = TimeSpan.FromMinutes(15);
     public int TrackedCount => _tracked.Count;
@@ -40,22 +45,93 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
     public override void Initialize()
     {
         base.Initialize();
-        _cleanupInterval = TimeSpan.FromSeconds(10);
-        SubscribeLocalEvent<AgeCleanupComponent, ComponentStartup>((uid, _, _) => _tracked.Add(uid));
+        SubscribeLocalEvent<AgeCleanupComponent, ComponentStartup>((uid, _, _) => { _tracked.Add(uid); Schedule(uid); });
+        SubscribeLocalEvent<PhysicsComponent, EntParentChangedMessage>(OnPhysicsParent);
+        EntityManager.ComponentAdded += OnPhysicsAdded;
+        SubscribeLocalEvent<Content.Shared.GameTicking.RoundRestartCleanupEvent>(_ =>
+        {
+            _checks.Clear();
+            _scheduled.Clear();
+            _tracked.Clear();
+            _remaining = 0;
+            _nextPass = TimeSpan.Zero;
+        });
         SubscribeLocalEvent<AgeCleanupComponent, ComponentRemove>((uid, _, _) => _tracked.Remove(uid));
         SubscribeLocalEvent<AgeCleanupComponent, EntParentChangedMessage>(OnParentChanged);
-        SubscribeLocalEvent<NpcDroneCleanupComponent, ComponentStartup>(OnDroneStartup);
+        SubscribeLocalEvent<NpcDroneCleanupComponent, ComponentStartup>((uid, drone, args) =>
+        {
+            OnDroneStartup(uid, drone, args);
+            Schedule(uid);
+        });
         SubscribeLocalEvent<NpcDroneCoreCleanupComponent, EntityTerminatingEvent>(OnCoreTerminating);
         SubscribeLocalEvent<NpcDroneCoreCleanupComponent, ComponentStartup>(OnCoreStartup);
         SubscribeLocalEvent<NpcDroneCoreCleanupComponent, EntParentChangedMessage>(OnCoreParentChanged);
         InitializeOrgans();
     }
 
+    public override void Shutdown()
+    {
+        EntityManager.ComponentAdded -= OnPhysicsAdded;
+        base.Shutdown();
+    }
+
+    private void OnPhysicsAdded(AddedComponentEventArgs args)
+    {
+        // Most bodies are attached before the initial parent notification.
+        // Also cover a body added to an already initialized entity in space.
+        if (args.BaseArgs.Component is not PhysicsComponent) return;
+        var uid = args.BaseArgs.Owner;
+        if (TryComp<TransformComponent>(uid, out var transform) && transform.Initialized &&
+            transform.ParentUid == transform.MapUid && IsSpaceDebris(uid))
+            Schedule(uid);
+    }
+
     public override void Update(float frameTime)
     {
-        var remaining = 128;
-        UpdatePeriodicCleanup(frameTime, ref remaining, Stopwatch.GetTimestamp() + Math.Max(1, Stopwatch.Frequency / 1000));
+        if (_remaining == 0)
+        {
+            if (_clock.CurTime < _nextPass) return;
+            _nextPass = _clock.CurTime + TimeSpan.FromSeconds(10);
+            _remaining = _checks.Count;
+        }
+        var start = Stopwatch.GetTimestamp();
+        for (var i = 0; i < 128 && _remaining > 0 && _checks.TryDequeue(out var uid); i++)
+        {
+            _remaining--;
+            _scheduled.Remove(uid);
+            CheckCandidate(uid);
+            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 1) break;
+        }
     }
+
+    // Keep only timed objects and possible debris. A physics body on a floor
+    // (walls, cables, machinery) needs no second world-wide linked list.
+    private void OnPhysicsParent(Entity<PhysicsComponent> body, ref EntParentChangedMessage args)
+    {
+        if (args.Transform.MapUid is { } map && args.Transform.ParentUid == map &&
+            !args.Transform.Anchored && args.Transform.GridUid == null && !HasComp<MapGridComponent>(map)
+            && IsSpaceDebris(body.Owner))
+            Schedule(body.Owner);
+    }
+
+    private void Schedule(EntityUid uid)
+    {
+        if (_scheduled.Add(uid)) _checks.Enqueue(uid);
+    }
+
+    private void CheckCandidate(EntityUid uid)
+    {
+        if (TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid)) return;
+        var staged = EntityManager.System<StagedMapDeletionSystem>();
+        if (!staged.IsPending(uid) && !MetaData(uid).EntityPaused && IsDue(uid) && CleanupEnt(uid) &&
+            !HasComp<NpcDroneCleanupComponent>(uid)) return;
+        if (_tracked.Contains(uid) || HasComp<NpcDroneCleanupComponent>(uid) || IsSpaceDebris(uid))
+            Schedule(uid);
+    }
+
+    private bool CleanupEnt(EntityUid uid) => HasComp<MapGridComponent>(uid)
+        ? EntityManager.System<StagedMapDeletionSystem>().QueueGridCleanup(uid)
+        : EntityManager.TryQueueDeleteEntity(uid);
 
     public void MarkOpenedMail(EntityUid uid)
     {
@@ -72,6 +148,7 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         component.Since = _clock.CurTime;
         component.Due = _clock.CurTime + delay;
         _tracked.Add(uid);
+        Schedule(uid);
     }
 
     /// <summary>
@@ -80,6 +157,9 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
     /// </summary>
     public bool IsSpaceDebris(EntityUid uid)
     {
+        // Loose items have their own movement-based lifetime, including in space.
+        if (HasComp<Content.Shared.Item.ItemComponent>(uid))
+            return false;
         if (!TryComp<TransformComponent>(uid, out var transform) || transform.MapUid is not { } map
             || transform.ParentUid != map || transform.GridUid != null || transform.Anchored
             || HasComp<MapComponent>(uid) || HasComp<MapGridComponent>(uid) || HasComp<MapGridComponent>(map)
@@ -89,8 +169,6 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
             return false;
         return !TryComp<MapAtmosphereComponent>(map, out var atmosphere) || atmosphere.Space;
     }
-
-    protected override bool ShouldEntityCleanup(EntityUid uid) => IsDue(uid);
 
     public bool IsDue(EntityUid uid)
     {
@@ -162,7 +240,7 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
 
         return !MetaData(uid).EntityPaused &&
                _clock.CurTime >= age.Due &&
-               !ContainsPlayer(uid) &&
+               !ContainsProtectedContents(uid, age.Kind == AgeCleanupKind.SpaceDebris) &&
                (age.Kind != AgeCleanupKind.LooseOrgan ||
                 !IsOrganObserved(uid));
     }
@@ -199,7 +277,7 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         return deleted;
     }
 
-    private bool ContainsPlayer(EntityUid root)
+    private bool ContainsProtectedContents(EntityUid root, bool protectCargo)
     {
         _playerCheckStack.Clear();
         _playerCheckStack.Push(root);
@@ -208,7 +286,9 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         {
             while (_playerCheckStack.TryPop(out var uid))
             {
-                if (HasComp<ActorComponent>(uid) ||
+                if (protectCargo && (uid != root && HasComp<Content.Shared.Item.ItemComponent>(uid) ||
+                                     EntityManager.System<AdminCleanupSystem>().FullStorage(uid)) ||
+                    HasComp<ActorComponent>(uid) ||
                     TryComp<MindContainerComponent>(
                         uid, out var mind) && mind.HasMind)
                 {
@@ -238,7 +318,7 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         drone.Cores.Clear();
         var children = Transform(uid).ChildEnumerator;
         while (children.MoveNext(out var child))
-            if (HasComp<HTNComponent>(child) && IsDroneCore(child))
+            if ((HasComp<NpcDroneCoreCleanupComponent>(child) || HasComp<HTNComponent>(child)) && IsDroneCore(child))
                 drone.Cores.Add(child);
         drone.CoresInitialized = true;
         if (drone.Cores.Count > 0)
@@ -260,12 +340,7 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         if (!IsDroneCore(uid) || Transform(uid).GridUid is not { } grid || TerminatingOrDeleted(grid)
             || !TryComp<NpcDroneCleanupComponent>(grid, out var drone))
             return;
-        drone.Cores.Remove(uid);
-        if (drone.CoresInitialized && !drone.Cores.Any(entity => !TerminatingOrDeleted(entity)))
-        {
-            drone.Defeated = true;
-            Mark(grid, AgeCleanupKind.DefeatedDrone, DebrisLifetime);
-        }
+        LostDroneCore(grid, uid, drone);
     }
 
     private void OnCoreParentChanged(EntityUid uid, NpcDroneCoreCleanupComponent core, ref EntParentChangedMessage args)
@@ -273,14 +348,7 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         if (!IsDroneCore(uid))
             return;
         if (args.OldParent is { } old && !TerminatingOrDeleted(old) && TryComp<NpcDroneCleanupComponent>(old, out var previous))
-        {
-            previous.Cores.Remove(uid);
-            if (previous.CoresInitialized && !previous.Cores.Any(entity => !TerminatingOrDeleted(entity)))
-            {
-                previous.Defeated = true;
-                Mark(old, AgeCleanupKind.DefeatedDrone, DebrisLifetime);
-            }
-        }
+            LostDroneCore(old, uid, previous);
         if (Transform(uid).GridUid is { } grid && TryComp<NpcDroneCleanupComponent>(grid, out var drone))
         {
             drone.Cores.Add(uid);
@@ -290,31 +358,16 @@ public sealed partial class AgeCleanupSystem : BaseCleanupSystem<PhysicsComponen
         }
     }
 
-    private bool IsUnclaimedDefeatedDrone(EntityUid uid)
-    {
-        if (!TryComp<NpcDroneCleanupComponent>(uid, out var drone) || !HasComp<MapGridComponent>(uid)
-            || HasComp<ShipOwnershipComponent>(uid) || HasComp<Content.Server._DeepLagoon.ShuttleParking.ParkingShuttleComponent>(uid)
-            || drone.Cores.Any(entity => !TerminatingOrDeleted(entity)) || HasPlayerTow(uid))
-            return false;
-        // A docked/towed wreck has been recovered. Never delete the attached player's craft.
-        foreach (var dock in EntityManager.System<Content.Server.Shuttles.Systems.DockingSystem>().GetDocks(uid))
-            if (dock.Comp.DockedWith != null)
-                return false;
-        return true;
-    }
-
     private bool IsPlayerTowAnchor(EntityUid uid, EntityUid wreck)
     {
         if (TerminatingOrDeleted(uid))
             return false;
         if (HasComp<ActorComponent>(uid) || TryComp<MindContainerComponent>(uid, out var mind) && mind.HasMind)
             return true;
-        if (uid != wreck && (HasComp<ShipOwnershipComponent>(uid)
-                || HasComp<Content.Server._DeepLagoon.ShuttleParking.ParkingShuttleComponent>(uid)))
+        if (uid != wreck && HasShipClaim(uid))
             return true;
         var grid = Transform(uid).GridUid;
-        return grid is { } ship && ship != wreck &&
-            (HasComp<ShipOwnershipComponent>(ship) || HasComp<Content.Server._DeepLagoon.ShuttleParking.ParkingShuttleComponent>(ship));
+        return grid is { } ship && ship != wreck && HasShipClaim(ship);
     }
 
     private bool HasPlayerTow(EntityUid uid)

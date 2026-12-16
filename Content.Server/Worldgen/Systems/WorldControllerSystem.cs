@@ -65,7 +65,8 @@ public sealed partial class WorldControllerSystem : EntitySystem
             RaiseLocalEvent(uid, ref ev, broadcast: true);
         }
 
-        controller.Chunks.Remove(component.Coordinates);
+        if (controller.Chunks.TryGetValue(component.Coordinates, out var current) && current == uid)
+            controller.Chunks.Remove(component.Coordinates);
     }
 
     private List<EntityUid> RentChunkLoaderList()
@@ -119,8 +120,10 @@ public sealed partial class WorldControllerSystem : EntitySystem
         if (Terminating(uid))
             return; // SAFETY: This is in case a loaded chunk gets deleted, to avoid double unload.
 
+        chunk.LastUnload = _gameTiming.RealTime;
         var ev = new WorldChunkUnloadedEvent(uid, chunk.Coordinates);
-        RaiseLocalEvent(chunk.Map, ref ev);
+        if (!TerminatingOrDeleted(chunk.Map))
+            RaiseLocalEvent(chunk.Map, ref ev);
         RaiseLocalEvent(uid, ref ev);
         //_sawmill.Debug($"Unloaded chunk {ToPrettyString(uid)} at {coords}");
     }
@@ -128,6 +131,7 @@ public sealed partial class WorldControllerSystem : EntitySystem
     /// <inheritdoc />
     public override void Update(float frameTime)
     {
+        EvictUnusedChunks(_gameTiming.RealTime);
         _updateAccumulator += frameTime;
         var adaptive = EntityManager.System<Content.Server._DeepLagoon.Performance.AdaptiveLoadSystem>();
         var interval = _updateInterval / (float)adaptive.BackgroundFactor;
@@ -358,6 +362,11 @@ public sealed partial class WorldControllerSystem : EntitySystem
         chunks[coords] = chunk; // Add this entity to chunk index.
         chunkComponent.Coordinates = coords;
         chunkComponent.Map = map;
+        if (controller.ChunkProto.Id == "WorldChunk")
+        {
+            controller.ChunkNoiseSeed ??= _chunkRandom.Next();
+            _chunkChecks.Enqueue((chunk, _gameTiming.RealTime + EmptyChunkGrace));
+        }
         var ev = new WorldChunkAddedEvent(chunk, coords);
         RaiseLocalEvent(map, ref ev, broadcast: true);
     }

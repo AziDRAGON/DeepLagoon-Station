@@ -46,11 +46,13 @@ public sealed partial class SpaceChunkSystem
     {
         public readonly EntityUid Seed = seed, Map = map;
         public readonly HashSet<EntityUid> Graph = new(), Roots = new(), PausedByUs = new();
+        public readonly List<EntityUid> Linked = new();
         public readonly Dictionary<EntityUid, (GameTick Tick, int Children, EntityUid Parent)> Stamps = new();
         public IEnumerator<bool>? Steps;
-        public bool Watching, Changed, Committed;
+        public bool Watching, Changed, Committed, Batched;
         public Box2 Bounds;
         public Task<Region>? Write;
+        public Task? Preparation;
         public Region? Result;
     }
     private readonly Queue<EntityUid> _wake = new();
@@ -70,13 +72,15 @@ public sealed partial class SpaceChunkSystem
     private IEnumerable<bool> Capture(Work work)
     {
         var todo = new Stack<EntityUid>(); todo.Push(work.Seed); work.Bounds = Bounds(work.Seed);
-        if (_roots.TryGetValue(work.Seed, out var seed) && _residentCells.TryGetValue((work.Map, seed.Cell), out var members))
+        if (_roots.TryGetValue(work.Seed, out var seed) && !seed.CaptureAlone &&
+            _residentCells.TryGetValue((work.Map, seed.Cell), out var members))
         {
             var added = 0;
             foreach (var root in members)
-                if (EligibleRoot(root, work.Map) && _roots.TryGetValue(root, out var state) &&
+                if (root != work.Seed && EligibleRoot(root, work.Map) && _roots.TryGetValue(root, out var state) &&
+                    !state.CaptureAlone &&
                     _clock.RealTime - state.Idle >= TimeSpan.FromSeconds(Math.Max(10f, _cfg.GetCVar(SpaceChunkCVars.IdleSeconds))))
-                { todo.Push(root); if (++added >= 32) break; }
+                { work.Batched = true; todo.Push(root); if (++added >= 31) break; }
         }
         var types = new HashSet<Type>();
         while (todo.TryPop(out var uid))
@@ -138,7 +142,7 @@ public sealed partial class SpaceChunkSystem
         }
         work.Watching = true;
         var serialization = _dependencies.Resolve<ISerializationManager>();
-        var preparation = ((SerializationManager)serialization).PrepareWritersAsync(types); Observe(preparation);
+        var preparation = work.Preparation = ((SerializationManager)serialization).PrepareWritersAsync(types); Observe(preparation);
         while (!preparation.IsCompleted) yield return true;
         preparation.GetAwaiter().GetResult();
         var writer = new EntitySerializer(_dependencies, new SerializationOptions
@@ -147,8 +151,10 @@ public sealed partial class SpaceChunkSystem
         writer.OnIsSerializeable += (Entity<MetaDataComponent> entity, ref bool allowed) => allowed &= work.Graph.Contains(entity.Owner);
         foreach (var uid in work.Graph) { writer.ReserveYamlIds([uid]); yield return true; }
         var ownership = new List<Owned>(); var lifecycle = new List<Link>();
+        var inspected = 0;
         foreach (var uid in work.Graph)
         {
+            if (++inspected % 16 == 0) yield return true;
             if (HasComp<MapGridComponent>(uid)) foreach (var _ in writer.PrepareGridComponentSteps(uid)) yield return true;
             if (TryComp<DamageableComponent>(uid, out var damaged) && damaged.Damage.DamageDict.Values.Any(value => value != 0))
                 foreach (var _ in writer.PrepareComponentSteps(uid, "Damageable", context => PrepareDamageSnapshot(uid, context))) yield return true;
@@ -158,6 +164,8 @@ public sealed partial class SpaceChunkSystem
                 ownership.Add(new(writer.YamlUidMap[uid], owned.Chunk, owned.Point));
                 foreach (var _ in writer.PrepareComponentSteps(uid, "OwnedDebris", context => _debris.PreparePersistenceOwner(uid, context))) yield return true;
             }
+            if (HasComp<LinkedLifecycleGridParentComponent>(uid) || HasComp<LinkedLifecycleGridChildComponent>(uid))
+                work.Linked.Add(uid);
             if (TryComp<LinkedLifecycleGridParentComponent>(uid, out var links))
                 foreach (var child in links.LinkedEntities) lifecycle.Add(new(writer.YamlUidMap[uid], writer.YamlUidMap[child]));
             if (TryComp<LinkedLifecycleGridChildComponent>(uid, out var childLink)) lifecycle.Add(new(writer.YamlUidMap[childLink.LinkedUid], writer.YamlUidMap[uid]));
@@ -236,12 +244,17 @@ public sealed partial class SpaceChunkSystem
                 return;
             }
             if (!Enabled || work.Changed || Demanded(work.Map, work.Bounds)) throw new OperationCanceledException("Space graph became active.");
+            if (work.Preparation is { IsCompleted: false } || work.Write is { IsCompleted: false }) return;
             var start = Stopwatch.GetTimestamp();
             for (var i = 0; i < WorkStepLimit; i++)
             {
                 if (!work.Steps!.MoveNext())
                 {
                     var region = work.Result ?? throw new InvalidDataException("No space snapshot.");
+                    // A mind or a flight can acquire an external reference without
+                    // changing a single entity in the graph while its file is written.
+                    if (EntityManager.System<Performance.StagedMapDeletionSystem>().AnyRetirementProtected(work.Roots))
+                        throw new OperationCanceledException("Space graph became protected before commit.");
                     _cold.Add(region.Id, region);
                     foreach (var cell in Cells(region.Bounds))
                     {
@@ -249,12 +262,20 @@ public sealed partial class SpaceChunkSystem
                         ids.Add(region.Id);
                     }
                     work.Committed = true; work.Watching = false;
-                    foreach (var root in work.Roots) { _retiring.Add(root); RemoveResidentRoot(root); }
+                    var batch = new RetirementBatch(work.Roots.Count, region.Count);
+                    _retiringEntities += region.Count;
+                    foreach (var root in work.Roots)
+                    {
+                        _retiring.Add(root);
+                        _retiringBatches[root] = batch;
+                        RemoveResidentRoot(root);
+                    }
                     work.Steps.Dispose(); work.Steps = RetireGraph(work).GetEnumerator();
                     Log.Info($"Space region sleeping: id={region.Id}, roots={region.Roots.Length}, entities={region.Count}, hash={region.Hash}");
                     return;
                 }
-                if (Stopwatch.GetElapsedTime(start) >= budget) return;
+                if (work.Preparation is { IsCompleted: false } || work.Write is { IsCompleted: false } ||
+                    Stopwatch.GetElapsedTime(start) >= budget) return;
             }
         }
         catch (Exception error)
@@ -264,14 +285,20 @@ public sealed partial class SpaceChunkSystem
                 work.Steps?.Dispose(); work.Steps = RetireGraph(work).GetEnumerator();
                 Log.Error($"Space graph retirement retry {work.Seed}: {error}"); return;
             }
-            foreach (var root in work.Roots.Append(work.Seed)) if (_roots.TryGetValue(root, out var entry)) entry.Idle = _clock.RealTime + TimeSpan.FromMinutes(5);
+            // A bad neighbour must not indefinitely veto every independent
+            // object in its cell. Retry the seed alone, keeping mandatory links.
+            if (_roots.TryGetValue(work.Seed, out var entry))
+            {
+                if (work.Batched) entry.CaptureAlone = true;
+                else entry.Idle = _clock.RealTime + TimeSpan.FromMinutes(5);
+            }
             if (error is not OperationCanceledException) Log.Debug($"Space snapshot retained resident graph {work.Seed}: {error.Message}");
             CancelCapture();
         }
     }
     private IEnumerable<bool> RetireGraph(Work work)
     {
-        foreach (var uid in work.Graph)
+        foreach (var uid in work.Linked)
         {
             if (!TerminatingOrDeleted(uid)) { RemComp<LinkedLifecycleGridParentComponent>(uid); RemComp<LinkedLifecycleGridChildComponent>(uid); }
             yield return true;

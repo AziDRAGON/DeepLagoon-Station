@@ -130,7 +130,7 @@ public sealed partial class ShipyardSystem
         foreach (var step in ReturnSalePreserved(work)) yield return step;
         if (!TerminatingOrDeleted(card)) RemComp<ShuttleDeedComponent>(card);
         if (_station.GetOwningStation(work.Grid) is { } ownStation) _station.DeleteStation(ownStation);
-        EntityManager.System<StagedMapDeletionSystem>().Queue(privateMap); work.Map = null;
+        RetireSaleMap(work);
         if (!HasComp<IronmanComponent>(player))
         {
             var refresh = _prefManager.RefreshPreferencesAsync(session, default); work.Waiting = refresh; yield return true;
@@ -197,7 +197,18 @@ public sealed partial class ShipyardSystem
             _transform.SetCoordinates(work.Grid, work.Original);
             Comp<RecoveryShipIdentityComponent>(work.Grid).InFlight = false;
         }
-        if (work.Map is { } map && !TerminatingOrDeleted(map)) EntityManager.System<StagedMapDeletionSystem>().Queue(map);
+        RetireSaleMap(work);
+    }
+
+    private void RetireSaleMap(CrashSale work)
+    {
+        if (work.Map is not { } map || TerminatingOrDeleted(map)) return;
+        // The bank has acknowledged the sale and preserved items have left the hull.
+        // A failed sale still belongs to the player. Never release a different grid
+        // or a ship which has since been moved out of this transaction's private map.
+        if (work.Committed && !TerminatingOrDeleted(work.Grid) && Transform(work.Grid).MapUid == map)
+            RemComp<ShipOwnershipComponent>(work.Grid);
+        EntityManager.System<StagedMapDeletionSystem>().Queue(map);
         work.Map = null;
     }
 }

@@ -85,10 +85,20 @@ public sealed partial class SpaceChunkSystem
         }
 
         // All input, checksums and live graphs have passed validation.
-        foreach (var root in roots) deletion.DeleteBranch(root);
+        foreach (var root in roots)
+        {
+            if (deletion.AnyRetirementProtected(roots))
+                throw new InvalidOperationException("Восстановление остановлено. Старая копия защищена игроком, кораблём или входящим рейсом.");
+            deletion.DeleteBranch(root);
+        }
         foreach (var id in regions.Keys) RequestRegion(id, urgent: true);
-        PrioritizeRecoveryRequests(_requestQueue, regions);
-        PrioritizeRecoveryRequests(_urgentRequestQueue, regions);
+        foreach (var id in regions.Keys.Reverse())
+        {
+            var node = _requested[id];
+            if (node.List != _urgentRequestQueue) continue;
+            _urgentRequestQueue.Remove(node);
+            _urgentRequestQueue.AddFirst(node);
+        }
         if (regions.Count > 0 && _work is { Committed: false } work) work.Changed = true;
 
         messages.Add($"Завершено удаление старых корней: {roots.Count}; областей первыми на загрузку: {regions.Count}. " +
@@ -102,13 +112,4 @@ public sealed partial class SpaceChunkSystem
         }
     }
 
-    private static void PrioritizeRecoveryRequests(Queue<Guid> queue, Dictionary<Guid, Region> regions)
-    {
-        if (regions.Count == 0) return;
-        var previous = queue.ToArray();
-        queue.Clear();
-        foreach (var id in regions.Keys) queue.Enqueue(id);
-        foreach (var id in previous)
-            if (!regions.ContainsKey(id)) queue.Enqueue(id);
-    }
 }

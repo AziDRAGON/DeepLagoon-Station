@@ -1,10 +1,12 @@
 using Content.Server.Cargo.Systems;
+using Content.Server._DeepLagoon.Cleanup;
 using Content.Server.Power.Components;
 using Content.Shared._Mono.CCVar;
 using Content.Shared.Power.Components;
 using Content.Shared.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
 using Robust.Shared.Configuration;
+using Robust.Server.Physics;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics.Components;
 
@@ -19,8 +21,7 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
     [Dependency] private EntityLookupSystem _lookup = default!;
     [Dependency] private IConfigurationManager _cfg = default!;
     [Dependency] private PricingSystem _pricing = default!;
-    [Dependency] private Content.Server._DeepLagoon.Cleanup.AgeCleanupSystem _ageCleanup = default!;
-    private SharedMapSystem _map => Robust.Shared.IoC.IoCManager.Resolve<Robust.Shared.GameObjects.IEntityManager>().System<SharedMapSystem>();
+    [Dependency] private AgeCleanupSystem _ageCleanup = default!;
 
     private float _maxDistance;
     private float _maxValue;
@@ -30,14 +31,13 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
     private HashSet<Entity<ApcComponent>> _apcList = new();
 
     private EntityQuery<BatteryComponent> _batteryQuery;
-    private EntityQuery<CleanupImmuneComponent> _immuneQuery;
 
     public override void Initialize()
     {
         base.Initialize();
 
         _batteryQuery = GetEntityQuery<BatteryComponent>();
-        _immuneQuery = GetEntityQuery<CleanupImmuneComponent>();
+        SubscribeLocalEvent<NpcDroneCleanupComponent, PostGridSplitEvent>(_ageCleanup.OnDroneGridSplit);
 
         Subs.CVar(_cfg, MonoCVars.GridCleanupDistance, val => _maxDistance = val, true);
         Subs.CVar(_cfg, MonoCVars.GridCleanupMaxValue, val => _maxValue = val, true);
@@ -50,7 +50,7 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
 
     internal bool ShouldCleanupGrid(EntityUid uid)
     {
-        if (TryComp<Content.Server._DeepLagoon.Cleanup.NpcDroneCleanupComponent>(uid, out var drone) && drone.Defeated)
+        if (TryComp<NpcDroneCleanupComponent>(uid, out var drone) && drone.Defeated)
             return _ageCleanup.IsDue(uid);
         if (!TryPrepareCleanup(uid, out var state, out var scale))
             return false;
@@ -62,30 +62,46 @@ public sealed partial class GridCleanupSystem : BaseCleanupSystem<MapGridCompone
         return AdvanceCleanupTimer(state, scale);
     }
 
-    private bool TryPrepareCleanup(EntityUid uid, out GridCleanupGridComponent state, out float scale)
+    // Only automatic cleanup uses this rule. A committed sale and a persisted
+    // region retire their old grids under separate ownership protocols.
+    internal bool CanContinueGridCleanup(EntityUid uid, bool beforeFirstBranch)
+    {
+        // The queue may have waited for hours since appraisal. Recheck activity
+        // before touching the first entity, without crediting another interval.
+        // Later branches still check ownership, docking and towing, but must not
+        // scan for APCs or recompute distance from a partially dismantled hull.
+        if (!beforeFirstBranch)
+            return _ageCleanup.IsUnclaimedCleanupGrid(uid);
+
+        return HasComp<GridCleanupGridComponent>(uid) &&
+               TryPrepareCleanup(uid, out var state, out _, revalidatePending: true) &&
+               state.CleanupAccumulator >= _duration;
+    }
+
+    private bool TryPrepareCleanup(EntityUid uid, out GridCleanupGridComponent state, out float scale,
+        bool revalidatePending = false)
     {
         state = default!;
         scale = 0;
         if (!TryComp<MetaDataComponent>(uid, out var metadata) || metadata.EntityPaused ||
             metadata.EntityLifeStage >= EntityLifeStage.Terminating || EntityManager.IsQueuedForDeletion(uid) ||
-            EntityManager.System<Content.Server._DeepLagoon.Performance.StagedMapDeletionSystem>().IsPending(uid))
+            !revalidatePending && EntityManager.System<Content.Server._DeepLagoon.Performance.StagedMapDeletionSystem>().IsPending(uid))
             return false;
-        var xform = Transform(uid);
-        // if we somehow lost it
-        if (!TryComp<MapGridComponent>(uid, out var grid) || !TryComp<PhysicsComponent>(uid, out var body))
+        if (!_ageCleanup.IsUnclaimedCleanupGrid(uid) || !TryComp<PhysicsComponent>(uid, out var body))
+        {
+            if (TryComp<GridCleanupGridComponent>(uid, out var previous))
+                previous.CleanupAccumulator = TimeSpan.Zero;
             return false;
+        }
 
-        var parent = xform.ParentUid;
+        var xform = Transform(uid);
 
         state = EnsureComp<GridCleanupGridComponent>(uid);
 
         var tiles = body.FixturesMass / ShuttleSystem.TileDensityMultiplier;
-        scale = MathF.Min(tiles / _aggressiveTiles, 1f);
+        scale = MathF.Min(MathF.Max(1f, tiles) / Math.Max(1, _aggressiveTiles), 1f);
 
-        if (HasComp<MapComponent>(uid) // if we're a planetmap ignore
-            || HasComp<MapGridComponent>(parent) // do not delete anything on planetmaps either
-            || _immuneQuery.HasComp(uid)
-            || !state.IgnoreIFF && TryComp<IFFComponent>(uid, out var iff) && (iff.Flags & IFFFlags.HideLabel) == 0 // delete only if IFF off
+        if (!state.IgnoreIFF && TryComp<IFFComponent>(uid, out var iff) && (iff.Flags & IFFFlags.HideLabel) == 0 // delete only if IFF off
             || _cleanup.HasNearbyPlayers(xform.Coordinates, state.DistanceOverride ?? _maxDistance * scale * scale) // square it
             || !state.IgnorePowered && HasPoweredAPC((uid, xform))) // don't delete if it has powered APCs
         {

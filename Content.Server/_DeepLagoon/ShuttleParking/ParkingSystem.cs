@@ -531,6 +531,7 @@ public sealed partial class ParkingSystem : EntitySystem
         _shuttles.FTLDock((grid, Transform(grid)), config);
         RemComp<ParkingStagingSnapshotComponent>(grid);
         ship.Parked = false;
+        EntityManager.System<Content.Server._DeepLagoon.Cleanup.LooseItemCleanupSystem>().OnRecall(grid);
         ship.AutoParkingNoticePending = false;
         ship.ParkingCharacter = context.Character;
         if (ship.ReturnStation is { } former && Exists(former) && HasComp<StationDataComponent>(former))

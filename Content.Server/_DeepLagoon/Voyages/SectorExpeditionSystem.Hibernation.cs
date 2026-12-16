@@ -13,6 +13,7 @@ using Content.Server.Salvage.Expeditions;
 using Content.Server.Shuttles.Components;
 using Content.Shared.DeviceNetwork.Components;
 using Content.Shared.Mind.Components;
+using Content.Shared._Mono.VendingMachine;
 using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Shuttles.Components;
 using Robust.Shared.Audio;
@@ -63,7 +64,7 @@ public sealed partial class SectorExpeditionSystem
     private sealed record PlanetMission(SalvageMissionParams Parameters, bool Completed, int ObjectivesTotal,
         int ObjectivesCompleted, int RewardAmount, bool DispatchedFromOutpost, TimeSpan Duration, bool Settled, PlanetSong? Song);
     private sealed record SleepingPlanet(string File, string Hash, int Count, Vector2 Origin, PlanetMission Mission,
-        Visit[] Visits, Guid[] WorkProof, bool Finished, EntityUid RetiringMap);
+        Visit[] Visits, Guid[] WorkProof, bool Finished, EntityUid RetiringMap, EntityUid[] PurchaseGrids);
     private sealed class PlanetCapture((string Sector, int Planet) key, EntityUid map)
     {
         public readonly (string Sector, int Planet) Key = key;
@@ -71,6 +72,7 @@ public sealed partial class SectorExpeditionSystem
         public IEnumerator<bool>? Steps;
         public SleepingPlanet? Result;
         public Task<SleepingPlanet>? Write;
+        public Task? Preparation;
         public bool Changed;
         public readonly HashSet<EntityUid> Graph = new();
     }
@@ -117,19 +119,41 @@ public sealed partial class SectorExpeditionSystem
 
     private void QueueIdlePlanetSnapshots()
     {
-        if (_planetCapture != null || _planetRestore != null) return;
+        // Keep all idle clocks moving even while the single writer is busy. A failed
+        // early entry must never take precedence over a later, longer-waiting map.
+        var now = _timing.RealTime;
+        var oldest = TimeSpan.MaxValue;
+        PlanetCapture? next = null;
         foreach (var (key, map) in _planetMaps)
         {
-            if (!PlanetCanSleep(map) || _planetLaunching.Contains(key)) { _planetIdleSince.Remove(map); continue; }
-            if (!_planetIdleSince.TryGetValue(map, out var since)) { _planetIdleSince[map] = _timing.RealTime; continue; }
-            if (_timing.RealTime - since < TimeSpan.FromSeconds(30)) continue;
-            var work = _planetCapture = new PlanetCapture(key, map);
-            EntityManager.EntityDirtied += OnPlanetCaptureChanged;
-            EntityManager.EntityInitialized += OnPlanetCaptureChanged;
-            EntityManager.EntityDeleted += OnPlanetCaptureChanged;
-            work.Steps = CapturePlanet(work).GetEnumerator();
-            return;
+            if (!_retainedPlanets.Contains(map) || TerminatingOrDeleted(map) ||
+                !MetaData(map).EntityPaused || _planetLaunching.Contains(key))
+            {
+                _planetIdleSince.Remove(map);
+                continue;
+            }
+            if (!_planetIdleSince.TryGetValue(map, out var since))
+            {
+                _planetIdleSince[map] = now;
+                continue;
+            }
+            if (_planetCapture != null || _planetRestore != null || since >= oldest ||
+                now - since < TimeSpan.FromSeconds(30))
+                continue;
+            if (!PlanetCanSleep(map))
+            {
+                _planetIdleSince[map] = now;
+                continue;
+            }
+            oldest = since;
+            next = new PlanetCapture(key, map);
         }
+        if (next == null) return;
+        _planetCapture = next;
+        EntityManager.EntityDirtied += OnPlanetCaptureChanged;
+        EntityManager.EntityInitialized += OnPlanetCaptureChanged;
+        EntityManager.EntityDeleted += OnPlanetCaptureChanged;
+        next.Steps = CapturePlanet(next).GetEnumerator();
     }
 
     private IEnumerable<EntityUid> PlanetGraph(EntityUid map)
@@ -152,6 +176,9 @@ public sealed partial class SectorExpeditionSystem
     private IEnumerable<bool> CapturePlanet(PlanetCapture work)
     {
         var graph = work.Graph;
+        var purchaseGrids = new List<EntityUid>();
+        var purchaseSlots = new Dictionary<EntityUid, int>();
+        var resume = new Dictionary<EntityUid, List<Vector2i>>();
         var stamps = new Dictionary<EntityUid, (GameTick Tick, int Children)>();
         var writerTypes = new HashSet<Type>();
         foreach (var uid in PlanetGraph(work.Map))
@@ -161,7 +188,7 @@ public sealed partial class SectorExpeditionSystem
             yield return true;
         }
         var serialization = _planetDependencies.Resolve<ISerializationManager>();
-        var prepare = ((SerializationManager)serialization).PrepareWritersAsync(writerTypes);
+        var prepare = work.Preparation = ((SerializationManager)serialization).PrepareWritersAsync(writerTypes);
         ObservePlanetTask(prepare);
         while (!prepare.IsCompleted) yield return true;
         prepare.GetAwaiter().GetResult();
@@ -178,15 +205,39 @@ public sealed partial class SectorExpeditionSystem
         });
         serializer.OnIsSerializeable += (Entity<MetaDataComponent> entity, ref bool allowed) => allowed &= graph.Contains(entity.Owner);
         foreach (var uid in graph) { serializer.ReserveYamlIds([uid]); yield return true; }
+        var inspected = 0;
         foreach (var uid in graph)
         {
+            if (++inspected % 16 == 0) yield return true;
             var biomes = EntityManager.System<Content.Server.Parallax.BiomeSystem>();
             if (!biomes.CanPersistRuntimeBiome(uid))
                 throw new InvalidOperationException("Planet biome streaming is still active.");
+            if (TryComp<VendingMachinePurchaseComponent>(uid, out var purchase) &&
+                purchase.PurchaseGrid.IsValid() && !graph.Contains(purchase.PurchaseGrid))
+            {
+                purchaseSlots.Add(uid, purchaseGrids.Count);
+                purchaseGrids.Add(purchase.PurchaseGrid);
+                foreach (var _ in serializer.PrepareComponentSteps(uid, "VendingMachinePurchase",
+                             context => ForeignPurchase(context, purchase)))
+                    yield return true;
+            }
             if (HasComp<MapGridComponent>(uid))
                 foreach (var _ in serializer.PrepareGridComponentSteps(uid)) yield return true;
             if (HasComp<Content.Shared.Parallax.Biomes.BiomeComponent>(uid))
+            {
+                var chunks = biomes.CaptureResumingChunks(uid);
+                if (chunks.Count != 0) resume.Add(uid, chunks);
                 foreach (var _ in serializer.PrepareComponentSteps(uid, "Biome", context => biomes.PrepareRuntimeBiome(uid, graph, context))) yield return true;
+            }
+        }
+        IEnumerable<MappingDataNode?> ForeignPurchase(EntitySerializer context, VendingMachinePurchaseComponent source)
+        {
+            var saved = new VendingMachinePurchaseComponent
+            {
+                OriginalPurchasePrice = source.OriginalPurchasePrice,
+                PurchaseGrid = EntityUid.Invalid,
+            };
+            yield return serialization.WriteValueAs<MappingDataNode>(typeof(VendingMachinePurchaseComponent), saved, alwaysWrite: true, context: context);
         }
         // The departed captain and music stream are not part of the surface. Never
         // temporarily mutate a live component across a yielded serialization step.
@@ -207,6 +258,8 @@ public sealed partial class SectorExpeditionSystem
                 SelectedSong = null!,
                 Difficulty = mission.Difficulty,
                 Rewards = [.. mission.Rewards],
+                SnapshotPurchaseGrids = purchaseSlots.Count == 0 ? null : purchaseSlots,
+                SnapshotResumingChunks = resume.Count == 0 ? null : resume,
             };
             yield return serialization.WriteValueAs<MappingDataNode>(typeof(SalvageExpeditionComponent), header, alwaysWrite: true, context: context);
         }
@@ -284,7 +337,7 @@ public sealed partial class SectorExpeditionSystem
                     Count = count, Origin = origin, Mission = state, Visits = visits, WorkProof = proof, Finished = finished,
                 }, new JsonSerializerOptions { IncludeFields = true }));
                 File.Move(file + ".json.tmp", file + ".json");
-                return new SleepingPlanet(file, hash, count, origin, state, visits, proof, finished, work.Map);
+                return new SleepingPlanet(file, hash, count, origin, state, visits, proof, finished, work.Map, purchaseGrids.ToArray());
             }
             catch
             {
@@ -303,6 +356,10 @@ public sealed partial class SectorExpeditionSystem
             yield return true;
         }
         if (work.Changed || !PlanetCanSleep(work.Map) || _planetLaunching.Contains(work.Key)) throw new OperationCanceledException("Planet became active or changed.");
+        // A disconnected player's last body or an externally linked ship may have
+        // no local actor/mind marker. Never detach a surface that cannot retire.
+        if (EntityManager.System<StagedMapDeletionSystem>().IsRetirementProtected(work.Map))
+            throw new InvalidOperationException("Protected planet cannot be unloaded.");
         work.Result = snapshot;
     }
 
@@ -323,7 +380,10 @@ public sealed partial class SectorExpeditionSystem
         try
         {
             if (work.Changed || !PlanetCanSleep(work.Map) || _planetLaunching.Contains(work.Key)) throw new OperationCanceledException("Planet became active or changed.");
-            for (var i = 0; i < 16; i++)
+            // Cheap bookkeeping can advance several hundred times within the same
+            // half-millisecond budget. Never spin on a pending disk write.
+            if (work.Preparation is { IsCompleted: false } || work.Write is { IsCompleted: false }) return;
+            for (var i = 0; i < 256; i++)
             {
                 if (!work.Steps!.MoveNext())
                 {
@@ -336,7 +396,8 @@ public sealed partial class SectorExpeditionSystem
                     Log.Info($"Sector planet unloaded: sector={work.Key.Sector}, planet={work.Key.Planet}, entities={snapshot.Count}, sha256={snapshot.Hash}.");
                     return;
                 }
-                if (Stopwatch.GetElapsedTime(started) >= PlanetWorkBudget) return;
+                if (work.Preparation is { IsCompleted: false } || work.Write is { IsCompleted: false } ||
+                    Stopwatch.GetElapsedTime(started) >= PlanetWorkBudget) return;
             }
         }
         catch (Exception error)
@@ -351,6 +412,9 @@ public sealed partial class SectorExpeditionSystem
     {
         if (!_sleepingPlanets.TryGetValue(key, out var snapshot)) return;
         if (_planetRestore != null) throw new InvalidOperationException("Загружается другая планета. Повторите посадку через несколько секунд");
+        // A landing cannot restore the snapshot until its old surface is gone.
+        // Use the same guarded priority lane as a ship waiting for a space chunk.
+        EntityManager.System<StagedMapDeletionSystem>().Prioritize(snapshot.RetiringMap);
         var work = _planetRestore = new PlanetRestore(key, snapshot);
         await work.Completion.Task;
     }
@@ -372,8 +436,9 @@ public sealed partial class SectorExpeditionSystem
                 }
                 catch { check.Dispose(); throw; }
             });
+            if (work.Load.IsReading) return;
             var started = Stopwatch.GetTimestamp();
-            for (var i = 0; i < 16; i++)
+            for (var i = 0; i < 256; i++)
             {
                 if (work.Equipment != null)
                 {
@@ -396,7 +461,7 @@ public sealed partial class SectorExpeditionSystem
                         throw new InvalidDataException("Planet restore is incomplete; snapshot retained.");
                     work.Equipment = RestorePlanetState(work, map.Owner).GetEnumerator();
                 }
-                if (Stopwatch.GetElapsedTime(started) >= PlanetWorkBudget) return;
+                if (work.Load.IsReading || Stopwatch.GetElapsedTime(started) >= PlanetWorkBudget) return;
             }
         }
         catch (Exception error)
@@ -417,6 +482,29 @@ public sealed partial class SectorExpeditionSystem
         mission.MissionDuration = state.Duration; mission.Station = EntityUid.Invalid; mission.Stream = null;
         mission.SelectedSong = state.Song?.Restore()!;
         mission.ReturnLocations.Clear(); mission.DispatchConsole = null; mission.DispatchDisk = null; mission.DispatchExpiresAt = null;
+        if (mission.SnapshotPurchaseGrids is { } slots)
+        {
+            foreach (var (uid, slot) in slots)
+            {
+                var grid = work.Snapshot.PurchaseGrids[slot];
+                var purchase = Comp<VendingMachinePurchaseComponent>(uid);
+                purchase.PurchaseGrid = !TerminatingOrDeleted(grid) && HasComp<MapGridComponent>(grid)
+                    ? grid : EntityUid.Invalid;
+                Dirty(uid, purchase);
+                yield return true;
+            }
+            mission.SnapshotPurchaseGrids = null;
+        }
+        if (mission.SnapshotResumingChunks is { } resume)
+        {
+            var biomes = EntityManager.System<Content.Server.Parallax.BiomeSystem>();
+            foreach (var (uid, chunks) in resume)
+            {
+                biomes.RestoreResumingChunks(uid, chunks);
+                yield return true;
+            }
+            mission.SnapshotResumingChunks = null;
+        }
         _salvage.RestoreSettledSectorSurface(map, state.Settled);
         var network = EntityManager.System<DeviceNetworkSystem>();
         foreach (var uid in work.Load!.Entities)

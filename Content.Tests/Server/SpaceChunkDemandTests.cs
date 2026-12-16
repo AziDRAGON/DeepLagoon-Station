@@ -19,8 +19,8 @@ public sealed class SpaceChunkDemandTests
         private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
         private readonly IDictionary _cold;
         private readonly Dictionary<(EntityUid, Vector2i), HashSet<Guid>> _cells;
-        private readonly HashSet<Guid> _requested;
-        private readonly Queue<Guid> _queue;
+        private readonly Dictionary<Guid, LinkedListNode<Guid>> _requested;
+        private readonly LinkedList<Guid> _queue;
         private readonly Type _regionType;
         public readonly List<(EntityUid, Box2)> Areas;
         public readonly Action Query;
@@ -34,8 +34,8 @@ public sealed class SpaceChunkDemandTests
             _cells = new(comparer);
             type.GetField("_coldCells", Fields)!.SetValue(System, _cells);
             Areas = (List<(EntityUid, Box2)>)Field("_demand");
-            _requested = (HashSet<Guid>)Field("_requested");
-            _queue = (Queue<Guid>)Field("_requestQueue");
+            _requested = (Dictionary<Guid, LinkedListNode<Guid>>)Field("_requested");
+            _queue = (LinkedList<Guid>)Field("_requestQueue");
             Query = type.GetMethod("RequestDemandedRegions", Fields)!.CreateDelegate<Action>(System);
         }
 
@@ -69,8 +69,7 @@ public sealed class SpaceChunkDemandTests
 
         public void Prequeue(Guid id)
         {
-            _requested.Add(id);
-            _queue.Enqueue(id);
+            _requested.Add(id, _queue.AddLast(id));
         }
 
         public void ReferenceQuery()
@@ -81,10 +80,25 @@ public sealed class SpaceChunkDemandTests
             {
                 find(map, area);
                 foreach (var id in found)
-                    if (_requested.Add(id))
-                        _queue.Enqueue(id);
+                    if (!_requested.ContainsKey(id))
+                        Prequeue(id);
             }
         }
+    }
+
+    [Test]
+    public void RepeatedUrgentPromotionKeepsOnePhysicalQueueEntry()
+    {
+        var world = new World();
+        var id = world.Add(1, new Box2(0, 0, 16, 16));
+        var type = typeof(SpaceChunkSystem);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var request = type.GetMethod("RequestRegion", flags)!.CreateDelegate<Action<Guid, bool>>(world.System);
+        request(id, false);
+        for (var i = 0; i < 1000; i++) request(id, i % 2 == 0);
+        var urgent = (LinkedList<Guid>)type.GetField("_urgentRequestQueue", flags)!.GetValue(world.System)!;
+        Assert.That(world.Queued, Is.Empty);
+        Assert.That(urgent, Is.EqualTo(new[] { id }));
     }
 
     [Test]

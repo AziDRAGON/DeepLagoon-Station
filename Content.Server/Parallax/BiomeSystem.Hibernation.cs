@@ -16,8 +16,23 @@ public sealed partial class BiomeSystem
         if (!TryComp<BiomeComponent>(uid, out var biome)) return true;
         return _loadingChunk?.Request.Biome != biome && _unloadingChunk?.Request.Biome != biome &&
                _markerScan?.Request.Biome != biome && !_markerChunks.ContainsKey(biome) &&
-               !_pendingMarkerPreloads.Keys.Any(request => request.Biome == biome) &&
-               !_resumingChunks.Any(request => request.Biome == biome);
+               !_pendingMarkerPreloads.Keys.Any(request => request.Biome == biome);
+    }
+
+    // An interrupted unload waits for the next visit. Idle surfaces suppress streaming,
+    // so waiting for this set to drain before saving would keep them resident forever.
+    internal List<Vector2i> CaptureResumingChunks(EntityUid uid)
+    {
+        var biome = Comp<BiomeComponent>(uid);
+        return _resumingChunks.Where(r => r.Biome == biome).Select(r => r.Chunk).ToList();
+    }
+
+    internal void RestoreResumingChunks(EntityUid uid, List<Vector2i> chunks)
+    {
+        var biome = Comp<BiomeComponent>(uid);
+        var grid = Comp<Robust.Shared.Map.Components.MapGridComponent>(uid);
+        foreach (var chunk in chunks)
+            _resumingChunks.Add(new ChunkRequest(uid, biome, grid, chunk));
     }
 
     /// <summary>Rebuild indexes without rerunning MapInit, templates or loot generation.</summary>

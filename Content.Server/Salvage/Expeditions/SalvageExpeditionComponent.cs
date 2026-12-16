@@ -16,6 +16,11 @@ public sealed partial class SalvageExpeditionComponent : SharedSalvageExpedition
 {
     public SalvageMissionParams MissionParams = default!;
 
+    // Runtime surface snapshot only. Keys are local entities remapped by the map loader.
+    // The value is an index into the round's trusted list, never a UID supplied by YAML.
+    [DataField] public Dictionary<EntityUid, int>? SnapshotPurchaseGrids;
+    [DataField] public Dictionary<EntityUid, List<Vector2i>>? SnapshotResumingChunks;
+
     /// <summary>
     /// Where the dungeon is located for initial announcement.
     /// </summary>

@@ -1,10 +1,15 @@
 using System.Diagnostics;
+using System.Linq;
+using Content.Server._DeepLagoon.Cleanup;
+using Content.Server._Mono.Cleanup;
 using Content.Server.Salvage.Expeditions;
 using Content.Shared.Mind.Components;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Shuttles.Systems;
+using Robust.Shared.Audio.Components;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
+using Robust.Shared.Spawners;
 using Robust.Shared.Timing;
 
 namespace Content.Server._DeepLagoon.Performance;
@@ -23,44 +28,109 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         public readonly EntityUid Root = root;
         public readonly Stack<EntityUid> Parents = new([root]);
         public long Branches;
+        public int Quantum;
         public double MaximumMs;
         public readonly long Started = System.Diagnostics.Stopwatch.GetTimestamp();
         public bool UnclaimedExpedition;
+        public bool AutomaticGrid;
+        public bool NewCargo;
+        public bool DefeatedDrone;
         public bool DestinationWasEnabled;
+        public bool Priority;
         public TimeSpan RetryAt;
     }
-    private readonly Queue<Removal> _pending = new();
-    private readonly HashSet<EntityUid> _roots = new();
+    private const int BranchQuantum = 64;
+    private readonly Dictionary<EntityUid, LinkedListNode<Removal>> _roots = new();
+    private readonly LinkedList<Removal> _ordinary = new();
+    private readonly LinkedList<Removal> _priority = new();
+    private readonly Queue<LinkedListNode<Removal>> _promotions = new();
+    // Ordinary retries all have the same delay, so insertion order is deadline
+    // order. Promotions can arrive out of order and must keep the original deadline.
+    private readonly LinkedList<Removal> _waiting = new();
+    private readonly PriorityQueue<LinkedListNode<Removal>, TimeSpan> _priorityRetries = new();
+    private int _mixedSteps;
     private readonly HashSet<EntityUid> _checkedThisUpdate = new();
-    private readonly HashSet<EntityUid> _priorityRoots = new();
-    private bool _priorityChanged;
     private readonly HashSet<EntityUid> _deferredRoots = new();
-    private readonly HashSet<EntityUid> _deferredThisUpdate = new();
-    public int PendingCount => _pending.Count;
+    public int PendingCount => _roots.Count;
     public int DeferredCount => _deferredRoots.Count;
     public long CompletedCount { get; private set; }
     public long DeletedBranches { get; private set; }
-    public bool IsPending(EntityUid root) => _roots.Contains(root);
+    public bool IsPending(EntityUid root) => _roots.ContainsKey(root);
+    public long ProtectionScans { get; private set; }
+    public long IndexedChecks { get; private set; }
+
+    public override void Initialize()
+    {
+        base.Initialize();
+        EntityManager.ComponentAdded += OnProtectionAdded;
+        SubscribeLocalEvent<Content.Shared.GameTicking.RoundRestartCleanupEvent>(_ => ClearRetirementIndex());
+        SubscribeLocalEvent<EntParentChangedMessage>(OnProtectionMoved);
+        // Audio starts in nullspace. EntityPausedEvent fires before the transform
+        // gets its new map UID, so inspect the destination after reparenting.
+        SubscribeLocalEvent<AudioComponent, EntParentChangedMessage>(OnAudioParentChanged);
+    }
+
+    private void OnAudioParentChanged(EntityUid uid, AudioComponent sound, ref EntParentChangedMessage args)
+    {
+        if (_roots.Count == 0 || !HasComp<TimedDespawnComponent>(uid) ||
+            MetaData(uid) is not { EntityPaused: true, EntityPrototype.ID: "Audio" })
+            return;
+        var transform = Transform(uid);
+        if (transform.ChildCount == 0 && transform.MapUid is { } map && IsPending(map) &&
+            TryComp<MapComponent>(map, out var component) && !component.MapInitialized &&
+            !sound.Params.Loop && !sound.Global && sound.PauseTime == null &&
+            sound.State == AudioState.Playing)
+            QueueDel(uid);
+    }
 
     /// <summary>A live ship is waiting for this saved root to finish retiring.</summary>
     public void Prioritize(EntityUid root)
     {
-        if (_roots.Contains(root) && _priorityRoots.Add(root)) _priorityChanged = true;
+        if (!_roots.TryGetValue(root, out var node) || node.Value.Priority) return;
+        node.Value.Priority = true;
+        // A deletion callback may request this very root. Only change queues
+        // between steps, when the caller has finished updating its traversal.
+        _promotions.Enqueue(node);
     }
 
-    private void ApplyPriorities()
+    private Removal? NextRemoval()
     {
-        if (!_priorityChanged) return;
-        _priorityChanged = false;
-        var ordinary = new List<Removal>();
-        var count = _pending.Count;
-        for (var i = 0; i < count; i++)
+        // Bound scheduler work too. A burst of requests or retries must never
+        // require rebuilding the backlog before deleting the first branch.
+        if (_promotions.TryDequeue(out var requested))
         {
-            var removal = _pending.Dequeue();
-            if (_priorityRoots.Contains(removal.Root)) _pending.Enqueue(removal);
-            else ordinary.Add(removal);
+            if (requested.List == _ordinary)
+            {
+                _ordinary.Remove(requested);
+                _priority.AddLast(requested);
+            }
+            else if (requested.List == _waiting)
+            {
+                _waiting.Remove(requested);
+                _priorityRetries.Enqueue(requested, requested.Value.RetryAt);
+            }
         }
-        foreach (var removal in ordinary) _pending.Enqueue(removal);
+
+        var now = _timing.CurTime;
+        if (_priorityRetries.TryPeek(out _, out var due) && due <= now)
+            _priority.AddLast(_priorityRetries.Dequeue());
+        if (_waiting.First is { } retry && retry.Value.RetryAt <= now)
+        {
+            _waiting.RemoveFirst();
+            (retry.Value.Priority ? _priority : _ordinary).AddLast(retry);
+        }
+
+        if (_priority.First == null || _ordinary.First == null)
+        {
+            _mixedSteps = 0;
+            return (_priority.First ?? _ordinary.First)?.Value;
+        }
+
+        // Three priority quanta for one ordinary quantum under sustained
+        // contention. Count even failed steps, including a protected arrival.
+        var urgent = _mixedSteps < 3 * BranchQuantum;
+        _mixedSteps = (_mixedSteps + 1) % (4 * BranchQuantum);
+        return urgent ? _priority.First.Value : _ordinary.First.Value;
     }
 
     /// <summary>
@@ -106,14 +176,27 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
             && IsPending(spatialGrid);
     }
 
-    public void Queue(EntityUid root)
+    public bool QueueGridCleanup(EntityUid root)
     {
-        if (!Exists(root) || EntityManager.IsQueuedForDeletion(root) || HasPendingAncestor(root) || !_roots.Add(root)) return;
+        if (IsPending(root) || !HasComp<MapGridComponent>(root) || HasComp<MapComponent>(root)) return false;
+        Queue(root, true);
+        return IsPending(root);
+    }
+
+    public void Queue(EntityUid root) => Queue(root, false);
+
+    private void Queue(EntityUid root, bool automaticGrid)
+    {
+        if (!Exists(root) || EntityManager.IsQueuedForDeletion(root) || HasPendingAncestor(root)) return;
         var unclaimed = TryComp<SalvageExpeditionComponent>(root, out var expedition) && expedition.DispatchExpiresAt != null;
         var removal = new Removal(root)
         {
             UnclaimedExpedition = unclaimed,
+            AutomaticGrid = automaticGrid,
+            DefeatedDrone = automaticGrid && TryComp<NpcDroneCleanupComponent>(root, out var drone) && drone.Defeated,
         };
+        var node = new LinkedListNode<Removal>(removal);
+        if (!_roots.TryAdd(root, node)) return;
         // Paused maps remain addressable by FTL. Explicitly withdraw the destination
         // before any asynchronous teardown can start.
         if (TryComp<FTLDestinationComponent>(root, out var destination))
@@ -123,17 +206,18 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
             Dirty(root, destination);
         }
         if (TryComp<MapComponent>(root, out var map)) _maps.SetPaused(map.MapId, true);
-        _pending.Enqueue(removal);
+        _ordinary.AddLast(node);
         if (expedition != null)
-            Log.Info($"Queued expedition retirement: root={root} stage={expedition.Stage} unclaimed={removal.UnclaimedExpedition} pending={_pending.Count}");
+            Log.Info($"Queued expedition retirement: root={root} stage={expedition.Stage} unclaimed={removal.UnclaimedExpedition} pending={PendingCount}");
     }
 
     public override void Update(float frameTime)
     {
-        if (_pending.Count == 0) return;
-        ApplyPriorities();
+        if (_roots.Count == 0) return;
+        if (_ordinary.Count == 0 && _priority.Count == 0 && _promotions.Count == 0 &&
+            (_waiting.First == null || _waiting.First.Value.RetryAt > _timing.CurTime) &&
+            (!_priorityRetries.TryPeek(out _, out var due) || due > _timing.CurTime)) return;
         _checkedThisUpdate.Clear();
-        _deferredThisUpdate.Clear();
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var steps = 0;
         var adaptive = EntityManager.System<AdaptiveLoadSystem>();
@@ -150,42 +234,48 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         // A granted progress slice may expire during setup or a scheduler/GC
         // pause. Always perform one bounded step; otherwise even the adaptive
         // starvation allowance can repeatedly finish without retiring anything.
-        while (_pending.TryPeek(out var removal) && steps < 128 &&
+        while (steps < 128 &&
                (steps == 0 || System.Diagnostics.Stopwatch.GetTimestamp() < slice.Deadline &&
-                   System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds < budget))
+                   System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds < budget) &&
+               NextRemoval() is { } removal)
         {
             steps++;
-            // Rotating a protected head must not starve ordinary roots behind it,
-            // or repeatedly rebuild protection for the same head in this tick.
-            if (!_deferredThisUpdate.Add(removal.Root)) break;
-            if (removal.RetryAt > _timing.CurTime)
-            {
-                _pending.Enqueue(_pending.Dequeue());
-                continue;
-            }
-            _deferredThisUpdate.Remove(removal.Root);
             // A dispatch can be claimed after its expiry was queued, or a previously
             // accepted flight can still be inbound. The old deletion intent is stale.
             if (_checkedThisUpdate.Add(removal.Root) && CancelClaimedDispatchRetirement(removal))
                 continue;
             if (TerminatingOrDeleted(removal.Root))
             {
-                _pending.Dequeue(); _roots.Remove(removal.Root); _priorityRoots.Remove(removal.Root);
-                _deferredRoots.Remove(removal.Root); CompletedCount++;
+                RemoveHead(removal);
+                CompletedCount++;
                 if (removal.Branches > 128 || removal.MaximumMs >= 10)
                     Log.Info($"Staged map deletion complete: root={removal.Root} branches={removal.Branches} max_branch_ms={removal.MaximumMs:F2} wall_ms={System.Diagnostics.Stopwatch.GetElapsedTime(removal.Started).TotalMilliseconds:F1}");
                 continue;
             }
+            bool cancel;
+            bool protect;
             try
             {
-                RefreshRetirementProtection(removal.Root);
+                cancel = removal.AutomaticGrid && !StillAbandoned(removal);
+                protect = !cancel && BranchProtected(removal.Root);
             }
             catch (Exception ex)
             {
                 Defer(removal, "protection_failed: " + ex.Message);
                 continue;
             }
-            if (_retirementProtection.Contains(removal.Root))
+            if (cancel)
+            {
+                // A repaired or reclaimed wreck must not retain an old deletion intent.
+                RemoveHead(removal);
+                if (removal.DestinationWasEnabled && TryComp<FTLDestinationComponent>(removal.Root, out var dest))
+                {
+                    dest.Enabled = true;
+                    Dirty(removal.Root, dest);
+                }
+                continue;
+            }
+            if (protect)
             {
                 Defer(removal, "player_ship_or_inbound_flight");
                 continue;
@@ -203,12 +293,36 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
             // normal atomic mob/container teardown instead of peeling their
             // internal organs, actions or inventory off as independent roots.
             if (!HasComp<MapComponent>(parent) && !HasComp<MapGridComponent>(parent)) child = parent;
-            else if (children.MoveNext(out child))
-            {
-                if (HasComp<MapGridComponent>(child)) { removal.Parents.Push(child); continue; }
-            }
-            else child = parent;
+            else if (!children.MoveNext(out child)) child = parent;
 
+            if (child != parent)
+            {
+                if (!TryComp<TransformComponent>(child, out var current) || current.ParentUid != parent)
+                {
+                    Defer(removal, "stale_child");
+                    continue;
+                }
+                var grid = HasComp<MapGridComponent>(child);
+                // Pre-init reparenting can bypass EntParentChangedMessage. Always
+                // revalidate an uninitialized branch or an atomic subtree, which
+                // could contain a silently attached protected descendant.
+                if (_indexedRoot == removal.Root && (!current.Initialized || !grid && current.ChildCount > 0))
+                {
+                    _indexedRoot = EntityUid.Invalid;
+                    try { protect = IsRetirementProtected(removal.Root); }
+                    catch (Exception ex)
+                    {
+                        Defer(removal, "protection_failed: " + ex.Message);
+                        continue;
+                    }
+                    if (protect)
+                    {
+                        Defer(removal, "protected_subtree");
+                        continue;
+                    }
+                }
+                if (grid) { removal.Parents.Push(child); continue; }
+            }
             if (_retirementProtection.Contains(parent) || _retirementProtection.Contains(child))
             {
                 Defer(removal, "protected_branch_or_linked_grid");
@@ -224,11 +338,50 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
             removal.MaximumMs = Math.Max(removal.MaximumMs, elapsed);
             removal.Branches++;
             DeletedBranches++;
+            // A station-sized root can take thousands of ticks to drain. Preserve its
+            // traversal stack but give other roots in the same lane a turn.
+            if (++removal.Quantum >= BranchQuantum && !TerminatingOrDeleted(removal.Root))
+            {
+                removal.Quantum = 0;
+                var node = _roots[removal.Root];
+                var lane = node.List!;
+                lane.Remove(node);
+                lane.AddLast(node);
+            }
             if (elapsed >= 33.33) Log.Warning($"Slow map deletion branch: root={removal.Root} entity={child} elapsed_ms={elapsed:F2}");
             // Grid shutdown may itself be atomic. Never combine several grid/map
             // finalizations in a single frame, even when the first one was cheap.
             if (finalizingGrid) break;
         }
+    }
+
+    private void RemoveHead(Removal removal)
+    {
+        var node = _roots[removal.Root];
+        node.List!.Remove(node);
+        _roots.Remove(removal.Root);
+        _deferredRoots.Remove(removal.Root);
+        if (_indexedRoot == removal.Root || _roots.Count == 0) ClearRetirementIndex();
+        if (_roots.Count == 0)
+        {
+            _promotions.Clear();
+            _mixedSteps = 0;
+        }
+    }
+
+    private bool StillAbandoned(Removal removal)
+    {
+        var uid = removal.Root;
+        if (removal.DefeatedDrone)
+            return TryComp<AgeCleanupComponent>(uid, out var age) && age.Kind == AgeCleanupKind.DefeatedDrone &&
+                _timing.CurTime >= age.Due && EntityManager.System<AgeCleanupSystem>().IsUnclaimedDefeatedDrone(uid);
+        // A newly attached object can change the price by any amount. Cancel
+        // the old appraisal and let the next normal pass price the new graph.
+        if (removal.Branches == 0 && removal.NewCargo &&
+            TryComp<GridCleanupGridComponent>(uid, out var state) && !state.IgnorePrice)
+            return false;
+        return !(removal.Branches == 0 && TryComp<NpcDroneCleanupComponent>(uid, out var drone) && drone.Defeated) &&
+            EntityManager.System<GridCleanupSystem>().CanContinueGridCleanup(uid, removal.Branches == 0);
     }
 
     private bool CancelClaimedDispatchRetirement(Removal removal)
@@ -251,10 +404,7 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
 
         expedition.DispatchExpiresAt = claimed ? null : _timing.CurTime + TimeSpan.FromMinutes(5);
         Dirty(removal.Root, expedition);
-        _pending.Dequeue();
-        _roots.Remove(removal.Root);
-        _priorityRoots.Remove(removal.Root);
-        _deferredRoots.Remove(removal.Root);
+        RemoveHead(removal);
         if (claimed && TryComp<MapComponent>(removal.Root, out var map))
             _maps.SetPaused(map.MapId, false);
         if (claimed && removal.DestinationWasEnabled && TryComp<FTLDestinationComponent>(removal.Root, out var destination))
@@ -268,9 +418,12 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
 
     public override void Shutdown()
     {
+        EntityManager.ComponentAdded -= OnProtectionAdded;
+        ClearRetirementIndex();
         // Shutdown has no tick budget; normal recursive deletion completes any outstanding requests.
-        foreach (var removal in _pending) DeleteBranch(removal.Root);
-        _pending.Clear(); _roots.Clear(); _priorityRoots.Clear(); _deferredRoots.Clear(); _priorityChanged = false;
+        foreach (var root in _roots.Keys.ToArray()) DeleteBranch(root);
+        _ordinary.Clear(); _priority.Clear(); _promotions.Clear();
+        _waiting.Clear(); _priorityRetries.Clear(); _roots.Clear(); _deferredRoots.Clear();
         base.Shutdown();
     }
 }

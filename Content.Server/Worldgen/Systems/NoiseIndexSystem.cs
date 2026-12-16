@@ -26,9 +26,31 @@ public sealed partial class NoiseIndexSystem : EntitySystem
         if (idx.Generators.TryGetValue(protoId, out var generator))
             return generator;
         var proto = _prototype.Index<NoiseChannelPrototype>(protoId);
-        var gen = new NoiseGenerator(proto, _random.Next());
+        var seed = TryComp<WorldChunkComponent>(holder, out var chunk) &&
+                   TryComp<WorldControllerComponent>(chunk.Map, out var world) &&
+                   world.ChunkNoiseSeed is { } mapSeed && world.ChunkProto.Id == "WorldChunk" &&
+                   MetaData(holder).EntityPrototype?.ID == "WorldChunk"
+            ? ChannelSeed(mapSeed, chunk.Coordinates, protoId)
+            : _random.Next();
+        var gen = new NoiseGenerator(proto, seed);
         idx.Generators[protoId] = gen;
         return gen;
+    }
+
+    // FNV-1a incorporates the channel name without depending on the process's
+    // randomized string hash. Visiting cells or channels in a different order
+    // must not change the selected biome or the density values on a revisit.
+    private static int ChannelSeed(int mapSeed, Vector2i cell, string channel)
+    {
+        unchecked
+        {
+            var hash = (2166136261u ^ (uint)mapSeed) * 16777619u;
+            hash = (hash ^ (uint)cell.X) * 16777619u;
+            hash = (hash ^ (uint)cell.Y) * 16777619u;
+            foreach (var c in channel)
+                hash = (hash ^ c) * 16777619u;
+            return (int)(hash & int.MaxValue);
+        }
     }
 
     /// <summary>

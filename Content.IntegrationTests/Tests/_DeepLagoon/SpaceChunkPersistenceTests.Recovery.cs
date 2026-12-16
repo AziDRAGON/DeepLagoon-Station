@@ -124,6 +124,9 @@ public sealed partial class SpaceChunkPersistenceTests
     }
 
     [TestCase("checksum")]
+    [TestCase("direct-grid-flight")]
+    [TestCase("arriving")]
+    [TestCase("offline-body")]
     [TestCase("mind")]
     [TestCase("unconfirmed")]
     [TestCase("invalid-batch")]
@@ -140,6 +143,23 @@ public sealed partial class SpaceChunkPersistenceTests
             var bytes = File.ReadAllBytes(file);
             var inputs = new List<EntityUid> { scene.Ship };
             if (reason == "checksum") File.WriteAllText(file, "corrupted snapshot");
+            if (reason == "offline-body")
+            {
+                var body = em.SpawnEntity(null, new EntityCoordinates(scene.RetiringRoot, Vector2.Zero));
+                em.AddComponent<Content.Server._NF.Bank.BankCharacterComponent>(body).User = Guid.NewGuid();
+            }
+            if (reason is "direct-grid-flight" or "arriving")
+            {
+                var hyperspace = em.System<SharedMapSystem>().CreateMap(out _);
+                em.AddComponent<FTLMapComponent>(hyperspace);
+                var other = em.SpawnEntity(null, new EntityCoordinates(hyperspace, Vector2.Zero));
+                var flight = em.AddComponent<FTLComponent>(other);
+#pragma warning disable RA0002 // Deliberately simulate a second flight outside the recovery request.
+                flight.State = reason == "arriving" ? FTLState.Arriving : FTLState.Travelling;
+                flight.TargetCoordinates = new EntityCoordinates(
+                    reason == "arriving" ? scene.Map.MapUid : scene.RetiringRoot, Vector2.Zero);
+#pragma warning restore RA0002
+            }
             if (reason == "mind")
             {
                 var body = em.SpawnEntity("MobHumanDummy", new EntityCoordinates(scene.RetiringRoot, new Vector2(.5f)));
