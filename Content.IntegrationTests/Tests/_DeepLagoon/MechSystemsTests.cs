@@ -268,7 +268,8 @@ public sealed class MechSystemsTests
             Assert.That(speed * entities.GetComponent<TimedDespawnComponent>(projectile).Lifetime, Is.EqualTo(range).Within(0.01));
             // One DMR round costs 120 even when its 200-unit buffer starts empty.
             var expectedCost = prototype == "MediumMechCoilgun" ? 266f : 79.8f;
-            Assert.That(entities.GetComponent<MechComponent>(mech).Energy.Float(), Is.EqualTo(10000 - expectedCost).Within(0.02f));
+            Assert.That(entities.GetComponent<MechComponent>(mech).Energy.Float(),
+                Is.EqualTo(10000 - expectedCost).Within(0.02f));
         });
 
         var flightTicks = (int)Math.Floor(range / speed * tickRate);
@@ -281,6 +282,48 @@ public sealed class MechSystemsTests
         });
         await pair.Server.WaitRunTicks(8);
         await pair.Server.WaitAssertion(() => Assert.That(entities.EntityExists(projectile), Is.False));
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task S4AttemptsAndShotsDoNotFillPortableWeaponBattery()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var origin = new EntityCoordinates(map.MapUid, 1000, 1000);
+            var target = origin.Offset(Vector2.UnitX * 100);
+            var mech = em.SpawnEntity("AFFlail", origin);
+            var gun = em.SpawnEntity("MediumMechDMR", origin);
+            PrepareMech(em, mech, em.SpawnEntity("MobHuman", origin), gun, origin);
+            var power = em.System<BatterySystem>();
+            var chassis = em.GetComponent<MechComponent>(mech);
+            power.SetCharge(chassis.BatterySlot.ContainedEntity!.Value, 100);
+            power.SetCharge(gun, 0);
+            var battery = em.GetComponent<BatteryComponent>(gun);
+            var guns = em.System<GunSystem>();
+            var weapon = em.GetComponent<GunComponent>(gun);
+            weapon.NextFire = pair.Server.ResolveDependency<IGameTiming>().CurTime + TimeSpan.FromSeconds(1);
+            guns.AttemptShoot(mech, gun, weapon, target);
+            Assert.That(chassis.Energy.Float(), Is.EqualTo(100));
+            Assert.That(battery.CurrentCharge, Is.Zero);
+            weapon.NextFire = TimeSpan.Zero;
+            guns.AttemptShoot(mech, gun, weapon, target);
+            Assert.That(chassis.Energy.Float(), Is.EqualTo(20.2f).Within(0.02f));
+            Assert.That(battery.CurrentCharge, Is.Zero);
+
+            em.System<MechSystem>().RemoveEquipment(mech, gun);
+            var other = em.SpawnEntity("AFInterceptorM", origin);
+            PrepareMech(em, other, em.SpawnEntity("MobHuman", origin), gun, origin);
+            var s3 = em.GetComponent<MechComponent>(other);
+            Assert.That(s3.EquipmentContainer.Contains(gun), Is.True);
+            power.SetCharge(s3.BatterySlot.ContainedEntity!.Value, 0);
+            weapon.NextFire = TimeSpan.Zero;
+            guns.AttemptShoot(other, gun, weapon, target);
+            Assert.That(em.EntityQuery<ProjectileComponent>().Count(p => p.Weapon == gun), Is.EqualTo(1));
+        });
         await pair.CleanReturnAsync();
     }
 

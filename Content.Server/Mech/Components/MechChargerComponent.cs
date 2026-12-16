@@ -24,6 +24,7 @@ public sealed partial class MechChargerComponent : Component
     [DataField] public float WattsPerRepair = 200;
 
     public float RepairLoad;
+    public bool WaitingForRepairPower;
     public bool Repairing;
     public bool HullInRange;
 

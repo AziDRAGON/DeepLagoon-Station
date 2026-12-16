@@ -15,6 +15,7 @@ public sealed partial class MechUpgradesComponent : Component
 
     [AutoNetworkedField] public int Tier;
     [DataField, AutoNetworkedField] public MechShieldState State;
+    [AutoNetworkedField] public bool RegenerationPaused;
     public bool Enabled => State is MechShieldState.Active or MechShieldState.Recovering or MechShieldState.Broken;
     [AutoNetworkedField] public int Shield;
     [AutoNetworkedField] public int Maximum;

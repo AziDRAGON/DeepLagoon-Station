@@ -74,8 +74,6 @@ public sealed partial class MechGunSystem : EntitySystem
             {
                 if (mech.Energy < _mech.ShotCost(mech, upgrades, provider.FireCost))
                     args.Cancelled = true;
-                else
-                    _battery.SetCharge(uid, battery.MaxCharge, battery);
                 return;
             }
         }

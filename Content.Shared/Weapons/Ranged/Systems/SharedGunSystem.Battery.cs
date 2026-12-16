@@ -64,10 +64,15 @@ public abstract partial class SharedGunSystem
 
     private void OnBatteryTakeAmmo(EntityUid uid, BatteryAmmoProviderComponent component, TakeAmmoEvent args)
     {
-        var shots = Math.Min(args.Shots, component.Shots);
-        if (shots > 0 && args.WillBeFired)
-            shots = LimitBatteryShots(uid, component, shots);
+        // An external source pays for issued rounds directly. Leave the portable battery untouched.
+        if (args.WillBeFired && PayExternalShots(uid, component, args.Shots) is { } paid)
+        {
+            for (var i = 0; i < paid; i++)
+                args.Ammo.Add(GetShootable(component, args.Coordinates));
+            return;
+        }
 
+        var shots = Math.Min(args.Shots, component.Shots);
         // Don't dirty if it's an empty fire.
         if (shots == 0)
             return;
@@ -83,7 +88,7 @@ public abstract partial class SharedGunSystem
         Dirty(uid, component);
     }
 
-    protected virtual int LimitBatteryShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots) => shots;
+    protected virtual int? PayExternalShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots) => null;
 
     // Mono
     private void OnBatteryCheckProto(EntityUid uid, BatteryAmmoProviderComponent comp, ref CheckShootPrototypeEvent args)

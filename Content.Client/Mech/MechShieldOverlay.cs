@@ -52,7 +52,7 @@ public sealed class MechShieldOverlay : Overlay
                     continue;
 
                 var age = (_timing.CurTime - upgrades.EffectAt).TotalSeconds;
-                var flash = (float)Math.Clamp(1 - age / 0.35, 0, 1);
+                var flash = upgrades.Effect == MechShieldEffect.None ? 0f : (float)Math.Clamp(1 - age / 0.35, 0, 1);
                 if (upgrades.State == MechShieldState.Broken && flash == 0)
                     continue;
 

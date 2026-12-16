@@ -15,7 +15,8 @@ public sealed class MechServiceSlotSystem : EntitySystem
 
     private void OnInsert(Entity<MechUpgradesComponent> ent, ref ItemSlotInsertAttemptEvent args)
     {
-        if (args.Slot.ContainerSlot?.ID is not (MechUpgradesComponent.CapacitorSlot or MechUpgradesComponent.ShieldSlot))
+        if (args.Slot.ContainerSlot?.ID is not
+            (MechUpgradesComponent.CapacitorSlot or MechUpgradesComponent.ShieldSlot))
             return;
 
         if (args.User != null && !Comp<WiresPanelComponent>(ent).Open ||
@@ -25,7 +26,8 @@ public sealed class MechServiceSlotSystem : EntitySystem
 
     private void OnEject(Entity<MechUpgradesComponent> ent, ref ItemSlotEjectAttemptEvent args)
     {
-        if (args.User != null && args.Slot.ContainerSlot?.ID is MechUpgradesComponent.CapacitorSlot or MechUpgradesComponent.ShieldSlot &&
+        if (args.User != null && args.Slot.ContainerSlot?.ID is MechUpgradesComponent.CapacitorSlot or
+            MechUpgradesComponent.ShieldSlot &&
             !Comp<WiresPanelComponent>(ent).Open)
             args.Cancelled = true;
     }

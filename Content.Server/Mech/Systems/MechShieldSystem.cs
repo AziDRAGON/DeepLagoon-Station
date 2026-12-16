@@ -39,13 +39,16 @@ public sealed class MechShieldSystem : EntitySystem
         SubscribeLocalEvent<MechUpgradesComponent, BeforeDamageChangedEvent>(OnDamage);
     }
 
-    private bool Generator(EntityUid uid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out MechShieldGeneratorComponent? gen) =>
+    private bool Generator(EntityUid uid,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out MechShieldGeneratorComponent? gen) =>
         TryComp(_slots.GetItemOrNull(uid, MechUpgradesComponent.ShieldSlot), out gen);
 
     private void Refresh(Entity<MechUpgradesComponent> ent)
     {
         var part = _slots.GetItemOrNull(ent, MechUpgradesComponent.CapacitorSlot);
-        var tier = TryComp<MachinePartComponent>(part, out var capacitor) ? MechUpgradesComponent.GetTier(capacitor.Rating) : 0;
+        var tier = TryComp<MachinePartComponent>(part, out var capacitor)
+            ? MechUpgradesComponent.GetTier(capacitor.Rating)
+            : 0;
         if (tier != ent.Comp.Tier)
         {
             ent.Comp.Tier = tier;
@@ -84,7 +87,8 @@ public sealed class MechShieldSystem : EntitySystem
         if (comp.Enabled)
             Publish((uid, comp), gen, Off);
         else if (PayUpkeep((uid, comp), mech, gen))
-            Publish((uid, comp), gen, gen.Collapsed ? Broken : Active, MechShieldEffect.Activate);
+            Publish((uid, comp), gen, gen.Collapsed ? Broken : Active,
+                gen.Collapsed ? MechShieldEffect.None : MechShieldEffect.Activate);
     }
 
     private bool PayUpkeep(Entity<MechUpgradesComponent> ent, MechComponent mech, MechShieldGeneratorComponent gen)
@@ -96,13 +100,15 @@ public sealed class MechShieldSystem : EntitySystem
         return true;
     }
 
-    private bool Spend(Entity<MechUpgradesComponent> ent, MechComponent mech, float amount, float factor)
+    private bool Spend(Entity<MechUpgradesComponent> ent, MechComponent mech, float amount, float factor,
+        bool regeneration = false)
     {
         if (!mech.Broken && mech.PilotSlot.ContainedEntity != null &&
             _mechs.TryChangeEnergy(ent, -FixedPoint2.Max(0.01f, (FixedPoint2)(amount * factor)), mech))
             return true;
 
-        Publish(ent, Generator(ent, out var gen) ? gen : null, NoPower);
+        if (Generator(ent, out var gen))
+            Publish(ent, gen, regeneration ? ent.Comp.State : NoPower, regenerationPaused: regeneration);
         return false;
     }
 
@@ -174,7 +180,7 @@ public sealed class MechShieldSystem : EntitySystem
                 continue;
 
             var amount = Math.Min(gen.Capacity - hp, gen.RegenPerSecond * Interval);
-            if (!Spend(ent, mech, amount * gen.EnergyPerRegen, upgrades.ShieldFactor))
+            if (!Spend(ent, mech, amount * gen.EnergyPerRegen, upgrades.ShieldFactor, regeneration: true))
                 continue;
 
             gen.Remaining = hp + amount;
@@ -189,15 +195,17 @@ public sealed class MechShieldSystem : EntitySystem
     }
 
     private void Publish(Entity<MechUpgradesComponent> ent, MechShieldGeneratorComponent? gen,
-        MechShieldState state, MechShieldEffect effect = MechShieldEffect.None)
+        MechShieldState state, MechShieldEffect effect = MechShieldEffect.None, bool regenerationPaused = false)
     {
         var comp = ent.Comp;
         var current = (int)MathF.Ceiling(gen?.Remaining ?? 0);
         var maximum = (int)(gen?.Capacity ?? 0);
-        if (comp.State == state && comp.Shield == current && comp.Maximum == maximum && effect == MechShieldEffect.None)
+        if (comp.State == state && comp.Shield == current && comp.Maximum == maximum &&
+            comp.RegenerationPaused == regenerationPaused && effect == MechShieldEffect.None)
             return;
 
         comp.State = state;
+        comp.RegenerationPaused = regenerationPaused;
         comp.Shield = current;
         comp.Maximum = maximum;
         if (!comp.Enabled)

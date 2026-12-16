@@ -91,6 +91,7 @@ public sealed partial class MechMenu : FancyWindow
         ShieldInfo.Text = Loc.GetString("mech-shield-display", ("hp", upgrades.Shield), ("max", upgrades.Maximum),
             ("status", Loc.GetString(upgrades.State switch
             {
+                _ when upgrades.RegenerationPaused => "mech-shield-regen-paused",
                 MechShieldState.Active => "mech-shield-active",
                 MechShieldState.Broken => "mech-shield-broken",
                 MechShieldState.Recovering => "mech-shield-recovering",

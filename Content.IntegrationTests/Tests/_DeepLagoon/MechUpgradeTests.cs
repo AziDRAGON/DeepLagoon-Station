@@ -26,7 +26,9 @@ using Robust.Client.UserInterface.Controls;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
+using Robust.Shared.Maths;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Physics.Systems;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 
@@ -71,7 +73,8 @@ public sealed class MechUpgradeTests
             var loader = em.System<MapLoaderSystem>();
             using var writer = new StringWriter();
             Assert.That(loader.TrySaveEntity(mech, writer), Is.True);
-            Assert.That(loader.TryLoadEntity(new StringReader(writer.ToString()), "S4 with service parts", out var copy), Is.True);
+            Assert.That(loader.TryLoadEntity(new StringReader(writer.ToString()),
+                "S4 with service parts", out var copy), Is.True);
             var restored = copy!.Value.Owner;
             var upgrades = em.GetComponent<MechUpgradesComponent>(restored);
             Assert.That(slots.GetItemOrNull(restored, Shield), Is.Not.Null.And.Not.EqualTo(module));
@@ -109,7 +112,8 @@ public sealed class MechUpgradeTests
             var hull = em.GetComponent<MechComponent>(mech);
             var hp = hull.Integrity;
             Assert.That(slots.TryInsert(mech, Shield, module, null), Is.True);
-            Assert.That(slots.TryInsert(mech, Shield, em.SpawnEntity("MechShieldGenerator", map.GridCoords), null), Is.False);
+            Assert.That(slots.TryInsert(mech, Shield,
+                em.SpawnEntity("MechShieldGenerator", map.GridCoords), null), Is.False);
             Toggle(em, mech, other);
             Assert.That(upgrades.Enabled, Is.False);
             var energy = hull.Energy;
@@ -117,7 +121,10 @@ public sealed class MechUpgradeTests
             Assert.That(upgrades.State, Is.EqualTo(MechShieldState.Active));
             Assert.That((energy - hull.Energy).Float(), Is.EqualTo(11));
             var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 100 } };
-            foreach (var id in new[] { "BulletPistol", "BulletLaser", "RedLightLaser", "BulletRocket", "MechMediumPlasmaProjectile" })
+            foreach (var id in new[]
+                     {
+                         "BulletPistol", "BulletLaser", "RedLightLaser", "BulletRocket", "MechMediumPlasmaProjectile"
+                     })
             {
                 var tool = em.SpawnEntity(id, MapCoordinates.Nullspace);
                 Assert.That(damage.TryChangeDamage(mech, hit, true, tool: tool), Is.Null);
@@ -141,7 +148,10 @@ public sealed class MechUpgradeTests
             var until = gen.RechargeAt;
             Assert.That((until - clock.CurTime).TotalSeconds, Is.EqualTo(20));
             Toggle(em, mech, pilot);
+            gen.NextEffect = TimeSpan.Zero;
             Toggle(em, mech, pilot);
+            Assert.That(upgrades.Effect, Is.EqualTo(MechShieldEffect.None));
+            Assert.That(upgrades.State, Is.EqualTo(MechShieldState.Broken));
             Assert.That(slots.TryEject(mech, Shield, null, out var returned), Is.True);
             Assert.That(returned, Is.EqualTo(module));
             Assert.That(upgrades.State, Is.EqualTo(MechShieldState.Missing));
@@ -153,7 +163,8 @@ public sealed class MechUpgradeTests
             var loader = em.System<MapLoaderSystem>();
             using var writer = new StringWriter();
             Assert.That(loader.TrySaveEntity(module, writer), Is.True);
-            Assert.That(loader.TryLoadEntity(new StringReader(writer.ToString()), "mech shield", out var copy), Is.True);
+            Assert.That(loader.TryLoadEntity(new StringReader(writer.ToString()),
+                "mech shield", out var copy), Is.True);
             var saved = em.GetComponent<MechShieldGeneratorComponent>(copy!.Value.Owner);
             Assert.That(saved.Remaining, Is.Zero);
             Assert.That(saved.Collapsed, Is.True);
@@ -228,7 +239,10 @@ public sealed class MechUpgradeTests
         var em = pair.Server.EntMan;
         await pair.Server.WaitAssertion(() =>
         {
-            foreach (var name in new[] { "280mmRocket", "MechRavagerProjectile", "MechTOWMissile", "MechMetronomeProjectile" })
+            foreach (var name in new[]
+                     {
+                         "280mmRocket", "MechRavagerProjectile", "MechTOWMissile", "MechMetronomeProjectile"
+                     })
             {
                 var mech = em.SpawnEntity("AFFlail", map.GridCoords);
                 var pilot = em.SpawnEntity("MobHuman", map.GridCoords);
@@ -264,7 +278,8 @@ public sealed class MechUpgradeTests
                 var leaked = 1800 * (1 - 0.8f * (Capacity - raw) / Capacity);
                 Assert.That((before - hull.Integrity).Float(), Is.EqualTo(leaked).Within(0.05));
                 Assert.That(slots.TryEject(mech, Shield, null, out _), Is.True);
-                Assert.That(slots.TryInsert(mech, Shield, em.SpawnEntity("MechShieldGenerator", map.GridCoords), null), Is.True);
+                Assert.That(slots.TryInsert(mech, Shield,
+                    em.SpawnEntity("MechShieldGenerator", map.GridCoords), null), Is.True);
                 Toggle(em, mech, pilot);
                 em.System<BatterySystem>().SetCharge(cell, 1);
                 before = hull.Integrity;
@@ -273,6 +288,82 @@ public sealed class MechUpgradeTests
                 Assert.That((before - hull.Integrity).Float(), Is.EqualTo(hullDamage).Within(0.05));
                 Assert.That(upgrades.Shield, Is.EqualTo(Capacity));
             }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task MechShieldPausesUnfundedRegenerationButStillAbsorbs()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var at = map.GridCoords;
+            var mech = em.SpawnEntity("AFFlail", at);
+            var pilot = em.SpawnEntity("MobHuman", at);
+            var cell = em.SpawnEntity("PowerCageMech", at);
+            em.System<MechSystem>().InsertBattery(mech, cell);
+            Assert.That(em.System<MechSystem>().TryInsert(mech, pilot), Is.True);
+            var module = em.SpawnEntity("MechShieldGenerator", at);
+            Assert.That(em.System<ItemSlotsSystem>().TryInsert(mech, Shield, module, null), Is.True);
+            var gen = em.GetComponent<MechShieldGeneratorComponent>(module);
+            var field = em.GetComponent<MechUpgradesComponent>(mech);
+            Toggle(em, mech, pilot);
+            var damage = em.System<DamageableSystem>();
+            var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 50 } };
+            var tool = em.SpawnEntity("BulletPistol", MapCoordinates.Nullspace);
+            damage.TryChangeDamage(mech, hit, true, tool: tool);
+            em.System<BatterySystem>().SetCharge(cell, 15); // 11 upkeep, 4 absorption, 5 regeneration
+            gen.NextDrain = gen.RechargeAt = TimeSpan.Zero;
+            em.System<MechShieldSystem>().Update(0.5f);
+            Assert.That(field.RegenerationPaused, Is.True);
+            Assert.That(field.Enabled, Is.True);
+            Assert.That(field.Shield, Is.EqualTo(Capacity - 50));
+            Assert.That(damage.TryChangeDamage(mech, hit, true, tool: tool), Is.Null);
+            Assert.That(field.Shield, Is.EqualTo(Capacity - 100));
+            damage.TryChangeDamage(mech, hit, true, tool: tool);
+            Assert.That(field.State, Is.EqualTo(MechShieldState.NoPower));
+            Assert.That(field.Enabled, Is.False);
+            Assert.That(field.RegenerationPaused, Is.False);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task ShardPhysicalContactTriggersExactlyOneBlastAndImpact()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        EntityUid mech = default;
+        ExplosiveComponent explosive = default!;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var at = new EntityCoordinates(map.MapUid, 100.5f, 100.5f);
+            mech = em.SpawnEntity("AFFlail", at);
+            var pilot = em.SpawnEntity("MobHuman", at);
+            em.System<MechSystem>().InsertBattery(mech, em.SpawnEntity("PowerCageMech", at));
+            Assert.That(em.System<MechSystem>().TryInsert(mech, pilot), Is.True);
+            Assert.That(em.System<ItemSlotsSystem>().TryInsert(mech, Shield,
+                em.SpawnEntity("MechShieldGenerator", at), null), Is.True);
+            Toggle(em, mech, pilot);
+            // Start in contact on the same tile. The outer edge of the 1.4 m hull
+            // can be outside the small blast's center tile.
+            var round = em.SpawnEntity("ShipShardProjectile", at.Offset(-Vector2.UnitX * 0.2f));
+            explosive = em.GetComponent<ExplosiveComponent>(round);
+            Assert.That(explosive.Exploded, Is.False);
+            em.System<SharedPhysicsSystem>().SetLinearVelocity(round, Vector2.UnitX);
+        });
+        await pair.Server.WaitRunTicks(pair.Server.ResolveDependency<IGameTiming>().TickRate * 2);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var field = em.GetComponent<MechUpgradesComponent>(mech);
+            Assert.That(explosive.Exploded, Is.True);
+            Assert.That(field.Shield, Is.EqualTo(Capacity - 400 - 30));
+            var hull = em.GetComponent<MechComponent>(mech);
+            Assert.That(hull.Integrity, Is.EqualTo(hull.MaxIntegrity));
         });
         await pair.CleanReturnAsync();
     }
@@ -350,7 +441,8 @@ public sealed class MechUpgradeTests
                     Assert.That(field.State, Is.EqualTo(MechShieldState.Active), name);
                     damage.TryChangeDamage(targets[i], impacts[i], true, tool: tool);
                     if (blast > 0)
-                        damage.TryChangeDamage(targets[i], explosion, true, originFlag: DamageableSystem.DamageOriginFlag.Explosion);
+                        damage.TryChangeDamage(targets[i], explosion, true,
+                            originFlag: DamageableSystem.DamageOriginFlag.Explosion);
                 }
                 Assert.That(field.State, Is.EqualTo(MechShieldState.Broken), name);
             }
@@ -361,7 +453,8 @@ public sealed class MechUpgradeTests
     [Test]
     public async Task ShieldRechargesAfterQuietPeriodAndUpdatesPilotPanel()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        await using var pair = await PoolManager.GetServerClient(
+            new PoolSettings { Destructive = true, Connected = true });
         var map = await pair.CreateTestMap();
         var em = pair.Server.EntMan;
         var ui = pair.Client.ResolveDependency<IUserInterfaceManager>();
@@ -399,7 +492,8 @@ public sealed class MechUpgradeTests
         });
         await pair.Server.WaitAssertion(() =>
         {
-            Assert.That(em.System<ItemSlotsSystem>().TryEject(mech, MechUpgradesComponent.CapacitorSlot, null, out _), Is.True);
+            Assert.That(em.System<ItemSlotsSystem>().TryEject(mech,
+                MechUpgradesComponent.CapacitorSlot, null, out _), Is.True);
             Hit();
         });
         await pair.RunTicksSync(timing.TickRate * 19);
@@ -428,6 +522,85 @@ public sealed class MechUpgradeTests
         void Hit() => em.System<DamageableSystem>().TryChangeDamage(mech,
             new DamageSpecifier { DamageDict = { ["Blunt"] = 1800 } }, true,
             originFlag: DamageableSystem.DamageOriginFlag.Explosion);
+    }
+
+    [Test]
+    public async Task RepairUsesOnlyApcSurplusAfterChargingAndOtherLoads()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        EntityUid source = default, station = default, neighbor = default, mech = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            for (var x = 0; x < 7; x++)
+            {
+                em.System<SharedMapSystem>().SetTile(map.Grid, new Vector2i(x, 0), map.Tile.Tile);
+                Spawn("CableApcExtension", x);
+            }
+            source = Spawn("APCBasic", 0);
+            station = Spawn("MechChargingStation", 1);
+            neighbor = Spawn("MechChargingStation", 6);
+            var battery = em.System<BatterySystem>();
+            battery.SetMaxCharge(source, 10_000_000);
+            battery.SetCharge(source, 10_000_000);
+            var supply = em.GetComponent<PowerNetworkBatteryComponent>(source);
+            supply.MaxSupply = 10_500;
+            supply.NetworkBattery.SupplyRampTolerance = 20_000;
+            var at = new EntityCoordinates(map.Grid.Owner, 2.5f, 0.5f);
+            mech = em.SpawnEntity("AFMace", at);
+            var cell = em.SpawnEntity("PowerCellHigh", at);
+            battery.SetCharge(cell, 100);
+            em.System<MechSystem>().InsertBattery(mech, cell);
+            em.System<DamageableSystem>().TryChangeDamage(mech,
+                new DamageSpecifier { DamageDict = { ["Structural"] = 500 } }, true, ignoreGlobalModifiers: true);
+            Assert.That(em.System<ItemSlotsSystem>().TryInsert(station, "mech-repair",
+                em.SpawnEntity("MechRepairBoard", at), null), Is.True);
+        });
+        await pair.Server.WaitRunTicks(120);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var hull = em.GetComponent<MechComponent>(mech);
+            Assert.That(hull.Energy.Float(), Is.GreaterThan(100));
+            Assert.That((hull.MaxIntegrity - hull.Integrity).Float(), Is.EqualTo(500));
+            Assert.That(em.GetComponent<ApcPowerReceiverComponent>(station).PowerReceived, Is.EqualTo(10_000));
+            Assert.That(em.GetComponent<ApcPowerReceiverComponent>(neighbor).PowerReceived, Is.EqualTo(200));
+            em.GetComponent<PowerNetworkBatteryComponent>(source).MaxSupply = 12_000;
+        });
+        await pair.Server.WaitRunTicks(120);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var hull = em.GetComponent<MechComponent>(mech);
+            Assert.That((hull.MaxIntegrity - hull.Integrity).Float(), Is.LessThan(500));
+            Assert.That(em.GetComponent<ApcPowerReceiverComponent>(station).PowerReceived, Is.EqualTo(11_000));
+            Assert.That(em.GetComponent<ApcPowerReceiverComponent>(neighbor).PowerReceived, Is.EqualTo(200));
+            Assert.That(em.System<ItemSlotsSystem>().TryEject(station, "mech-repair", null, out _), Is.True);
+            em.GetComponent<PowerNetworkBatteryComponent>(source).MaxSupply = 20_000;
+        });
+        await pair.Server.WaitRunTicks(60);
+        await pair.Server.WaitAssertion(() =>
+        {
+            // Both boards start together with enough spare power for two requests but only one damaged hull.
+            var first = em.GetComponent<MechChargerComponent>(station);
+            var second = em.GetComponent<MechChargerComponent>(neighbor);
+            second.Range = 4f;
+            foreach (var uid in new[] { station, neighbor })
+            {
+                Assert.That(em.System<ItemSlotsSystem>().TryInsert(uid, "mech-repair",
+                    em.SpawnEntity("MechRepairBoard", map.GridCoords), null), Is.True);
+            }
+            em.System<MechChargerSystem>().Update(0.5f);
+            Assert.That(first.HullInRange && second.HullInRange, Is.True);
+            Assert.That(first.RepairLoad + second.RepairLoad, Is.EqualTo(1000));
+        });
+        await pair.CleanReturnAsync();
+
+        EntityUid Spawn(string prototype, int x)
+        {
+            var uid = em.SpawnEntity(prototype, new EntityCoordinates(map.Grid.Owner, x + 0.5f, 0.5f));
+            em.System<SharedTransformSystem>().AnchorEntity(uid);
+            return uid;
+        }
     }
 
     [Test]
@@ -466,6 +639,8 @@ public sealed class MechUpgradeTests
             receiver.NetworkLoad.ReceivingPower = 1000;
             service.Update(0.5f);
             Assert.That(hull.Integrity, Is.EqualTo(start));
+            Assert.That(receiver.Load, Is.EqualTo(200));
+            Assert.That(charger.WaitingForRepairPower, Is.True);
             receiver.NetworkLoad.ReceivingPower = 20000;
             var rate = new[] { 5, 8, 12, 16 };
             for (var tier = 1; tier <= 4; tier++)
@@ -480,9 +655,15 @@ public sealed class MechUpgradeTests
             em.System<BatterySystem>().SetCharge(cell, 1000);
             em.System<MechSystem>().InsertBattery(mech, cell);
             var hp = hull.Integrity;
+            receiver.NetworkLoad.ReceivingPower = 16000;
+            service.Update(0.5f);
+            Assert.That(receiver.Load, Is.EqualTo(16000));
+            Assert.That(hull.Energy.Float(), Is.EqualTo(1040));
+            Assert.That(hull.Integrity, Is.EqualTo(hp));
+            receiver.NetworkLoad.ReceivingPower = 20000;
             service.Update(0.5f);
             Assert.That(receiver.Load, Is.EqualTo(19200));
-            Assert.That(hull.Energy.Float(), Is.EqualTo(1040));
+            Assert.That(hull.Energy.Float(), Is.EqualTo(1080));
             Assert.That((hull.Integrity - hp).Float(), Is.EqualTo(8));
             Assert.That(slots.TryEject(station, slot, null, out var returned), Is.True);
             Assert.That(returned, Is.EqualTo(board));
@@ -520,7 +701,8 @@ public sealed class MechUpgradeTests
 
     [TestCase("MechCompactFields", "MechFuelCells", "ExosuitFabricator", "MechShieldGenerator", 45000)]
     [TestCase("MechAutomatedMaintenance", "MechChargingStations", "CircuitImprinter", "MechRepairBoard", 30000)]
-    public async Task UpgradeRecipesRequireResearch(string id, string prerequisite, string machine, string item, int cost)
+    public async Task UpgradeRecipesRequireResearch(string id, string prerequisite,
+        string machine, string item, int cost)
     {
         await using var pair = await PoolManager.GetServerClient();
         var map = await pair.CreateTestMap();
@@ -528,7 +710,8 @@ public sealed class MechUpgradeTests
         var tech = pair.Server.ResolveDependency<IPrototypeManager>().Index<TechnologyPrototype>(id);
         if (item == "MechShieldGenerator")
         {
-            var materials = pair.Server.ResolveDependency<IPrototypeManager>().Index<LatheRecipePrototype>(item).Materials;
+            var materials = pair.Server.ResolveDependency<IPrototypeManager>()
+                .Index<LatheRecipePrototype>(item).Materials;
             Assert.That(materials.Count, Is.EqualTo(9));
             Assert.That(materials["Steel"], Is.EqualTo(3000));
             Assert.That(materials["Glass"], Is.EqualTo(2000));

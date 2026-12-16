@@ -20,16 +20,17 @@ public sealed partial class GunSystem
     [Dependency] private BatterySystem _battery = default!; // Mono
     [Dependency] private MechSystem _mechPower = default!;
 
-    protected override int LimitBatteryShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots)
+    protected override int? PayExternalShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots)
     {
         if (!TryComp<MechEquipmentComponent>(uid, out var equipment) ||
             equipment.EquipmentOwner is not { } owner || !TryComp<MechUpgradesComponent>(owner, out var upgrades))
-            return shots;
+            return null;
 
         if (!TryComp<MechComponent>(owner, out var mech) || !mech.EquipmentContainer.Contains(uid))
             return 0;
 
         var cost = _mechPower.ShotCost(mech, upgrades, component.FireCost);
+        shots = Math.Min(shots, component.Capacity);
         var paid = 0;
         while (paid < shots && _mechPower.TryChangeEnergy(owner, -cost, mech))
             paid++;
