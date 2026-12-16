@@ -2,7 +2,6 @@ using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Items.Components;
 using Content.Shared.EntityEffects;
 using Content.Shared.Examine;
-using Content.Shared.FixedPoint;
 using Content.Shared.Random.Helpers;
 using JetBrains.Annotations;
 using Robust.Shared.Map;
@@ -67,10 +66,7 @@ public sealed partial class BotanySystem
 
         foreach (var (chem, quantity) in chems.Chemicals)
         {
-            var amount = quantity.Min;
-            if (quantity.PotencyDivisor > 0 && plant.Potency > 0)
-                amount += plant.Potency / quantity.PotencyDivisor;
-            amount = FixedPoint2.Clamp(amount, quantity.Min, quantity.Max);
+            var amount = quantity.GetAmount(plant.Potency);
             solution.MaxVolume += amount;
             solution.AddReagent(chem, amount);
         }
