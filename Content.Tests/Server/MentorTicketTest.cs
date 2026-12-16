@@ -37,6 +37,73 @@ public sealed class MentorTicketTest
             9, mentor: true, access: MentorAccess.Mentor);
 
     [Test]
+    public void ReminderQueuesHaveIndependentCutoffsAndAssignments()
+    {
+        Assert.That(_store.ReminderAssignees(100), Is.Null);
+        Assert.That(_store.MentorReminderExclusions(0), Is.Null);
+        Assert.That(_store.MentorReminderExclusions(1), Is.EquivalentTo(new[] { _author }));
+        var adminTicket = _store.Send(default, _author, "Player", _author, "Player", false, false,
+            "admin", "admin", 3).Event!.Ticket.Id;
+        _store.Change(adminTicket, _lead, "Admin", AhelpAction.Claim, "", "admin-claim", 4);
+        Assert.That(_store.MentorReminderExclusions(5), Does.Not.Contain(_lead));
+        Assert.That(Act(_helper, AhelpAction.Claim).Applied, Is.True);
+        Assert.That(_store.MentorReminderExclusions(10), Is.Null);
+
+        var other = Guid.NewGuid();
+        _store.Send(default, other, "Other", other, "Other", false, false, "help", "other", 11, mentor: true);
+        _store.Send(default, other, "Other", other, "Other", false, false, "admin", "more", 11);
+        Assert.That(_store.MentorReminderExclusions(11), Is.EquivalentTo(new[] { other, _helper }));
+        Assert.That(_store.ReminderAssignees(11), Is.EquivalentTo(new[] { _lead }));
+        _store.SetMentorOffDuty(_helper, true, 20);
+        Assert.That(_store.MentorReminderExclusions(19), Is.EquivalentTo(new[] { other }));
+        Assert.That(_store.MentorReminderExclusions(20), Is.Empty);
+        Assert.That(_store.ReminderAssignees(20), Is.EquivalentTo(new[] { _lead }));
+    }
+
+    [TestCase(MentorAccess.Mentor)]
+    [TestCase(MentorAccess.Lead)]
+    public void DeadminReleasesOnlyMentorTicketsAndKeepsDiscordAndPlayerAccess(MentorAccess role)
+    {
+        var user = role == MentorAccess.Lead ? _lead : _helper;
+        var assignment = Act(user, AhelpAction.Claim).Event!.Ticket.Assignment;
+        Assert.That(Answer(user).Applied, Is.True);
+        var other = Guid.NewGuid();
+        var second = _store.Send(default, other, "Other", other, "Other", false, false,
+            "question", "second", 11, mentor: true).Event!.Ticket.Id;
+        _store.MentorChange(second, user, "Actor", role, AhelpAction.Claim, "", "claim-more", 12);
+        var admin = _store.Send(default, _author, "Player", _author, "Player", false, false,
+            "admin", "unrelated", 13).Event!.Ticket.Id;
+        _store.Change(admin, user, "Admin", AhelpAction.Claim, "", "admin-claim", 14);
+
+        var released = _store.SetMentorOffDuty(user, true, 15);
+        Assert.That(released.Select(r => r.Event!.Ticket.Id), Is.EquivalentTo(new[] { _id, second }));
+        Assert.That(released.All(r => r.Event!.Kind == "released" &&
+            r.Event.Ticket is { Status: AhelpStatus.New, Assignee: null, Assignment: 0, Answered: false }), Is.True);
+        Assert.That(_store.Get(admin)!.Assignee, Is.EqualTo(user));
+        Assert.That(Act(_author, AhelpAction.Accept, assignment).Applied, Is.False);
+        Assert.That(_store.SetMentorOffDuty(user, true, 16), Is.Empty);
+        Assert.That(_store.Unread(user, false, role), Is.EqualTo((0, 0)));
+        Assert.That(_store.Read(user, false, _id, default, 0, mentor: true, access: role).Tickets, Is.Empty);
+        Assert.That(_store.ReadAttachment(1, user, false, false, role), Is.Null);
+        Assert.That(Act(user, AhelpAction.Claim).Applied, Is.False);
+        Assert.That(_store.MentorChange(_id, user, "Actor", role, AhelpAction.Claim, "", "discord:claim", 17,
+            discord: true).Applied, Is.True);
+        Assert.That(_store.SetMentorOffDuty(user, true, 17), Is.Empty);
+        Assert.That(Answer(user).Applied, Is.False);
+        Assert.That(_store.Read(user, false, _id, default, 0, mentor: true, access: role).Lines, Is.Empty);
+        Assert.That(_store.Send(_id, _author, "Player", user, "Actor", false, false,
+            "discord", "discord:answer", 18, mentor: true, access: role, discord: true).Applied, Is.True);
+        var own = _store.Send(default, user, "Player", user, "Player", false, false,
+            "own question", "own", 19, mentor: true).Event!.Ticket.Id;
+        Assert.That(_store.Read(user, false, own, default, 0, mentor: true, access: role).Lines.Single().Text,
+            Is.EqualTo("own question"));
+        _store.SetMentorOffDuty(user, false, 20);
+        Assert.That(_store.ReadAttachment(1, user, false, false, role), Is.Not.Null);
+        Assert.That(_store.Read(user, false, _id, default, 0, mentor: true, access: MentorAccess.None).Lines, Is.Empty);
+        Assert.That(_store.Rewards(), Is.Empty);
+    }
+
+    [Test]
     public void SeparateQueuesAndPrivatePayloads()
     {
         var adminTicket = _store.Send(default, _author, "Player", _author, "Player", false, false,
@@ -122,6 +189,7 @@ public sealed class MentorTicketTest
             {
                 _store = first;
                 _id = first.Send(default, _author, "Player", _author, "Player", false, false, "q", "q", 2, mentor: true).Event!.Ticket.Id;
+                first.SetMentorOffDuty(_lead, true, 2);
                 first.Ack(first.Pending(3).Single().Id, true, 0);
                 Assert.That(first.Reserve(_id), Is.True);
                 Act(_helper, AhelpAction.Claim);
@@ -129,6 +197,7 @@ public sealed class MentorTicketTest
                 Assert.That(first.CloseOpenTickets("round", 12), Is.Empty);
             }
             _store = AhelpStore.OpenForServer(path, 13);
+            Assert.That(_store.MentorOffDuty(_lead), Is.True);
             Assert.That(_store.Pending(14).Single().Kind, Is.EqualTo("claimed"));
             var ticket = _store.Get(_id)!;
             Assert.That(ticket.Answered, Is.True);

@@ -307,7 +307,7 @@ public sealed partial class AhelpSystem
                 _ => (AhelpAction?) null,
             };
             if (mentorAction == null) return new { error = "invalid_request" };
-            result = await MentorAction(ticket.Id, uid, name, access, mentorAction.Value, request.Text.Trim(), origin, request.Assignment);
+            result = await MentorAction(ticket.Id, uid, name, access, mentorAction.Value, request.Text.Trim(), origin, request.Assignment, fromDiscord: true);
         }
         else if (request.Action == "send")
         {
@@ -346,7 +346,7 @@ public sealed partial class AhelpSystem
             }
             var roundNumber = EntityManager.System<GameTicker>().RoundId;
             result = await Task.Run(() => Store.Send(ticket.Id, ticket.Player, ticket.PlayerName, uid, name, admin,
-                request.Staff, text, origin, Now, image, request.Drain, roundNumber: roundNumber, mentor: ticket.Mentor, access: access));
+                request.Staff, text, origin, Now, image, request.Drain, roundNumber: roundNumber, mentor: ticket.Mentor, access: access, discord: true));
         }
         else
         {

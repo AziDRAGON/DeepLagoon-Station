@@ -1,4 +1,5 @@
 using Content.Server.Administration.Managers;
+using Content.Server._DeepLagoon.Ahelp;
 using Content.Shared.Administration;
 using Robust.Shared.Console;
 
@@ -21,10 +22,9 @@ namespace Content.Server.Administration.Commands
             }
 
             var mgr = IoCManager.Resolve<IAdminManager>();
-
             if (mgr.GetAdminData(player, includeDeAdmin: true) == null)
             {
-                shell.WriteLine("You're not an admin.");
+                IoCManager.Resolve<IEntityManager>().System<AhelpSystem>().ChangeMentorDuty(player, offDuty: false);
                 return;
             }
 

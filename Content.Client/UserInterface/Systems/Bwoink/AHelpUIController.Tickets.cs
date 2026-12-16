@@ -91,7 +91,7 @@ public sealed partial class AHelpUIController
             _clyde.RequestWindowAttention();
         }
         RefreshSections();
-        if ((_ticketWindow == null || _ticketWindow.Mentor != notice.Mentor) && !notice.Remind)
+        if (notice.Ticket != Guid.Empty && (_ticketWindow == null || _ticketWindow.Mentor != notice.Mentor) && !notice.Remind)
             UnreadAHelpReceived();
     }
 }

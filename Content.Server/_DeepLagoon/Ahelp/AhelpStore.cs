@@ -230,7 +230,7 @@ public sealed partial class AhelpStore : IDisposable
     }
 
     public Result Send(Guid id, Guid player, string playerName, Guid actor, string name, bool admin, bool staff,
-        string text, string origin, long now, Attachment? file = null, bool drain = false, Func<bool>? currentRound = null, int roundNumber = 0, bool mentor = false, MentorAccess access = MentorAccess.None)
+        string text, string origin, long now, Attachment? file = null, bool drain = false, Func<bool>? currentRound = null, int roundNumber = 0, bool mentor = false, MentorAccess access = MentorAccess.None, bool discord = false)
         => Write(() =>
         {
             if (FindEvent(origin) is { } prior)
@@ -259,6 +259,7 @@ public sealed partial class AhelpStore : IDisposable
                 return new Result("closed");
             if (mentor && actor != ticket.Player)
             {
+                if (!discord) access = GameAccess(actor, access);
                 if (ticket.Assignee != actor || access == MentorAccess.None || IsBlocked(actor))
                     return new Result("forbidden");
                 if (!ticket.Answered && (!string.IsNullOrWhiteSpace(text) || file?.Bytes.Length > 0))
@@ -420,15 +421,17 @@ public sealed partial class AhelpStore : IDisposable
     }
 
     public Result Release(Guid ticket, Guid assignee, long now)
-        => Write(() =>
-        {
-            if (Execute("""
-                UPDATE tickets SET status=0,assignee=NULL,assignee_name=NULL,assignment=0,answered=0,queued=$now
-                WHERE id=$id AND status=1 AND assignee=$actor
-                """, ("$id", ticket.ToString()), ("$actor", assignee.ToString()), ("$now", now)) == 0)
-                return new Result("");
-            return Add(Find(ticket)!, "released", Guid.Empty, "", "", false, $"release:{Guid.NewGuid()}", now);
-        });
+        => Write(() => ReleaseAssignment(ticket, assignee, now));
+
+    private Result ReleaseAssignment(Guid ticket, Guid assignee, long now)
+    {
+        if (Execute("""
+            UPDATE tickets SET status=0,assignee=NULL,assignee_name=NULL,assignment=0,answered=0,queued=$now
+            WHERE id=$id AND status=1 AND assignee=$actor
+            """, ("$id", ticket.ToString()), ("$actor", assignee.ToString()), ("$now", now)) == 0)
+            return new Result("");
+        return Add(Find(ticket)!, "released", Guid.Empty, "", "", false, $"release:{Guid.NewGuid()}", now);
+    }
 
     public Result Presence(Guid player, string name, string text, long now)
         => Write(() => Find(Guid.Empty, player) is { Status: < AhelpStatus.Closing } ticket
@@ -463,6 +466,7 @@ public sealed partial class AhelpStore : IDisposable
         => Write(() =>
         {
             admin &= !mentor;
+            if (mentor) access = GameAccess(actor, access);
             var lead = mentor && access == MentorAccess.Lead;
             var queue = mentor && access != MentorAccess.None && !history;
             var tickets = new List<AhelpTicket>();
@@ -527,6 +531,7 @@ public sealed partial class AhelpStore : IDisposable
     {
         lock (_lock)
         {
+            if (!relay) access = GameAccess(actor, access);
             using var cmd = Command("""
                 SELECT e.file,e.mime,e.data FROM events e JOIN tickets t ON e.ticket=t.id
                 WHERE e.id=$id AND e.data IS NOT NULL AND length(e.data)>0
