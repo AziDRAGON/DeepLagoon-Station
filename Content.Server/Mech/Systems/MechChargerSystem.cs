@@ -40,6 +40,7 @@ public sealed partial class MechChargerSystem : EntitySystem
     private readonly List<(EntityUid Uid, MechChargerComponent Charger, ApcPowerReceiverComponent Power,
         int Start, int End, bool Underfunded)> _repairRequests = new();
     private float _elapsed;
+    private long _chargeRequestOrder;
 
     private readonly record struct ChargingTarget(EntityUid Cell, BatteryComponent Battery, float Missing);
 
@@ -159,7 +160,10 @@ public sealed partial class MechChargerSystem : EntitySystem
                 ChargeNearby(uid, charger, power);
         }
 
-        // Let already powered stations use their allocation before idle neighbors request the same cell.
+        // Powered stations have already claimed their cells. Among idle stations, let the
+        // least recent requester try first so a starved APC cannot monopolize a shared mech.
+        if (_idleStations.Count > 1)
+            _idleStations.Sort(static (a, b) => a.Charger.LastChargeRequest.CompareTo(b.Charger.LastChargeRequest));
         foreach (var (uid, charger, power) in _idleStations)
         {
             if (!TerminatingOrDeleted(uid) && CanOperate(uid, charger, power))
@@ -260,6 +264,8 @@ public sealed partial class MechChargerSystem : EntitySystem
         var underfunded = power.NeedsPower && power.PowerReceived < power.Load;
         charger.RepairLoad = 0;
         power.Load = charger.IdlePower + activePower * Math.Min(demand / budget, 1f);
+        if (demand > 0)
+            charger.LastChargeRequest = ++_chargeRequestOrder;
 
         var remaining = budget * received;
         charger.ChargingCount = 0;

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Content.Server._DeepLagoon.CryptoFarm;
+using Content.Server._DeepLagoon.Exchange;
 using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._Goobstation.ItemMiner;
 using Content.Server._Mono.Cargo;
@@ -10,6 +11,7 @@ using Content.Shared._Goobstation.ItemMiner;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
+using Robust.Shared.Configuration;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Timing;
 
@@ -18,6 +20,74 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class CryptoFarmTests
 {
+    [Test]
+    public async Task DeferredAttemptsWaitForRefuelAndRepairThenMintOnce()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var config = pair.Server.ResolveDependency<IConfigurationManager>();
+            config.SetCVar(ExchangeCVars.Enabled, true);
+            config.SetCVar(CryptoFarmCVars.LubricantChance, 100f);
+            var system = em.System<ItemMinerSystem>();
+            var now = pair.Server.ResolveDependency<IGameTiming>().CurTime;
+            const float step = 0.125f;
+            // Nine simultaneous deadlines exceed the shared limit of eight attempts per tick.
+            var farms = Enumerable.Range(0, 9).Select(i =>
+            {
+                var uid = em.SpawnEntity("DatafarmCrypto", map.GridCoords);
+                var farm = em.GetComponent<CryptoFarmComponent>(uid);
+                farm.WalletUser = Guid.NewGuid();
+                farm.WalletProfileId = i + 1;
+                farm.LubricantUnits = step / CryptoFarmSettings.Default.LubricantSecondsPerUnit;
+                var miner = em.GetComponent<ItemMinerComponent>(uid);
+                miner.NeedApcPower = miner.NeedsAnchored = false;
+                miner.SpawnChance = 1;
+                miner.NextAt = now;
+                return (farm, miner);
+            }).ToArray();
+            system.Update(step);
+            var waiting = farms.Where(x => x.miner.PendingPayouts == 1).ToArray();
+            Assert.That(waiting, Is.Not.Empty);
+            system.Update(step);
+            foreach (var (farm, miner) in waiting)
+            {
+                Assert.That(miner.PendingPayouts, Is.EqualTo(1));
+                Assert.That(farm.HasPendingMining, Is.False);
+                farm.LubricantUnits = 1;
+                farm.LubricantWorkSeconds = CryptoFarmSettings.Default.LubricantIntervalSeconds - step;
+            }
+
+            system.Update(step); // Forced breakdown on the first powered frame after refueling.
+            system.Update(step);
+            foreach (var (farm, miner) in waiting)
+            {
+                Assert.That(farm.Broken, Is.True);
+                Assert.That(miner.PendingPayouts, Is.EqualTo(1));
+                Assert.That(farm.HasPendingMining, Is.False);
+                CryptoFarmSystem.ResetBreakdown(farm);
+            }
+
+            for (var i = 0; i < farms.Length; i++)
+                system.Update(step);
+            foreach (var (farm, miner) in farms)
+            {
+                Assert.That(miner.PendingPayouts, Is.Zero);
+                Assert.That(farm.HasPendingMining, Is.True);
+                Assert.That(farm.MiningUser, Is.EqualTo(farm.WalletUser));
+                Assert.That(farm.MiningProfileId, Is.EqualTo(farm.WalletProfileId));
+            }
+            var operations = farms.Select(x => x.farm.MiningOperation).ToArray();
+            system.Update(step);
+            Assert.That(farms.Select(x => x.farm.MiningOperation), Is.EqualTo(operations));
+            config.SetCVar(ExchangeCVars.Enabled, false);
+            em.DeleteEntity(map.MapUid);
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [TestCase(100, 0, 1800)]
     [TestCase(0, 100, 3600)]
     [TestCase(50, 50, 2700)]

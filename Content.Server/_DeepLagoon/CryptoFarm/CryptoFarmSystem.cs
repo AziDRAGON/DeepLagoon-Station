@@ -45,8 +45,9 @@ public sealed partial class CryptoFarmSystem : EntitySystem
     {
         var ready = EntityManager.System<ExchangeSystem>().Enabled && farm.IsBound &&
             !farm.HasPendingMining && !_binding.Contains(uid) && !farm.Broken && farm.CoolantVolume > 0;
+        // A stopped farm can still own an earned attempt deferred by the shared miner budget.
         if (TryComp<ItemMinerComponent>(uid, out var miner))
-            miner.PendingPayouts = ready ? Math.Min(miner.PendingPayouts, 1) : 0;
+            miner.PendingPayouts = farm.IsBound ? Math.Min(miner.PendingPayouts, 1) : 0;
         if (!ready)
             args.Cancelled = true;
     }

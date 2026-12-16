@@ -30,6 +30,49 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class MechChargingStationTests
 {
     [Test]
+    public async Task IdleOnlyStationYieldsToPoweredNeighborWithoutDoubleCharging()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var receivers = Enumerable.Range(0, 2)
+                .Select(_ => em.SpawnEntity("MechChargingStation", map.GridCoords))
+                .Select(uid => em.GetComponent<ApcPowerReceiverComponent>(uid)).ToArray();
+            var at = map.GridCoords.Offset(Vector2.UnitX);
+            var mech = em.SpawnEntity("AFMace", at);
+            var cell = em.SpawnEntity("PowerCellHigh", at);
+            em.System<BatterySystem>().SetCharge(cell, 100);
+            em.System<MechSystem>().InsertBattery(mech, cell);
+            var battery = em.GetComponent<BatteryComponent>(cell);
+            var system = em.System<MechChargerSystem>();
+            foreach (var receiver in receivers)
+                receiver.NetworkLoad.ReceivingPower = 200;
+
+            system.Update(0.5f);
+            var weak = receivers.Single(r => r.Load == 10000);
+            var neighbor = receivers.Single(r => r.Load == 200);
+            // The first network delivers idle power only. The other supplies its previous request.
+            for (var i = 0; i < 4; i++)
+            {
+                weak.NetworkLoad.ReceivingPower = 200;
+                neighbor.NetworkLoad.ReceivingPower = neighbor.Load;
+                system.Update(0.5f);
+                Assert.That(weak.Load, Is.EqualTo(200));
+                Assert.That(neighbor.Load, Is.EqualTo(10000));
+                Assert.That(battery.CurrentCharge, Is.EqualTo(100 + i * 25));
+            }
+
+            weak.NetworkLoad.ReceivingPower = 10000;
+            system.Update(0.5f);
+            Assert.That(battery.CurrentCharge, Is.EqualTo(200));
+            Assert.That(weak.Load + neighbor.Load, Is.EqualTo(10200));
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
     public async Task StationSpendsPowerOnlyOnNearbyUnobstructedMechsAndSharesItsCapacity()
     {
         await using var pair = await PoolManager.GetServerClient();
