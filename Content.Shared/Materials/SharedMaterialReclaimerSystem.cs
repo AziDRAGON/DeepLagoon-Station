@@ -12,6 +12,7 @@ using Content.Shared.Whitelist;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Containers;
 using Robust.Shared.Map;
+using Robust.Shared.Network;
 using Robust.Shared.Physics.Events;
 using Robust.Shared.Timing;
 
@@ -23,6 +24,7 @@ namespace Content.Shared.Materials;
 /// </summary>
 public abstract partial class SharedMaterialReclaimerSystem : EntitySystem
 {
+    [Dependency] private INetManager _net = default!;
     [Dependency] private ISharedAdminLogManager _adminLog = default!;
     [Dependency] protected IGameTiming Timing = default!;
     [Dependency] protected SharedAmbientSoundSystem AmbientSound = default!;
@@ -93,8 +95,14 @@ public abstract partial class SharedMaterialReclaimerSystem : EntitySystem
     {
         // State synchronization can remove the active operation before the client's
         // finish callback runs. Its predicted loop must stop on either side.
-        if (TryComp<MaterialReclaimerComponent>(uid, out var reclaimer) && reclaimer.CutOffSound)
+        if (!TryComp<MaterialReclaimerComponent>(uid, out var reclaimer))
+            return;
+
+        if (reclaimer.CutOffSound)
             reclaimer.Stream = _audio.Stop(reclaimer.Stream);
+
+        if (reclaimer.ProcessingAmbience && _net.IsServer)
+            AmbientSound.SetAmbience(uid, false);
     }
 
     /// <summary>
@@ -140,7 +148,9 @@ public abstract partial class SharedMaterialReclaimerSystem : EntitySystem
                 $"{ToPrettyString(user.Value):player} destroyed {ToPrettyString(item)} in the material reclaimer, {ToPrettyString(uid)}");
         }
 
-        if (Timing.CurTime > component.NextSound)
+        if (component.ProcessingAmbience)
+            UpdateAmbience(uid, component);
+        else if (Timing.CurTime > component.NextSound)
         {
             // Frontier: tear down previous stream just in case, allow non-predicted audio
             if (component.Stream != null)
@@ -218,10 +228,26 @@ public abstract partial class SharedMaterialReclaimerSystem : EntitySystem
             return false;
 
         component.Enabled = enabled;
-        AmbientSound.SetAmbience(uid, enabled && component.Powered);
+        UpdateAmbience(uid, component);
         Dirty(uid, component);
 
         return true;
+    }
+
+    protected void UpdateAmbience(EntityUid uid, MaterialReclaimerComponent component)
+    {
+        var enabled = component.Enabled && component.Powered;
+        if (component.ProcessingAmbience)
+        {
+            // The client can finish a predicted operation before the server removes it.
+            if (_net.IsClient)
+                return;
+
+            enabled = enabled && TryComp<ActiveMaterialReclaimerComponent>(uid, out var active)
+                && active.ReclaimingContainer is { ContainedEntities.Count: > 0 };
+        }
+
+        AmbientSound.SetAmbience(uid, enabled);
     }
 
     /// <summary>

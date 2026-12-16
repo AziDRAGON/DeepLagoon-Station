@@ -82,15 +82,15 @@
       - Brain
       tags:
       - HighRiskItem
-    soundCooldown: 0
-    sound:
-      path: /Audio/Ambience/Objects/crushing.ogg
-      params:
-        volume: 5
-        maxDistance: 5
-        loop: true
+    processingAmbience: true
     useOldSolutionLogic: true
     solutionContainerId: output
+  - type: AmbientSound
+    enabled: false
+    range: 5
+    volume: 3.25
+    sound:
+      path: /Audio/Ambience/Objects/crushing.ogg
   - type: MaterialStorage
     insertOnInteract: false
   - type: ContainerContainer

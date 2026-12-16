@@ -312,7 +312,7 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
                 _playingSounds[sourceEntity] = (stream.Value.Entity, comp.Sound, key);
                 playingCount++;
 
-                if (_playingSounds.Count >= _maxAmbientCount)
+                if (_playingSounds.Count >= _maxAmbientCount || playingCount >= MaxSingleSound)
                     break;
             }
 
