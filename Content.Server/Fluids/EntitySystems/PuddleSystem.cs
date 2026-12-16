@@ -65,6 +65,9 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 
     private static readonly ProtoId<ReagentPrototype> CopperBlood = "CopperBlood";
 
+    // Appearance keys are boxed by the engine API. Reuse them across solution updates.
+    private static readonly Enum VolumeKey = PuddleVisuals.CurrentVolume;
+    private static readonly Enum ColorKey = PuddleVisuals.SolutionColor;
     private static string[] _standoutReagents = [Blood, Slime, CopperBlood];
 
     // Using local deletion queue instead of the standard queue so that we can easily "undelete" if a puddle
@@ -98,6 +101,8 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         SubscribeLocalEvent<PuddleComponent, MapInitEvent>(OnPuddleMapInit);
         SubscribeLocalEvent<EvaporationComponent, MapInitEvent>(OnEvaporationMapInit);
 
+        CacheSingleReagentReactions();
+        SubscribeLocalEvent<PrototypesReloadedEventArgs>(OnReactionsReloaded);
         InitializeTransfers();
     }
 
@@ -333,8 +338,9 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
             }
         }
 
-        _appearance.SetData(uid, PuddleVisuals.CurrentVolume, volume.Float(), appearance);
-        _appearance.SetData(uid, PuddleVisuals.SolutionColor, color, appearance);
+        _appearance.SetData(uid, VolumeKey, volume.Float(), appearance);
+        if (!_appearance.TryGetData(uid, ColorKey, out Color previous, appearance) || !previous.Equals(color))
+            _appearance.SetData(uid, ColorKey, color, appearance);
     }
 
     private void UpdateSlip(Entity<PuddleComponent> entity, Solution solution)

@@ -57,7 +57,7 @@ namespace Content.IntegrationTests.Tests.Fluids
             var solutions = server.System<SharedSolutionContainerSystem>();
             var examine = server.System<ExamineSystem>();
             var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
-            EntityUid mixed = default, water = default, small = default, residue = default;
+            EntityUid mixed = default, water = default, small = default, residue = default, egg = default;
             TimeSpan start = default;
             var smallCoords = new EntityCoordinates(map.Grid.Owner, 4.5f, 0.5f);
             var originalTimeBase = timing.TimeBase;
@@ -84,6 +84,8 @@ namespace Content.IntegrationTests.Tests.Fluids
                         maps.SetTile(map.Grid, new Vector2i(x, 0), map.Tile.Tile);
 
                     start = timing.CurTime;
+                    Assert.That(puddles.TrySpillAt(new EntityCoordinates(map.Grid.Owner, 1.5f, 0.5f),
+                        new Solution("Egg", FixedPoint2.New(1.3)), out egg, sound: false), Is.True);
                     var mixture = new Solution("Blood", FixedPoint2.New(2));
                     mixture.AddReagent("Oil", FixedPoint2.New(2));
                     mixture.AddReagent("Water", FixedPoint2.New(5));
@@ -142,12 +144,16 @@ namespace Content.IntegrationTests.Tests.Fluids
                     puddles.TrySpillAt(smallCoords, new Solution("Water", FixedPoint2.New(0.1)), out _, sound: false);
                     Assert.That(Amount(small, "Water"), Is.EqualTo(FixedPoint2.New(0.1)));
                     Assert.That(entities.GetComponent<PuddleComponent>(small).DryingStart, Is.EqualTo(deadline));
+                    // The drying update must still run reactions that require only heat.
+                    Assert.That(solutions.TryGetSolution(egg, "puddle", out _, out var rawEgg), Is.True);
+                    rawEgg!.Temperature = 350;
                     AdvanceTo(130.6);
                 });
                 await pair.RunTicksSync(1);
 
                 await server.WaitAssertion(() =>
                 {
+                    Assert.That(Amount(egg, "EggCooked"), Is.EqualTo(FixedPoint2.New(1)));
                     Assert.That(Amount(mixed, "Blood"), Is.EqualTo(FixedPoint2.New(1.7)));
                     Assert.That(Amount(mixed, "Oil"), Is.EqualTo(FixedPoint2.New(1.7)));
                     Assert.That(Amount(mixed, "Water"), Is.EqualTo(mixedWaterBeforeDrying - FixedPoint2.New(0.3)));
@@ -201,12 +207,13 @@ namespace Content.IntegrationTests.Tests.Fluids
 
                     server.EntMan.DeleteEntity(ids[^1]);
                     var live = ids[..^1];
+                    var deadline = start + TimeSpan.FromSeconds(120);
                     for (var second = 0; second < 3; second++)
                     {
                         var expected = FixedPoint2.FromCents(100 - (second + 1) * 30);
                         for (var tick = 0; tick < timing.TickRate; tick++)
                         {
-                            timing.TimeBase = (start + TimeSpan.FromSeconds(120 + second) + timing.TickPeriod * tick,
+                            timing.TimeBase = (deadline + TimeSpan.FromSeconds(second) + timing.TickPeriod * tick,
                                 timing.CurTick);
                             puddles.Update(0);
                             if (tick == 0)
@@ -214,6 +221,18 @@ namespace Content.IntegrationTests.Tests.Fluids
                                     Is.InRange(1, live.Length - 1));
                         }
 
+                        Assert.That(live.Select(uid => puddles.CurrentVolume(uid)), Is.All.EqualTo(expected));
+                        if (second != 0)
+                            continue;
+
+                        // Pause after the first batch has been rescheduled, then resume just before the next dose.
+                        maps.SetPaused(map.MapId, true);
+                        var pause = TimeSpan.FromSeconds(10);
+                        timing.TimeBase = (timing.CurTime + pause, timing.CurTick);
+                        puddles.Update(0);
+                        maps.SetPaused(map.MapId, false);
+                        deadline += pause;
+                        puddles.Update(0);
                         Assert.That(live.Select(uid => puddles.CurrentVolume(uid)), Is.All.EqualTo(expected));
                     }
                 }
