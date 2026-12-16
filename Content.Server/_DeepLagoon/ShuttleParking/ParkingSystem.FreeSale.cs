@@ -10,20 +10,24 @@ namespace Content.Server._DeepLagoon.ShuttleParking;
 
 public sealed partial class ParkingSystem
 {
-    private readonly Queue<FreeParkingSnapshot> _freeSaleQueue = new();
+    private readonly Queue<FreeParkingSettlement> _freeSaleQueue = new();
     private readonly HashSet<(Guid Identity, Guid Revision)> _freeSaleQueued = new();
-    private Task<FreeParkingSnapshot[]>? _freeSaleIndex;
+    private Task<FreeParkingSettlement[]>? _freeSaleIndex;
     private bool _freeSaleScanRequested = true;
     private TimeSpan _freeSaleRetry;
-    private RecoveredParkingSale? _freeSale;
+    private RecoveredParkingWork? _freeSale;
 
-    private sealed class RecoveredParkingSale(FreeParkingSnapshot snapshot, Task<FreeParkingRead> read)
+    private sealed class RecoveredParkingWork(FreeParkingSettlement settlement, Task<FreeParkingRead> read)
     {
-        public readonly FreeParkingSnapshot Snapshot = snapshot;
+        public readonly FreeParkingSnapshot Snapshot = settlement.Snapshot;
+        public readonly FreeParkingDisposition Disposition = settlement.Disposition;
         public readonly Task<FreeParkingRead> Read = read;
         public EntityUid? Map;
         public MapLoaderSystem.IncrementalGridLoad? Load;
-        public IEnumerator<bool>? Appraisal;
+        public IEnumerator<bool>? Steps;
+        public Task<bool>? DispositionUpdate;
+        public Guid? Slot;
+        public SavePlan? Plan;
         public int? Price;
         public Task? Commit;
     }
@@ -42,15 +46,16 @@ public sealed partial class ParkingSystem
         if (_freeSaleScanRequested && _freeSaleIndex == null && _timing.RealTime >= _freeSaleRetry)
         {
             _freeSaleScanRequested = false;
-            _freeSaleIndex = _store.PendingFreeParkingSalesAsync();
+            _freeSaleIndex = _store.PendingFreeParkingSettlementsAsync();
         }
         if (_freeSaleIndex is { IsCompleted: true } index)
         {
             _freeSaleIndex = null;
             try
             {
-                foreach (var snapshot in index.GetAwaiter().GetResult())
-                    if (_freeSaleQueued.Add((snapshot.Identity, snapshot.Revision))) _freeSaleQueue.Enqueue(snapshot);
+                foreach (var settlement in index.GetAwaiter().GetResult())
+                    if (_freeSaleQueued.Add((settlement.Snapshot.Identity, settlement.Snapshot.Revision)))
+                        _freeSaleQueue.Enqueue(settlement);
             }
             catch (Exception error)
             {
@@ -58,8 +63,8 @@ public sealed partial class ParkingSystem
                 Log.Error($"Recovered parking sale index unavailable: {error}");
             }
         }
-        if (_freeSale == null && _timing.RealTime >= _freeSaleRetry && _freeSaleQueue.TryDequeue(out var next))
-            _freeSale = new RecoveredParkingSale(next, _store.ReadFreeParkingAsync(next));
+        if (_freeSale == null && _freeSaleQueue.TryDequeue(out var next))
+            _freeSale = new RecoveredParkingWork(next, _store.ReadFreeParkingAsync(next.Snapshot));
         if (_freeSale is not { } work) return false;
         try
         {
@@ -67,11 +72,24 @@ public sealed partial class ParkingSystem
             {
                 if (!commit.IsCompleted) return true;
                 commit.GetAwaiter().GetResult();
-                Log.Info($"Sold recovered parked shuttle {work.Snapshot.Identity} for {work.Price} credits to {work.Snapshot.Owner} profile {work.Snapshot.Profile}.");
-                _freeParkingRecovered.Remove(work.Snapshot.Identity);
+                if (work.Plan is { } plan)
+                {
+                    Log.Info($"Transferred parked shuttle {work.Snapshot.Identity} into paid slot {work.Slot} for {work.Snapshot.Owner}.");
+                    try { RecordPaidSave(plan); }
+                    catch (Exception error) { Log.Error($"Paid parking transfer {work.Snapshot.Identity} committed, but post-save accounting failed: {error}"); }
+                }
+                else
+                    Log.Info($"Sold recovered parked shuttle {work.Snapshot.Identity} for {work.Price} credits to {work.Snapshot.Owner} profile {work.Snapshot.Profile}.");
+                ForgetFreeParkingAfterPaidSave(work.Snapshot.Identity);
                 _nextPayoutRetry = TimeSpan.Zero;
                 FinishRecoveredParkingSale(work);
                 return true;
+            }
+            if (work.DispositionUpdate is { } update)
+            {
+                if (!update.IsCompleted) return true;
+                if (!update.GetAwaiter().GetResult()) throw new InvalidDataException("Round-end parking snapshot changed.");
+                work.DispositionUpdate = null;
             }
             if (work.Load == null)
             {
@@ -87,15 +105,21 @@ public sealed partial class ParkingSystem
             var start = Stopwatch.GetTimestamp();
             for (var step = 0; step < FreeParkingStepsPerTick; step++)
             {
-                if (work.Appraisal != null)
+                if (work.Steps != null)
                 {
-                    if (!work.Appraisal.MoveNext())
+                    if (!work.Steps.MoveNext())
                     {
-                        if (work.Price is not { } price) throw new InvalidDataException("Recovered sale appraisal returned no price.");
                         var snapshot = work.Snapshot;
-                        var payout = new ParkingPayout(snapshot.Identity, snapshot.Owner, snapshot.Character, price,
-                            snapshot.Profile, new Dictionary<string, long> { ["Industry"] = price });
-                        work.Commit = _store.CommitFreeParkingSaleAsync(snapshot, payout);
+                        if (work.Slot is { } slot && work.Plan is { } plan)
+                            work.Commit = _store.SaveRoundEndAsync(snapshot.Owner, slot, plan.Stored, plan.Payout, snapshot);
+                        else if (work.Price is { } price)
+                        {
+                            var payout = new ParkingPayout(snapshot.Identity, snapshot.Owner, snapshot.Character, price,
+                                snapshot.Profile, new Dictionary<string, long> { ["Industry"] = price });
+                            work.Commit = _store.CommitFreeParkingSaleAsync(snapshot, payout);
+                        }
+                        else
+                            throw new InvalidDataException("Round-end parking work returned no result.");
                         _freeParkingWrite = work.Commit;
                         return true;
                     }
@@ -105,20 +129,56 @@ public sealed partial class ParkingSystem
                     if (work.Load.Grid is not { } grid || work.Load.RequiresSynchronousLoad)
                         throw new InvalidDataException("Recovered sale requires a complete incremental grid load.");
                     EnsureComp<ParkingStagingSnapshotComponent>(grid.Owner);
-                    // This grid remains paused and private throughout appraisal. In particular, do not bind
-                    // a deed, register a station or reconnect devices just to dispose of it after the sale.
-                    work.Appraisal = _shipyard.AppraiseParkedShuttleSteps(grid.Owner, price => work.Price = price).GetEnumerator();
+                    PrepareRecoveredSettlement(work, grid.Owner);
+                    return true;
                 }
                 if (Stopwatch.GetElapsedTime(start) >= FreeParkingBudget) break;
             }
         }
         catch (Exception error)
         {
-            Log.Error($"Recovered parking sale {work.Snapshot.Identity}/{work.Snapshot.Revision} is pending: {error}");
+            Log.Error($"Round-end parking settlement {work.Snapshot.Identity}/{work.Snapshot.Revision} is pending: {error}");
             FinishRecoveredParkingSale(work);
             RetryRecoveredParkingSales();
         }
         return true;
+    }
+
+    private void PrepareRecoveredSettlement(RecoveredParkingWork work, EntityUid grid)
+    {
+        var snapshot = work.Snapshot;
+        if (work.Disposition != FreeParkingDisposition.Sale)
+        {
+            var ship = Comp<ParkingShuttleComponent>(grid);
+            if (ship.Identity != snapshot.Identity || ship.OwnerAccount != snapshot.Owner || ship.ParkingProfile != snapshot.Profile ||
+                ship.OriginFaction != snapshot.OriginFaction || !ship.Parked)
+                throw new InvalidDataException("Round-end parking snapshot ownership mismatch.");
+            work.Slot = _store.FindFreePaidSlot(snapshot.Owner, GetCategory(grid));
+            if (work.Slot == null && work.Disposition == FreeParkingDisposition.Transfer)
+                throw new InvalidOperationException("The attempted transfer is waiting for a suitable paid slot.");
+            if (work.Disposition == FreeParkingDisposition.Settlement)
+            {
+                var disposition = work.Slot.HasValue ? FreeParkingDisposition.Transfer : FreeParkingDisposition.Sale;
+                work.DispositionUpdate = _store.MarkFreeParkingDispositionAsync(snapshot, disposition);
+                _freeParkingWrite = work.DispositionUpdate;
+            }
+        }
+
+        work.Steps = work.Slot.HasValue
+            ? PrepareRoundEndTransfer(work, grid).GetEnumerator()
+            : _shipyard.AppraiseParkedShuttleSteps(grid, price => work.Price = price).GetEnumerator();
+    }
+
+    private IEnumerable<bool> PrepareRoundEndTransfer(RecoveredParkingWork work, EntityUid grid)
+    {
+        foreach (var step in RestoreSnapshotEquipmentSteps(grid, connectDevices: false))
+            yield return step;
+        foreach (var snapshot in FilteredSnapshotSteps(grid, backgroundEncode: true, preserveUpgrades: true))
+        {
+            if (snapshot != null)
+                work.Plan = PrepareRoundEndSave(grid, work.Snapshot.Owner, work.Snapshot.Character, snapshot);
+            yield return true;
+        }
     }
 
     private void RetryRecoveredParkingSales()
@@ -127,9 +187,9 @@ public sealed partial class ParkingSystem
         _freeSaleScanRequested = true;
     }
 
-    private void FinishRecoveredParkingSale(RecoveredParkingSale work)
+    private void FinishRecoveredParkingSale(RecoveredParkingWork work)
     {
-        work.Appraisal?.Dispose();
+        work.Steps?.Dispose();
         work.Load?.Dispose();
         // Some entities have not been parented yet when a cooperative load is cancelled. Delete the
         // complete allocation set as well as the staging map, using the same bounded garbage queue.
@@ -144,6 +204,7 @@ public sealed partial class ParkingSystem
         if (_freeSale is { } work)
         {
             ObserveAbandonedSaleTask(work.Read);
+            if (work.DispositionUpdate != null) ObserveAbandonedSaleTask(work.DispositionUpdate);
             if (work.Commit != null) ObserveAbandonedSaleTask(work.Commit);
             FinishRecoveredParkingSale(work);
         }

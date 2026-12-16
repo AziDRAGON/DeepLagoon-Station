@@ -31,6 +31,9 @@ public sealed partial class ParkingSystem
 
     private async Task OpenParkingResident(EntityUid console, EntityUid actor)
     {
+        if (_settlingRoundEndParking || _ticker.RunLevel == GameRunLevel.PostRound)
+            return;
+
         var context = GetContext(console, actor);
         if (context == null) { await Publish(console, actor); return; }
         var user = context.Session.UserId.UserId;

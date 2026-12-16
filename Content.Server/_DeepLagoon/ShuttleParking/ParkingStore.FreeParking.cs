@@ -78,7 +78,10 @@ public sealed partial class ParkingStore
         command.ExecuteNonQuery(); transaction.Commit(); return true;
     });
 
-    public Task<bool> CommitFreeParkingAsync(FreeParkingSnapshot snapshot, string yaml, Guid[] assets) => FreeParkingWrite(db =>
+    public Task<bool> CommitFreeParkingAsync(FreeParkingSnapshot snapshot, string yaml, Guid[] assets) =>
+        CommitFreeParkingAsync(snapshot, yaml, assets, settleAtRoundEnd: false);
+
+    internal Task<bool> CommitFreeParkingAsync(FreeParkingSnapshot snapshot, string yaml, Guid[] assets, bool settleAtRoundEnd) => FreeParkingWrite(db =>
     {
         if (_freeParkingDirectory.Length == 0) throw new InvalidOperationException("Persistent free parking requires a data directory.");
         if (yaml.Length > 32_000_000) throw new InvalidDataException("Free-parking snapshot exceeds the maximum size.");
@@ -119,11 +122,12 @@ public sealed partial class ParkingStore
             using var command = db.CreateCommand(); command.Transaction = transaction;
             command.CommandText = """
                 INSERT INTO free_parking(identity,owner,character,revision,phase,metadata)
-                SELECT $id,$owner,$character,$revision,'stored',$metadata
+                SELECT $id,$owner,$character,$revision,$phase,$metadata
                 WHERE EXISTS(SELECT 1 FROM free_parking_pending WHERE identity=$id AND revision=$revision)
-                ON CONFLICT(identity) DO UPDATE SET owner=$owner,character=$character,revision=$revision,phase='stored',metadata=$metadata
+                ON CONFLICT(identity) DO UPDATE SET owner=$owner,character=$character,revision=$revision,phase=$phase,metadata=$metadata
                 """;
             command.Parameters.AddWithValue("$metadata", JsonSerializer.Serialize(snapshot));
+            command.Parameters.AddWithValue("$phase", settleAtRoundEnd ? "pending_settlement" : "stored");
             command.Parameters.AddWithValue("$id", snapshot.Identity.ToString());
             command.Parameters.AddWithValue("$revision", snapshot.Revision.ToString());
             command.Parameters.AddWithValue("$owner", snapshot.Owner.ToString());
@@ -251,7 +255,10 @@ public sealed partial class ParkingStore
     public Task<FreeParkingRead> ReadFreeParkingAsync(FreeParkingSnapshot snapshot) => Task.Run(() =>
     {
         using var db = FreeParkingConnection(); using var command = db.CreateCommand();
-        command.CommandText = "SELECT metadata FROM free_parking WHERE identity=$id AND owner=$owner AND character=$character AND revision=$revision AND phase IN ('stored','changing','pending_sale')";
+        command.CommandText = """
+            SELECT metadata FROM free_parking WHERE identity=$id AND owner=$owner AND character=$character AND revision=$revision
+              AND phase IN ('stored','changing','pending_sale','pending_settlement','pending_transfer')
+            """;
         command.Parameters.AddWithValue("$id", snapshot.Identity.ToString()); command.Parameters.AddWithValue("$owner", snapshot.Owner.ToString());
         command.Parameters.AddWithValue("$character", snapshot.Character); command.Parameters.AddWithValue("$revision", snapshot.Revision.ToString());
         if (command.ExecuteScalar() is not string json) throw new InvalidOperationException("Free-parking snapshot changed.");
@@ -272,7 +279,7 @@ public sealed partial class ParkingStore
     {
         using var command = Command("""
             SELECT 1 FROM free_parking_assets a JOIN free_parking p ON p.identity=a.identity AND p.revision=a.revision
-            WHERE a.asset=$id AND p.phase IN ('stored','claiming','changing','pending_sale') LIMIT 1
+            WHERE a.asset=$id AND p.phase IN ('stored','claiming','changing','pending_sale','pending_settlement','pending_transfer') LIMIT 1
             """, ("$id", identity.ToString()));
         return command.ExecuteScalar() != null;
     }

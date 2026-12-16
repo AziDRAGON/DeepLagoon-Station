@@ -532,14 +532,7 @@ namespace Content.Server.GameTicking
                 .CloseNormally(endRound: true).GetAwaiter().GetResult();
             RunLevel = GameRunLevel.PostRound;
 
-            try
-            {
-                EntityManager.System<ParkingSystem>().SellParkedShuttles();
-            }
-            catch (Exception e)
-            {
-                Log.Error($"Error while settling shuttle parking: {e}");
-            }
+            SettleRoundEndParking();
 
             try
             {
@@ -566,6 +559,18 @@ namespace Content.Server.GameTicking
             catch (Exception e)
             {
                 Log.Error($"Error while sending crew manifest Discord message: {e}");
+            }
+        }
+
+        private void SettleRoundEndParking()
+        {
+            try
+            {
+                EntityManager.System<ParkingSystem>().SellParkedShuttles();
+            }
+            catch (Exception e)
+            {
+                Log.Error($"Error while settling shuttle parking: {e}");
             }
         }
 
@@ -1000,6 +1005,10 @@ namespace Content.Server.GameTicking
             // An update can exit without cleanup, so fence completed-round compensation first.
             EntityManager.System<Content.Server._DeepLagoon.CrashRecovery.CrashRecoverySystem>()
                 .CloseNormally(endRound: RunLevel is GameRunLevel.InRound or GameRunLevel.PostRound).GetAwaiter().GetResult();
+
+            // An immediate restart can skip EndRound and its usual parking settlement.
+            if (RunLevel == GameRunLevel.InRound)
+                SettleRoundEndParking();
 
             // Handle restart for server update
             if (_serverUpdates.RoundEnded())

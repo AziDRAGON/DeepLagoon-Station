@@ -120,7 +120,7 @@ public sealed partial class ParkingSystem : EntitySystem
             StopStoredPreviews();
             DrainSaveWork();
             StopStoredVoucherSales();
-            StopFreeParking(invalidateCurrent: false);
+            StopFreeParking();
             _shift = Guid.NewGuid();
             _freeParkingCrashRevisions.Clear();
             _parkingMaps.Clear();
@@ -140,7 +140,7 @@ public sealed partial class ParkingSystem : EntitySystem
         StopStoredPreviews();
         DrainSaveWork(publishWorld: false);
         StopStoredVoucherSales();
-        StopFreeParking(invalidateCurrent: false);
+        StopFreeParking();
         _players.PlayerStatusChanged -= OnAutoParkingPlayerStatus;
         _store.Dispose();
         base.Shutdown();
@@ -326,7 +326,7 @@ public sealed partial class ParkingSystem : EntitySystem
             _refreshAfter[ev.Actor] = _timing.RealTime + TimeSpan.FromSeconds(1);
             if (ev.Action == "refresh") { await OpenParkingResident(uid, ev.Actor); return; }
         }
-        if (_ticker.RunLevel == GameRunLevel.PostRound)
+        if (_settlingRoundEndParking || _ticker.RunLevel == GameRunLevel.PostRound)
             return;
         var context = GetContext(uid, ev.Actor);
         if (context == null) { await Publish(uid, ev.Actor, "Нужна ваша ID-карта и доступ к консоли."); return; }
@@ -345,10 +345,12 @@ public sealed partial class ParkingSystem : EntitySystem
             // a click can remain untracked and another request can overtake it.
             await WaitForSaveWriter();
             var current = GetContext(uid, ev.Actor);
-            if (shift != _shift || _ticker.RunLevel == GameRunLevel.PostRound || current?.Card != context.Card ||
+            if (shift != _shift || _settlingRoundEndParking || _ticker.RunLevel == GameRunLevel.PostRound || current?.Card != context.Card ||
                 current.Character != context.Character || current.Session.UserId != context.Session.UserId)
                 throw new InvalidOperationException("Доступ к парковке изменился.");
             await PrepareParkingProfileRecovery(context);
+            if (shift != _shift || _settlingRoundEndParking || _ticker.RunLevel == GameRunLevel.PostRound)
+                throw new OperationCanceledException("Parking lifecycle ended.");
             if (GetContext(uid, ev.Actor)?.Card != context.Card) throw new InvalidOperationException("Доступ к парковке изменился.");
             if (OwnedShip(context) is { } repairGrid && IsShipyardRepairing(repairGrid))
                 throw new InvalidOperationException("Дождитесь завершения ремонта шаттла.");
@@ -367,6 +369,8 @@ public sealed partial class ParkingSystem : EntitySystem
                     SelectStorageRecall(context, ev.Slot); break;
                 case "save":
                     if (OwnedShip(context) is { } saving) await CancelFreeParkingSnapshot(saving);
+                    if (shift != _shift || _settlingRoundEndParking || _ticker.RunLevel == GameRunLevel.PostRound)
+                        throw new OperationCanceledException("Parking lifecycle ended.");
                     var save = Save(context, ev.Slot, ev.Token);
                     await Publish(uid, ev.Actor, "Сохраняем шаттл. Дождитесь завершения операции.");
                     message = await save; break;
@@ -397,7 +401,8 @@ public sealed partial class ParkingSystem : EntitySystem
         finally
         {
             _busy.Remove(user);
-            if (shift == _shift && OwnedShip(context) is { } remaining && Comp<ParkingShuttleComponent>(remaining).Parked)
+            if (shift == _shift && !_settlingRoundEndParking && _ticker.RunLevel != GameRunLevel.PostRound &&
+                OwnedShip(context) is { } remaining && Comp<ParkingShuttleComponent>(remaining).Parked)
                 QueueFreeParkingSnapshot(remaining);
         }
         await Publish(uid, ev.Actor, message);
