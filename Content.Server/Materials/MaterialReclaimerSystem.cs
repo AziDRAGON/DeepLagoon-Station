@@ -249,7 +249,12 @@ public sealed partial class MaterialReclaimerSystem : SharedMaterialReclaimerSys
         foreach (var (storedMaterial, storedAmount) in storage.Storage)
         {
             if (!_prototype.TryIndex(storedMaterial, out var material))
+            {
+                // SpawnMultipleFromMaterial used to report unknown IDs and return zero overflow.
+                Log.Error($"Failed to index material prototype {storedMaterial}");
+                _materialStorage.TryChangeMaterialAmount(reclaimer, storedMaterial, -storedAmount, storage, localOnly: true);
                 continue;
+            }
 
             // Apply the same conversion and remainder rules as SpawnMultipleFromMaterial.
             var count = _materialStorage.GetMaterialUnits(storedAmount, material, out var overflow);
@@ -266,7 +271,7 @@ public sealed partial class MaterialReclaimerSystem : SharedMaterialReclaimerSys
                 continue;
 
             foreach (var stack in _stack.SpawnMultiple(prototype, count, coordinates))
-                _stack.TryMergeToContacts(stack);
+                _stack.MergeReclaimerOutput(stack, item, coordinates);
         }
     }
 

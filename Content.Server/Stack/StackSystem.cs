@@ -8,6 +8,8 @@ using Content.Shared.Stacks;
 using Content.Shared.Verbs;
 using JetBrains.Annotations;
 using Robust.Shared.Map;
+using Robust.Shared.Map.Components;
+using Robust.Shared.Physics.Systems;
 using Robust.Shared.Prototypes;
 
 namespace Content.Server.Stack
@@ -20,6 +22,7 @@ namespace Content.Server.Stack
     public sealed partial class StackSystem : SharedStackSystem
     {
         [Dependency] private EntityLookupSystem _materialLookup = default!;
+        [Dependency] private SharedPhysicsSystem _materialPhysics = default!;
         [Dependency] private IPrototypeManager _prototypeManager = default!;
         [Dependency] private AdminCashProvenanceSystem _cashProvenance = default!;
         [Dependency] private PricingSystem _pricing = default!;
@@ -142,6 +145,57 @@ namespace Content.Server.Stack
 
             SetCount(recipient.Owner, recipient.Comp.Count + count, recipient.Comp);
             return true;
+        }
+
+        // Contact lookup spans overlapping grids. Keep partial transfers on the output parent.
+        internal void MergeReclaimerOutput(EntityUid donor, EntityUid input, EntityCoordinates position)
+        {
+            if (!TryComp<StackComponent>(donor, out var stack) ||
+                TerminatingOrDeleted(donor) || EntityManager.IsQueuedForDeletion(donor))
+                return;
+
+            var outputParent = position.EntityId;
+            var xform = Transform(donor);
+            if (xform.ParentUid != outputParent)
+            {
+                if (!HasComp<MapGridComponent>(outputParent))
+                    return;
+
+                // Grid traversal can reparent even an explicitly attached stack on startup.
+                // Override it for this placement only, never for other items or later movement.
+                var previous = xform.GridTraversal;
+                try
+                {
+                    xform.GridTraversal = false;
+                    Xform.SetCoordinates(donor, position);
+                }
+                finally
+                {
+                    xform.GridTraversal = previous;
+                }
+
+                if (xform.ParentUid != outputParent || TerminatingOrDeleted(donor) || EntityManager.IsQueuedForDeletion(donor))
+                    return;
+            }
+
+            // TryAdd raises events, so nested reclaims must not clear this iteration's candidates.
+            var contacts = new HashSet<Entity<StackComponent>>();
+            _materialLookup.GetEntitiesIntersecting(xform.MapID, _materialPhysics.GetWorldAABB(donor),
+                contacts, LookupFlags.Dynamic | LookupFlags.Sundries);
+            foreach (var (uid, recipient) in contacts)
+            {
+                if (uid == donor || uid == input || recipient.StackTypeId != stack.StackTypeId ||
+                    TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid) ||
+                    Transform(uid).ParentUid != outputParent || (MetaData(uid).Flags & MetaDataFlags.InContainer) != 0)
+                    continue;
+
+                if (!TryAdd(donor, uid, stack, recipient))
+                    continue;
+
+                if (stack.Count <= 0 || TerminatingOrDeleted(donor) || EntityManager.IsQueuedForDeletion(donor) ||
+                    xform.ParentUid != outputParent)
+                    break;
+            }
         }
 
         protected override bool CanCombineStacks(

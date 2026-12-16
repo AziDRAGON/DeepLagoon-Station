@@ -4,11 +4,15 @@ using System.Numerics;
 using Content.Server.Cargo.Components;
 using Content.Server.Destructible;
 using Content.Server.Materials;
+using Content.Server.Power.Components;
 using Content.Server.Stack;
+using Content.Server.Storage.Components;
 using Content.Shared.Materials;
 using Content.Shared.Stacks;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Log;
 using Robust.Shared.Map;
+using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
@@ -124,6 +128,131 @@ public sealed class MaterialReclaimerOutputTests
             Assert.That(storage.GetMaterialAmount(machine, "Steel"), Is.EqualTo(17));
             foreach (var uid in Outputs(em, map.MapId, steel))
                 Assert.That(stacks.GetCount(uid), Is.InRange(1, limit));
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task SimultaneousCompletionsFillTheLastSlotOnlyOnce()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        var machines = new EntityUid[2];
+        EntityUid original = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            for (var i = 0; i < machines.Length; i++)
+            {
+                var machine = em.SpawnEntity("MaterialReclaimer", map.GridCoords);
+                machines[i] = machine;
+                em.GetComponent<ApcPowerReceiverComponent>(machine).NeedsPower = false;
+                em.GetComponent<MaterialReclaimerMagnetPickupComponent>(machine).MagnetEnabled = false;
+            }
+        });
+        await pair.RunSeconds(1);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var point = em.GetComponent<TransformComponent>(machines[0]).Coordinates;
+            original = em.SpawnEntity("SheetSteel1", point);
+            var stacks = em.System<StackSystem>();
+            Assert.That(stacks.GetMaxCount(original), Is.EqualTo(100));
+            stacks.SetCount(original, 99);
+            foreach (var machine in machines)
+            {
+                Assert.That(em.GetComponent<TransformComponent>(machine).Coordinates, Is.EqualTo(point));
+                var item = em.SpawnEntity("Screwdriver", point);
+                Assert.That(em.System<MaterialReclaimerSystem>().TryStartProcessItem(machine, item, predictSound: false), Is.True);
+            }
+
+            // Both real operations become due in the same server update.
+            Assert.That(em.GetComponent<ActiveMaterialReclaimerComponent>(machines[0]).EndTime,
+                Is.EqualTo(em.GetComponent<ActiveMaterialReclaimerComponent>(machines[1]).EndTime));
+        });
+        await pair.RunSeconds(3);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var stacks = em.System<StackSystem>();
+            var live = Outputs(em, map.MapId, "SheetSteel1");
+            Assert.That(stacks.GetCount(original), Is.EqualTo(100));
+            Assert.That(live.Select(uid => stacks.GetCount(uid)), Is.EquivalentTo(new[] { 100, 1 }));
+            foreach (var machine in machines)
+            {
+                Assert.That(em.GetComponent<MaterialReclaimerComponent>(machine).ItemsProcessed, Is.EqualTo(1));
+                Assert.That(em.System<MaterialStorageSystem>().GetMaterialAmount(machine, "Steel", localOnly: true), Is.Zero);
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task OverflowOnlyMergesOnTheReclaimerGrid()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var maps = em.System<SharedMapSystem>();
+            var xform = em.System<SharedTransformSystem>();
+            var stacks = em.System<StackSystem>();
+            var center = map.Tile.GridIndices + new Vector2(0.5f, 0.5f);
+            var machine = em.SpawnEntity("MaterialReclaimer", new EntityCoordinates(map.Grid, center));
+            var point = em.GetComponent<TransformComponent>(machine).Coordinates;
+            Assert.That(point.EntityId, Is.EqualTo(map.Grid.Owner));
+            var local = em.SpawnEntity("SheetSteel1", point);
+            stacks.SetCount(local, 99);
+
+            // Overlap the two grids for this synchronous lookup, before physics separates them.
+            var other = maps.CreateGridEntity(map.MapId);
+            xform.SetWorldPosition(other, xform.GetWorldPosition(machine) - new Vector2(0.5f, 0.5f));
+            maps.SetTile(other, Vector2i.Zero, map.Tile.Tile);
+            var foreign = em.SpawnEntity("SheetSteel1", new EntityCoordinates(other, 0.5f, 0.5f));
+            Assert.That(em.GetComponent<TransformComponent>(foreign).GridUid, Is.EqualTo(other.Owner));
+            Assert.That(em.System<EntityLookupSystem>().GetEntitiesInRange<StackComponent>(point, 0.1f,
+                LookupFlags.Dynamic | LookupFlags.Sundries).Any(ent => ent.Owner == foreign), Is.True);
+
+            Process(em, machine, ("Steel", 217));
+            Assert.That(stacks.GetCount(foreign), Is.EqualTo(1));
+            Assert.That(stacks.GetCount(local), Is.EqualTo(100));
+            var outputs = Outputs(em, map.MapId, "SheetSteel1");
+            var overflow = outputs.Single(uid => uid != local && uid != foreign);
+            Assert.That(em.GetComponent<TransformComponent>(overflow).GridUid, Is.EqualTo(map.Grid.Owner));
+            Assert.That(em.GetComponent<TransformComponent>(overflow).GridTraversal, Is.True);
+            Assert.That(stacks.GetCount(overflow), Is.EqualTo(1));
+            Assert.That(em.System<MaterialStorageSystem>().GetMaterialAmount(machine, "Steel", localOnly: true), Is.EqualTo(17));
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task UnknownMaterialIsDiscardedWithoutAffectingRegisteredRemainders()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            const string unknown = "RemovedReclaimerTestMaterial";
+            var machine = em.SpawnEntity("MaterialReclaimer", map.GridCoords);
+            var storage = em.System<MaterialStorageSystem>();
+            Assert.That(storage.TryChangeMaterialAmount(machine, unknown, 123, localOnly: true), Is.True);
+            var level = pair.ServerLogHandler.FailureLevel;
+            try
+            {
+                // The original conversion reports the missing prototype as an error.
+                pair.ServerLogHandler.FailureLevel = LogLevel.Fatal;
+                Process(em, machine, ("Steel", 117));
+            }
+            finally
+            {
+                pair.ServerLogHandler.FailureLevel = level;
+            }
+
+            Assert.That(storage.GetStoredMaterials((machine, null), localOnly: true).ContainsKey(unknown), Is.False);
+            Assert.That(storage.GetMaterialAmount(machine, "Steel", localOnly: true), Is.EqualTo(17));
+            var output = Outputs(em, map.MapId, "SheetSteel1").Single();
+            Assert.That(em.System<StackSystem>().GetCount(output), Is.EqualTo(1));
         });
         await pair.CleanReturnAsync();
     }
