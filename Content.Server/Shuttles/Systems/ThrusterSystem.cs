@@ -607,6 +607,11 @@ public sealed partial class ThrusterSystem : EntitySystem
 
     public void DisableLinearThrusters(ShuttleComponent component)
     {
+        // Idle piloted shuttles still reset their controls on each physics substep.
+        // Every direction below would immediately return when no thrust is active.
+        if (component.ThrustDirections == DirectionFlag.None)
+            return;
+
         foreach (DirectionFlag dir in Enum.GetValues(typeof(DirectionFlag)))
         {
             DisableLinearThrustDirection(component, dir);

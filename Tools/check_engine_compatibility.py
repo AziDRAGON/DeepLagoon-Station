@@ -339,6 +339,13 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
 
 # Explicit local development only; never accepted as release metadata.
 REVIEWED_DEVELOPMENT_ENGINE_PATHS = frozenset({
+    # Local MoveEvent dispatch and regression tests. Transform state and event schema are unchanged.
+    "Robust.Shared/GameObjects/Components/Transform/TransformComponent.cs",
+    "Robust.Shared/GameObjects/Systems/SharedTransformSystem.cs",
+    "Robust.Shared.IntegrationTests/GameObjects/EntityEventBusTests.Move.cs",
+    "Robust.Shared.IntegrationTests/Physics/Fixtures_Test.cs",
+    # Regression coverage for physics removal between initialization and startup.
+    "Robust.Shared.IntegrationTests/Physics/AwakeBodyLifecycleTests.cs",
     # Independent row-major grid tile snapshots, same tile fields and wire ordering.
     "Robust.Shared/Map/MapChunk.cs",
     "Robust.Shared/GameObjects/Systems/SharedMapSystem.Grid.cs",

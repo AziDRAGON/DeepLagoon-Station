@@ -17,6 +17,56 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 
 public sealed partial class SpaceChunkPersistenceTests
 {
+    [Test]
+    public async Task OnlyEmptySpaceStagesCanShareAFinalizationSlice()
+    {
+        await using var pair = await StartHarness();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var maps = em.System<SharedMapSystem>();
+            var deletion = em.System<StagedMapDeletionSystem>();
+            deletion.Update(0);
+            Assert.That(deletion.PendingCount, Is.Zero);
+
+            EntityUid Stage()
+            {
+                var uid = maps.CreateMap(out _, runMapInit: false);
+                deletion.QueueSpaceStagingMap(uid);
+                return uid;
+            }
+
+            var stages = Enumerable.Range(0, 9).Select(_ => Stage()).ToArray();
+            var ordinary = maps.CreateMap(out _, runMapInit: false);
+            deletion.Queue(ordinary);
+            var last = Stage();
+            // A new protected descendant invalidates the empty-stage assumption.
+            var cargo = em.SpawnEntity(null, new EntityCoordinates(last, Vector2.Zero));
+            em.AddComponent<Content.Server._NF.Bank.BankCharacterComponent>(cargo);
+            var remaining = stages.Length;
+            var batched = false;
+            for (var i = 0; i < 20 && remaining > 0; i++)
+            {
+                deletion.Update(0);
+                var next = stages.Count(uid => em.EntityExists(uid));
+                Assert.That(remaining - next, Is.LessThanOrEqualTo(StagedMapDeletionSystem.MaxEmptyStagesPerUpdate));
+                batched |= remaining - next > 1;
+                remaining = next;
+                Assert.That(em.EntityExists(ordinary), Is.True);
+            }
+            Assert.That(remaining, Is.Zero);
+            Assert.That(batched, Is.True);
+            for (var i = 0; i < 5; i++) deletion.Update(0);
+            Assert.That(em.EntityExists(ordinary), Is.False);
+            Assert.That(em.EntityExists(last) && em.EntityExists(cargo), Is.True);
+            Assert.That(deletion.IsPending(last), Is.True);
+            em.DeleteEntity(cargo);
+        });
+        // Let the deferred request retry before the native server is reused.
+        await Pump(pair, () => pair.Server.EntMan.System<StagedMapDeletionSystem>().PendingCount == 0,
+            limit: 240, pollTicks: 5);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task GrantedButExpiredDeletionSliceStillRetiresOneBranch(bool cargo)

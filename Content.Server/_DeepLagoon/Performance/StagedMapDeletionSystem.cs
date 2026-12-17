@@ -34,6 +34,7 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         public readonly long Started = System.Diagnostics.Stopwatch.GetTimestamp();
         public bool UnclaimedExpedition;
         public bool AutomaticGrid;
+        public bool SpaceStagingMap;
         public bool NewCargo;
         public bool DefeatedDrone;
         public bool DestinationWasEnabled;
@@ -41,6 +42,7 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         public TimeSpan RetryAt;
     }
     private const int BranchQuantum = 64;
+    internal const int MaxEmptyStagesPerUpdate = 4;
     private readonly Dictionary<EntityUid, LinkedListNode<Removal>> _roots = new();
     private readonly LinkedList<Removal> _ordinary = new();
     private readonly LinkedList<Removal> _priority = new();
@@ -199,7 +201,17 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
 
     public void Queue(EntityUid root) => Queue(root, false);
 
-    private void Queue(EntityUid root, bool automaticGrid)
+    // Only successful SpaceChunks publication or retirement can opt in.
+    // Cancelled loads and ordinary maps keep the single-finalization limit.
+    internal void QueueSpaceStagingMap(EntityUid root) => Queue(root, false, spaceStagingMap: true);
+
+    private bool IsEmptyStage(Removal removal) =>
+        removal.SpaceStagingMap && removal.Branches == 0 &&
+        TryComp<MapComponent>(removal.Root, out var map) && !map.MapInitialized &&
+        !HasComp<MapGridComponent>(removal.Root) &&
+        TryComp<TransformComponent>(removal.Root, out var transform) && transform.ChildCount == 0;
+
+    private void Queue(EntityUid root, bool automaticGrid, bool spaceStagingMap = false)
     {
         if (!Exists(root) || EntityManager.IsQueuedForDeletion(root) || HasPendingAncestor(root)) return;
         var unclaimed = TryComp<SalvageExpeditionComponent>(root, out var expedition) && expedition.DispatchExpiresAt != null;
@@ -207,6 +219,7 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         {
             UnclaimedExpedition = unclaimed,
             AutomaticGrid = automaticGrid,
+            SpaceStagingMap = spaceStagingMap,
             DefeatedDrone = automaticGrid && TryComp<NpcDroneCleanupComponent>(root, out var drone) && drone.Defeated,
         };
         var node = new LinkedListNode<Removal>(removal);
@@ -234,6 +247,7 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         _checkedThisUpdate.Clear();
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var steps = 0;
+        var emptyStages = 0;
         var adaptive = EntityManager.System<AdaptiveLoadSystem>();
         using var slice = adaptive.BackgroundWork.Acquire(AdaptiveWorkKind.MapDeletion, .004 * adaptive.BackgroundFactor);
         if (!slice.Granted) return;
@@ -266,6 +280,12 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
                     Log.Info($"Staged map deletion complete: root={removal.Root} branches={removal.Branches} max_branch_ms={removal.MaximumMs:F2} wall_ms={System.Diagnostics.Stopwatch.GetElapsedTime(removal.Started).TotalMilliseconds:F1}");
                 continue;
             }
+            // A previous deletion callback may have populated the next map.
+            // Never combine a normal branch with an empty-map batch.
+            var emptyStage = IsEmptyStage(removal);
+            if (emptyStages != 0 && !emptyStage)
+                break;
+
             bool cancel;
             bool protect;
             try
@@ -379,9 +399,10 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
                 lane.AddLast(node);
             }
             if (elapsed >= 33.33) Log.Warning($"Slow map deletion branch: root={removal.Root} entity={child} elapsed_ms={elapsed:F2}");
-            // Grid shutdown may itself be atomic. Never combine several grid/map
-            // finalizations in a single frame, even when the first one was cheap.
-            if (finalizingGrid) break;
+            // Each empty stage still passes the full protection checks and the
+            // shared deadline above. A real grid/map ends this update immediately.
+            if (finalizingGrid && (!emptyStage || ++emptyStages >= MaxEmptyStagesPerUpdate))
+                break;
         }
     }
 

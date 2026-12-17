@@ -147,7 +147,8 @@ public sealed partial class SpaceChunkSystem
                         foreach (var root in work.Reader.Roots) Track(root);
                         ForgetRegion(work.Region);
                         work.Prepare.Dispose(); work.Reader.Dispose(); _load = null;
-                        EntityManager.System<Performance.StagedMapDeletionSystem>().Queue(work.Staging); _staging.Remove(work.Staging);
+                        EntityManager.System<Performance.StagedMapDeletionSystem>().QueueSpaceStagingMap(work.Staging);
+                        _staging.Remove(work.Staging);
                         DeleteLater(work.Region.File);
                         Log.Info($"Space region restored: id={work.Region.Id}, roots={work.Region.Roots.Length}, entities={work.Region.Count}");
                         return;
