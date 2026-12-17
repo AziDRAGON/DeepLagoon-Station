@@ -11,6 +11,8 @@ using Microsoft.Data.Sqlite;
 namespace Content.Server._DeepLagoon.Apartments;
 
 public sealed record ApartmentItemOrder(Guid Id, string Product, long Price, bool Delivered);
+public sealed record ApartmentStorageWrite(ApartmentSnapshotCapture Capture, ApartmentSnapshot Metadata);
+public sealed record ApartmentStorageSource(string Template, ApartmentInventory? Inventory, ApartmentDelta? LayoutOnly);
 
 /// <summary>Storage seam: an EF/account implementation can replace the isolated prototype store.</summary>
 public interface IApartmentLayoutStore : IDisposable
@@ -46,6 +48,9 @@ public interface IApartmentLayoutStore : IDisposable
     void Grant(Guid owner, string template);
     ApartmentDelta Select(Guid owner, ApartmentTemplatePrototype template);
     ApartmentSnapshot? LoadSnapshot(Guid owner, string template);
+    List<ApartmentStorageSource> OtherApartments(Guid owner, string current);
+    Dictionary<string, int> FurnitureSurplus(Guid owner, Dictionary<string, int> initial);
+    void CommitStorage(Guid owner, List<ApartmentStorageWrite> writes);
     void SaveSnapshot(Guid owner, string template, ApartmentSnapshot snapshot, ApartmentSnapshot roundEnd, Guid delivery = default);
     ApartmentItemOrder BeginItemOrder(Guid owner, Guid id, string product, long price);
     ApartmentItemOrder? PendingItemOrder(Guid owner);
@@ -86,6 +91,7 @@ public sealed class ApartmentLayoutStore : IApartmentLayoutStore
         command.CommandText = "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS layouts (owner TEXT PRIMARY KEY, revision INTEGER NOT NULL, delta TEXT NOT NULL); CREATE TABLE IF NOT EXISTS template_layouts(owner TEXT NOT NULL, template TEXT NOT NULL, delta TEXT NOT NULL, PRIMARY KEY(owner,template)); CREATE TABLE IF NOT EXISTS template_purchases(owner TEXT NOT NULL, template TEXT NOT NULL, operation TEXT NOT NULL, price INTEGER NOT NULL, granted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner,template))";
         command.ExecuteNonQuery();
         Execute("CREATE TABLE IF NOT EXISTS apartment_snapshots(owner TEXT NOT NULL, template TEXT NOT NULL, data TEXT NOT NULL, round_end_data TEXT NOT NULL, PRIMARY KEY(owner,template))");
+        Execute("CREATE TABLE IF NOT EXISTS apartment_furniture_surplus(owner TEXT PRIMARY KEY, stock TEXT NOT NULL)");
         Execute("CREATE TABLE IF NOT EXISTS item_orders(owner TEXT NOT NULL, id TEXT NOT NULL, product TEXT NOT NULL, price INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner,id))");
         Execute("CREATE UNIQUE INDEX IF NOT EXISTS item_orders_pending ON item_orders(owner) WHERE delivered=0");
     }
@@ -125,16 +131,70 @@ public sealed class ApartmentLayoutStore : IApartmentLayoutStore
         return command.ExecuteScalar() is string json ? JsonSerializer.Deserialize<ApartmentSnapshot>(json, SnapshotJson) : null;
     });
 
-    private void SaveSnapshotCore(Guid owner, string template, ApartmentSnapshot snapshot, ApartmentSnapshot roundEnd, Guid delivery = default)
+    public List<ApartmentStorageSource> OtherApartments(Guid owner, string current) => Read(() =>
+    {
+        using var command = ReadConnection.CreateCommand();
+        command.CommandText = """
+            SELECT template,json_extract(data,'$.Inventory'),NULL FROM apartment_snapshots
+            WHERE owner=$owner AND template<>$current
+            UNION ALL
+            SELECT t.template,NULL,t.delta FROM template_layouts t WHERE t.owner=$owner AND t.template<>$current
+            AND NOT EXISTS (SELECT 1 FROM apartment_snapshots s WHERE s.owner=t.owner AND s.template=t.template)
+            """;
+        command.Parameters.AddWithValue("$owner", owner.ToString());
+        command.Parameters.AddWithValue("$current", current);
+        using var rows = command.ExecuteReader();
+        var result = new List<ApartmentStorageSource>();
+        while (rows.Read())
+            result.Add(new(rows.GetString(0),
+                rows.IsDBNull(1) ? null : JsonSerializer.Deserialize<ApartmentInventory>(rows.GetString(1)),
+                rows.IsDBNull(2) ? null : JsonSerializer.Deserialize<ApartmentDelta>(rows.GetString(2))));
+        return result;
+    });
+
+    // Freeze the grandfathered difference before the first post-migration purchase.
+    // Buying another pack must not pay down a pre-existing duplicate.
+    public Dictionary<string, int> FurnitureSurplus(Guid owner, Dictionary<string, int> initial) => _writer.Enqueue(() =>
+    {
+        Execute("INSERT OR IGNORE INTO apartment_furniture_surplus VALUES($owner,$stock)",
+            ("$owner", owner.ToString()), ("$stock", JsonSerializer.Serialize(initial)));
+        using var command = _connection.CreateCommand();
+        command.CommandText = "SELECT stock FROM apartment_furniture_surplus WHERE owner=$owner";
+        command.Parameters.AddWithValue("$owner", owner.ToString());
+        return JsonSerializer.Deserialize<Dictionary<string, int>>((string)command.ExecuteScalar()!)!;
+    }).GetAwaiter().GetResult();
+
+    public void CommitStorage(Guid owner, List<ApartmentStorageWrite> writes)
+    {
+        var batch = writes.Select(w => new ApartmentStorageWrite(w.Capture, CopySnapshot(w.Metadata))).ToArray();
+        _writer.Enqueue(() =>
+        {
+            var snapshots = batch.Select(w => ApartmentSnapshotCapture.Attach(w.Capture.Format(), w.Metadata)).ToArray();
+            Execute("BEGIN IMMEDIATE");
+            try
+            {
+                foreach (var (current, clean) in snapshots)
+                    WriteSnapshot(owner, current.Layout.Template, current, clean);
+                Execute("COMMIT");
+            }
+            catch { Execute("ROLLBACK"); throw; }
+        }).GetAwaiter().GetResult();
+    }
+
+    private void WriteSnapshot(Guid owner, string template, ApartmentSnapshot snapshot, ApartmentSnapshot roundEnd)
     {
         var data = JsonSerializer.Serialize(snapshot, SnapshotJson);
         var endData = ReferenceEquals(snapshot, roundEnd) ? data : JsonSerializer.Serialize(roundEnd, SnapshotJson);
+        Execute("INSERT INTO apartment_snapshots VALUES($owner,$template,$data,$end) ON CONFLICT(owner,template) DO UPDATE SET data=$data,round_end_data=$end",
+            ("$owner", owner.ToString()), ("$template", template), ("$data", data), ("$end", endData));
+    }
+
+    private void SaveSnapshotCore(Guid owner, string template, ApartmentSnapshot snapshot, ApartmentSnapshot roundEnd, Guid delivery = default)
+    {
         Execute("BEGIN IMMEDIATE");
         try
         {
-            Execute("INSERT INTO apartment_snapshots VALUES($owner,$template,$data,$end) ON CONFLICT(owner,template) DO UPDATE SET data=$data,round_end_data=$end",
-                ("$owner", owner.ToString()), ("$template", template),
-                ("$data", data), ("$end", endData));
+            WriteSnapshot(owner, template, snapshot, roundEnd);
             if (delivery != Guid.Empty)
             {
                 using var command = _connection.CreateCommand();
@@ -334,6 +394,10 @@ public sealed class ApartmentLayoutStore : IApartmentLayoutStore
     internal static ApartmentSnapshot CopySnapshot(ApartmentSnapshot snapshot) => new()
     {
         Grid = snapshot.Grid, Layout = CopyDelta(snapshot.Layout),
+        Inventory = snapshot.Inventory == null ? null : new ApartmentInventory
+        {
+            HasStored = snapshot.Inventory.HasStored, Physical = new(snapshot.Inventory.Physical), Legacy = new(snapshot.Inventory.Legacy),
+        },
         MapFurniture = snapshot.MapFurniture.Select(p => new ApartmentMapFurniture { Baseline = p.Baseline.Copy(),
             Prototype = p.Prototype, Name = p.Name, BlocksMovement = p.BlocksMovement,
             AllowsOverlap = p.AllowsOverlap, CanRotate = p.CanRotate }).ToList(),

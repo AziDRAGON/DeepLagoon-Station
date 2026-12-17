@@ -119,7 +119,7 @@ public sealed partial class ApartmentEditorSystem : EntitySystem
             .Number("number", _state.Number).Bool("lobby", _state.Lobby)
             .Number("revision", _state.Revision).String("token", _state.Token.ToString())
             .Number("width", _state.Scene?.Width ?? Template.Width).Number("height", _state.Scene?.Height ?? Template.Height)
-            .Number("maxFurniture", ApartmentLayout.SafetyLimit).Number("arrivalX", Template.Arrival.X).Number("arrivalY", Template.Arrival.Y)
+            .Number("maxFurniture", Template.FurnitureLimit).Number("arrivalX", Template.Arrival.X).Number("arrivalY", Template.Arrival.Y)
             .Array("reservedCells", Template.ReservedCells.Select(cell => new TguiData().Number("x", cell.X).Number("y", cell.Y)))
             .Array("layout", _state.Layout.Select(PlacementData))
             .Array("stored", _state.Stored.Select(PlacementData))
@@ -199,7 +199,7 @@ public sealed partial class ApartmentEditorSystem : EntitySystem
         if (action == "close") { CloseEditor(true); return; }
         if (action == "before") { ShowDraft = false; RestoreSprites(); return; }
         if (action == "after") { ShowDraft = true; HideSprites(); return; }
-        if (action is not ("preview" or "apply") || !TryParseLayout(payload, out var layout, ApartmentLayout.SafetyLimit)) return;
+        if (action is not ("preview" or "apply") || Template == null || !TryParseLayout(payload, out var layout, Template.FurnitureLimit)) return;
         Draft = layout;
         if (action == "apply") RaiseNetworkEvent(new ApartmentApplyEvent(_state.Token, _state.Revision, layout));
     }

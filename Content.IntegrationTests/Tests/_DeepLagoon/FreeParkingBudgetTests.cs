@@ -33,7 +33,7 @@ public sealed class FreeParkingBudgetTests
         await pair.Server.WaitAssertion(() =>
         {
             var em = pair.Server.EntMan; var parking = em.System<ParkingSystem>(); var type = typeof(ParkingSystem);
-            type.GetMethod("StopFreeParking", Private)!.Invoke(parking, [false]);
+            type.GetMethod("StopFreeParking", Private)!.Invoke(parking, null);
             type.GetField("_freeParkingIndex", Private)!.SetValue(parking, null);
             type.GetField("_freeSaleScanRequested", Private)!.SetValue(parking, false);
             Assert.That(type.GetField("_saveWork", Private)!.GetValue(parking), Is.Null);

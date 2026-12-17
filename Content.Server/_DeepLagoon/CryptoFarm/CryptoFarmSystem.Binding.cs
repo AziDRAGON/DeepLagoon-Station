@@ -4,6 +4,7 @@ using Content.Server.Database;
 using Content.Server._NF.Bank;
 using Content.Server.Popups;
 using Content.Server.Preferences.Managers;
+using Content.Shared._Goobstation.ItemMiner;
 using Content.Shared.Access.Components;
 using Content.Shared.Examine;
 using Content.Shared.Hands.EntitySystems;
@@ -42,9 +43,12 @@ public sealed partial class CryptoFarmSystem
             _interaction.InRangeUnobstructed(actor, farm) &&
             TryComp<MobStateComponent>(actor, out var state) && state.CurrentState == MobState.Alive;
 
+    private bool HasUnsettledMining(EntityUid uid, CryptoFarmComponent farm)
+        => farm.HasPendingMining || farm.IsBound && TryComp<ItemMinerComponent>(uid, out var miner) && miner.PendingPayouts > 0;
+
     private void OnBindWallet(EntityUid uid, CryptoFarmComponent farm, InteractUsingEvent args)
     {
-        if (args.Handled || !CanSwipe(uid, args.User, args.Used)) return;
+        if (args.Handled || TryRefuel(uid, farm, args) || !CanSwipe(uid, args.User, args.Used)) return;
         args.Handled = true;
         if (!EntityManager.System<ExchangeSystem>().Enabled)
         { Popup("disabled", uid, args.User); return; }
@@ -54,7 +58,7 @@ public sealed partial class CryptoFarmSystem
         // The swipe confirms the acting character's wallet. Card text is never an account identifier.
         if (farm.WalletUser != Guid.Empty && farm.WalletUser != actor.PlayerSession.UserId.UserId)
         { Popup("another-owner", uid, args.User); return; }
-        if (farm.HasPendingMining || !_binding.Add(uid))
+        if (HasUnsettledMining(uid, farm) || !_binding.Add(uid))
         { Popup("busy", uid, args.User); return; }
         _ = BindWallet(uid, farm, args.User, args.Used, actor.PlayerSession, slot, profile.Name);
     }
@@ -68,7 +72,7 @@ public sealed partial class CryptoFarmSystem
             if (!CanSwipe(uid, actor, card) || !TryComp<CryptoFarmComponent>(uid, out var current) ||
                 !ReferenceEquals(current, farm) || session.AttachedEntity != actor ||
                 !_bindingBank.TryGetCharacter(session, out _, out var selected, out var currentSlot) || currentSlot != slot || selected.Name != character ||
-                farm.HasPendingMining || farm.WalletUser != Guid.Empty && farm.WalletUser != session.UserId.UserId)
+                HasUnsettledMining(uid, farm) || farm.WalletUser != Guid.Empty && farm.WalletUser != session.UserId.UserId)
                 return;
             farm.WalletUser = session.UserId.UserId;
             farm.WalletProfileId = wallet.ProfileId;
@@ -91,6 +95,9 @@ public sealed partial class CryptoFarmSystem
             ? Loc.GetString("dl-crypto-farm-wallet", ("character", farm.WalletCharacter))
             : Loc.GetString(farm.WalletUser == Guid.Empty ? "dl-crypto-farm-unbound" : "dl-crypto-farm-missing-character"));
         if (farm.HasPendingMining) args.PushText(Loc.GetString("dl-crypto-farm-pending"));
+        ExamineCoolant(farm, args);
+        if (farm.Broken)
+            args.PushText(Loc.GetString("dl-crypto-farm-broken"));
     }
 
     private void Popup(string key, EntityUid uid, EntityUid actor)

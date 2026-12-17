@@ -150,7 +150,7 @@ public sealed partial class ParkingStore : IDisposable
         var result = new HashSet<Guid>();
         command.CommandText = """
             SELECT a.asset FROM free_parking_assets a JOIN free_parking p ON p.identity=a.identity AND p.revision=a.revision
-            WHERE p.phase IN ('stored','claiming','changing','pending_sale')
+            WHERE p.phase IN ('stored','claiming','changing','pending_sale','pending_settlement','pending_transfer')
             """;
         using (var reader = command.ExecuteReader())
             while (reader.Read()) result.Add(Guid.Parse(reader.GetString(0)));

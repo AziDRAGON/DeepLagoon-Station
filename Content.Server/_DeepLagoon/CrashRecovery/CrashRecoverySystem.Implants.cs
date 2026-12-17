@@ -1,4 +1,5 @@
 using Content.Shared.Actions;
+using Content.Shared.Implants;
 using Content.Shared.Implants.Components;
 
 namespace Content.Server._DeepLagoon.CrashRecovery;
@@ -14,10 +15,19 @@ public sealed partial class CrashRecoverySystem
         return null;
     }
 
+    private void OnRecoveredImplanted(Entity<RecoveryImplantStateComponent> ent, ref ImplantImplantedEvent args)
+    {
+        if (!ent.Comp.Valid) return;
+        RestoreImplantState(ent.Owner);
+        ent.Comp.Valid = false;
+    }
+
     private void SaveImplantState(EntityUid uid)
     {
         if (!TryComp<SubdermalImplantComponent>(uid, out var implant)) return;
         var saved = EnsureComp<RecoveryImplantStateComponent>(uid);
+        // Packed implants keep their last installed action state until actually injected.
+        if (implant.ImplantedEntity == null) return;
         saved.Valid = false;
         if (implant.Action is not { } actionId || ImplantAction(actionId) is not { } action) return;
         saved.Valid = true;

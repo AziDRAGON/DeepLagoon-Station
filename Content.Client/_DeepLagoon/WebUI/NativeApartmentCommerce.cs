@@ -101,7 +101,7 @@ public sealed partial class NativeApartmentEditor
 
     private bool CanAddFurniture()
     {
-        if (_nativePurchase != null || _draft.Count >= Content.Shared._DeepLagoon.Apartments.ApartmentLayout.SafetyLimit) return false;
+        if (_nativePurchase != null || _draft.Count >= _state.Int("maxFurniture")) return false;
         var definitions = _state.Array("catalog").ToDictionary(item => item.String("id"));
         if (!definitions.TryGetValue(_furniture, out var model)) return false;
         var product = model.String("product", _furniture);

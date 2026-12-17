@@ -11,11 +11,38 @@ public sealed partial class AHelpUIController
 {
     private readonly HashSet<long> _seenTicketNotices = new();
     private AhelpWindow? _ticketWindow;
+    private AhelpSectionWindow? _sections;
+    private Guid _overview;
+
+    private void OpenSections()
+    {
+        if (_bwoinkSystem == null || _sections != null) return;
+        var sections = new AhelpSectionWindow(mentor => OpenTicketWindow(mentor: mentor));
+        _sections = sections;
+        sections.OnClose += () =>
+        {
+            _sections = null;
+            SetAHelpPressed(false);
+            sections.Dispose();
+        };
+        sections.OpenCentered();
+        SetAHelpPressed(true);
+        RefreshSections();
+    }
+
+    private void RefreshSections()
+    {
+        if (_sections == null) return;
+        _overview = Guid.NewGuid();
+        _bwoinkSystem?.SendTicket(new AhelpRequest(AhelpAction.Overview, Guid.Empty, operation: _overview));
+    }
     private string _ticketRound = "";
     private bool TicketMode => _config.GetCVar(CCVars.AhelpTickets);
 
     private void OnTicketRoundSnapshot(AhelpSnapshot snapshot)
     {
+        if (_sections != null && snapshot.Operation == _overview)
+            _sections.SetCounts(snapshot.AdminUnread, snapshot.MentorUnread);
         if (snapshot.Round.Length == 0 || snapshot.Round == _ticketRound) return;
         if (_ticketRound.Length > 0 || snapshot.Operation == Guid.Empty && snapshot.Error.Length == 0 && snapshot.Tickets.Length == 0)
         {
@@ -25,16 +52,18 @@ public sealed partial class AHelpUIController
         _ticketRound = snapshot.Round;
     }
 
-    private void OpenTicketWindow(NetUserId? player = null)
+    private void OpenTicketWindow(NetUserId? player = null, bool mentor = false)
     {
         if (_bwoinkSystem == null || _playerManager.LocalUser is not { } user)
             return;
+        _sections?.Close();
+        if (_ticketWindow != null && _ticketWindow.Mentor != mentor) _ticketWindow.Dispose();
         if (_ticketWindow != null)
         {
             if (player.HasValue) _ticketWindow.FocusPlayer(player.Value.UserId);
             return;
         }
-        _ticketWindow = new AhelpWindow(_bwoinkSystem, user.UserId, _adminManager.HasFlag(AdminFlags.Adminhelp));
+        _ticketWindow = new AhelpWindow(_bwoinkSystem, user.UserId, !mentor && _adminManager.HasFlag(AdminFlags.Adminhelp), mentor);
         _ticketWindow.TicketClosed += () =>
         {
             _ticketWindow = null;
@@ -61,7 +90,8 @@ public sealed partial class AHelpUIController
             _audio.PlayGlobal(_aHelpSound, Filter.Local(), false);
             _clyde.RequestWindowAttention();
         }
-        if (_ticketWindow == null && !notice.Remind)
+        RefreshSections();
+        if (notice.Ticket != Guid.Empty && (_ticketWindow == null || _ticketWindow.Mentor != notice.Mentor) && !notice.Remind)
             UnreadAHelpReceived();
     }
 }

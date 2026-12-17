@@ -239,21 +239,22 @@ public sealed partial class MaterialStorageSystem : SharedMaterialStorageSystem
     /// </summary>
     public List<EntityUid> SpawnMultipleFromMaterial(int amount, MaterialPrototype materialProto, EntityCoordinates coordinates, out int overflowMaterial)
     {
-        overflowMaterial = 0;
-
-        if (amount <= 0 || materialProto.StackEntity == null)
+        var count = GetMaterialUnits(amount, materialProto, out overflowMaterial);
+        if (count == 0 || materialProto.StackEntity is not { } prototype)
             return new List<EntityUid>();
 
-        if (!TryGetMaterialPerSheet(materialProto, out var materialPerStack))
-            return new List<EntityUid>();
+        return _stackSystem.SpawnMultiple(prototype, count, coordinates);
+    }
 
-        var amountToSpawn = amount / materialPerStack;
-        overflowMaterial = amount - amountToSpawn * materialPerStack;
+    // Keep the existing zero overflow for materials without a physical output.
+    internal int GetMaterialUnits(int amount, MaterialPrototype material, out int overflow)
+    {
+        overflow = 0;
+        if (amount <= 0 || !TryGetMaterialPerSheet(material, out var perUnit))
+            return 0;
 
-        if (amountToSpawn == 0)
-            return new List<EntityUid>();
-
-        return _stackSystem.SpawnMultiple(materialProto.StackEntity, amountToSpawn, coordinates);
+        overflow = amount % perUnit;
+        return amount / perUnit;
     }
 
     private bool TryGetMaterialPerSheet(MaterialPrototype material, out int volume)

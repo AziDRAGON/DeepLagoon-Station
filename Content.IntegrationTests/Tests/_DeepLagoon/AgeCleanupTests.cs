@@ -31,7 +31,9 @@ public sealed class AgeCleanupTests
             var cleanup = entities.System<AgeCleanupSystem>();
             var transforms = entities.System<SharedTransformSystem>();
             var space = new EntityCoordinates(entities.GetComponent<TransformComponent>(map.Grid).MapUid!.Value, new Vector2(100, 100));
-            var item = entities.SpawnEntity("SheetSteel1", space);
+            // The short debris timer is for detached equipment, not portable items.
+            var item = entities.SpawnEntity(null, space);
+            entities.EnsureComponent<Robust.Shared.Physics.Components.PhysicsComponent>(item);
             Assert.That(cleanup.IsDue(item), Is.False);
             var age = entities.GetComponent<AgeCleanupComponent>(item);
             Assert.That(age.Due - age.Since, Is.EqualTo(TimeSpan.FromMinutes(15)));
@@ -73,7 +75,8 @@ public sealed class AgeCleanupTests
             var cleanup = entities.System<AgeCleanupSystem>();
             var legacy = entities.System<SpaceCleanupSystem>();
             var mapUid = entities.GetComponent<TransformComponent>(map.Grid).MapUid!.Value;
-            var item = entities.SpawnEntity("SheetSteel1", new EntityCoordinates(mapUid, new Vector2(100000, 100000)));
+            var item = entities.SpawnEntity(null, new EntityCoordinates(mapUid, new Vector2(100000, 100000)));
+            entities.EnsureComponent<Robust.Shared.Physics.Components.PhysicsComponent>(item);
             entities.EnsureComponent<ShipOwnershipComponent>(map.Grid);
             entities.EnsureComponent<TetheredComponent>(item).Tetherer = map.Grid;
             Assert.That(cleanup.IsSpaceDebris(item), Is.True, "Temporary recovery does not change debris classification.");

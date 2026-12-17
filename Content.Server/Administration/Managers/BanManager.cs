@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Content.Server.Chat.Managers;
 using Content.Server.Database;
 using Content.Server.GameTicking;
+using Content.Shared.Administration;
 using Content.Shared.CCVar;
 using Content.Shared.Database;
 using Content.Shared.Players;
@@ -71,15 +72,16 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
         var netChannel = player.Channel;
         ImmutableArray<byte>? hwId = netChannel.UserData.HWId.Length == 0 ? null : netChannel.UserData.HWId;
         var modernHwids = netChannel.UserData.ModernHWIds;
-        var roleBans = await _db.GetServerRoleBansAsync(netChannel.RemoteEndPoint.Address, player.UserId, hwId, modernHwids, false);
-
-        var userRoleBans = new List<ServerRoleBanDef>();
-        foreach (var ban in roleBans)
+        // A chat ban can be issued or lifted while the account is connecting.
+        List<ServerRoleBanDef> userRoleBans;
+        int revision;
+        do
         {
-            userRoleBans.Add(ban);
-        }
+            revision = _chatBanRevision;
+            userRoleBans = await _db.GetServerRoleBansAsync(netChannel.RemoteEndPoint.Address, player.UserId, hwId, modernHwids, false);
+            cancel.ThrowIfCancellationRequested();
+        } while (revision != _chatBanRevision);
 
-        cancel.ThrowIfCancellationRequested();
         _cachedBanExemptions[player] = flags;
         _cachedRoleBans[player] = userRoleBans;
 
@@ -89,20 +91,22 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
     private void ClearPlayerData(ICommonSession player)
     {
         _cachedBanExemptions.Remove(player);
+        _cachedRoleBans.Remove(player);
     }
 
-    private async Task<bool> AddRoleBan(ServerRoleBanDef banDef)
+    private async Task<ServerRoleBanDef> AddRoleBan(ServerRoleBanDef banDef)
     {
         banDef = await _db.AddServerRoleBanAsync(banDef);
 
         if (banDef.UserId != null
             && _playerManager.TryGetSessionById(banDef.UserId, out var player)
-            && _cachedRoleBans.TryGetValue(player, out var cachedBans))
+            && _cachedRoleBans.TryGetValue(player, out var cachedBans)
+            && !cachedBans.Any(b => b.Id == banDef.Id))
         {
             cachedBans.Add(banDef);
         }
 
-        return true;
+        return banDef;
     }
 
     public HashSet<string>? GetRoleBans(NetUserId playerUserId)
@@ -250,10 +254,20 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
 
         if (role != Content.Shared._DeepLagoon.Tattoos.TattooAccess.BanRole)
             role = string.Concat(JobPrefix, role);
+
+        var ban = await StoreRoleBanAsync(target, banningAdmin, addressRange, hwid, role, minutes, severity, reason, timeOfBan);
+        var length = ban.ExpirationTime == null ? Loc.GetString("cmd-roleban-inf") : Loc.GetString("cmd-roleban-until", ("expires", ban.ExpirationTime));
+        _chat.SendAdminAlert(Loc.GetString("cmd-roleban-success", ("target", targetUsername ?? "null"), ("role", role), ("reason", reason), ("length", length)));
+    }
+
+    private async Task<ServerRoleBanDef> StoreRoleBanAsync(NetUserId? target, NetUserId? banningAdmin,
+        (IPAddress, int)? addressRange, ImmutableTypedHwid? hwid, string role, uint? minutes,
+        NoteSeverity severity, string reason, DateTimeOffset timeOfBan)
+    {
         DateTimeOffset? expires = null;
         if (minutes > 0)
         {
-            expires = DateTimeOffset.Now + TimeSpan.FromMinutes(minutes.Value);
+            expires = timeOfBan + TimeSpan.FromMinutes(minutes.Value);
         }
 
         _systems.TryGetEntitySystem(out GameTicker? ticker);
@@ -275,19 +289,12 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
             null,
             role);
 
-        if (!await AddRoleBan(banDef))
-        {
-            _chat.SendAdminAlert(Loc.GetString("cmd-roleban-existing", ("target", targetUsername ?? "null"), ("role", role)));
-            return;
-        }
-
-        var length = expires == null ? Loc.GetString("cmd-roleban-inf") : Loc.GetString("cmd-roleban-until", ("expires", expires));
-        _chat.SendAdminAlert(Loc.GetString("cmd-roleban-success", ("target", targetUsername ?? "null"), ("role", role), ("reason", reason), ("length", length)));
-
+        var stored = await AddRoleBan(banDef);
         if (target != null && _playerManager.TryGetSessionById(target.Value, out var session))
         {
             SendRoleBans(session);
         }
+        return stored;
     }
 
     public async Task<string> PardonRoleBan(int banId, NetUserId? unbanningAdmin, DateTimeOffset unbanTime)
@@ -298,6 +305,9 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
         {
             return $"No ban found with id {banId}";
         }
+
+        if (ChatBanRoles.Channel(ban.Role) != null)
+            return await PardonChatBanAsync(banId, unbanningAdmin);
 
         if (ban.Unban != null)
         {
@@ -312,7 +322,13 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
             return response.ToString();
         }
 
-        await _db.AddServerRoleUnbanAsync(new ServerRoleUnbanDef(banId, unbanningAdmin, DateTimeOffset.Now));
+        await StoreRoleUnbanAsync(ban, unbanningAdmin, unbanTime);
+        return $"Pardoned ban with id {banId}";
+    }
+
+    private async Task StoreRoleUnbanAsync(ServerRoleBanDef ban, NetUserId? unbanningAdmin, DateTimeOffset unbanTime)
+    {
+        await _db.AddServerRoleUnbanAsync(new ServerRoleUnbanDef(ban.Id!.Value, unbanningAdmin, unbanTime));
 
         if (ban.UserId is { } player
             && _playerManager.TryGetSessionById(player, out var session)
@@ -321,8 +337,6 @@ public sealed partial class BanManager : IBanManager, IPostInjectInit
             roleBans.RemoveAll(roleBan => roleBan.Id == ban.Id);
             SendRoleBans(session);
         }
-
-        return $"Pardoned ban with id {banId}";
     }
 
     public HashSet<ProtoId<JobPrototype>>? GetJobBans(NetUserId playerUserId)

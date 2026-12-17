@@ -8,7 +8,7 @@ namespace Content.Server._DeepLagoon.Shipyard;
 [RegisterComponent]
 public sealed partial class UndergroundRequisitionsComponent : Component { }
 
-/// <summary>Authored post-map-init vendors contain a snapshot predating the ship vouchers.</summary>
+/// <summary>Fills in missing listings on Underground vendors saved after map initialization.</summary>
 public sealed partial class UndergroundRequisitionsSystem : EntitySystem
 {
     [Dependency] private StoreSystem _store = default!;
@@ -26,6 +26,7 @@ public sealed partial class UndergroundRequisitionsSystem : EntitySystem
         {
             "UplinkUndergroundShipVoucher", "UplinkUndergroundShipVoucherHydra",
             "UplinkUndergroundShipVoucherInfiltrator", "UplinkUndergroundShipVoucherKleshorHunter",
+            "UplinkUndergroundPinpointerDetector",
         })
             if (!comp.FullListingsCatalog.Any(item => item.ID == listing)) _store.TryAddListing(comp, listing);
     }

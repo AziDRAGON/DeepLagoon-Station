@@ -342,66 +342,61 @@ public sealed partial class PlantSystem : EntitySystem
     /// Gets the warnings markup of the plant.
     /// </summary>
     [PublicAPI]
-    public string GetPlantWarningsMarkup(Entity<PlantHolderComponent?> ent)
+    public string GetPlantWarningsMarkup(Entity<PlantHolderComponent?> ent) =>
+        string.Join("\n", GetPlantWarnings(ent).Select(warning => warning.Localize()));
+
+    public IEnumerable<AnalyzerWarning> GetPlantWarnings(Entity<PlantHolderComponent?> ent)
     {
         if (!Resolve(ent.Owner, ref ent.Comp, false))
-            return string.Empty;
+            yield break;
 
-        var markup = new List<string>();
         if (ent.Comp.ImproperHeat)
-            markup.Add(Loc.GetString("plant-component-improper-heat-warning"));
+            yield return new("plant-component-improper-heat-warning");
 
         if (ent.Comp.ImproperPressure)
-            markup.Add(Loc.GetString("plant-component-improper-pressure-warning"));
+            yield return new("plant-component-improper-pressure-warning");
 
         if (ent.Comp.MissingGas)
-            markup.Add(Loc.GetString("plant-component-missing-gas-warning"));
+            yield return new("plant-component-missing-gas-warning");
 
-        if (TryGetTray(ent.Owner, out var tray))
-        {
-            if (_toxinsQuery.TryComp(ent.Owner, out var toxins)
-                && tray.Comp.ToxinLevel > toxins.ToxinsTolerance)
-            {
-                markup.Add(Loc.GetString("plant-component-toxins-high-warning"));
-            }
+        if (!TryGetTray(ent.Owner, out var tray))
+            yield break;
 
-            if (_weedPestQuery.TryComp(ent.Owner, out var weedPest))
-            {
-                if (tray.Comp.WeedLevel > weedPest.WeedTolerance)
-                    markup.Add(Loc.GetString("plant-component-weeds-high-warning"));
+        if (_toxinsQuery.TryComp(ent.Owner, out var toxins) && tray.Comp.ToxinLevel > toxins.ToxinsTolerance)
+            yield return new("plant-component-toxins-high-warning");
 
-                if (tray.Comp.PestLevel > weedPest.PestTolerance)
-                    markup.Add(Loc.GetString("plant-component-pests-high-warning"));
-            }
-        }
+        if (!_weedPestQuery.TryComp(ent.Owner, out var weedPest))
+            yield break;
 
-        return string.Join("\n", markup);
+        if (tray.Comp.WeedLevel > weedPest.WeedTolerance)
+            yield return new("plant-component-weeds-high-warning");
+
+        if (tray.Comp.PestLevel > weedPest.PestTolerance)
+            yield return new("plant-component-pests-high-warning");
     }
 
     /// <summary>
     /// Gets the non-mutation markup shown when examining a growing plant.
     /// </summary>
     [PublicAPI]
-    public string GetPlantExamineMarkup(Entity<PlantComponent?> ent)
+    public string GetPlantExamineMarkup(Entity<PlantComponent?> ent) =>
+        string.Join("\n", GetPlantHealthWarnings(ent).Select(warning => warning.Localize()));
+
+    public IEnumerable<AnalyzerWarning> GetPlantHealthWarnings(Entity<PlantComponent?> ent)
     {
         if (!Resolve(ent, ref ent.Comp, false) || !_holderQuery.TryComp(ent.Owner, out var holder))
-            return string.Empty;
+            yield break;
 
-        var markup = new List<string>();
         if (_plantHolder.IsDead(ent.Owner))
-            markup.Add(Loc.GetString("plant-component-dead-plant-matter-message"));
+            yield return new("plant-component-dead-plant-matter-message");
 
         if (_plantHolder.GetHealthThreshold(ent.Owner))
         {
-            markup.Add(Loc.GetString(
-                "plant-component-something-already-growing-low-health-message",
-                ("healthState",
-                    Loc.GetString(holder.Age > ent.Comp.Lifespan
-                        ? "plant-component-plant-old-adjective"
-                        : "plant-component-plant-unhealthy-adjective"))));
+            yield return new("plant-component-something-already-growing-low-health-message",
+                holder.Age > ent.Comp.Lifespan
+                    ? "plant-component-plant-old-adjective"
+                    : "plant-component-plant-unhealthy-adjective");
         }
-
-        return string.Join("\n", markup);
     }
 
     /// <summary>

@@ -150,8 +150,9 @@ public partial class SharedHardpointSystem : EntitySystem
     /// </summary>
     /// <param name="uid"></param>
     /// <param name="component"></param>
+    /// <param name="requiredMount">If supplied, only try this mount.</param>
     /// <returns></returns>
-    public bool TryAnchorToHardpoint(EntityUid uid, HardpointAnchorableOnlyComponent component)
+    public bool TryAnchorToHardpoint(EntityUid uid, HardpointAnchorableOnlyComponent component, EntityUid? requiredMount = null)
     {
         //_sawmill.Debug("TRY ANCHOR TO HARDPOINT RAN");
         var gridUid = Transform(uid).GridUid;
@@ -166,6 +167,8 @@ public partial class SharedHardpointSystem : EntitySystem
 
         foreach (var entity in _mapSystem.GetAnchoredEntities(new Entity<MapGridComponent>(gridUid.Value, gridComp), indice))
         {
+            if (requiredMount is { } mount && entity != mount)
+                continue;
             if (!TryComp<HardpointComponent>(entity, out var hardComp))
                 continue;
             if (hardComp.anchoring is not null)

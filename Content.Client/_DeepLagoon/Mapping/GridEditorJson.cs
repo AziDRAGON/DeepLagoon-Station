@@ -7,6 +7,15 @@ namespace Content.Client._DeepLagoon.Mapping;
 
 public static class GridEditorJson
 {
+    public const string ClipboardHeader = "DeepLagoon GridEditor 1\n";
+
+    public static string ClipboardText(IEnumerable<GridEditorItem> items)
+    {
+        var builder = new StringBuilder(ClipboardHeader).Append('[');
+        AppendItems(builder, items);
+        return builder.Append(']').ToString();
+    }
+
     public static void AppendItems(StringBuilder builder, IEnumerable<GridEditorItem> items)
     {
         var separator = false;

@@ -18,5 +18,9 @@ public sealed partial class WorldChunkComponent : Component
     ///     The map this chunk belongs to.
     /// </summary>
     [DataField("map")] public EntityUid Map;
+
+    // Runtime only. Renew the grace period on every unload, even if a check
+    // for the previous visit is still queued.
+    internal TimeSpan LastUnload;
 }
 

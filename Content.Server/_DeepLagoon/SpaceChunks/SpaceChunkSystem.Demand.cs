@@ -23,10 +23,12 @@ public sealed partial class SpaceChunkSystem
     private readonly List<(EntityUid Map, Box2 Bounds)> _demand = new();
     private readonly HashSet<EntityUid> _eyes = new();
     private readonly Dictionary<EntityUid, float> _radarRanges = new();
-    private readonly HashSet<Guid> _requested = new();
-    private readonly Queue<Guid> _requestQueue = new();
-    private readonly HashSet<Guid> _urgentRequested = new();
-    private readonly Queue<Guid> _urgentRequestQueue = new();
+    // Exactly one node per requested region. While reading it is detached, so
+    // repeated radar/FTL requests cannot queue a second copy of the same load.
+    private readonly Dictionary<Guid, LinkedListNode<Guid>> _requested = new();
+    private readonly LinkedList<Guid> _requestQueue = new();
+    private readonly LinkedList<Guid> _urgentRequestQueue = new();
+    private bool _waitingForRetirement;
     private readonly Dictionary<EntityUid, (EntityUid Map, Box2 Bounds)> _held = new();
     private readonly HashSet<Guid> _candidates = new();
     private readonly List<EntityUid> _movingFrame = new();
@@ -82,7 +84,12 @@ public sealed partial class SpaceChunkSystem
         _demand.Add((map, Box2.Union(area, ahead)));
     }
 
-    private bool Demanded(EntityUid map, Box2 bounds) => _demand.Any(d => d.Map == map && d.Bounds.Intersects(bounds));
+    private bool Demanded(EntityUid map, Box2 bounds)
+    {
+        foreach (var demand in _demand)
+            if (demand.Map == map && demand.Bounds.Intersects(bounds)) return true;
+        return false;
+    }
     private static IEnumerable<Vector2i> Cells(Box2 box)
     {
         var min = Content.Server.Worldgen.WorldGen.WorldToChunkCoords(box.BottomLeft).Floored();
@@ -184,7 +191,7 @@ public sealed partial class SpaceChunkSystem
                 continue;
             if (region.Bounds.Intersects(area))
                 RequestRegion(id);
-            else if (!_requested.Contains(id))
+            else if (!_requested.ContainsKey(id))
                 complete = false;
         }
         return complete;
@@ -192,14 +199,26 @@ public sealed partial class SpaceChunkSystem
 
     private void RequestRegion(Guid id, bool urgent = false)
     {
-        if (_requested.Add(id)) _requestQueue.Enqueue(id);
-        if (urgent && _urgentRequested.Add(id)) _urgentRequestQueue.Enqueue(id);
+        if (!_requested.TryGetValue(id, out var node))
+        {
+            _requested.Add(id, (urgent ? _urgentRequestQueue : _requestQueue).AddLast(id));
+            return;
+        }
+        if (!urgent || node.List == _urgentRequestQueue) return;
+        if (node.List == null)
+        {
+            if (_load is { } load && load.Region.Id == id) load.Urgent = true;
+            return;
+        }
+        _requestQueue.Remove(node);
+        _urgentRequestQueue.AddLast(node);
     }
     private void RequestAll() { foreach (var id in _cold.Keys) RequestRegion(id); }
 
     /// <summary>Used by FTL before leaving hyperspace. A failed disk read never permits arrival into an absent hull.</summary>
     public bool PrepareArrival(EntityCoordinates coordinates, float radius = 256)
     {
+        if (_staging.Count > 0 && IsStagingMap(_transform.GetMap(coordinates))) return false;
         if (_cold.Count == 0 && _work == null && _load == null) return true;
         if (!Exists(coordinates.EntityId) || _transform.GetMap(coordinates) is not { } map || !World(map)) return true;
         return AreaReady(map, Box2.CenteredAround(_transform.ToMapCoordinates(coordinates).Position, new Vector2(radius * 2)));
@@ -212,12 +231,13 @@ public sealed partial class SpaceChunkSystem
     }
     private void ProtectTravel(float frameTime)
     {
+        if (_cold.Count == 0 && _work == null && _held.Count == 0) return;
         // The large predictive halo normally completes reads long before entry.
         // At the last boundary, wait instead of tunnelling through an unloaded hull.
         _movingFrame.Clear(); _movingFrame.AddRange(_moving);
         foreach (var uid in _movingFrame)
         {
-            if (TerminatingOrDeleted(uid) || !TryComp<PhysicsComponent>(uid, out var body) || body.LinearVelocity.LengthSquared() <= .0001f ||
+            if (_held.ContainsKey(uid) || TerminatingOrDeleted(uid) || !TryComp<PhysicsComponent>(uid, out var body) || body.LinearVelocity.LengthSquared() <= .0001f ||
                 !TryComp<TransformComponent>(uid, out var xform)) continue;
             if (xform.MapUid is not { } map || !World(map) || _retiring.Contains(uid)) continue;
             var area = Bounds(uid).Enlarged(32);
@@ -230,8 +250,11 @@ public sealed partial class SpaceChunkSystem
                     _popups.PopupEntity("Загружается область космоса…", uid, Filter.Pvs(uid), true);
             }
         }
-        foreach (var (uid, blocked) in _held.ToArray())
+        _movingFrame.Clear();
+        _movingFrame.AddRange(_held.Keys);
+        foreach (var uid in _movingFrame)
         {
+            if (!_held.TryGetValue(uid, out var blocked)) continue;
             if (TerminatingOrDeleted(uid)) { _held.Remove(uid); continue; }
             var xform = Transform(uid);
             if (xform.MapUid == blocked.Map && !AreaReady(blocked.Map, blocked.Bounds)) continue;

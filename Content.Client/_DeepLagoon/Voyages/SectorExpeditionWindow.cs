@@ -1,3 +1,4 @@
+using Content.Shared.Database;
 using Content.Client._DeepLagoon.Economy;
 using System.Globalization;
 using System.Linq;
@@ -110,6 +111,45 @@ public sealed partial class SectorExpeditionWindow : DefaultWindow
         RenderOrders(snapshot); RenderPlanets(snapshot); RenderCrew(snapshot);
         if (snapshot.Status.Length == 0) _status.Text = snapshot.InFlight ? "БСС-перелёт" : snapshot.OnPlanet ? $"Цели экспедиции: {snapshot.MissionDone}/{snapshot.MissionTotal}" : snapshot.Home ? "Родной сектор" : "Сектор: " + Model.System(snapshot.CurrentSector).Name;
     }
+    private void DepartureButtons(BoxContainer card, SectorExpeditionSnapshot state, Guid order, string notice)
+    {
+        var revisit = order == Guid.Empty;
+        var current = !revisit && state.ActiveOrder == order;
+        var pending = state.Selected.Length > 0 && state.Selected != _selected;
+        var blocked = state.ActiveOrder != Guid.Empty || !state.CanDepart || state.InFlight || pending;
+        var count = state.Pirates;
+        var sector = _selected;
+        void Launch(bool fight) => Request?.Invoke(new SectorExpeditionRequest
+        {
+            Console = Console, Sector = sector, Order = order, Fight = fight, Pirates = count,
+            Action = revisit ? SectorExpeditionAction.Depart : SectorExpeditionAction.AcceptResearch,
+        });
+        if (count == 0 || current || pending)
+        {
+            var choose = new Button
+            {
+                Text = current ? "Рейс выполняется" : revisit ? "Повторный рейс без заказа" : "Взять заказ и вылететь",
+                Name = revisit ? "SectorRevisitButton" : "SectorAcceptButton", HorizontalExpand = true,
+                Disabled = blocked, ToolTip = state.CanDepart ? null : notice,
+            };
+            choose.OnPressed += _ => Launch(false);
+            card.AddChild(choose);
+            return;
+        }
+        var affordable = state.Map.Bank >= SectorTravelRules.Toll;
+        card.AddChild(Text("Опасный маршрут · кораблей: " + count));
+        var pay = new Button { Text = "Пролететь за " + Money(SectorTravelRules.Toll), Name = "SectorPayToll",
+            HorizontalExpand = true, Disabled = blocked || !affordable, ToolTip = "Один платёж за весь путь туда. Возвращение бесплатно." };
+        pay.OnPressed += _ => Launch(false);
+        card.AddChild(pay);
+        if (!affordable) card.AddChild(Text("Недостаточно денег для пролёта"));
+        var fight = new Button { Text = "Сразиться с пиратами · бесплатно", Name = "SectorFightPirates",
+            HorizontalExpand = true, Disabled = blocked, ToolTip = "Посадка после полной победы. Безопасный пролёт для всех на 30 минут." };
+        fight.OnPressed += _ => Launch(true);
+        card.AddChild(fight);
+        card.AddChild(Text("За зачистку: " + Money(count * SectorTravelRules.PirateReward)));
+    }
+
     private void RenderOrders(SectorExpeditionSnapshot state)
     {
         var node = Model.System(_selected); _selectedTitle.Text = node.Name; _publish.Disabled = SectorResearchDefinition.Settled(_selected) || state.Progress.GetValueOrDefault(_selected) >= 100; _researchRequestFields.Visible = !_publish.Disabled;
@@ -123,24 +163,21 @@ public sealed partial class SectorExpeditionWindow : DefaultWindow
         var notice = reason.Length > 0 ? reason : warning;
         _departureReason.Visible = notice.Length > 0;
         _departureReason.SetMessage(notice);
-        var key = _selected + state.CanDepart + state.CanRevisit + state.DepartureBlockReason + state.InFlight + string.Join(";", orders.Select(o => o.Id + ":" + o.Remaining)) + _order + string.Join(";", state.Map.Products.Select(p => p.Id + ":" + p.Price));
+        var key = _selected + state.Selected + state.Pirates + (state.Map.Bank >= SectorTravelRules.Toll) + state.ActiveOrder + state.CanDepart + state.CanRevisit + state.DepartureBlockReason + state.InFlight + string.Join(";", orders.Select(o => o.Id + ":" + o.Remaining)) + _order + string.Join(";", state.Map.Products.Select(p => p.Id + ":" + p.Price));
         if (_orderKey == key) return; _orderKey = key; _orders.DisposeAllChildren();
         if (state.CanRevisit)
         {
             var card = Column(5);
             card.AddChild(Text("Сохранённые исследованные планеты."));
-            card.AddChild(Text("Повторные награды не выдаются."));
-            var revisit = new Button { Text = "Повторный рейс без заказа", Name = "SectorRevisitButton", HorizontalExpand = true };
-            revisit.OnPressed += _ => { _order = Guid.Empty; Send(SectorExpeditionAction.Depart); };
-            card.AddChild(revisit); _orders.AddChild(Card(card));
+            card.AddChild(Text("Повторное исследование не оплачивается."));
+            DepartureButtons(card, state, Guid.Empty, notice);
+            _orders.AddChild(Card(card));
         }
         foreach (var order in orders)
         {
             var card = Column(5); card.AddChild(Text(order.Buyer)); card.AddChild(Text("Пул: " + Money(order.Remaining)));
             card.AddChild(Text("Планеты: " + order.Completed + "/" + order.Planets));
-            var choose = new Button { Text = state.ActiveOrder == order.Id ? "Рейс выполняется" : "Взять заказ и вылететь", HorizontalExpand = true,
-                Disabled = state.ActiveOrder != Guid.Empty || !state.CanDepart || state.InFlight, ToolTip = state.CanDepart ? null : notice };
-            choose.OnPressed += _ => Send(SectorExpeditionAction.AcceptResearch, order: order.Id); card.AddChild(choose);
+            DepartureButtons(card, state, order.Id, notice);
             if (order.Mine) { var cancel = new Button { Text = "Отменить запрос", HorizontalExpand = true }; cancel.OnPressed += _ => Ask("Вернуть неиспользованный остаток: " + Money(order.Remaining), () => Send(SectorExpeditionAction.CancelResearch, order: order.Id)); card.AddChild(cancel); }
             _orders.AddChild(Card(card));
         }
@@ -218,7 +255,7 @@ public sealed partial class SectorExpeditionWindow : DefaultWindow
     }
     private void RenderCrew(SectorExpeditionSnapshot state)
     {
-        var key = string.Join(";", state.Crews.Select(c => c.Id + ":" + c.Price + ":" + c.Available + ":" + c.Level + ":" + c.Experience + ":" + c.Listed)) + string.Join(";", state.Hires.Select(h => h.Id + ":" + h.Status));
+        var key = string.Join(";", state.Crews.Select(c => c.Id + ":" + c.Price + ":" + c.Available + ":" + c.Level + ":" + c.Experience + ":" + c.Listed)) + string.Join(";", state.Hires.Select(h => h.Id + ":" + h.Status + ":" + h.Departed));
         if (key == _crewKey) return; _crewKey = key; _crewCards.DisposeAllChildren(); _hireCards.DisposeAllChildren();
         foreach (var crew in state.Crews)
         {
@@ -241,6 +278,14 @@ public sealed partial class SectorExpeditionWindow : DefaultWindow
             if (hire.Provider && hire.Status == 0) { Action("Принять", SectorExpeditionAction.AcceptHire); Action("Отклонить", SectorExpeditionAction.DeclineHire); }
             if (hire.Provider && hire.Status == 1) { Action("Услуга выполнена", SectorExpeditionAction.FinishHire); Action("Отказаться и вернуть оплату", SectorExpeditionAction.DeclineHire); }
             if (hire.Buyer && hire.Status == 0) Action("Отменить найм", SectorExpeditionAction.CancelHire);
+            if (hire.Buyer && hire.Status == 1 && !hire.Departed)
+            {
+                var dismiss = new Button { Text = "Уволить экипаж", Name = "SectorDismissHire", HorizontalExpand = true };
+                dismiss.OnPressed += _ => Ask("Уволить экипаж и вернуть " + Money(hire.Price) + "?",
+                    () => Send(SectorExpeditionAction.DismissHire, order: hire.Id));
+                card.AddChild(dismiss);
+            }
+            if (hire.Status == 1 && hire.Departed) card.AddChild(Text("Экипаж в рейсе"));
             if (hire.Buyer && hire.Status == 2) Action("Подтвердить выполнение и оплатить", SectorExpeditionAction.ConfirmHire);
             _hireCards.AddChild(Card(card));
         }

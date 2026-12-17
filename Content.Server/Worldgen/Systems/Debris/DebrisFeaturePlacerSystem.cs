@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Numerics;
+using Content.Server._DeepLagoon.Cleanup;
 using Content.Server.Worldgen.Components;
 using Content.Server.Worldgen.Components.Debris;
 using Content.Server.Worldgen.Systems.GC;
@@ -10,7 +11,6 @@ using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Random;
 using Robust.Shared.Utility;
-using Content.Server._NF.Worldgen.Components.Debris; // Frontier
 
 namespace Content.Server.Worldgen.Systems.Debris;
 
@@ -35,6 +35,7 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
     public override void Initialize()
     {
         _sawmill = _logManager.GetSawmill("world.debris.feature_placer");
+        InitializeAsteroidLimit();
         SubscribeLocalEvent<DebrisFeaturePlacerControllerComponent, WorldChunkLoadedEvent>(OnChunkLoaded);
         SubscribeLocalEvent<DebrisFeaturePlacerControllerComponent, WorldChunkUnloadedEvent>(OnChunkUnloaded);
         SubscribeLocalEvent<OwnedDebrisComponent, ComponentShutdown>(OnDebrisShutdown);
@@ -50,6 +51,7 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
     private void OnTryCancelGC(EntityUid uid, OwnedDebrisComponent component, ref TryCancelGC args)
     {
         args.Cancelled |= EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>().ProtectFromWorldgenGc(uid);
+        args.Cancelled |= EntityManager.System<AgeCleanupSystem>().IsKeptGrid(uid);
         args.Cancelled |= HasComp<LoadedChunkComponent>(component.OwningController);
     }
 
@@ -58,6 +60,12 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
     /// </summary>
     private void OnDebrisMove(EntityUid uid, OwnedDebrisComponent component, ref MoveEvent args)
     {
+        // Moving the saved original to its private retirement map must not
+        // release the worldgen slot occupied by the sleeping copy.
+        var chunks = EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>();
+        if (chunks.IsRetiring(uid) && chunks.IsStagingMap(args.Component.MapUid))
+            return;
+
         if (!HasComp<WorldChunkComponent>(component.OwningController))
             return; // Redundant logic, prolly needs it's own handler for your custom system.
 
@@ -71,11 +79,12 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
         {
             _sawmill.Error($"Somehow debris {uid} left it's expected map! Unparenting it to avoid issues.");
             RemCompDeferred<OwnedDebrisComponent>(uid);
-            placer.OwnedDebris.Remove(component.LastKey);
+            ReleaseSlot(placer, component.LastKey, uid);
+            component.OwningController = EntityUid.Invalid;
             return;
         }
 
-        placer.OwnedDebris.Remove(component.LastKey);
+        ReleaseSlot(placer, component.LastKey, uid);
         var newChunk = GetOrCreateChunk(GetChunkCoords(uid), xform.MapUid!.Value);
         if (newChunk is null || !TryComp<DebrisFeaturePlacerControllerComponent>(newChunk, out var newPlacer))
         {
@@ -84,8 +93,7 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
             return;
         }
 
-        newPlacer.OwnedDebris[_xformSys.GetWorldPosition(xform)] = uid; // Change our owner.
-        component.OwningController = newChunk.Value;
+        RegisterSlot(newChunk.Value, newPlacer, uid, component, _xformSys.GetWorldPosition(xform));
     }
 
     /// <summary>
@@ -94,6 +102,9 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
     private void OnDebrisShutdown(EntityUid uid, OwnedDebrisComponent component, ComponentShutdown args)
     {
         if (!TryComp<DebrisFeaturePlacerControllerComponent>(component.OwningController, out var placer))
+            return;
+
+        if (!placer.OwnedDebris.TryGetValue(component.LastKey, out var current) || current != uid)
             return;
 
         placer.OwnedDebris[component.LastKey] = null;
@@ -112,10 +123,14 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
         // gate: cleanup may permanently delete that debris while we are away.
         // On the next load, existing owners and DeferWorldgen prevent duplicates.
         component.DoSpawns = true;
-        if (EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>().RetainWorldgen(args.Chunk)) return;
+        CancelDeferredAsteroids(uid);
+        var chunks = EntityManager.System<Content.Server._DeepLagoon.SpaceChunks.SpaceChunkSystem>();
+        if (chunks.RetainWorldgen(args.Chunk)) return;
         foreach (var (_, debris) in component.OwnedDebris) // Mono Re-add
         {
-            if (debris is not null)
+            // A full GC queue or an entity with no GC component goes straight
+            // to QueueDel and never receives TryCancelGC.
+            if (debris is { } grid && !chunks.ProtectFromWorldgenGc(grid) && !EntityManager.System<AgeCleanupSystem>().IsKeptGrid(grid))
                 _gc.TryGCEntity(debris.Value); // gonb.
         }
     }
@@ -239,21 +254,10 @@ public sealed partial class DebrisFeaturePlacerSystem : BaseWorldSystem
                 }
             }
 
-            var spawned = Spawn(debrisFeatureEv.DebrisProto, coords);
-            foreach (var ent in ResolveSpawnedDebris(spawned))
-            {
-                // A table can emit several grids at the same position. Each
-                // result needs its own slot for cleanup and snapshot ownership.
-                var key = point;
-                while (component.OwnedDebris.ContainsKey(key)) key.X = MathF.BitIncrement(key.X);
-                component.OwnedDebris.Add(key, ent);
+            if (DeferAsteroid(uid, args.Chunk, chunkMap, point, debrisFeatureEv.DebrisProto))
+                continue;
 
-                var owned = EnsureComp<OwnedDebrisComponent>(ent);
-                owned.OwningController = uid;
-                owned.LastKey = key;
-
-                EnsureComp<SpaceDebrisComponent>(ent); // Frontier
-            }
+            SpawnDebris(uid, component, point, coords, debrisFeatureEv.DebrisProto);
         }
 
         if (failures > 0)

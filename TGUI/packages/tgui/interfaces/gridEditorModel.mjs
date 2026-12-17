@@ -219,9 +219,18 @@ export function makePatch(original, draft) {
   return changes;
 }
 
+export function templateOrigin(items) {
+  let x = Infinity, y = Infinity;
+  for (const item of items) {
+    x = Math.min(x, Math.floor(item.x));
+    y = Math.min(y, Math.floor(item.y));
+  }
+  return { x, y };
+}
+
 export function makeTemplate(items) {
   if (!items.length) return [];
-  const x = Math.min(...items.map((i) => Math.floor(i.x))), y = Math.min(...items.map((i) => Math.floor(i.y)));
+  const { x, y } = templateOrigin(items);
   return items.map((i) => ({ ...i, x: i.x - x, y: i.y - y }));
 }
 
@@ -263,7 +272,7 @@ function transformTile(item, operation) {
 export function projectTemplate(items, target, turns = 0) {
   let result = makeTemplate(items);
   for (let turn = 0; turn < ((turns % 4) + 4) % 4; turn++) {
-    const height = Math.max(...result.map((i) => Math.floor(i.y))) + 1;
+    const height = result.reduce((max, item) => Math.max(max, Math.floor(item.y) + 1), 0);
     result = result.map((i) => {
       const origin = i.kind === 'entity' ? 0 : .5;
       return { ...i, x: height - (i.y + origin) - origin, y: i.x,
@@ -272,6 +281,12 @@ export function projectTemplate(items, target, turns = 0) {
     });
   }
   return result.map((i) => ({ ...i, x: i.x + target.x, y: i.y + target.y }));
+}
+
+export function matchingItems(items, origin, radius, accept) {
+  const radiusSquared = radius * radius;
+  return items.filter(item => item.kind === origin.kind && item.prototype === origin.prototype && accept(item) &&
+    (item.x - origin.x) ** 2 + (item.y - origin.y) ** 2 <= radiusSquared);
 }
 
 export function insertTemplate(draft, items, target, turns, nextId, accept = () => true) {

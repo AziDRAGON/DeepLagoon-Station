@@ -1,3 +1,4 @@
+using Content.Shared.Database;
 using Content.Shared._DeepLagoon.Voyages;
 using System.Linq;
 using System.Numerics;
@@ -63,8 +64,29 @@ public sealed class VoyageMapControl : MapGridControl
         HorizontalExpand = VerticalExpand = true;
         _font = new VectorFont(IoCManager.Resolve<IResourceCache>().GetResource<FontResource>("/Fonts/NotoSans/NotoSans-Regular.ttf"), 12);
         _surface = PrototypeManager.Index<ShaderPrototype>("ShuttleRadarSurface").InstanceUnique();
-        foreach (var system in model.Systems)
+        SyncMarkers();
+        _playerLabel = new Label { Text = "ВЫ ЗДЕСЬ", FontColorOverride = PlayerColor, Align = Label.AlignMode.Center, MouseFilter = MouseFilterMode.Ignore };
+        _playerBadge = new PanelContainer { Name = "VoyagePlayerPosition", SetWidth = 156, SetHeight = 28, MouseFilter = MouseFilterMode.Ignore,
+            PanelOverride = new StyleBoxFlat { BackgroundColor = Color.FromHex("#173A2B") }, Children = { _playerLabel } };
+        AddChild(_playerBadge);
+        _planetLanding = new Button { Name = "PlanetLandingPopup", Text = "Посадка", Visible = false, SetWidth = 125, SetHeight = 30 };
+        _planetLanding.OnPressed += _ => LandingRequested?.Invoke(Selected);
+        AddChild(_planetLanding);
+    }
+    private void SyncMarkers()
+    {
+        if (_captions.Count == _model.Systems.Count && _model.Systems.All(n => _captions.ContainsKey(n.Id))) return;
+        var ids = _model.Systems.Select(n => n.Id).ToHashSet();
+        foreach (var id in _captions.Keys.Where(id => !ids.Contains(id)).ToArray())
         {
+            _captions[id].Dispose();
+            _portraits[id]?.Dispose();
+            _portraits.Remove(id); _captions.Remove(id); _badges.Remove(id);
+            _labels.Remove(id); _researchBadges.Remove(id); _demandKeys.Remove(id);
+        }
+        foreach (var system in _model.Systems)
+        {
+            if (_captions.ContainsKey(system.Id)) continue;
             _portraits[system.Id] = null;
             var caption = new BoxContainer { Orientation = BoxContainer.LayoutOrientation.Vertical,
                 SeparationOverride = 8, SetWidth = 230, MouseFilter = MouseFilterMode.Ignore };
@@ -82,14 +104,8 @@ public sealed class VoyageMapControl : MapGridControl
             _captions[system.Id] = caption; _labels[system.Id] = label; _badges[system.Id] = badges;
 
         }
-        _playerLabel = new Label { Text = "ВЫ ЗДЕСЬ", FontColorOverride = PlayerColor, Align = Label.AlignMode.Center, MouseFilter = MouseFilterMode.Ignore };
-        _playerBadge = new PanelContainer { Name = "VoyagePlayerPosition", SetWidth = 156, SetHeight = 28, MouseFilter = MouseFilterMode.Ignore,
-            PanelOverride = new StyleBoxFlat { BackgroundColor = Color.FromHex("#173A2B") }, Children = { _playerLabel } };
-        AddChild(_playerBadge);
-        _planetLanding = new Button { Name = "PlanetLandingPopup", Text = "Посадка", Visible = false, SetWidth = 125, SetHeight = 30 };
-        _planetLanding.OnPressed += _ => LandingRequested?.Invoke(Selected);
-        AddChild(_planetLanding);
     }
+
     public bool CenterOnPlayer()
     {
         var position = OverviewDots ? PlayerWorldPosition() : VesselPosition;
@@ -135,6 +151,7 @@ public sealed class VoyageMapControl : MapGridControl
     private void RefreshVisibility()
     {
         if (_visibilityRevision == _model.Revision && _visibilitySector == _model.PlayerSector) return;
+        SyncMarkers();
         _visibleSystems = VoyageVisibility.VisibleSystems(_model, _model.PlayerSector);
         _visibilityRevision = _model.Revision; _visibilitySector = _model.PlayerSector;
     }
@@ -164,6 +181,7 @@ public sealed class VoyageMapControl : MapGridControl
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
+        if (OverviewDots) RefreshVisibility();
         var selectedPlanet = !OverviewDots ? _model.Systems.FirstOrDefault(s => s.Id == Selected) : null;
         _planetLanding.Visible = selectedPlanet != null;
         _planetLanding.Disabled = !LandingEnabled;
@@ -257,7 +275,9 @@ public sealed class VoyageMapControl : MapGridControl
             var selected = Enumerable.Range(1, Math.Max(0, Planned.Length - 1)).Any(i =>
                 Planned[i - 1] == lane.From && Planned[i] == lane.To || Planned[i - 1] == lane.To && Planned[i] == lane.From);
             var piracy = _model.Piracy.GetValueOrDefault(VoyageGalaxy.LaneKey(lane.From, lane.To));
-            var colour = selected ? Cyan : !lane.Charted ? Muted.WithAlpha(.45f) : piracy > .6 ? Color.FromHex("#E16E68") : piracy > .2 || lane.Dangerous ? Color.FromHex("#D18B61") : piracy <= .03 ? Color.FromHex("#4C9A72") : Color.FromHex("#34636F");
+            var danger = SectorTravelRules.Dangerous(piracy, lane.Dangerous);
+            var colour = danger ? Color.FromHex(piracy > .6 ? "#E16E68" : "#D18B61") :
+                selected ? Cyan : !lane.Charted ? Muted.WithAlpha(.45f) : piracy <= .03 ? Color.FromHex("#4C9A72") : Color.FromHex("#34636F");
             if (lane.Charted && piracy > .25)
             {
                 var mid = (start + end) / 2;

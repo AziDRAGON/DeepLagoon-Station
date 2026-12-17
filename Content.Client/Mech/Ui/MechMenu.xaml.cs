@@ -26,6 +26,8 @@ public sealed partial class MechMenu : FancyWindow
     public event Action<EntityUid>? OnRemoveButtonPressed;
     public event Action<EntityUid>? OnSelectButtonPressed;
     public event Action<EntityUid>? OnEquipmentRemoved;
+    private bool _requestedShieldState;
+    public event Action<bool>? OnShieldSet;
 
     public MechMenu()
     {
@@ -33,6 +35,8 @@ public sealed partial class MechMenu : FancyWindow
         IoCManager.InjectDependencies(this);
         HullBar.ForegroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#336456"));
         ChargeBar.ForegroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#385C7B"));
+        ShieldBar.ForegroundStyleBoxOverride = new StyleBoxFlat(Color.FromHex("#435A93"));
+        ShieldToggle.OnPressed += _ => OnShieldSet?.Invoke(_requestedShieldState);
 
         CollapseButton.OnPressed += _ =>
         {
@@ -40,7 +44,7 @@ public sealed partial class MechMenu : FancyWindow
             {
                 _expandedSize = Size;
                 EquipmentList.Visible = false;
-                SetSize = new Vector2(Size.X, 110);
+                SetSize = new Vector2(Size.X, CollapsedHeight);
                 CollapseButton.Text = Loc.GetString("mech-equipment-expand");
             }
             else
@@ -58,6 +62,46 @@ public sealed partial class MechMenu : FancyWindow
         _createFragment = createFragment;
     }
 
+    private int CollapsedHeight => (ShieldRow.Visible ? 175 : Capacitor.Visible ? 140 : 110) +
+                                   (ShieldEfficiency.Visible ? 22 : 0);
+
+    private void UpdateUpgrades()
+    {
+        var oldHeight = CollapsedHeight;
+        Capacitor.Visible = _ent.TryGetComponent<MechUpgradesComponent>(_mech, out var upgrades);
+        ShieldEfficiency.Visible = upgrades is { Tier: > 0 };
+        ShieldRow.Visible = upgrades != null && upgrades.State != MechShieldState.Missing;
+        if (!EquipmentList.Visible && oldHeight != CollapsedHeight)
+            SetSize = new Vector2(Size.X, CollapsedHeight);
+        if (upgrades == null)
+            return;
+
+        Capacitor.Text = upgrades.Tier == 0
+            ? Loc.GetString("mech-upgrade-empty")
+            : Loc.GetString("mech-upgrade-efficiency", ("tier", upgrades.Tier),
+                ("weapon", (int)MathF.Round(100 * (1 - upgrades.WeaponFactor))),
+                ("upkeep", (int)MathF.Round(100 * (1 - upgrades.ShieldUpkeepFactor))));
+        if (ShieldEfficiency.Visible)
+            ShieldEfficiency.Text = Loc.GetString("mech-upgrade-shield-efficiency",
+                ("shield", (int)MathF.Round(100 * (1 - upgrades.ShieldFactor))));
+        if (!ShieldRow.Visible)
+            return;
+
+        _requestedShieldState = !upgrades.Enabled;
+        ShieldToggle.Text = Loc.GetString(upgrades.Enabled ? "mech-shield-disable" : "mech-shield-enable");
+        ShieldBar.Value = upgrades.Shield / (float)Math.Max(1, upgrades.Maximum);
+        ShieldInfo.Text = Loc.GetString("mech-shield-display", ("hp", upgrades.Shield), ("max", upgrades.Maximum),
+            ("status", Loc.GetString(upgrades.State switch
+            {
+                _ when upgrades.RegenerationPaused => "mech-shield-regen-paused",
+                MechShieldState.Active => "mech-shield-active",
+                MechShieldState.Broken => "mech-shield-broken",
+                MechShieldState.Recovering => "mech-shield-recovering",
+                MechShieldState.NoPower => "mech-shield-no-power",
+                _ => "mech-shield-off",
+            })));
+    }
+
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
@@ -67,6 +111,7 @@ public sealed partial class MechMenu : FancyWindow
             return;
 
         _refresh = 0.5f;
+        UpdateUpgrades();
         var disabled = mech.IsPowerDisabled(_timing.CurTime);
         HullBar.Value = mech.MaxIntegrity > 0 ? mech.Integrity.Float() / mech.MaxIntegrity.Float() : 0;
         ChargeBar.Value = mech.MaxEnergy > 0 ? mech.Energy.Float() / mech.MaxEnergy.Float() : 0;

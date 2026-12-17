@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Content.Shared.Database;
 namespace Content.Server.Database;
 
 public sealed record VoyageMarketOffer(string Id, string Type, int Level, int Cost);
@@ -33,6 +34,23 @@ public sealed class VoyageWorld
     public HashSet<string> Known { get; set; } = new();
     public Dictionary<string, VoyagePressure> Routes { get; set; } = new();
     public Dictionary<string, SectorResearchProgress> Research { get; set; } = new();
+    public Dictionary<int, long> Frontier { get; set; } = new();
+    public bool ContainsSector(string id) => !SectorTravelRules.Deep(id) || Frontier.Any(p =>
+        id == SectorTravelRules.Node(p.Key, p.Value) || p.Value > 1 && id == SectorTravelRules.Node(p.Key, p.Value - 1));
+
+    public double EncounterRisk(string[] route, string[] marked, long now)
+    {
+        var heat = 0d;
+        var danger = false;
+        for (var i = 1; i < route.Length; i++)
+        {
+            var key = Key(route[i - 1], route[i]);
+            var activity = Routes.TryGetValue(key, out var pressure) ? pressure.Value(now) : .5;
+            danger |= SectorTravelRules.Dangerous(activity, marked.Contains(key));
+            heat = Math.Max(heat, activity);
+        }
+        return danger ? heat : 0;
+    }
     public List<VoyageMarketOffer> Offers { get; set; } = new();
     public static int BaseCost(string type) => type switch { "cargo" => 6000, "survey" => 9000, "express" => 15000, "mercenary" => 25000, _ => throw new InvalidOperationException("Неизвестный экипаж") };
     public static int HirePrice(string type, int level) => (int)Math.Ceiling(BaseCost(type) * (1 + .30 * (level - 1) + .12 * (level - 1) * (level - 1)));
@@ -71,10 +89,12 @@ public sealed class VoyageWorld
         if (NextRaid == 0) NextRaid = now + 480000;
         if (now < NextRaid || Routes.Count == 0) return;
         // Bounded catch-up: a restart never rolls a week's worth of attacks in one tick.
-        var candidates = Routes.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var candidates = Routes.Where(p => p.Value.QuietUntil <= now).Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        NextRaid = now + 480000;
+        if (candidates.Length == 0) return;
         var selected = Routes[candidates[RandomNumberGenerator.GetInt32(candidates.Length)]];
         selected.Last = Math.Clamp(selected.Value(now) + .15 + RandomNumberGenerator.GetInt32(2500) / 10000d, 0, .95);
-        selected.At = now; selected.QuietUntil = 0; NextRaid = now + 480000;
+        selected.At = now; selected.QuietUntil = 0;
     }
     public int Combat(string[] stops, int level, long now, double savedRoll = -1)
     {
@@ -90,6 +110,7 @@ public sealed class VoyageWorld
         for (var i = 1; i < stops.Length; i++)
             if (Routes.TryGetValue(Key(stops[i - 1], stops[i]), out var route))
             {
+                if (outcome != 2 && route.QuietUntil > now) continue;
                 route.Last = outcome == 2 ? 0 : route.Value(now) * .35;
                 route.At = now; route.QuietUntil = outcome == 2 ? now + 1800000 : 0;
             }

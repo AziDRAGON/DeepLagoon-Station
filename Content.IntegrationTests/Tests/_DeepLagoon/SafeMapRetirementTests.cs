@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Reflection;
 using Content.Server._DeepLagoon.Performance;
 using Content.Server._NF.Bank;
+using Content.Server._NF.Shipyard.Systems;
 using Content.Server.Mind;
 using Content.Server.Salvage.Expeditions;
 using Content.Shared.Salvage;
@@ -21,6 +23,67 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class SafeMapRetirementTests
 {
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public async Task OnlyCommittedSaleOnItsPrivateMapReleasesOwnership(bool committed, bool onPrivateMap)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected=false, Destructive=true });
+        var home = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var maps = em.System<SharedMapSystem>();
+            var map = maps.CreateMap(out var id, runMapInit: false);
+            var grid = maps.CreateGridEntity(onPrivateMap ? id : home.MapId).Owner;
+            em.AddComponent<ShipOwnershipComponent>(grid);
+            var sale = typeof(ShipyardSystem).GetNestedType("CrashSale", BindingFlags.NonPublic)!;
+            var work = Activator.CreateInstance(sale, grid, home.GridCoords, Guid.NewGuid())!;
+            sale.GetField("Map")!.SetValue(work, map);
+            sale.GetField("Committed")!.SetValue(work, committed);
+            typeof(ShipyardSystem).GetMethod("RetireSaleMap", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(em.System<ShipyardSystem>(), new[] { work });
+            Assert.That(em.HasComponent<ShipOwnershipComponent>(grid), Is.EqualTo(!committed || !onPrivateMap));
+            var removal = em.System<StagedMapDeletionSystem>();
+            Assert.That(removal.IsPending(map), Is.True);
+            for (var i = 0; i < 10; i++) removal.Update(0);
+            Assert.That(em.EntityExists(grid), Is.EqualTo(!committed || !onPrivateMap));
+            Assert.That(em.EntityExists(map), Is.EqualTo(!committed && onPrivateMap));
+            if (em.EntityExists(map)) em.DeleteEntity(map);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task DeferredPrivateMapKeepsDevicesPausedAndDropsOnlyOneShots()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected=false, Destructive=true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var maps = em.System<SharedMapSystem>();
+            var map = maps.CreateMap(out var id, runMapInit: false);
+            var grid = maps.CreateGridEntity(id).Owner;
+            em.AddComponent<ShipOwnershipComponent>(grid);
+            var removal = em.System<StagedMapDeletionSystem>();
+            removal.Queue(map);
+            removal.Update(0);
+            Assert.That(removal.DeferredCount, Is.EqualTo(1));
+            Assert.That(em.GetComponent<MapComponent>(map).MapPaused, Is.True);
+            Assert.That(em.IsPaused(grid), Is.True);
+            var audio = em.System<Robust.Server.Audio.AudioSystem>();
+            var path = new Robust.Shared.Audio.SoundPathSpecifier("/Audio/Misc/notice1.ogg");
+            var once = audio.PlayPvs(path, grid)!.Value.Entity;
+            var loop = audio.PlayPvs(path, grid, Robust.Shared.Audio.AudioParams.Default.WithLoop(true))!.Value.Entity;
+            Assert.That(em.IsQueuedForDeletion(once), Is.True);
+            Assert.That(em.IsQueuedForDeletion(loop), Is.False);
+            Assert.That(em.EntityExists(grid), Is.True);
+            em.DeleteEntity(map);
+            removal.Update(0);
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task IndividualCharacterCannotBypassProtectionAndOrdinaryContainerRetiresAtomically()
     {

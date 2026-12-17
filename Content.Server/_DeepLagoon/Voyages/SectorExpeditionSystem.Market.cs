@@ -1,3 +1,4 @@
+using Content.Shared.Database;
 using Content.Server.Shuttles.Components;
 using System.Linq;
 using System.Threading.Tasks;
@@ -70,6 +71,8 @@ public sealed partial class SectorExpeditionSystem
             var board = await _db.ReadSectorResearchAsync(cycle, user, account.Profile);
             var service = board.Crews.FirstOrDefault(c => c.Id == request.Offer) ?? throw new InvalidOperationException("Предложение больше не опубликовано");
             if (!ServiceAvailable(service)) throw new InvalidOperationException("Капитан или шаттл сейчас недоступны");
+            if (request.Sector != "" && !_voyages.RouteGraph.Systems.Any(n => n.Id == request.Sector))
+                throw new InvalidOperationException("Сектор больше не доступен");
             var name = account.Character;
             await _db.HireSectorCrewAsync(request.Operation, service.Id, user, account.Profile, name, request.Sector == VoyageRouteModel.Home ? "" : request.Sector, request.Price);
         }
@@ -78,6 +81,7 @@ public sealed partial class SectorExpeditionSystem
             var action = request.Action switch
             {
                 SectorExpeditionAction.AcceptHire => "accept", SectorExpeditionAction.DeclineHire => "decline", SectorExpeditionAction.CancelHire => "cancel",
+                SectorExpeditionAction.DismissHire => "dismiss",
                 SectorExpeditionAction.FinishHire => "finish", SectorExpeditionAction.ConfirmHire => "confirm", _ => throw new InvalidOperationException("Неизвестное действие"),
             };
             var hire = await _db.SectorHireActionAsync(request.Order, user, account.Profile, action);
@@ -114,13 +118,19 @@ public sealed partial class SectorExpeditionSystem
         }
     }
     private readonly Dictionary<Guid, SectorResearchOrder> _pendingAutoOrders = new();
-    private int _researchSettingsVersion;
+    private int _publicationVersion;
     private bool _autoOrdersBusy;
     private TimeSpan _nextAutoOrders;
+    private void RequestResearchRefresh()
+    {
+        // A publication for the previous map must not postpone newly reachable orders.
+        _publicationVersion++;
+        _nextAutoOrders = TimeSpan.Zero;
+    }
     private async Task EnsureAutomaticOrders()
     {
         _autoOrdersBusy = true;
-        var settingsVersion = _researchSettingsVersion;
+        var version = _publicationVersion;
         // Retry a database failure promptly; successful reconciliation supplies the durable 15-minute deadline.
         _nextAutoOrders = _timing.RealTime + TimeSpan.FromSeconds(10);
         try
@@ -129,10 +139,9 @@ public sealed partial class SectorExpeditionSystem
             var graph = _voyages.RouteGraph;
             var seconds = Math.Clamp(_config.GetCVar(SectorResearchSettings.RefreshSeconds), 1, 86400);
             var budget = Math.Clamp(_config.GetCVar(SectorResearchSettings.Budget), 0, 1000000);
-            var visible = VoyageVisibility.VisibleSystems(graph);
-            var candidates = graph.Systems.Where(s => visible.Contains(s.Id) && !SectorResearchDefinition.Settled(s.Id) &&
-                (world.Research.GetValueOrDefault(s.Id)?.Completed.Count ?? 0) < SectorResearchDefinition.Count(s.Id, world.Seed) &&
-                (s.Known ? graph.Path(VoyageRouteModel.Home, s.Id).Length > 1 : graph.SurveyPath(s.Id).Length > 1))
+            var reachable = ResearchDestinations(graph);
+            var candidates = graph.Systems.Where(s => reachable.Contains(s.Id) && !SectorResearchDefinition.Settled(s.Id) &&
+                (world.Research.GetValueOrDefault(s.Id)?.Completed.Count ?? 0) < SectorResearchDefinition.Count(s.Id, world.Seed))
                 .Select(s => new AutomaticSectorResearchTarget(s.Id, SectorResearchDefinition.Count(s.Id, world.Seed), (long)(budget > 0 ? Math.Max(100, budget) : SectorResearchDefinition.Pool(s.Id, world.Seed)))).ToArray();
             if (DebugResearchFunding)
             {
@@ -147,8 +156,28 @@ public sealed partial class SectorExpeditionSystem
             }
         }
         catch (Exception e) { Log.Warning($"Automatic research publication deferred: {e.Message}"); }
-        finally { _autoOrdersBusy = false; if (settingsVersion != _researchSettingsVersion) _nextAutoOrders = TimeSpan.Zero; }
+        finally { _autoOrdersBusy = false; if (version != _publicationVersion) _nextAutoOrders = TimeSpan.Zero; }
     }
+    // One traversal instead of finding a shortest route for every open destination.
+    private static HashSet<string> ResearchDestinations(VoyageRouteModel graph)
+    {
+        var known = graph.Systems.Where(n => n.Known).Select(n => n.Id).ToHashSet();
+        var adjacent = graph.Systems.ToDictionary(n => n.Id, _ => new List<string>());
+        foreach (var lane in graph.Lanes)
+        {
+            if (!lane.Charted && known.Contains(lane.From) && known.Contains(lane.To)) continue;
+            adjacent[lane.From].Add(lane.To);
+            adjacent[lane.To].Add(lane.From);
+        }
+        var reached = new HashSet<string> { VoyageRouteModel.Home };
+        var queue = new Queue<string>();
+        queue.Enqueue(VoyageRouteModel.Home);
+        while (queue.TryDequeue(out var id))
+            foreach (var neighbor in adjacent[id])
+                if (reached.Add(neighbor) && known.Contains(neighbor)) queue.Enqueue(neighbor);
+        return reached;
+    }
+
     private async Task PublishFactionResearch(VoyageWorld world, AutomaticSectorResearchTarget[] candidates)
     {
         var board = await _db.ReadSectorResearchAsync(world.Cycle, Guid.Empty, 0);
@@ -167,13 +196,17 @@ public sealed partial class SectorExpeditionSystem
                     Guid.Empty, 0, 0, (byte)faction, target.Planets, new(), Automatic: true);
                 _pendingAutoOrders[order.Id] = order; break;
             }
+            if (_pendingAutoOrders.Values.Any(o => o.Sector == target.Sector)) continue;
+            var grant = new SectorResearchOrder(Guid.NewGuid(), world.Cycle, target.Sector, "Исследовательский фонд Центкома",
+                price, price, Guid.Empty, 0, 0, 0, target.Planets, new(), Automatic: true);
+            _pendingAutoOrders.Add(grant.Id, grant);
         }
         foreach (var order in _pendingAutoOrders.Values.ToArray())
         {
             try { await _db.PublishSectorResearchAsync(order); _pendingAutoOrders.Remove(order.Id); }
             catch (InvalidOperationException)
             {
-                if (world.Cycle == _voyages.WorldSnapshot.Cycle && !_voyages.WorldSnapshot.Closed)
+                if (order.Faction != 0 && order.Cycle == _voyages.WorldSnapshot.Cycle && !_voyages.WorldSnapshot.Closed)
                     _bank.TrySectorDeposit((SectorBankAccount)order.Faction, order.Total, LedgerEntryType.StationDepositOther);
                 _pendingAutoOrders.Remove(order.Id);
             }
@@ -185,12 +218,13 @@ public sealed partial class SectorExpeditionSystem
             t.Phase != Phase.Departing, false, false, "Экипаж игрока", Kind: 4)).ToArray();
     private async Task Board(ICommonSession session, EntityUid console, EconomyAccount account, string selected, string status, bool focusSelected = false)
     {
+        var cycle = _voyages.WorldSnapshot.Cycle;
+        var board = await _db.ReadSectorResearchAsync(cycle, session.UserId.UserId, account.Profile);
+        if (!CanUse(session, console) || !_voyages.Ready || cycle != _voyages.WorldSnapshot.Cycle) return;
         var world = _voyages.WorldSnapshot; var graph = _voyages.RouteGraph;
         var visible = VoyageVisibility.VisibleSystems(graph);
         if (!graph.Systems.Any(s => s.Id == selected) || !visible.Contains(selected)) selected = VoyageRouteModel.Home;
         var ship = GetShip(console); _trips.TryGetValue(ship, out var trip);
-        var board = await _db.ReadSectorResearchAsync(world.Cycle, session.UserId.UserId, account.Profile);
-        if (!CanUse(session, console)) return;
         var path = graph.System(selected).Known ? graph.Path(trip?.Sector ?? VoyageRouteModel.Home, selected) : graph.SurveyPath(selected);
         _researchClaims.TryGetValue((session.UserId.UserId, account.Profile), out var claim);
         var location = PlayerLocation(session.AttachedEntity);
@@ -198,9 +232,10 @@ public sealed partial class SectorExpeditionSystem
         var revisit = claim == null && trip == null && CanRevisitSector(selected) &&
             !_trips.Values.Any(t => t.User == session.UserId.UserId && t.Profile == account.Profile);
         if (departureBlock.Length == 0 && !revisit && !board.Orders.Any(o => o.Sector == selected)) departureBlock = "В секторе нет действующей заявки на исследование";
+        var risk = world.EncounterRisk(path, MarkedLanes(graph), Now);
         var flightSeconds = path.Length > 1 ? JourneySeconds(ship, path) : 0;
         var planets = new List<SectorPlanetView>();
-        if (trip != null && _orbits.TryGetValue(trip.Sector, out var orbit))
+        if (trip != null && _orbits.TryGetValue(trip.OrbitKey, out var orbit))
             foreach (var index in orbit.Markers.Keys.ToArray())
             {
                 var marker = PlanetMarker(orbit, index);
@@ -211,7 +246,7 @@ public sealed partial class SectorExpeditionSystem
                 var done = progress?.Completed.Contains(index) == true;
                 planets.Add(new(index, Name(marker), PlanetType(trip.Sector, index), position.X, position.Y,
                     SectorResearchDefinition.Difficulty(trip.Sector, index, world.Seed), done, occupied, distance,
-                    trip.Phase == Phase.Orbit && ResearchLandingAllowed(trip, index) && !_encounterBusy.Contains(trip.Sector) && !orbit.Pirates.Any(p => !p.Counted) && !HasComp<FTLComponent>(ship) && !_planetLaunching.Contains((trip.Sector, index)) && (!_planetMaps.TryGetValue((trip.Sector, index), out var activeMap) ? !occupied : CanJoinPlanet(activeMap)) && distance <= _config.GetCVar(SectorExpeditionCVars.LandRange)));
+                    trip.Phase == Phase.Orbit && ResearchLandingAllowed(trip, index) && !orbit.Pirates.Any(p => !p.Counted) && !HasComp<FTLComponent>(ship) && !_planetLaunching.Contains((trip.Sector, index)) && (!_planetMaps.TryGetValue((trip.Sector, index), out var activeMap) ? !occupied : CanJoinPlanet(activeMap)) && distance <= _config.GetCVar(SectorExpeditionCVars.LandRange)));
             }
         var local = trip == null || trip.LocalPlanet;
         if (local && (trip?.HomeMap ?? Transform(ship).MapUid) is { } homeMap) planets.AddRange(HomePlanetViews(ship, trip, homeMap));
@@ -225,8 +260,14 @@ public sealed partial class SectorExpeditionSystem
         var positionScale = local ? HomePlanetMapScale : 1;
         var mission = trip?.PlanetMap is { } map && TryComp<Content.Server.Salvage.Expeditions.SalvageExpeditionComponent>(map, out var expedition) ? expedition : null;
         if (status.Length == 0 && trip is { Phase: Phase.GeneratingPlanet }) status = _salvage.GenerationQueueStatus(ship);
-        if (status.Length == 0 && trip is { Phase: Phase.Orbit } && _orbits.TryGetValue(trip.Sector, out var currentOrbit))
-            status = _encounterBusy.Contains(trip.Sector) ? "Определение обстановки" : currentOrbit.Pirates.Count(p => !p.Counted) is var hostile && hostile > 0 ? "Пиратские корабли: " + hostile : "";
+        if (status.Length == 0 && trip is { Phase: Phase.Orbit } && _orbits.TryGetValue(trip.OrbitKey, out var currentOrbit))
+        {
+            var hostile = currentOrbit.Pirates.Count(p => !p.Counted);
+            if (hostile > 0) status = "Пиратские корабли: " + hostile;
+            else if (currentOrbit.VictoryRecorded && !currentOrbit.TestEncounter)
+                status = _pendingSettlements.ContainsKey(trip.Id) ? "Маршрут зачищен. Ожидается выплата Центкома" :
+                    $"За зачистку начислено {currentOrbit.Pirates.Count * SectorTravelRules.PirateReward:N0} спессо";
+        }
         var views = board.Crews.Select(c => new SectorCrewServiceView(c.Id, c.Captain, c.Ship, c.Description, c.Members, c.Weapons, c.Price, c.Level, c.Experience,
             c.User == session.UserId.UserId && c.Profile == account.Profile, ServiceAvailable(c) && !board.BusyOffers.Contains(c.Id), c.Listed)).ToArray();
         RaiseNetworkEvent(new SectorExpeditionSnapshot
@@ -237,6 +278,7 @@ public sealed partial class SectorExpeditionSystem
             CanDepart = departureBlock.Length == 0 && flightSeconds > 0, DepartureBlockReason = departureBlock,
             CanRevisit = revisit && departureBlock.Length == 0 && flightSeconds > 0,
             WithoutFtlDrive = !_shuttles.TryGetFTLDrive(ship, out _, out _),
+            Pirates = risk > 0 ? SectorTravelRules.Pirates(risk) : 0,
             FlightSeconds = flightSeconds, Planets = planets.ToArray(), SuggestedPool = SectorResearchDefinition.Pool(selected, world.Seed),
             ShipX = _transform.GetWorldPosition(ship).X * positionScale, ShipY = _transform.GetWorldPosition(ship).Y * positionScale,
             MissionDone = mission?.ObjectivesCompleted ?? 0, MissionTotal = mission?.ObjectivesTotal ?? 0, ActivePlanet = trip?.Planet ?? -1,
@@ -244,9 +286,9 @@ public sealed partial class SectorExpeditionSystem
             Orders = board.Orders.Where(o => visible.Contains(o.Sector)).Select(o => new SectorResearchView(o.Id, o.Sector, o.Buyer, o.Total, o.Remaining, o.User == session.UserId.UserId && o.Profile == account.Profile,
                 world.Research.GetValueOrDefault(o.Sector)?.Completed.Count ?? 0, o.Planets)).ToArray(),
             Crews = views, Hires = board.Hires.Select(h => new SectorCrewHireView(h.Id, h.Captain, h.Employer, h.Ship, h.Price, h.Sector, h.Status,
-                h.Provider == session.UserId.UserId && h.ProviderProfile == account.Profile, h.Buyer == session.UserId.UserId && h.BuyerProfile == account.Profile)).ToArray(),
+                h.Provider == session.UserId.UserId && h.ProviderProfile == account.Profile, h.Buyer == session.UserId.UserId && h.BuyerProfile == account.Profile, h.Trip != Guid.Empty)).ToArray(),
             Map = new VoyageSnapshot { Console = GetNetEntity(console), Origin = "Колосс-Централ", Cycle = world.Cycle, Seed = world.Seed, Clock = Now / 1000d,
-                Bank = account.Bank, PlayerSector = location.Sector, PlayerFlight = location.Flight, Known = world.Known.ToArray(), Piracy = world.Routes.ToDictionary(p => p.Key, p => p.Value.Value(Now)),
+                Bank = account.Bank, Frontier = world.Frontier, PlayerSector = location.Sector, PlayerFlight = location.Flight, Known = world.Known.ToArray(), Piracy = world.Routes.ToDictionary(p => p.Key, p => p.Value.Value(Now)),
                 Flights = _voyages.PublicFlights(session.UserId.UserId, account.Profile), Orders = _voyages.SectorOrderViews(),
                 Products = SectorResearchDefinition.Settled(selected) && selected != VoyageRouteModel.Home ? _voyages.SectorProducts(console, selected).Take(12).ToArray() : [] },
         }, session);

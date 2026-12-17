@@ -155,7 +155,8 @@ namespace Content.Server.Kitchen.EntitySystems
 
         private void OnActiveGrinderRemove(Entity<ActiveReagentGrinderComponent> ent, ref ComponentRemove args)
         {
-            RemComp<JitteringComponent>(ent);
+            if (!TerminatingOrDeleted(ent.Owner))
+                RemComp<JitteringComponent>(ent);
         }
 
         private void OnEntRemoveAttempt(Entity<ReagentGrinderComponent> entity, ref ContainerIsRemovingAttemptEvent args)

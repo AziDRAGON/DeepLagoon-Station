@@ -32,7 +32,8 @@ public sealed partial class AhelpSystem
     private sealed record RelayRequest(string Action, Guid Ticket = default, long Event = 0, string Discord = "",
         string Request = "", bool AdminRole = false, bool Staff = false, string Text = "", string File = "",
         byte[]? Data = null, bool Drain = false, bool Wait = false, string Media = "", bool Active = true,
-        int Part = 0, long Start = 0, long End = 0);
+        int Part = 0, long Start = 0, long End = 0, bool Mentor = false, long Assignment = 0,
+        string[]? Mentors = null, string[]? Leads = null);
 
     private void RegisterRelay() => _status.AddHandler(HandleRelay);
 
@@ -101,7 +102,7 @@ public sealed partial class AhelpSystem
                 }
                 try
                 {
-                    var batch = await WaitForRelayEvents(media, request.Wait);
+                    var batch = await WaitForRelayEvents(media, request.Wait, request.Mentor);
                     result = new { events = batch.Events, round = batch.Round, activeTickets = batch.Tickets,
                         mediaQueue = true, mediaPlaceholders = true, textParts = true, typing = true };
                 }
@@ -168,19 +169,19 @@ public sealed partial class AhelpSystem
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
     }
 
-    private async Task<AhelpStore.RelayState> WaitForRelayEvents(bool media, bool wait)
+    private async Task<AhelpStore.RelayState> WaitForRelayEvents(bool media, bool wait, bool mentor)
     {
         // Observe the signal before reading so an insert between the two cannot be missed.
         var signal = Volatile.Read(ref _relayChanged).Task;
         await _roundCleanup;
-        var events = await Task.Run(() => Store.RelayBatch(media, Now));
+        var events = await Task.Run(() => Store.RelayBatch(media, Now, mentor));
         if (!wait || events.Events.Length > 0)
             return events;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(media ? 1 : 4));
         try { await signal.WaitAsync(timeout.Token); }
         catch (OperationCanceledException) { }
         await _roundCleanup;
-        return await Task.Run(() => Store.RelayBatch(media, Now));
+        return await Task.Run(() => Store.RelayBatch(media, Now, mentor));
     }
 
     private Task<object> RelayOnMainThread(Func<Task<object>> action)
@@ -202,6 +203,10 @@ public sealed partial class AhelpSystem
             return new { error = "round_changed" };
         switch (request.Action)
         {
+            case "mentor-sync":
+                return await SyncMentors(request);
+            case "mentor-eligibility" when ulong.TryParse(request.Discord, out _):
+                return await MentorEligibility(request.Discord);
             case "work-statistics":
                 if (request.Start < 0 || request.End <= request.Start || request.End > 253402300800 || request.End - request.Start > 370L * 86400)
                     return new { error = "invalid_request" };
@@ -263,8 +268,9 @@ public sealed partial class AhelpSystem
             uid = ticket.Player;
         else if (assigneeIdentity)
             uid = ticket.Assignee!.Value;
-        var admin = request.AdminRole && await CanHelpOffline(uid);
-        if (request.AdminRole && !admin)
+        var access = ticket.Mentor && request.AdminRole ? await AccessFor(uid) : MentorAccess.None;
+        var admin = !ticket.Mentor && request.AdminRole && await CanHelpOffline(uid);
+        if (!ticket.Mentor && request.AdminRole && !admin)
         {
             foreach (var candidate in _identity.AhelpUserIds(request.Discord))
             {
@@ -274,19 +280,39 @@ public sealed partial class AhelpSystem
                 break;
             }
         }
-        if (request.AdminRole && !admin && uid != ticket.Player)
+        if (!ticket.Mentor && request.AdminRole && !admin && uid != ticket.Player)
             return new { error = "not_staff" };
         if (request.Action == "typing")
         {
             if (generation != Volatile.Read(ref _roundGeneration)) return new { error = "round_changed" };
-            if (!CanType(ticket, uid, admin, request.Staff)) return new { error = "forbidden" };
+            if (!CanType(ticket, uid, ticket.Mentor ? access != MentorAccess.None : admin, request.Staff)) return new { error = "forbidden" };
             SetTyping(ticket, uid, name, request.Staff, discord: true, request.Active);
             return new { error = "" };
         }
         AhelpStore.Result result;
         var origin = $"discord:{discord}:{operation}" + (request.Part == 0 ? "" : $":part:{request.Part}");
-        if (request.Action == "send")
+        if (ticket.Mentor && request.Action != "send")
         {
+            var mentorAction = request.Action switch
+            {
+                "claim" => AhelpAction.Claim,
+                "accept" => AhelpAction.Accept,
+                "release" => AhelpAction.Release,
+                "escalate" => AhelpAction.Escalate,
+                "close" => AhelpAction.Close,
+                "finish" => AhelpAction.Resolve,
+                "suspend" => AhelpAction.Suspend,
+                "reassign" => AhelpAction.Reassign,
+                "forward" => AhelpAction.Forward,
+                _ => (AhelpAction?) null,
+            };
+            if (mentorAction == null) return new { error = "invalid_request" };
+            result = await MentorAction(ticket.Id, uid, name, access, mentorAction.Value, request.Text.Trim(), origin, request.Assignment, fromDiscord: true);
+        }
+        else if (request.Action == "send")
+        {
+            if (ticket.Mentor && (request.Staff || uid != ticket.Player && (uid != ticket.Assignee || access == MentorAccess.None)))
+                return new { error = "forbidden" };
             var text = request.Text;
             if (request.Media is not ("" or "loading" or "ready" or "failed"))
                 return new { error = "invalid_request" };
@@ -320,7 +346,7 @@ public sealed partial class AhelpSystem
             }
             var roundNumber = EntityManager.System<GameTicker>().RoundId;
             result = await Task.Run(() => Store.Send(ticket.Id, ticket.Player, ticket.PlayerName, uid, name, admin,
-                request.Staff, text, origin, Now, image, request.Drain, roundNumber: roundNumber));
+                request.Staff, text, origin, Now, image, request.Drain, roundNumber: roundNumber, mentor: ticket.Mentor, access: access, discord: true));
         }
         else
         {
@@ -342,6 +368,8 @@ public sealed partial class AhelpSystem
         }
         if (generation != Volatile.Read(ref _roundGeneration)) return new { error = "round_changed" };
         Publish(result);
+        if (request.Action == "forward" && result.Applied)
+            Publish(new AhelpStore.Result("", await Task.Run(() => Store.GetEvent($"forward:{request.Ticket}")), true));
         if (result.Error.Length > 0)
             Log.Warning($"Ahelp Discord action={request.Action} ticket={ticket.Number} request={operation} rejected: {result.Error}");
         var updated = await Task.Run(() => Store.Get(request.Ticket));

@@ -55,7 +55,7 @@ public sealed partial class PlantConsumeExudeGasSystem : SharedPlantConsumeExude
             foreach (var (gas, amount) in ent.Comp.ExudeGasses)
             {
                 environment.AdjustMoles(gas,
-                    MathF.Max(1f, MathF.Round(amount * MathF.Round(plant.Potency) / exudeCount)));
+                    GetExudedAmount(amount, plant.Potency, exudeCount));
             }
         }
 

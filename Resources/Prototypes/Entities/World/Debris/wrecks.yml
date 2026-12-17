@@ -4,6 +4,7 @@
   name: scrap debris
   abstract: true
   components:
+    - type: WorldgenWreck
     - type: MapGrid
     - type: BlobFloorPlanBuilder
       floorTileset:

@@ -17,8 +17,16 @@ public sealed partial class AgeCleanupComponent : Component
 public sealed partial class NpcDroneCleanupComponent : Component
 {
     [DataField] public bool Defeated;
+    [DataField] public Guid StockIdentity;
     public readonly HashSet<EntityUid> Cores = new();
     public bool CoresInitialized;
+}
+
+/// <summary>Portable equipment installed by the original NPC grid spawner.</summary>
+[RegisterComponent]
+public sealed partial class NpcDroneStockComponent : Component
+{
+    [DataField] public Guid Identity;
 }
 
 /// <summary>Own lifecycle hook; HTN's exclusive ComponentStartup handler belongs to HTNSystem.</summary>

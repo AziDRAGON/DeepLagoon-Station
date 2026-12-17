@@ -18,7 +18,7 @@ export const validateLayout = (layout, room) => {
   const restricted = new Set((room.scene?.restricted || []).map(cell => `${cell.x},${cell.y}`));
   const staticBlocked = new Set((room.scene?.blocked || []).map(cell => `${cell.x},${cell.y}`));
   const mapped = room.catalog.filter(def => def.existingOnly);
-  if (layout.length > 400) errors.general = 'Не удалось разместить мебель: слишком много объектов.';
+  if (layout.length > Math.max(400, room.maxFurniture ?? 400)) errors.general = 'Не удалось разместить мебель: слишком много объектов.';
   for (const item of layout) {
     const def = room.catalog.find((entry) => entry.id === item.furniture);
     if (!def) { errors[item.id] = 'Предмет отсутствует в каталоге.'; continue; }

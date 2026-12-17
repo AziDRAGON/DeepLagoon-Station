@@ -11,6 +11,24 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class AdaptiveLoadTests
 {
     [Test]
+    public void PolicyUsesServerFpsAndPreservesTheTpsThreshold()
+    {
+        var fpsPolicy = new AdaptiveLoadPolicy();
+        Assert.That(fpsPolicy.Observe(0, 29.9, 30, 20, 1, -1, 1, 1, 30, 20), Is.Zero);
+        Assert.That(fpsPolicy.Observe(1, 29.9, 30, 20, 1, -1, 1, 1, 30, 20), Is.EqualTo(1));
+        Assert.That(fpsPolicy.Reason, Is.EqualTo("fps_below_target"));
+
+        Assert.That(fpsPolicy.Observe(3, 29.9, 30, 20, 1, -1, 1, 1, 30, 20), Is.EqualTo(1));
+        Assert.That(fpsPolicy.Observe(4, 30, 30, 20, 1, -1, 1, 1, 30, 20), Is.EqualTo(1));
+        Assert.That(fpsPolicy.Observe(5, 30, 30, 20, 1, -1, 1, 1, 30, 20), Is.Zero);
+
+        var tpsPolicy = new AdaptiveLoadPolicy();
+        Assert.That(tpsPolicy.Observe(0, 30, 27.9, 20, 5, -1, 1, 1), Is.Zero);
+        Assert.That(tpsPolicy.Observe(1, 30, 27.9, 20, 5, -1, 1, 1), Is.EqualTo(1));
+        Assert.That(tpsPolicy.Reason, Is.EqualTo("tps_below_target"));
+    }
+
+    [Test]
     public async Task DisabledByDefaultForcedLevelsAndAdministratorBaselineAreRestored()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });

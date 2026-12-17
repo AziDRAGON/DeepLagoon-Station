@@ -34,12 +34,12 @@ namespace Content.Server.Administration.Managers
         /// <remarks>
         ///     De-adminned admins are able to re-admin at any time if they so desire.
         /// </remarks>
-        void DeAdmin(ICommonSession session);
+        void DeAdmin(ICommonSession session, bool selfInitiated = false);
 
         /// <summary>
         ///     Re-admins a de-adminned admin.
         /// </summary>
-        void ReAdmin(ICommonSession session);
+        void ReAdmin(ICommonSession session, bool selfInitiated = false);
 
         /// <summary>
         ///     Make admin hidden from adminwho.

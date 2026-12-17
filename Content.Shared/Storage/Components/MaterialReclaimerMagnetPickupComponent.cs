@@ -9,6 +9,9 @@ public sealed partial class MaterialReclaimerMagnetPickupComponent : Component
     [ViewVariables(VVAccess.ReadWrite), DataField("nextScan")]
     public TimeSpan NextScan = TimeSpan.Zero;
 
+    [DataField]
+    public TimeSpan IdleScanDelay = TimeSpan.FromSeconds(1);
+
     [ViewVariables(VVAccess.ReadWrite), DataField("range")]
     public float Range = 1f;
 

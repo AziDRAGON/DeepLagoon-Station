@@ -26,6 +26,7 @@ public sealed partial class AdaptiveLoadSystem : EntitySystem
     public int Level => _enabled ? _profile.Level : 0;
     public bool FreezeInactive => _enabled && _profile.FreezeInactive;
     public double Tps { get; private set; }
+    public double Fps { get; private set; }
     public double TickWorkMs { get; private set; }
     public double RecoveryTps => _recoveryWindow.Tps;
     public double RecoveryWorkMs => _recoveryWindow.WorkMs;
@@ -34,13 +35,14 @@ public sealed partial class AdaptiveLoadSystem : EntitySystem
     public string Reason => _policy.Reason;
     private string ReasonText => Reason switch
     {
-        "manual" => "ручной уровень", "normal" => "обычный режим", "tps_below_target" => "TPS ниже цели",
+        "manual" => "ручной уровень", "normal" => "обычный режим", "fps_below_target" => "FPS ниже цели",
+        "tps_below_target" => "TPS ниже порога",
         "tick_budget" => "исчерпан бюджет тика", "headroom_recovered" => "появился запас времени",
         "maximum_quality_reduction" => "достигнут предел упрощения", _ => "ожидание замеров",
     };
     public int QueuedGenerations { get; set; }
     public string Status => !_enabled ? "Адаптивная нагрузка: выключена" :
-        $"Адаптивная нагрузка: уровень {Level}/5 · {Tps:F1} TPS · {TickWorkMs:F1} мс · {ReasonText} · очередь генерации {QueuedGenerations}";
+        $"Адаптивная нагрузка: уровень {Level}/5 · {Fps:F1} FPS · {Tps:F1} TPS · {TickWorkMs:F1} мс · {ReasonText} · очередь генерации {QueuedGenerations}";
 
     public override void Initialize()
     {
@@ -125,7 +127,8 @@ public sealed partial class AdaptiveLoadSystem : EntitySystem
                 _recoveryWindow.Add(window, tick - _sampleTick, _workMs, _workTicks);
                 var previous = _profile;
                 var forced = _config.GetCVar(AdaptiveLoadCVars.ForcedLevel);
-                var level = _policy.Observe(now, Tps, TickWorkMs, _config.GetCVar(AdaptiveLoadCVars.MaximumLevel),
+                Fps = _clock.FramesPerSecondAvg;
+                var level = _policy.Observe(now, Fps, Tps, TickWorkMs, _config.GetCVar(AdaptiveLoadCVars.MaximumLevel),
                     forced,
                     SafeSeconds(_config.GetCVar(AdaptiveLoadCVars.DegradeSeconds), 2, 1, 30),
                     SafeSeconds(_config.GetCVar(AdaptiveLoadCVars.RecoverSeconds), 20, 5, 300),
@@ -145,7 +148,7 @@ public sealed partial class AdaptiveLoadSystem : EntitySystem
             var maximum = Math.Clamp(_config.GetCVar(AdaptiveLoadCVars.MaximumLevel), 0, 5);
             if (forced >= 0)
             {
-                _policy.Observe(now, Tps, TickWorkMs, maximum, forced, 2, 20);
+                _policy.Observe(now, Fps, Tps, TickWorkMs, maximum, forced, 2, 20);
                 _profile = new(_policy.Level, AdaptiveLoadPressure.All);
             }
             else _profile = _profile with { Level = Math.Min(_profile.Level, maximum) };
@@ -181,7 +184,7 @@ public sealed partial class AdaptiveLoadSystem : EntitySystem
     }
 
     private string Report(string change) => FormattableString.Invariant(
-        $"Adaptive load: enabled={Enabled} level={Level} tps={Tps:F2} work_ms={TickWorkMs:F2} recovery_tps={RecoveryTps:F2} recovery_work_ms={RecoveryWorkMs:F2} queued={QueuedGenerations} background_budget_ms={BackgroundWork.BudgetMilliseconds:F3} background_used_ms={BackgroundWork.UsedMilliseconds:F3} deferred_slices={BackgroundWork.Deferred} dormant_body_checks={DormantBodyChecks} pressure={_profile.Pressure} reason={Reason} change={change} settings={Actions}");
+        $"Adaptive load: enabled={Enabled} level={Level} fps={Fps:F2} tps={Tps:F2} work_ms={TickWorkMs:F2} recovery_tps={RecoveryTps:F2} recovery_work_ms={RecoveryWorkMs:F2} queued={QueuedGenerations} background_budget_ms={BackgroundWork.BudgetMilliseconds:F3} background_used_ms={BackgroundWork.UsedMilliseconds:F3} deferred_slices={BackgroundWork.Deferred} dormant_body_checks={DormantBodyChecks} pressure={_profile.Pressure} reason={Reason} change={change} settings={Actions}");
 
     private static double SafeSeconds(float value, double fallback, double min, double max)
         => float.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;

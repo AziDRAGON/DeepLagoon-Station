@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server.Afk;
 using Content.Server.Chat.Managers;
 using Content.Server.Ghost;
 using Content.Server.Mind;
@@ -11,6 +12,7 @@ using Content.Shared.Random.Helpers;
 using Content.Shared.Random;
 using Content.Shared.StatusEffect;
 using Robust.Shared.Configuration;
+using Robust.Shared.Enums;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
 using Robust.Shared.Serialization.Manager;
@@ -22,6 +24,7 @@ namespace Content.Server.Abilities.Psionics;
 
 public sealed partial class PsionicAbilitiesSystem : EntitySystem
 {
+    [Dependency] private IAfkManager _afk = default!;
     [Dependency] private IComponentFactory _componentFactory = default!;
     [Dependency] private IRobustRandom _random = default!;
     [Dependency] private StatusEffectsSystem _statusEffectsSystem = default!;
@@ -78,12 +81,23 @@ public sealed partial class PsionicAbilitiesSystem : EntitySystem
         AddRandomPsionicPower(uid);
     }
 
+    /// <summary>Random gameplay grants require an active player controlling the recipient.</summary>
+    public bool CanReceiveRandomPsionicPower(EntityUid uid)
+    {
+        return _playerManager.TryGetSessionByEntity(uid, out var session)
+            && session.Status == SessionStatus.InGame
+            && !_afk.IsAfk(session);
+    }
+
     /// <summary>
     ///     Pretty straightforward, adds a random psionic power to a given Entity. If that Entity is not already Psychic, it will be made one.
     ///     If an entity already has all possible powers, this will not add any new ones.
     /// </summary>
     public void AddRandomPsionicPower(EntityUid uid, bool forced = false)
     {
+        if (!forced && !CanReceiveRandomPsionicPower(uid))
+            return;
+
         // We need to EnsureComp here to make sure that we aren't iterating over a component that:
         // A: Isn't fully initialized
         // B: Is in the process of being shutdown/deleted

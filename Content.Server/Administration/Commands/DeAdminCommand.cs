@@ -1,4 +1,5 @@
 using Content.Server.Administration.Managers;
+using Content.Server._DeepLagoon.Ahelp;
 using Content.Shared.Administration;
 using JetBrains.Annotations;
 using Robust.Shared.Console;
@@ -6,7 +7,7 @@ using Robust.Shared.Console;
 namespace Content.Server.Administration.Commands
 {
     [UsedImplicitly]
-    [AdminCommand(AdminFlags.None)]
+    [AnyCommand]
     public sealed class DeAdminCommand : IConsoleCommand
     {
         public string Command => "deadmin";
@@ -23,7 +24,13 @@ namespace Content.Server.Administration.Commands
             }
 
             var mgr = IoCManager.Resolve<IAdminManager>();
-            mgr.DeAdmin(player);
+            if (mgr.GetAdminData(player, includeDeAdmin: true) == null)
+            {
+                IoCManager.Resolve<IEntityManager>().System<AhelpSystem>().ChangeMentorDuty(player, offDuty: true);
+                return;
+            }
+
+            mgr.DeAdmin(player, selfInitiated: true);
         }
     }
 }

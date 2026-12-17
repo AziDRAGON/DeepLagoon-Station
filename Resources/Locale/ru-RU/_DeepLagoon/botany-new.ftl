@@ -19,10 +19,13 @@ botany-ui-maturation = Созревание
 botany-ui-production = Период плодоношения
 botany-ui-potency = Потенция
 botany-ui-section-resources = Ресурсы лотка
+botany-ui-weeds = Сорняки
+botany-ui-pests = Вредители
 botany-ui-section-reagents = Реагенты в лотке
+botany-ui-reagents-none = В лотке нет реагентов.
 botany-ui-section-tray = Состояние лотка
 botany-ui-tray-empty = Лоток пуст.
-botany-ui-tray-plant = В лотке растёт [color=limegreen]{$plant}[/color].
+botany-ui-tray-plant = В лотке растёт [color=#97DB8E]{$plant}[/color].
 botany-ui-section-conditions = Необходимые условия
 botany-ui-condition-current-missing = недоступно
 botany-ui-section-consumed-gases = Поглощаемые газы
@@ -121,3 +124,40 @@ reagent-desc-heparin = Антикоагулянт, препятствующий 
 reagent-name-mutagenic-fertilizer = мутагенное удобрение
 reagent-desc-mutagenic-fertilizer = Удобрение, способствующее полезным изменениям растений.
 reagent-effect-status-effect-Anticoagulant = подавление свёртывания крови
+
+botany-ui-temperature = Температура
+botany-ui-pressure = Давление
+botany-ui-water = Вода
+botany-ui-nutrients = Питание
+botany-ui-toxins = Токсины
+botany-analyzer-short-life = Срок жизни
+botany-analyzer-short-production = Плодоношение
+botany-analyzer-unavailable = Данные недоступны
+botany-analyzer-sample = Состав образца
+botany-analyzer-candidate = Возможная мутация — { $plant }.
+botany-analyzer-no-mutations = Мутаций нет.
+botany-analyzer-profile = Характеристики сорта
+botany-analyzer-variety = Сорт: { $variety }
+botany-analyzer-source = Образец
+botany-analyzer-produce = Собранный урожай
+botany-analyzer-seeds = Семена
+botany-analyzer-until-mature = До созревания
+botany-analyzer-until-harvest = До сбора урожая
+botany-analyzer-dead = Растение погибло
+botany-analyzer-light = Свет
+botany-analyzer-unused = Не учитывается
+botany-analyzer-limit = Не выше { $limit }
+botany-analyzer-consumption = { $amount } ед. за цикл
+botany-analyzer-low-water = В лотке мало воды.
+botany-analyzer-low-nutrients = В лотке мало питания.
+botany-analyzer-weeds = [color=#EBC48C][bold]Сорняки[/bold][/color] вредят растению при уровне выше { $limit }.
+botany-analyzer-cycles = { $count ->
+    [one] { $count } цикл
+    [few] { $count } цикла
+   *[other] { $count } циклов
+}
+botany-analyzer-empty-tray = Лоток пуст.
+botany-analyzer-mutation-level = { $table }: { $level } / { $max }
+botany-analyzer-mutation-table-RandomPlantMutations = Случайные мутации
+botany-analyzer-mutation-table-FarmingPlantMutations = Сельскохозяйственные мутации
+botany-analyzer-mutation-table-EvilPlantMutations = Вредные мутации

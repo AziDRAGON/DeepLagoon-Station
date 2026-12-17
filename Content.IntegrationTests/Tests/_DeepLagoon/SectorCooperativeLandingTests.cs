@@ -110,7 +110,6 @@ public sealed class SectorCooperativeLandingTests
             var a = accounts[0]; var count = SectorResearchDefinition.Count("echo", voyages.WorldSnapshot.Seed);
             Complete(tasks, db.PublishSectorResearchAsync(new(order, voyages.WorldSnapshot.Cycle, "echo", "Совместное исследование", 6000, 6000,
                 players[0].UserId.UserId, a.Profile, a.Slot, 0, count, new())));
-            Complete(tasks, db.SectorEncounterAsync(voyages.WorldSnapshot.Cycle, "echo", ["colossus", "helios", "echo"], 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Guid.Empty, -1));
         });
         for (var i = 0; i < 2; i++) { await Request(i, SectorExpeditionAction.AcceptResearch); }
         await Wait(() => ships.All(s => e.GetComponent<TransformComponent>(s).MapUid is { } m && e.HasComponent<SectorExpeditionMapComponent>(m) && !e.HasComponent<FTLComponent>(s)));

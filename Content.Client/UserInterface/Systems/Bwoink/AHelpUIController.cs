@@ -84,8 +84,9 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
         {
             if (_ticketWindow != null)
             {
+                var mentor = _ticketWindow.Mentor;
                 _ticketWindow.Dispose();
-                OpenTicketWindow();
+                OpenTicketWindow(mentor: mentor);
             }
             return;
         }
@@ -126,6 +127,7 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
         _bwoinkSystem!.OnBwoinkTextMessageRecieved -= ReceivedBwoink;
         _bwoinkSystem.TicketNotice -= OnTicketNotice;
         _bwoinkSystem.TicketSnapshot -= OnTicketRoundSnapshot;
+        _sections?.Close();
         _ticketWindow?.Dispose();
         _seenTicketNotices.Clear();
         _ticketRound = "";
@@ -210,7 +212,7 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
     {
         if (TicketMode)
         {
-            OpenTicketWindow();
+            if (_ticketWindow == null) OpenSections();
             return;
         }
         var localUser = _playerManager.LocalUser;
@@ -242,8 +244,10 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
     {
         if (TicketMode)
         {
-            if (_ticketWindow == null)
-                OpenTicketWindow();
+            if (_sections != null)
+                _sections.Close();
+            else if (_ticketWindow == null)
+                OpenSections();
             else
                 _ticketWindow.Dispose();
             return;
@@ -309,7 +313,7 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
         {
             GameAHelpButton.OnPressed -= AHelpButtonPressed;
             GameAHelpButton.OnPressed += AHelpButtonPressed;
-            GameAHelpButton.Pressed = _ticketWindow != null || (UIHelper?.IsOpen ?? false);
+            GameAHelpButton.Pressed = _sections != null || _ticketWindow != null || (UIHelper?.IsOpen ?? false);
 
             if (_hasUnreadAHelp)
             {
@@ -334,7 +338,7 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
         {
             LobbyAHelpButton.OnPressed -= AHelpButtonPressed;
             LobbyAHelpButton.OnPressed += AHelpButtonPressed;
-            LobbyAHelpButton.Pressed = _ticketWindow != null || (UIHelper?.IsOpen ?? false);
+            LobbyAHelpButton.Pressed = _sections != null || _ticketWindow != null || (UIHelper?.IsOpen ?? false);
 
             if (_hasUnreadAHelp)
             {

@@ -1,5 +1,7 @@
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Tasks;
 using Content.Server.Administration.Managers;
 using Content.Server.Administration.Systems;
 using Content.Server.Chat.Managers;
@@ -28,6 +30,7 @@ public sealed partial class BanPanelEui : BaseEui
     private ImmutableTypedHwid? LastHwid { get; set; }
     private const int Ipv4_CIDR = 32;
     private const int Ipv6_CIDR = 64;
+    private bool _submitting;
 
     public BanPanelEui()
     {
@@ -48,8 +51,8 @@ public sealed partial class BanPanelEui : BaseEui
 
         switch (msg)
         {
-            case BanPanelEuiStateMsg.CreateBanRequest r:
-                BanPlayer(r.Player, r.IpAddress, r.UseLastIp, r.Hwid, r.UseLastHwid, r.Minutes, r.Severity, r.Reason, r.Roles, r.Erase);
+            case BanPanelEuiStateMsg.CreateBanRequest r when !_submitting:
+                Submit(r);
                 break;
             case BanPanelEuiStateMsg.GetPlayerInfoRequest r:
                 ChangePlayer(r.PlayerUsername);
@@ -57,11 +60,37 @@ public sealed partial class BanPanelEui : BaseEui
         }
     }
 
-    private async void BanPlayer(string? target, string? ipAddressString, bool useLastIp, ImmutableTypedHwid? hwid, bool useLastHwid, uint minutes, NoteSeverity severity, string reason, IReadOnlyCollection<string>? roles, bool erase)
+    private async void Submit(BanPanelEuiStateMsg.CreateBanRequest request)
+    {
+        _submitting = true;
+        try
+        {
+            await BanPlayer(request.Player, request.IpAddress, request.UseLastIp, request.Hwid, request.UseLastHwid,
+                request.Minutes, request.Severity, request.Reason, request.Roles, request.Erase);
+        }
+        catch (Exception e)
+        {
+            _sawmill.Error($"Ban request failed: {e}");
+            if (!IsShutDown)
+                _chat.DispatchServerMessage(Player, Loc.GetString("chat-ban-error"));
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private async Task BanPlayer(string? target, string? ipAddressString, bool useLastIp, ImmutableTypedHwid? hwid, bool useLastHwid, uint minutes, NoteSeverity severity, string reason, IReadOnlyCollection<string>? roles, bool erase)
     {
         if (!_admins.HasAdminFlag(Player, AdminFlags.Ban))
         {
             _sawmill.Warning($"{Player.Name} ({Player.UserId}) tried to create a ban with no ban flag");
+            return;
+        }
+        if (roles?.Any(role => ChatBanRoles.Channel(role) != null) == true &&
+            (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(reason) || !Enum.IsDefined(severity)))
+        {
+            _chat.DispatchServerMessage(Player, Loc.GetString("chat-ban-missing-data"));
             return;
         }
         if (target == null && string.IsNullOrWhiteSpace(ipAddressString) && hwid == null)
@@ -103,6 +132,7 @@ public sealed partial class BanPanelEui : BaseEui
                 return;
             }
             targetUid = located.UserId;
+            target = located.Username;
             var targetAddress = located.LastAddress;
             if (useLastIp && targetAddress != null)
             {
@@ -119,12 +149,29 @@ public sealed partial class BanPanelEui : BaseEui
         if (roles?.Count > 0)
         {
             var now = DateTimeOffset.UtcNow;
-            foreach (var role in roles)
+            foreach (var role in roles.Distinct())
             {
-                _banManager.CreateRoleBan(targetUid, target, Player.UserId, addressRange, targetHWid, role, minutes, severity, reason, now);
+                if (!_admins.HasAdminFlag(Player, AdminFlags.Ban))
+                    return;
+                if (ChatBanRoles.Channel(role) != null)
+                {
+                    if (targetUid == null || target == null)
+                    {
+                        _chat.DispatchServerMessage(Player, Loc.GetString("chat-ban-missing-data"));
+                        return;
+                    }
+
+                    var result = await _banManager.CreateChatBanAsync(targetUid.Value, target, Player.UserId,
+                        role, minutes, severity, reason, now);
+                    if (!IsShutDown)
+                        _chat.DispatchServerMessage(Player, result, suppressLog: true);
+                }
+                else
+                    await _banManager.CreateRoleBanAsync(targetUid, target, Player.UserId, addressRange, targetHWid, role, minutes, severity, reason, now);
             }
 
-            Close();
+            if (!IsShutDown)
+                Close();
             return;
         }
 

@@ -193,6 +193,7 @@ namespace Content.Server.Database
         /// <param name="player">The player to get the role timer information from.</param>
         /// <param name="cancel"></param>
         /// <returns>All role timers belonging to the player.</returns>
+        Task<long> GetMentorActivityTicks(Guid player);
         Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel = default);
 
         /// <summary>
@@ -247,7 +248,8 @@ namespace Content.Server.Database
         /// </remarks>
         /// <param name="userId">The user ID of the admin.</param>
         /// <param name="deadminned">Whether the admin is deadminned or not.</param>
-        Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default);
+        Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default,
+            string? actorName = null);
 
         Task RemoveAdminRankAsync(int rankId, CancellationToken cancel = default, string? actorName = null);
         Task AddAdminRankAsync(AdminRank rank, CancellationToken cancel = default, string? actorName = null);
@@ -661,6 +663,9 @@ namespace Content.Server.Database
 
         #region Playtime
 
+        public Task<long> GetMentorActivityTicks(Guid player)
+            => RunDbCommand(() => _db.GetMentorActivityTicks(player));
+
         public Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel)
         {
             DbReadOpsMetric.Inc();
@@ -753,10 +758,11 @@ namespace Content.Server.Database
             return RunDbCommand(() => _db.UpdateAdminAsync(admin, cancel, actorName));
         }
 
-        public Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default)
+        public Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default,
+            string? actorName = null)
         {
             DbWriteOpsMetric.Inc();
-            return RunDbCommand(() => _db.UpdateAdminDeadminnedAsync(userId, deadminned, cancel));
+            return RunDbCommand(() => _db.UpdateAdminDeadminnedAsync(userId, deadminned, cancel, actorName));
         }
 
         public Task RemoveAdminRankAsync(int rankId, CancellationToken cancel = default, string? actorName = null)

@@ -4,6 +4,7 @@
   name: asteroid debris
   abstract: true
   components:
+    - type: WorldgenAsteroid
     - type: MapGrid
     - type: BlobFloorPlanBuilder
       floorTileset:

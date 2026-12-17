@@ -1,6 +1,7 @@
 ﻿<BoxContainer
     xmlns="https://spacestation14.io"
     xmlns:cc="clr-namespace:Content.Client.Administration.UI.CustomControls"
+    xmlns:ui="clr-namespace:Content.Client.UserInterface.Controls"
     Orientation="Horizontal"
     HorizontalExpand="True"
     SeparationOverride="4">
@@ -13,6 +14,8 @@
                 HorizontalExpand="True"
                 VerticalExpand="True"
                 MouseFilter="Pass"/>
+        <ui:ConfirmButton Name="LiftChatBan" Text="{Loc chat-ban-lift}" Visible="False"
+                          ConfirmationText="{Loc chat-ban-confirm-lift}" HorizontalExpand="True"/>
     </BoxContainer>
     <cc:VSeparator/>
     <Label Name="Reason"

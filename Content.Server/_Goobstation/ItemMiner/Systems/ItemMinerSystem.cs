@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Content.Server._DeepLagoon.CryptoFarm;
 using Content.Shared._Goobstation.ItemMiner;
 using Content.Server.Power.EntitySystems;
 using Content.Server.Spawners.EntitySystems;
@@ -99,6 +100,7 @@ public sealed partial class ItemMinerSystem : EntitySystem
         _ready.Clear();
         var now = _timing.CurTime;
         var disabledTime = TimeSpan.FromSeconds(frameTime);
+        CryptoFarmSettings? cryptoFarmSettings = null;
         var query = EntityQueryEnumerator<ItemMinerComponent>();
         while (query.MoveNext(out var uid, out var miner))
         {
@@ -108,8 +110,27 @@ public sealed partial class ItemMinerSystem : EntitySystem
             RaiseLocalEvent(uid, ref checkEv);
             if (TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid)
                 || !TryComp<TransformComponent>(uid, out var xform)) continue;
-            if (checkEv.Cancelled || miner.NeedApcPower && !_power.IsPowered(uid)
-                || miner.NeedsAnchored && !xform.Anchored)
+            var canWork = !checkEv.Cancelled && (!miner.NeedApcPower || _power.IsPowered(uid))
+                && (!miner.NeedsAnchored || xform.Anchored);
+            // Charge only actual powered/anchored crypto farm work, not random successful payouts.
+            // Other miners retain their original schedule and do not use coolant.
+            if (canWork && TryComp<CryptoFarmComponent>(uid, out var farm))
+            {
+                var cryptoSystem = EntityManager.System<CryptoFarmSystem>();
+                var balance = cryptoFarmSettings ?? cryptoSystem.GetSettings();
+                cryptoFarmSettings = balance;
+                var lubricantBefore = farm.LubricantUnits;
+                var coolantBefore = farm.CoolantUnits;
+                if (!CryptoFarmSystem.ConsumeCoolant(farm, frameTime, balance) ||
+                    cryptoSystem.CheckBreakdown(uid, farm,
+                        Math.Max(0, lubricantBefore - farm.LubricantUnits) * balance.LubricantSecondsPerUnit,
+                        Math.Max(0, coolantBefore - farm.CoolantUnits) * balance.CoolantSecondsPerUnit, balance))
+                {
+                    checkEv.Cancelled = true;
+                    canWork = false;
+                }
+            }
+            if (!canWork)
             {
                 // Freeze the remaining interval while disabled, including an already queued payout.
                 miner.NextAt = AddInterval(miner.NextAt, disabledTime);

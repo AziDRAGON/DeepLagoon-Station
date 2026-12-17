@@ -16,8 +16,7 @@ public sealed partial class SectorExpeditionSystem
         if (trip != null && !ResearchLandingAllowed(trip, planet.Index)) return "Нет принятого заказа для этой планеты";
         if (trip != null && !trip.LocalPlanet)
         {
-            if (_encounterBusy.Contains(trip.Sector)) return "Определение обстановки в секторе";
-            if (_orbits.TryGetValue(trip.Sector, out var orbit) && orbit.Pirates.Any(p => !p.Counted))
+            if (_orbits.TryGetValue(trip.OrbitKey, out var orbit) && orbit.Pirates.Any(p => !p.Counted))
                 return "Посадка недоступна, пока сектор контролируют пиратские корабли";
         }
         try { ValidateShip(ship, planetLanding: true); }

@@ -130,6 +130,47 @@ public sealed class PlanetRetentionTests : InteractionTest
     }
 
     [Test]
+    public async Task IdleClocksAdvancePastTheFirstReadyPlanetAndOldestWins()
+    {
+        await Server.WaitAssertion(() =>
+        {
+            var maps = (Dictionary<(string, int), EntityUid>)Field("_planetMaps");
+            var retained = (HashSet<EntityUid>)Field("_retainedPlanets");
+            var idle = (Dictionary<EntityUid, TimeSpan>)Field("_planetIdleSince");
+            var origins = (Dictionary<EntityUid, Vector2>)Field("_landingOrigins");
+            var added = new List<EntityUid>();
+            for (var i = 0; i < 5; i++)
+            {
+                var map = MapSystem.CreateMap(out var id);
+                var mission = SEntMan.AddComponent<SalvageExpeditionComponent>(map);
+                mission.MissionParams = new SalvageMissionParams { Index = 1, MissionType = SalvageMissionType.Elimination };
+                mission.Stage = ExpeditionStage.Running;
+                maps[("test-fairness", i)] = map;
+                retained.Add(map);
+                origins[map] = Vector2.Zero;
+                MapSystem.SetPaused(id, true);
+                added.Add(map);
+            }
+            idle[added[0]] = TimeSpan.FromMinutes(-1);
+            idle[added[2]] = TimeSpan.FromMinutes(-2);
+            Call("QueueIdlePlanetSnapshots");
+            var work = Field("_planetCapture");
+            Assert.That(work.GetType().GetField("Map", Flags)!.GetValue(work), Is.EqualTo(added[2]));
+            Assert.That(idle.Keys, Is.SupersetOf(added));
+            idle.Remove(added[4]);
+            Call("QueueIdlePlanetSnapshots");
+            Assert.That(idle.ContainsKey(added[4]), Is.True);
+            Assert.That(Field("_planetCapture"), Is.SameAs(work));
+            Call("FinishPlanetCapture", false);
+            foreach (var map in added)
+            {
+                Sectors.ForgetRetainedPlanet(map);
+                SEntMan.DeleteEntity(map);
+            }
+        });
+    }
+
+    [Test]
     public async Task RepeatedFailedVisitsDoNotFillTheCrewLimitAndMissingMapsCannotRegenerateLoot()
     {
         await Server.WaitAssertion(() =>

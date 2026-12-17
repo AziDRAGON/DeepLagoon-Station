@@ -49,4 +49,13 @@ public partial struct PlantChemQuantity
     /// </summary>
     [DataField]
     public bool Inherent = true;
+
+    public readonly FixedPoint2 GetAmount(float potency)
+    {
+        var amount = Min;
+        if (PotencyDivisor > 0 && potency > 0)
+            amount += potency / PotencyDivisor;
+
+        return FixedPoint2.Clamp(amount, Min, Max);
+    }
 }

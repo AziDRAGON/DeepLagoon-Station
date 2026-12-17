@@ -82,6 +82,10 @@ public sealed partial class PersonalStorageSystem : EntitySystem
 #endif
     }
 
+    // A deposit reserves its source before the multi-tick graph walk attaches markers.
+    internal bool IsReserved(EntityUid uid)
+        => _reserved.Contains(uid) || HasComp<PersonalStorageReservedComponent>(uid);
+
     public bool Available => _recovery.ExternalDeliveriesReady
 #if !DEEPLAGOON_ENGINE_INCREMENTAL_ENTITY_LOAD
         && false

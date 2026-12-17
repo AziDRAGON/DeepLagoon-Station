@@ -1,3 +1,4 @@
+using Content.Shared.Database;
 using Content.Server._NF.Shuttles.Components;
 using Content.Shared.Timing;
 using Content.Shared.Salvage;
@@ -43,14 +44,18 @@ public sealed partial class SectorExpeditionSystem
             throw new InvalidOperationException("БСС-двигатель не получает питание");
         if (!HasComp<SalvageExpeditionComponent>(Transform(ship).MapUid) && !_shuttles.CanFTL(ship, out var reason, ignoreCooldown: planetLanding)) throw new InvalidOperationException(reason);
     }
+    private bool MayDepart(ICommonSession session, EntityUid ship) =>
+        !HasComp<Content.Shared._NF.Shipyard.Components.ShipOwnershipComponent>(ship) &&
+        !HasComp<Content.Server._DeepLagoon.ShuttleParking.ParkingShuttleComponent>(ship) || OwnsShip(session, ship);
     private string DepartureBlockReason(ICommonSession session, EntityUid console, EntityUid ship, EconomyAccount account, string target, string[] path)
     {
+        if (_retiringSectors.Contains(target)) return "Дальний сектор закрывается";
         if (SectorResearchDefinition.Settled(target)) return target == VoyageRouteModel.Home ? "Родной сектор" : "Технический сектор используется только для транзита";
         if (_researchClaims.TryGetValue((session.UserId.UserId, account.Profile), out var claim) &&
             (claim.Sector != target || claim.Vessel != VesselIdentity(ship) || claim.Returning)) return "Сначала завершите текущий заказ и вернитесь домой либо откажитесь от него";
         if (path.Length < 2) return "Нет доступного маршрута в выбранный сектор";
         if (!CanPilot(session, console)) return "Нет доступа к управлению экспедицией";
-        if ((HasComp<Content.Shared._NF.Shipyard.Components.ShipOwnershipComponent>(ship) || HasComp<Content.Server._DeepLagoon.ShuttleParking.ParkingShuttleComponent>(ship)) && !OwnsShip(session, ship))
+        if (!MayDepart(session, ship))
             return "Исследовательский рейс должен начать владелец шаттла";
         if (_trips.TryGetValue(ship, out var trip))
         {
@@ -67,7 +72,7 @@ public sealed partial class SectorExpeditionSystem
         ValidateShip(ship);
         var revisit = request.Order == Guid.Empty;
         ResearchClaim? claim = null;
-        if ((HasComp<Content.Shared._NF.Shipyard.Components.ShipOwnershipComponent>(ship) || HasComp<Content.Server._DeepLagoon.ShuttleParking.ParkingShuttleComponent>(ship)) && !OwnsShip(session, ship))
+        if (!MayDepart(session, ship))
             throw new InvalidOperationException("Исследовательский рейс должен начать владелец шаттла");
         var graph = _voyages.RouteGraph;
         if (SectorResearchDefinition.Settled(request.Sector)) throw new InvalidOperationException("Технический сектор используется только для транзита");
@@ -83,11 +88,7 @@ public sealed partial class SectorExpeditionSystem
             throw new InvalidOperationException("Сначала возьмите действующую заявку на выбранный сектор");
         if (_trips.ContainsKey(ship)) throw new InvalidOperationException("Новый рейс можно начать после завершения текущего заказа и возвращения домой");
         var target = graph.Systems.FirstOrDefault(s => s.Id == request.Sector && s.Id != VoyageRouteModel.Home) ?? throw new InvalidOperationException("Выберите исследуемый сектор");
-        if (_trips.TryGetValue(ship, out var existing) && existing.Phase != Phase.Orbit) throw new InvalidOperationException("Сначала вернитесь с планеты в сектор");
-        if (existing != null && (existing.User != session.UserId.UserId || existing.Profile != account.Profile)) throw new InvalidOperationException("Рейс уже начат другим капитаном");
-        var start = existing?.Sector ?? VoyageRouteModel.Home;
-        var path = target.Known ? graph.Path(start, target.Id) : graph.SurveyPath(target.Id);
-        if (start != VoyageRouteModel.Home && !target.Known) throw new InvalidOperationException("Новый маршрут исследуется из родного сектора");
+        var path = target.Known ? graph.Path(VoyageRouteModel.Home, target.Id) : graph.SurveyPath(target.Id);
         if (path.Length < 2) throw new InvalidOperationException("К сектору нет доступного маршрута");
         var board = await _db.ReadSectorResearchAsync(_voyages.WorldSnapshot.Cycle, session.UserId.UserId, account.Profile);
         var order = board.Orders.FirstOrDefault(o => o.Id == request.Order && o.Sector == target.Id);
@@ -97,11 +98,11 @@ public sealed partial class SectorExpeditionSystem
         if (_trips.ContainsKey(ship)) throw new InvalidOperationException("Шаттл уже начал другой рейс");
         if (revisit && !CanRevisitSector(request.Sector)) throw new InvalidOperationException(MissingSavedPlanet);
         var transform = Transform(ship);
-        var trip = existing ?? new Trip { Id = Guid.NewGuid(), User = session.UserId.UserId, Profile = account.Profile, Slot = account.Slot,
+        var trip = new Trip { Id = request.Pirates > 0 ? request.Operation : Guid.NewGuid(), User = session.UserId.UserId, Profile = account.Profile, Slot = account.Slot,
             Cycle = _voyages.WorldSnapshot.Cycle, Ship = ship, Console = console, HomeMap = transform.MapUid!.Value,
             Home = new EntityCoordinates(transform.MapUid.Value, _transform.GetWorldPosition(transform)), HomeAngle = _transform.GetWorldRotation(transform),
             Sector = target.Id, Name = Name(ship), Revisit = revisit };
-        trip.HomePath = existing == null ? path : [..trip.HomePath, ..path.Skip(1)];
+        trip.HomePath = path;
         trip.Console = console; trip.Sector = target.Id; trip.Path = path; trip.Phase = Phase.Departing;
         trip.Service = ServiceIdentity(ship, trip.User, trip.Profile);
         if (!revisit && OwnsShip(session, ship) && !board.Crews.Any(c => c.Id == trip.Service))
@@ -111,23 +112,67 @@ public sealed partial class SectorExpeditionSystem
                 Listed: false, Vessel: VesselIdentity(ship)));
             if (!CanUse(session, console)) return; ValidateShip(ship);
         }
-        var hire = revisit ? null : board.Hires.FirstOrDefault(h => h.Offer == trip.Service && h.Status == 1 && (h.Sector.Length == 0 || h.Sector == target.Id)); trip.Hire = hire?.Id ?? Guid.Empty;
+        var hire = revisit ? null : board.Hires.FirstOrDefault(h => h.Offer == trip.Service && h.Status == 1 &&
+            h.Trip == Guid.Empty && (h.Sector.Length == 0 || h.Sector == target.Id));
+        trip.Hire = hire?.Id ?? Guid.Empty;
+        var marked = MarkedLanes(graph);
+        var heat = _voyages.WorldSnapshot.EncounterRisk(path, marked, Now);
+        var pirates = heat > 0 ? SectorTravelRules.Pirates(heat) : 0;
+        if (request.Pirates != pirates || request.Fight && pirates == 0)
+            throw new InvalidOperationException("Опасность маршрута изменилась. Выберите рейс заново");
+        trip.Combat = request.Fight;
+        var training = false;
 #if DEBUG
-        if (order != null) ArmPirateTest(ship, order);
+        if (pirates == 0 && order != null && ArmPirateTest(ship, order))
+        {
+            training = true;
+            trip.Combat = true;
+        }
 #endif
-        var orbit = GetOrbit(target.Id);
-        CaptureCrew(trip); if (trip.Bodies.Count == 0 && session.AttachedEntity is { } actor) trip.Bodies.Add(actor);
-        if (claim != null) claim.Started = true;
-        _trips[ship] = trip; EnsureComp<SectorExpeditionShipComponent>(ship).Trip = trip.Id;
-        var seconds = JourneySeconds(ship, path);
-        trip.Depart = Now; trip.Arrive = Now + (long)(seconds * 1000);
-        try { Jump(ship, new EntityCoordinates(orbit.Map, Vector2.Zero), Angle.Zero, seconds); }
+        if (_retiringSectors.Contains(target.Id) || !_departures.TryAdd(ship, target.Id))
+            throw new InvalidOperationException("Сектор закрывается или шаттл уже вылетает");
+        var reserved = false;
+        var seconds = 0f;
+        try
+        {
+            var departure = new SectorDeparture(trip.Id, trip.Cycle, trip.User, trip.Profile, trip.Slot,
+                trip.Hire, trip.Service, path, pirates, request.Fight, Order: request.Order);
+            await _db.BeginSectorDepartureAsync(departure, marked, Now);
+            reserved = pirates > 0 || trip.Hire != Guid.Empty;
+            if (!_voyages.Ready || _voyages.WorldSnapshot.Cycle != trip.Cycle || !CanUse(session, console) ||
+                !CanPilot(session, console) || !_bank.IsCharacter(session, trip.Slot) || GetShip(console) != ship || !MayDepart(session, ship) ||
+                Transform(ship).MapUid != trip.HomeMap || _trips.ContainsKey(ship) || _retiringSectors.Contains(target.Id) ||
+                !_voyages.WorldSnapshot.ContainsSector(target.Id) || ServiceIdentity(ship, trip.User, trip.Profile) != trip.Service ||
+                revisit && !CanRevisitSector(target.Id))
+                throw new InvalidOperationException("Условия вылета изменились");
+            ValidateShip(ship);
+            var orbit = GetOrbit(target.Id, trip.OrbitKey);
+            if (trip.Combat) PopulatePirates(orbit, training ? 1 : pirates, training ? 0 : heat, training);
+            CaptureCrew(trip);
+            if (trip.Bodies.Count == 0 && session.AttachedEntity is { } actor) trip.Bodies.Add(actor);
+            if (claim != null) claim.Started = true;
+            _trips.Add(ship, trip);
+            EnsureComp<SectorExpeditionShipComponent>(ship).Trip = trip.Id;
+            seconds = JourneySeconds(ship, path);
+            trip.Depart = Now; trip.Arrive = Now + (long)(seconds * 1000);
+            Jump(ship, new EntityCoordinates(orbit.Map, Vector2.Zero), Angle.Zero, seconds);
+        }
         catch
         {
-            if (existing == null) { _trips.Remove(ship); if (claim != null) claim.Started = false; RemComp<SectorExpeditionShipComponent>(ship); }
-            else trip.Phase = Phase.Orbit;
+            if (_trips.GetValueOrDefault(ship) == trip)
+            {
+                _trips.Remove(ship);
+                if (claim != null) claim.Started = false;
+                RemComp<SectorExpeditionShipComponent>(ship);
+            }
+            if (reserved)
+            {
+                _pendingSettlements[trip.Id] = (trip, true);
+                if (_processingSettlements.Add(trip.Id)) await SettlePassage(trip, true);
+            }
             throw;
         }
+        finally { _departures.Remove(ship); }
         Log.Info($"Sector trip {trip.Id}: ship={ship}, profile={trip.Profile}, route={string.Join(">", path)}, duration_s={seconds:0.00}");
     }
     private void CaptureCrew(Trip trip)
@@ -176,10 +221,10 @@ public sealed partial class SectorExpeditionSystem
                 Vector2.Distance(_transform.GetWorldPosition(ship), new Vector2(planets[planet].X, planets[planet].Y)) > _config.GetCVar(SectorExpeditionCVars.LandRange))
                 throw new InvalidOperationException("Подлетите ближе к доступной для посадки планете");
         }
-        if (!trip.LocalPlanet && (!_orbits.TryGetValue(trip.Sector, out var orbit) || !orbit.Markers.ContainsKey(planet) ||
+        if (!trip.LocalPlanet && (!_orbits.TryGetValue(trip.OrbitKey, out var orbit) || !orbit.Markers.ContainsKey(planet) ||
             Vector2.Distance(_transform.GetWorldPosition(ship), _transform.GetWorldPosition(PlanetMarker(orbit, planet))) > _config.GetCVar(SectorExpeditionCVars.LandRange)))
             throw new InvalidOperationException("Подлетите ближе к выбранной планете");
-        if (!trip.LocalPlanet && (_encounterBusy.Contains(trip.Sector) || _orbits[trip.Sector].Pirates.Any(p => !p.Counted)))
+        if (!trip.LocalPlanet && _orbits[trip.OrbitKey].Pirates.Any(p => !p.Counted))
             throw new InvalidOperationException("Посадка недоступна, пока сектор контролируют пиратские корабли");
         if (_salvage.GridExpeditionSettings(ship) is { Enabled: false }) throw new InvalidOperationException("Экспедиции на этом шаттле отключены");
         var key = (PlanetSessionKey(trip), planet);
@@ -199,8 +244,8 @@ public sealed partial class SectorExpeditionSystem
                 if (Transform(ship).MapUid != trip.HomeMap || Vector2.Distance(_transform.GetWorldPosition(ship), new Vector2(target.X, target.Y)) > _config.GetCVar(SectorExpeditionCVars.LandRange))
                     throw new InvalidOperationException("Подлетите ближе к выбранной планете");
             }
-            else if (!_orbits.TryGetValue(trip.Sector, out var restoredOrbit) || Transform(ship).MapUid != restoredOrbit.Map ||
-                     !restoredOrbit.Markers.ContainsKey(planet) || _encounterBusy.Contains(trip.Sector) || restoredOrbit.Pirates.Any(p => !p.Counted) ||
+            else if (!_orbits.TryGetValue(trip.OrbitKey, out var restoredOrbit) || Transform(ship).MapUid != restoredOrbit.Map ||
+                     !restoredOrbit.Markers.ContainsKey(planet) || restoredOrbit.Pirates.Any(p => !p.Counted) ||
                      Vector2.Distance(_transform.GetWorldPosition(ship), _transform.GetWorldPosition(PlanetMarker(restoredOrbit, planet))) > _config.GetCVar(SectorExpeditionCVars.LandRange))
                 throw new InvalidOperationException("Условия посадки изменились");
             if (_planetMaps.TryGetValue(key, out var map) && _visits.ContainsKey(map))
@@ -277,7 +322,7 @@ public sealed partial class SectorExpeditionSystem
             throw new InvalidOperationException("Шаттл не находится на планете");
         ValidateShip(ship); trip.Phase = Phase.LeavingPlanet;
         // Keep the native departure pipeline: it records return locations and invokes body-insurance rescue hooks.
-        var target = trip.LocalPlanet ? trip.Home : new EntityCoordinates(_orbits[trip.Sector].Map, PlanetPosition(trip.Sector, trip.Planet) + new Vector2(80, 0));
+        var target = trip.LocalPlanet ? trip.Home : new EntityCoordinates(_orbits[trip.OrbitKey].Map, PlanetPosition(trip.Sector, trip.Planet) + new Vector2(80, 0));
         Jump(ship, target, trip.LocalPlanet ? trip.HomeAngle : Angle.Zero, 9 * FlightMultiplier(ship));
     }
     private void ReturnHome(EntityUid ship)
@@ -312,7 +357,7 @@ public sealed partial class SectorExpeditionSystem
             {
                 trip.Phase = Phase.Orbit; trip.Sector = orbit.Sector;
                 RegisterPirateArrival(trip, map);
-                await _db.DiscoverSectorAsync(trip.Cycle, trip.Sector); await _voyages.RefreshGalaxy(); _nextAutoOrders = TimeSpan.Zero;
+                await _db.DiscoverSectorAsync(trip.Cycle, trip.Sector); await _voyages.RefreshGalaxy(); RequestResearchRefresh();
                 if (trip.Wiped || trip.HomeAfterPlanet) _emergencyPending.Add(trip.Ship);
             }
         }
@@ -365,7 +410,7 @@ public sealed partial class SectorExpeditionSystem
             else if (!leader.Local) await _db.LeaseSectorPlanetAsync(leader.Cycle, leader.Sector, leader.Planet, SectorResearchDefinition.Count(leader.Sector, _voyages.WorldSnapshot.Seed), leader.Trip, _run, true);
             _completions.Remove(map);
             if (!_retainedPlanets.Contains(map)) _workProof.RemoveWhere(p => p.Map == map);
-            await _voyages.RefreshGalaxy(); _nextAutoOrders = TimeSpan.Zero;
+            await _voyages.RefreshGalaxy(); RequestResearchRefresh();
         }
         catch (InvalidOperationException e) { _completions.Remove(map); Log.Warning($"Sector completion rejected: {e.Message}"); }
         catch (Exception e) { Log.Warning($"Sector completion deferred: {e.Message}"); }

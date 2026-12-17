@@ -121,12 +121,13 @@ public sealed class ApartmentGearTests
             Assert.That(e.IsQueuedForDeletion(pausedControl), Is.False);
 
             var openMap = e.System<SharedMapSystem>().CreateMap(out _);
-            looseControl = e.SpawnEntity("ClothingUniformJumpsuitColorBlue", new EntityCoordinates(openMap, 0, 0));
+            looseControl = e.SpawnEntity(null, new EntityCoordinates(openMap, 0, 0));
+            e.EnsureComponent<PhysicsComponent>(looseControl);
             var age = e.EnsureComponent<AgeCleanupComponent>(looseControl);
             age.Kind = AgeCleanupKind.SpaceDebris;
             age.Since = pair.Server.Timing.CurTime - TimeSpan.FromDays(1);
             age.Due = pair.Server.Timing.CurTime - TimeSpan.FromSeconds(1);
-            Assert.That(shouldClean.Invoke(cleanup, [looseControl]), Is.True, "Loose gear on an active map is eligible for deletion.");
+            Assert.That(shouldClean.Invoke(cleanup, [looseControl]), Is.True, "Overdue non-item debris on an active map is eligible for deletion.");
             SetCleanupRange(cleanup, looseControl, looseControl, TimeSpan.Zero);
             cleanup.Update(.1f);
         });
