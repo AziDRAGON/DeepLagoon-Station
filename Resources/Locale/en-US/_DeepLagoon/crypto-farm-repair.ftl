@@ -1,0 +1,10 @@
+dl-crypto-farm-broken = The crypto farm has shorted out. Mining stopped. Interact with an empty hand to recalibrate it.
+dl-crypto-farm-short-circuit = The crypto farm has shorted out!
+dl-crypto-farm-repair-verb = Recalibrate farm
+dl-crypto-farm-repair-busy = Someone is already recalibrating this farm.
+dl-crypto-farm-repair-success = Recalibration complete. The crypto farm is operational.
+dl-crypto-farm-repair-title = CRYPTO FARM RECALIBRATION
+dl-crypto-farm-repair-instruction = Select the last digit of each result, in order.
+dl-crypto-farm-repair-loading = Loading diagnostic data…
+dl-crypto-farm-repair-progress = Calibration: { $step } / { $total }
+dl-crypto-farm-repair-failed = Calibration failed! Start over. { $step } / { $total }

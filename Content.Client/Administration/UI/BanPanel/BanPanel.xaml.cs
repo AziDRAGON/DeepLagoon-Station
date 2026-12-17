@@ -27,7 +27,7 @@ public sealed partial class BanPanel : DefaultWindow
     private string? PlayerUsername { get; set; }
     private (IPAddress, int)? IpAddress { get; set; }
     private ImmutableTypedHwid? Hwid { get; set; }
-    private double TimeEntered { get; set; }
+    private uint Minutes { get; set; }
     private uint Multiplier { get; set; }
     private bool HasBanFlag { get; set; }
     private TimeSpan? ButtonResetOn { get; set; }
@@ -79,7 +79,7 @@ public sealed partial class BanPanel : DefaultWindow
             PlayerNameLine.Editable = PlayerCheckbox.Pressed;
             PlayerNameLine.ModulateSelfOverride = null;
         };
-        TimeLine.OnTextChanged += OnMinutesChanged;
+        TimeLine.OnTextChanged += _ => UpdateExpiresLabel();
         MultiplierOption.OnItemSelected += args =>
         {
             MultiplierOption.SelectId(args.Id);
@@ -145,6 +145,8 @@ public sealed partial class BanPanel : DefaultWindow
 
         ReasonTextEdit.Placeholder = new Rope.Leaf(Loc.GetString("ban-panel-reason"));
 
+        CreateRoleGroup(Loc.GetString("chat-ban-group"), [ChatBanRoles.Ooc, ChatBanRoles.Looc, ChatBanRoles.Dead],
+            Color.LightSkyBlue, chatGroup: true);
         var prototypeManager = IoCManager.Resolve<IPrototypeManager>();
         foreach (var proto in prototypeManager.EnumeratePrototypes<DepartmentPrototype>())
         {
@@ -155,7 +157,7 @@ public sealed partial class BanPanel : DefaultWindow
         CreateRoleGroup(Loc.GetString("tattoo-ban-group"), [Content.Shared._DeepLagoon.Tattoos.TattooAccess.BanRole], Color.White);
     }
 
-    private void CreateRoleGroup(string roleName, IEnumerable<string> roleList, Color color)
+    private void CreateRoleGroup(string roleName, IEnumerable<string> roleList, Color color, bool chatGroup = false)
     {
         var outerContainer = new BoxContainer
         {
@@ -173,6 +175,8 @@ public sealed partial class BanPanel : DefaultWindow
             HorizontalAlignment = HAlignment.Left
         };
         outerContainer.AddChild(departmentCheckbox);
+        if (chatGroup)
+            outerContainer.AddChild(new Label { Text = Loc.GetString("chat-ban-account-only") });
         var innerContainer = new BoxContainer
         {
             Name = $"{roleName}GroupInnerBox",
@@ -188,6 +192,9 @@ public sealed partial class BanPanel : DefaultWindow
                     c.Pressed = args.Pressed;
                 }
             }
+
+            if (chatGroup)
+                return;
 
             if (args.Pressed)
             {
@@ -243,7 +250,9 @@ public sealed partial class BanPanel : DefaultWindow
         var roleCheckbox = new CheckBox
         {
             Name = $"{role}RoleCheckbox",
-            Text = role == Content.Shared._DeepLagoon.Tattoos.TattooAccess.BanRole ? Loc.GetString("tattoo-ban-role") : role
+            Text = role == Content.Shared._DeepLagoon.Tattoos.TattooAccess.BanRole
+                ? Loc.GetString("tattoo-ban-role")
+                : ChatBanRoles.Channel(role) ?? role
         };
         roleCheckbox.OnToggled += args =>
         {
@@ -292,25 +301,6 @@ public sealed partial class BanPanel : DefaultWindow
 
     private ErrorLevelEnum ErrorLevel { get; set; }
 
-    private void OnMinutesChanged(LineEdit.LineEditEventArgs args)
-    {
-        TimeLine.Text = args.Text;
-        if (!double.TryParse(args.Text, out var result))
-        {
-            ExpiresLabel.Text = "err";
-            ErrorLevel |= ErrorLevelEnum.Minutes;
-            TimeLine.ModulateSelfOverride = Color.Red;
-            UpdateSubmitEnabled();
-            return;
-        }
-
-        ErrorLevel &= ~ErrorLevelEnum.Minutes;
-        TimeLine.ModulateSelfOverride = null;
-        TimeEntered = result;
-        UpdateSubmitEnabled();
-        UpdateExpiresLabel();
-    }
-
     private void OnMultiplierChanged()
     {
         TimeLine.Editable = MultiplierOption.SelectedId != (int) Multipliers.Permanent;
@@ -330,10 +320,25 @@ public sealed partial class BanPanel : DefaultWindow
 
     private void UpdateExpiresLabel()
     {
-        var minutes = (uint) (TimeEntered * Multiplier);
-        ExpiresLabel.Text = minutes == 0
+        // Never convert an invalid or sub-minute duration into a permanent ban.
+        var text = Multiplier == 0 || TimeLine.Text.Length == 0 ? "0" : TimeLine.Text;
+        var now = DateTime.Now;
+        if (!double.TryParse(text, out var entered) || !double.IsFinite(entered) || entered < 0 ||
+            entered * Multiplier > (DateTime.MaxValue - now).TotalMinutes || entered * Multiplier is > 0 and < 1)
+        {
+            ExpiresLabel.Text = "err";
+            ErrorLevel |= ErrorLevelEnum.Minutes;
+            TimeLine.ModulateSelfOverride = Color.Red;
+            UpdateSubmitEnabled();
+            return;
+        }
+        ErrorLevel &= ~ErrorLevelEnum.Minutes;
+        TimeLine.ModulateSelfOverride = null;
+        UpdateSubmitEnabled();
+        Minutes = (uint) (entered * Multiplier);
+        ExpiresLabel.Text = Minutes == 0
             ? $"{Loc.GetString("admin-note-editor-expiry-label")} {Loc.GetString("server-ban-string-never")}"
-            : $"{Loc.GetString("admin-note-editor-expiry-label")} {DateTime.Now + TimeSpan.FromMinutes(minutes):yyyy/MM/dd HH:mm:ss}";
+            : $"{Loc.GetString("admin-note-editor-expiry-label")} {now + TimeSpan.FromMinutes(Minutes):yyyy/MM/dd HH:mm:ss}";
     }
 
     private void OnIpChanged()
@@ -481,6 +486,16 @@ public sealed partial class BanPanel : DefaultWindow
             }
 
             roles = rolesList.ToArray();
+            if (roles.Any(role => ChatBanRoles.Channel(role) != null)
+                && (!PlayerCheckbox.Pressed || string.IsNullOrWhiteSpace(PlayerNameLine.Text)))
+            {
+                Tabs.CurrentTab = (int) TabNumbers.BasicInfo;
+                PlayerCheckbox.Pressed = true;
+                PlayerNameLine.Editable = true;
+                PlayerNameLine.ModulateSelfOverride = Color.Red;
+                PlayerNameLine.GrabKeyboardFocus();
+                return;
+            }
         }
 
         if (TypeOption.SelectedId == (int) Types.None)
@@ -509,12 +524,12 @@ public sealed partial class BanPanel : DefaultWindow
             return;
         }
 
-        var player = PlayerCheckbox.Pressed ? PlayerUsername : null;
+        var player = PlayerCheckbox.Pressed ? PlayerNameLine.Text.Trim() : null;
         var useLastIp = IpCheckbox.Pressed && LastConnCheckbox.Pressed && IpAddress is null;
         var useLastHwid = HwidCheckbox.Pressed && LastConnCheckbox.Pressed && Hwid is null;
         var severity = (NoteSeverity) SeverityOption.SelectedId;
         var erase = EraseCheckbox.Pressed;
-        BanSubmitted?.Invoke(player, IpAddress, useLastIp, Hwid, useLastHwid, (uint) (TimeEntered * Multiplier), reason, severity, roles, erase);
+        BanSubmitted?.Invoke(player, IpAddress, useLastIp, Hwid, useLastHwid, Minutes, reason, severity, roles, erase);
     }
 
     protected override void FrameUpdate(FrameEventArgs args)

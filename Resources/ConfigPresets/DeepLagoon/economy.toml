@@ -28,7 +28,7 @@ enabled = false
 max_loaded = 16
 land_range = 160
 # Total reward per new sector order; 0 uses crew cost + planet difficulty.
-# Debug uses a separate game grant; Release must reserve real faction bank funds.
+# Release uses faction treasuries first. CentCom covers orders no faction can fund.
 research_budget = 0
 research_refresh_seconds = 900
 

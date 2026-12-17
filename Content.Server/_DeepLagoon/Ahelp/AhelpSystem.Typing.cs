@@ -15,7 +15,9 @@ public sealed partial class AhelpSystem
     private TimeSpan _nextTypingPrune;
 
     internal static bool CanType(AhelpTicket ticket, Guid actor, bool admin, bool staff)
-        => ticket.Status < AhelpStatus.Closing && (staff ? admin : ticket.Player == actor || admin);
+        => ticket.Status < AhelpStatus.Closing && (ticket.Mentor
+            ? !staff && (ticket.Player == actor || ticket.Assignee == actor && admin)
+            : staff ? admin : ticket.Player == actor || admin);
 
     private async void OnTyping(AhelpTypingRequest request, EntitySessionEventArgs args)
     {
@@ -41,7 +43,7 @@ public sealed partial class AhelpSystem
             var ticket = await System.Threading.Tasks.Task.Run(() => Store.Get(request.Ticket));
             if (generation != Volatile.Read(ref _roundGeneration) || _stopping || !session.Channel.IsConnected ||
                 !_typingRequests.TryGetValue(actor, out var latest) || latest != request ||
-                ticket == null || !CanType(ticket, actor, CanHelp(session), request.Staff))
+                ticket == null || !CanType(ticket, actor, ticket.Mentor ? _mentorSessions.GetValueOrDefault(actor) != MentorAccess.None : CanHelp(session), request.Staff))
                 return;
             SetTyping(ticket, actor, session.Name, request.Staff, discord: false, active: true);
         }
@@ -84,7 +86,10 @@ public sealed partial class AhelpSystem
 
     private void SendTyping(ICommonSession session, AhelpTicket ticket)
     {
-        var admin = CanHelp(session);
+        var admin = ticket.Mentor
+            ? _mentorSessions.GetValueOrDefault(session.UserId.UserId) == MentorAccess.Lead ||
+              ticket.Assignee == session.UserId.UserId && _mentorSessions.GetValueOrDefault(session.UserId.UserId) != MentorAccess.None
+            : CanHelp(session);
         if (!admin && session.UserId.UserId != ticket.Player) return;
         var names = _typing.Values.Where(entry => entry.Ticket.Id == ticket.Id &&
             entry.Expires > _timing.RealTime && entry.Actor != session.UserId.UserId && (admin || !entry.Staff))
@@ -96,7 +101,7 @@ public sealed partial class AhelpSystem
     {
         foreach (var session in _players.Sessions)
         {
-            if (session.UserId.UserId == ticket.Player || CanHelp(session)) SendTyping(session, ticket);
+            SendTyping(session, ticket);
         }
     }
 

@@ -10,6 +10,24 @@ namespace Content.Server._NF.Shipyard.Systems;
 
 public sealed partial class ShipyardSystem
 {
+    // A sale or a parking snapshot covers only the hull itself. A split grid may
+    // already be in tow elsewhere, complete with cargo and a different owner.
+    // Remove the master while it is still alive to suppress the deletion cascade.
+    internal void DetachShuttleFragments(EntityUid grid)
+    {
+        if (!TryComp<LinkedLifecycleGridParentComponent>(grid, out var parent))
+            return;
+
+        foreach (var fragment in parent.LinkedEntities)
+        {
+            if (!TerminatingOrDeleted(fragment) &&
+                TryComp<LinkedLifecycleGridChildComponent>(fragment, out var link) && link.LinkedUid == grid)
+                RemComp<LinkedLifecycleGridChildComponent>(fragment);
+        }
+
+        RemComp<LinkedLifecycleGridParentComponent>(grid);
+    }
+
     /// <summary>Apply a restored voucher's sale/storage restrictions before its publication tick.</summary>
     public void MarkParkingVoucher(EntityUid grid, EntityUid card)
     {

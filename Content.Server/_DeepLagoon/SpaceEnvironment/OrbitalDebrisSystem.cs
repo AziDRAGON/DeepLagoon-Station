@@ -267,6 +267,8 @@ public sealed partial class OrbitalDebrisSystem : EntitySystem
         if (!CanSpawnPile(environment.Definition, position, seed)) return null;
         var blue = IsBlueWreck(habitat, seed);
         var chromite = habitat.Kind == SpaceJunkHabitatKind.PlasmaStream;
+        if (chromite && !EntityManager.System<Content.Server.Worldgen.Systems.Debris.DebrisFeaturePlacerSystem>().CanGenerateAsteroid())
+            return null;
         var width = 1 + random.Index(habitat.MaxExtent);
         var height = 1 + random.Index(habitat.MaxExtent);
         // Generated tiles use positive indices, so bound their whole footprint about the orbital/grid origin.

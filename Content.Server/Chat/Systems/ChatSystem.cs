@@ -57,6 +57,7 @@ public sealed partial class ChatSystem : SharedChatSystem
     [Dependency] private IChatManager _chatManager = default!;
     [Dependency] private IChatSanitizationManager _sanitizer = default!;
     [Dependency] private IAdminManager _adminManager = default!;
+    [Dependency] private IBanManager _bans = default!;
     [Dependency] private IPlayerManager _playerManager = default!;
     [Dependency] private IPrototypeManager _prototypeManager = default!;
     [Dependency] private IRobustRandom _random = default!;
@@ -346,10 +347,12 @@ public sealed partial class ChatSystem : SharedChatSystem
         switch (sendType)
         {
             case InGameOOCChatType.Dead:
-                SendDeadChat(source, player, message, hideChat);
+                if (_bans.CanSendChat(player, ChatBanRoles.Dead))
+                    SendDeadChat(source, player, message, hideChat);
                 break;
             case InGameOOCChatType.Looc:
-                SendLOOC(source, player, message, hideChat);
+                if (_bans.CanSendChat(player, ChatBanRoles.Looc))
+                    SendLOOC(source, player, message, hideChat);
                 break;
         }
     }

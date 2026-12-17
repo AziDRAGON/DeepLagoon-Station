@@ -145,8 +145,11 @@ public sealed partial class SectorEconomyTests
         world.ApplyCombat(path, 2, 1000); Assert.That(world.Risk(path, 1001, 1, false), Is.Zero);
         var quiet = world.Routes[VoyageRoutes[0]].QuietUntil;
         Assert.That(world.Routes[VoyageRoutes[0]].Value(quiet + 1800000), Is.EqualTo(.0125).Within(.00001));
-        // A fresh attack can appear on a fully cleared route without waiting for passive recovery.
+        // Even a forced incident cannot interrupt the 30-minute protection.
+        Assert.That(quiet, Is.EqualTo(1000 + 1800000));
         world.Routes.Remove(VoyageRoutes[1]); world.NextRaid = 1001; world.EnsureRoutes([], 1001);
-        Assert.That(world.Routes[VoyageRoutes[0]].Value(1001), Is.GreaterThanOrEqualTo(.15));
+        Assert.That(world.Routes[VoyageRoutes[0]].Value(quiet - 1), Is.Zero);
+        world.EnsureRoutes([], quiet);
+        Assert.That(world.Routes[VoyageRoutes[0]].Value(quiet), Is.GreaterThanOrEqualTo(.15));
     }
 }

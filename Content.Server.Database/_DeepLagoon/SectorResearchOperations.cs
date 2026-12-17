@@ -8,52 +8,75 @@ using Microsoft.EntityFrameworkCore;
 namespace Content.Server.Database;
 public static partial class EconomyOperations
 {
-    public static async Task<SectorEncounterInfo> SectorEncounter(ServerDbContext db, Guid cycle, string sector, string[] route, double heat, long now, Guid encounter, int defeated, CancellationToken cancel = default)
-    {
-        await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel);
-        var (row, world) = await VoyageUniverse(db, cancel);
-        if (world.Cycle != cycle || world.Closed) return new(Guid.Empty, []);
-        if (!world.Research.TryGetValue(sector, out var state)) world.Research[sector] = state = new();
-        if (defeated >= 0)
-        {
-            if (state.Encounter == encounter && defeated < state.Pirates && state.DefeatedPirates.Add(defeated))
-                world.ApplyCombat(route, state.DefeatedPirates.Count >= state.Pirates ? 2 : 1, now);
-        }
-        else if (state.Encounter == Guid.Empty || now >= state.NextEncounter && state.DefeatedPirates.Count >= state.Pirates)
-        {
-            state.Encounter = Guid.NewGuid(); state.DefeatedPirates.Clear(); state.NextEncounter = now + 1800000;
-            var roll = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1000000) / 1000000d;
-            state.Pirates = roll < Math.Clamp(heat, 0, 1) ? Math.Clamp(1 + (int)(heat * 3), 1, 3) : 0;
-        }
-        row.Data = JsonSerializer.Serialize(world); await db.SaveChangesAsync(cancel); await tx.CommitAsync(cancel);
-        return new(state.Encounter, Enumerable.Range(0, state.Pirates).Where(i => !state.DefeatedPirates.Contains(i)).ToArray());
-    }
     public static async Task DiscoverSector(ServerDbContext db, Guid cycle, string sector, CancellationToken cancel = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel);
         var (row, world) = await VoyageUniverse(db, cancel);
-        if (world.Cycle != cycle || world.Closed) return;
+        if (world.Cycle != cycle || world.Closed || !world.ContainsSector(sector)) return;
         world.Known.Add(sector); row.Data = JsonSerializer.Serialize(world); await db.SaveChangesAsync(cancel); await tx.CommitAsync(cancel);
     }
     private const string ResearchPrefix = "sector:research:", ServicePrefix = "sector:crew:", HirePrefix = "sector:hire:";
+    private const string ArchivePrefix = "archive:";
     private static async Task<T> SectorRecord<T>(ServerDbContext db, string prefix, Guid id, CancellationToken cancel) where T : class
-        => JsonSerializer.Deserialize<T>((await db.LagoonEconomyRecords.SingleAsync(r => r.Id == prefix + id.ToString("N"), cancel)).Data)!;
+    {
+        var key = prefix + id.ToString("N");
+        var row = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == key || r.Id == ArchivePrefix + key, cancel);
+        return JsonSerializer.Deserialize<T>(row.Data)!;
+    }
     private static async Task SaveSectorRecord<T>(ServerDbContext db, string prefix, Guid id, Guid owner, T value, CancellationToken cancel)
     {
         var key = prefix + id.ToString("N"); var row = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == key, cancel);
+        // Keep receipts addressable for retries without growing the live order index.
+        if (value is SectorResearchOrder { Closed: true })
+        {
+            if (row != null) db.LagoonEconomyRecords.Remove(row);
+            row = null;
+            key = ArchivePrefix + key;
+        }
         if (row == null) db.LagoonEconomyRecords.Add(new() { Id = key, UserId = owner, Data = JsonSerializer.Serialize(value) });
         else row.Data = JsonSerializer.Serialize(value);
     }
-    private static async Task<T[]> SectorRecords<T>(ServerDbContext db, string prefix, CancellationToken cancel)
-        => (await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(prefix)).Select(r => r.Data).ToArrayAsync(cancel))
-            .Select(s => JsonSerializer.Deserialize<T>(s)!).ToArray();
+    private static async Task<SectorCrewService?> FindSectorCrew(ServerDbContext db, Guid id, CancellationToken cancel)
+    {
+        var key = ServicePrefix + id.ToString("N");
+        var data = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id == key).Select(r => r.Data).SingleOrDefaultAsync(cancel);
+        return data == null ? null : JsonSerializer.Deserialize<SectorCrewService>(data);
+    }
+    // Keep archived orders out of the hot path, including legacy JSON from earlier rounds.
+    private static async Task<SectorResearchOrder[]> OpenResearchOrders(ServerDbContext db, Guid cycle, CancellationToken cancel)
+    {
+        var cycleField = "\"Cycle\":\"" + cycle + "\"";
+        var data = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(ResearchPrefix) &&
+            r.Data.Contains(cycleField) && !r.Data.Contains("\"Closed\":true")).Select(r => r.Data).ToArrayAsync(cancel);
+        return data.Select(json => JsonSerializer.Deserialize<SectorResearchOrder>(json)!).Where(o => !o.Closed && o.Cycle == cycle).ToArray();
+    }
     public static async Task<SectorResearchBoard> ReadSectorResearch(ServerDbContext db, Guid cycle, Guid user, int profile, CancellationToken cancel = default)
     {
-        var hires = await SectorRecords<SectorCrewHire>(db, HirePrefix, cancel);
-        return new((await SectorRecords<SectorResearchOrder>(db, ResearchPrefix, cancel)).Where(o => o.Cycle == cycle && !o.Closed && ResearchOrderEnabled(o)).ToArray(),
-            (await SectorRecords<SectorCrewService>(db, ServicePrefix, cancel)).Where(c => c.Listed || c.User == user && c.Profile == profile).ToArray(),
-            hires.Where(h => h.Buyer == user && h.BuyerProfile == profile || h.Provider == user && h.ProviderProfile == profile).TakeLast(64).ToArray(),
-            hires.Where(h => h.Status < 3).Select(h => h.Offer).Distinct().ToArray());
+        var hires = await ActiveSectorHires(db, cancel);
+        var mine = hires.Where(h => h.Buyer == user && h.BuyerProfile == profile || h.Provider == user && h.ProviderProfile == profile).ToList();
+        if (user != Guid.Empty && mine.Count < 64)
+        {
+            var buyer = "\"Buyer\":\"" + user + "\",\"BuyerProfile\":" + profile + ",";
+            var provider = "\"Provider\":\"" + user + "\",\"ProviderProfile\":" + profile + ",";
+            var history = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(HirePrefix) &&
+                (r.Data.Contains(buyer) || r.Data.Contains(provider)) &&
+                (r.Data.Contains("\"Status\":3") || r.Data.Contains("\"Status\":4") || r.Data.Contains("\"Status\":5")))
+                .OrderByDescending(r => r.Id).Take(64 - mine.Count).Select(r => r.Data).ToArrayAsync(cancel);
+            mine.AddRange(history.Select(s => JsonSerializer.Deserialize<SectorCrewHire>(s)!)
+                .Where(h => h.Buyer == user && h.BuyerProfile == profile || h.Provider == user && h.ProviderProfile == profile));
+        }
+        var crew = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(ServicePrefix) &&
+            (r.UserId == user || !r.Data.Contains("\"Listed\":false"))).Select(r => r.Data).ToArrayAsync(cancel);
+        return new((await OpenResearchOrders(db, cycle, cancel)).Where(ResearchOrderEnabled).ToArray(),
+            crew.Select(s => JsonSerializer.Deserialize<SectorCrewService>(s)!).Where(c => c.Listed || c.User == user && c.Profile == profile).ToArray(),
+            mine.ToArray(), hires.Select(h => h.Offer).Distinct().ToArray());
+    }
+    private static async Task<SectorCrewHire[]> ActiveSectorHires(ServerDbContext db, CancellationToken cancel)
+    {
+        var records = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(HirePrefix) &&
+            !r.Data.Contains("\"Status\":3") && !r.Data.Contains("\"Status\":4") && !r.Data.Contains("\"Status\":5"))
+            .Select(r => r.Data).ToArrayAsync(cancel);
+        return records.Select(s => JsonSerializer.Deserialize<SectorCrewHire>(s)!).Where(h => h.Status < 3).ToArray();
     }
     // A finite game grant per sector/cycle, independent of station food and payroll budgets.
     // Reconciliation preserves active escrow/planet leases and never renews a completed grant.
@@ -70,17 +93,19 @@ public static partial class EconomyOperations
         await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel);
         var (row, world) = await VoyageUniverse(db, cancel);
         if (world.Closed || world.Cycle != cycle) return new(0, now + refreshInterval);
-        var issued = (await SectorRecords<SectorResearchOrder>(db, ResearchPrefix, cancel))
+        var issued = (await OpenResearchOrders(db, cycle, cancel))
             .Where(o => o.Cycle == cycle && o.DebugFunded).Select(o => o.Sector).ToHashSet();
         var created = 0;
         foreach (var target in targets)
         {
-            if (issued.Contains(target.Sector)) continue;
+            if (issued.Contains(target.Sector) || !world.ContainsSector(target.Sector)) continue;
             var paid = world.Research.TryGetValue(target.Sector, out var progress) ? progress.Completed.Where(i => i >= 0 && i < target.Planets).ToHashSet() : new();
             if (paid.Count == target.Planets) continue;
             var reserve = (target.Reward * (target.Planets - paid.Count) + target.Planets - 1) / target.Planets;
             var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("research-grant:" + cycle.ToString("N") + ":" + target.Sector));
             var id = new Guid(bytes.AsSpan(0, 16));
+            var key = ResearchPrefix + id.ToString("N");
+            if (await db.LagoonEconomyRecords.AnyAsync(r => r.Id == key || r.Id == ArchivePrefix + key, cancel)) continue;
             var order = new SectorResearchOrder(id, cycle, target.Sector, "Исследовательский фонд Центкома", reserve, reserve,
                 Guid.Empty, 0, 0, 0, target.Planets, paid, Automatic: true, DebugFunded: true);
             await SaveSectorRecord(db, ResearchPrefix, id, Guid.Empty, order, cancel); created++;
@@ -104,7 +129,8 @@ public static partial class EconomyOperations
         if (order.Id == Guid.Empty || order.Total is < 100 or > 10000000 || order.Total != order.Remaining || order.Planets is < 1 or > 12 || order.Paid.Count != 0 || order.Closed)
             throw new InvalidOperationException("Некорректный заказ на исследование");
         await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel);
-        var existing = await db.LagoonEconomyRecords.AsNoTracking().SingleOrDefaultAsync(r => r.Id == ResearchPrefix + order.Id.ToString("N"), cancel);
+        var key = ResearchPrefix + order.Id.ToString("N");
+        var existing = await db.LagoonEconomyRecords.AsNoTracking().SingleOrDefaultAsync(r => r.Id == key || r.Id == ArchivePrefix + key, cancel);
         if (existing != null)
         {
             var previous = JsonSerializer.Deserialize<SectorResearchOrder>(existing.Data)!;
@@ -112,11 +138,11 @@ public static partial class EconomyOperations
                 throw new InvalidOperationException("Операция заказа уже использована");
             return previous;
         }
-        var active = (await SectorRecords<SectorResearchOrder>(db, ResearchPrefix, cancel)).Where(o => !o.Closed && o.Cycle == order.Cycle).ToArray();
-        if (active.Length >= 256 || order.User != Guid.Empty && active.Count(o => o.User == order.User && o.Profile == order.Profile) >= 8)
+        var active = await OpenResearchOrders(db, order.Cycle, cancel);
+        if (order.User != Guid.Empty && (active.Length >= 256 || active.Count(o => o.User == order.User && o.Profile == order.Profile) >= 8))
             throw new InvalidOperationException("Достигнут предел открытых заказов на исследование");
         var (_, world) = await VoyageUniverse(db, cancel);
-        if (world.Closed || world.Cycle != order.Cycle) throw new InvalidOperationException("Раунд завершён");
+        if (world.Closed || world.Cycle != order.Cycle || !world.ContainsSector(order.Sector)) throw new InvalidOperationException("Раунд завершён");
         if (order.User != Guid.Empty)
         {
             await LockUsers(db, [order.User], cancel); var profile = await Profile(db, order.User, order.Profile, cancel);
@@ -147,7 +173,7 @@ public static partial class EconomyOperations
         if (planet < 0 || planet >= count || count is < 1 or > 12 || trip == Guid.Empty || run == Guid.Empty) throw new InvalidOperationException("Неизвестная планета");
         await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel);
         var (row, world) = await VoyageUniverse(db, cancel);
-        if (world.Cycle != cycle || world.Closed) throw new InvalidOperationException("Раунд завершён");
+        if (world.Cycle != cycle || world.Closed || !world.ContainsSector(sector)) throw new InvalidOperationException("Раунд завершён");
         if (!world.Research.TryGetValue(sector, out var progress)) world.Research[sector] = progress = new();
         if (release)
         { if (progress.Leases.TryGetValue(planet, out var old) && old.Trip == trip) progress.Leases.Remove(planet); }
@@ -175,7 +201,7 @@ public static partial class EconomyOperations
         if (!world.Research.TryGetValue(sector, out var progress) || progress.Completed.Contains(planet)) return [];
         if (!progress.Leases.TryGetValue(planet, out var lease) || lease.Trip != trip || lease.Run != run) throw new InvalidOperationException("Исследование не принадлежит рейсу");
         long paid = 0;
-        foreach (var order in (await SectorRecords<SectorResearchOrder>(db, ResearchPrefix, cancel)).Where(o => o.Cycle == cycle && o.Sector == sector && !o.Closed && ResearchOrderEnabled(o) && !o.Paid.Contains(planet)))
+        foreach (var order in (await OpenResearchOrders(db, cycle, cancel)).Where(o => o.Cycle == cycle && o.Sector == sector && !o.Closed && ResearchOrderEnabled(o) && !o.Paid.Contains(planet)))
         {
             var remainingPlanets = order.Planets - order.Paid.Count;
             var share = Math.Min(order.Remaining, (order.Remaining + remainingPlanets - 1) / remainingPlanets);
@@ -195,8 +221,8 @@ public static partial class EconomyOperations
             }
             payments.Add(new(team.User, team.Profile, amount));
             if (team.CrewOffer == Guid.Empty) continue;
-            var service = (await SectorRecords<SectorCrewService>(db, ServicePrefix, cancel)).FirstOrDefault(c => c.Id == team.CrewOffer && c.User == team.User && c.Profile == team.Profile);
-            if (service == null) continue;
+            var service = await FindSectorCrew(db, team.CrewOffer, cancel);
+            if (service == null || service.User != team.User || service.Profile != team.Profile) continue;
             var xp = Math.Min(1000000, service.Experience + Math.Clamp(experience, 1, 100));
             await SaveSectorRecord(db, ServicePrefix, service.Id, team.User, service with { Experience = xp, Level = VoyageWorld.LevelFor(xp) }, cancel);
         }
@@ -209,7 +235,7 @@ public static partial class EconomyOperations
             throw new InvalidOperationException("Некорректный профиль экипажа");
         await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel); await LockUsers(db, [service.User], cancel);
         var profile = await Profile(db, service.User, service.Profile, cancel); if (profile.Slot != service.Slot) throw new InvalidOperationException("Персонаж изменился");
-        var old = (await SectorRecords<SectorCrewService>(db, ServicePrefix, cancel)).FirstOrDefault(c => c.Id == service.Id);
+        var old = await FindSectorCrew(db, service.Id, cancel);
         if (old != null)
         {
             if (old.User != service.User || old.Profile != service.Profile) throw new InvalidOperationException("Профиль другого капитана");
@@ -222,13 +248,14 @@ public static partial class EconomyOperations
     {
         if (id == Guid.Empty) throw new InvalidOperationException("Некорректный договор");
         await using var tx = await db.Database.BeginTransactionAsync(cancel); await Lock(db, cancel); await LockUsers(db, [buyer], cancel);
-        var old = (await SectorRecords<SectorCrewHire>(db, HirePrefix, cancel)).FirstOrDefault(h => h.Id == id);
+        var previous = await db.LagoonEconomyRecords.AsNoTracking().SingleOrDefaultAsync(r => r.Id == HirePrefix + id.ToString("N"), cancel);
+        var old = previous == null ? null : JsonSerializer.Deserialize<SectorCrewHire>(previous.Data);
         if (old != null)
         { if (old.Buyer != buyer || old.BuyerProfile != profileId || old.Offer != offerId) throw new InvalidOperationException("Операция найма уже использована"); return old; }
         var offer = await SectorRecord<SectorCrewService>(db, ServicePrefix, offerId, cancel);
         if (offer.Price != expectedPrice) throw new InvalidOperationException("Цена найма изменилась. Подтвердите новую стоимость");
         if (!offer.Listed || offer.User == buyer && offer.Profile == profileId) throw new InvalidOperationException("Экипаж недоступен для найма");
-        var hires = await SectorRecords<SectorCrewHire>(db, HirePrefix, cancel);
+        var hires = await ActiveSectorHires(db, cancel);
         if (hires.Any(h => h.Offer == offerId && h.Status < 3) || hires.Count(h => h.Buyer == buyer && h.BuyerProfile == profileId && h.Status < 3) >= 8)
             throw new InvalidOperationException("Экипаж уже получил заказ или достигнут предел договоров");
         var profile = await Profile(db, buyer, profileId, cancel);
@@ -254,6 +281,7 @@ public static partial class EconomyOperations
             "auto" when provider && hire.Status is 1 or 2 => 3,
             "decline" when provider => 4,
             "cancel" when buyer && hire.Status == 0 => 4,
+            "dismiss" when buyer && hire.Status == 1 && hire.Trip == Guid.Empty => 4,
             "fail" when provider => 5,
             _ => throw new InvalidOperationException("Действие недоступно для этого договора"),
         };
@@ -268,7 +296,7 @@ public static partial class EconomyOperations
     }
     private static async Task CloseSectorResearch(ServerDbContext db, Guid cycle, CancellationToken cancel)
     {
-        foreach (var order in (await SectorRecords<SectorResearchOrder>(db, ResearchPrefix, cancel)).Where(o => o.Cycle == cycle && !o.Closed))
+        foreach (var order in (await OpenResearchOrders(db, cycle, cancel)).Where(o => o.Cycle == cycle && !o.Closed))
         {
             if (order.User != Guid.Empty && order.Remaining > 0)
             {
@@ -278,7 +306,7 @@ public static partial class EconomyOperations
             await SaveSectorRecord(db, ResearchPrefix, order.Id, order.User, order with { Remaining = 0, Closed = true }, cancel);
         }
         // A round ending is not fulfilment of a human contract. Release all outstanding escrow to its payer.
-        foreach (var hire in (await SectorRecords<SectorCrewHire>(db, HirePrefix, cancel)).Where(h => h.Status < 3))
+        foreach (var hire in await ActiveSectorHires(db, cancel))
         {
             await LockUsers(db, [hire.Buyer], cancel); var profile = await Profile(db, hire.Buyer, hire.BuyerProfile, cancel);
             profile.BankBalance = checked(profile.BankBalance + hire.Price); BankFinancialOperation.Record(db, hire.Buyer, profile, hire.Price, "sector_crew_refund");

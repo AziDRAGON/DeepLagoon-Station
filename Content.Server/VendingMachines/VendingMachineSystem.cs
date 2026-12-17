@@ -5,6 +5,7 @@ using Content.Server.Advertise;
 using Content.Server.Advertise.Components;
 using Content.Server.Cargo.Systems;
 using Content.Server.Cargo.Components;
+using Content.Server._DeepLagoon.Economy;
 using Content.Server.Popups;
 using Content.Server.Power.Components;
 using Content.Server.Power.EntitySystems;
@@ -59,6 +60,7 @@ namespace Content.Server.VendingMachines
         [Dependency] private VendingMachinePurchaseSystem _vendingPurchase = default!; // Mono
         [Dependency] private SharedCreditReceiverSystem _cash = default!; // Mono - Pwease chwose two pway wiw cawsh ow cwedit
         [Dependency] private Content.Server._DeepLagoon.CrashRecovery.CrashRecoverySystem _crashRecovery = default!;
+        [Dependency] private TradeMallQuotaSystem _tradeMallQuota = default!;
 
         private const float WallVendEjectDistanceFromWall = 1f;
 
@@ -379,6 +381,12 @@ namespace Content.Server.VendingMachines
                     return;
                 }
 
+                if (!_tradeMallQuota.TryReservePurchase(uid, sender, proto, out var tradeMallReservation))
+                {
+                    Deny(uid, component);
+                    return;
+                }
+
                 if (TryEjectVendorItem(uid, type, itemId, component.CanShoot, component))
                 {
                     var recoveryPayment = _crashRecovery.BeginPurchase(sender, totalPrice);
@@ -391,6 +399,7 @@ namespace Content.Server.VendingMachines
 
                     if (!paidFully)
                     {
+                        _tradeMallQuota.CancelPurchase(tradeMallReservation);
                         // An asynchronous market payment can temporarily lock the bank. Do not dispense for free.
                         component.Ejecting = false;
                         component.NextItemToEject = null;
@@ -429,6 +438,10 @@ namespace Content.Server.VendingMachines
                     Dirty(uid, component);
                     _adminLogger.Add(LogType.Action, LogImpact.Low,
                         $"{ToPrettyString(sender):user} bought from [vendingMachine:{ToPrettyString(uid!)}, product:{proto.Name}, cost:{totalPrice},  with ${cashSlotBalance} in the cash slot and ${bankBalance} in the bank.");
+                }
+                else
+                {
+                    _tradeMallQuota.CancelPurchase(tradeMallReservation);
                 }
             }
             // End Frontier

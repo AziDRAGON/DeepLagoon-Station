@@ -1,4 +1,5 @@
 using Content.Shared.Kitchen;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
 
 namespace Content.Server.Kitchen.Components;
@@ -9,10 +10,10 @@ namespace Content.Server.Kitchen.Components;
 [RegisterComponent, AutoGenerateComponentPause]
 public sealed partial class ActiveMicrowaveComponent : Component
 {
-    [ViewVariables(VVAccess.ReadWrite)]
+    [DataField]
     public float CookTimeRemaining;
 
-    [ViewVariables(VVAccess.ReadWrite)]
+    [DataField]
     public float TotalTime;
 
     [ViewVariables(VVAccess.ReadWrite)]
@@ -20,6 +21,10 @@ public sealed partial class ActiveMicrowaveComponent : Component
     [AutoPausedField]
     public TimeSpan MalfunctionTime = TimeSpan.Zero;
 
-    [ViewVariables]
-    public (FoodRecipePrototype?, int) PortionedRecipe;
+    // A saved kitchen can be reloaded while a recipe is still cooking.
+    [DataField]
+    public ProtoId<FoodRecipePrototype>? Recipe;
+
+    [DataField]
+    public int Portions;
 }

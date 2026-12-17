@@ -6,7 +6,9 @@ namespace Content.Server._Mono.Cleanup;
 [RegisterComponent]
 public sealed partial class GridCleanupGridComponent : Component
 {
-    [ViewVariables]
+    // Elapsed eligible time, not an absolute clock. A SpaceChunks round trip
+    // must not erase the progress from every previous visit.
+    [DataField]
     public TimeSpan CleanupAccumulator = TimeSpan.FromSeconds(0);
 
     /// <summary>

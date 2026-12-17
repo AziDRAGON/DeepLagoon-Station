@@ -106,6 +106,8 @@ public abstract partial class SharedShipRepairSystem
         _transform.SetLocalRotation(entity, spec.Rotation);
         spec.OriginalEntity = GetNetEntity(entity);
         Dirty(uid, data);
+        if (part.Original != null)
+            OnRepairFragmentReturned(uid, entity);
         return entity;
     }
 }

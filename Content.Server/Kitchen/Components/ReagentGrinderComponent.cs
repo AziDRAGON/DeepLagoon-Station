@@ -3,6 +3,7 @@ using Content.Shared.Kitchen;
 using Content.Server.Kitchen.EntitySystems;
 using Content.Shared.Construction.Prototypes;
 using Robust.Shared.Audio;
+using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
 
 namespace Content.Server.Kitchen.Components
 {
@@ -53,16 +54,16 @@ namespace Content.Server.Kitchen.Components
         public EntityUid? AudioStream;
     }
 
-    [Access(typeof(ReagentGrinderSystem)), RegisterComponent]
+    [Access(typeof(ReagentGrinderSystem)), RegisterComponent, AutoGenerateComponentPause]
     public sealed partial class ActiveReagentGrinderComponent : Component
     {
         /// <summary>
         /// Remaining time until the grinder finishes grinding/juicing.
         /// </summary>
-        [ViewVariables]
+        [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
         public TimeSpan EndTime;
 
-        [ViewVariables]
+        [DataField]
         public GrinderProgram Program;
     }
 }

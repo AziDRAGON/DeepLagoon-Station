@@ -31,6 +31,9 @@ public sealed partial class ParkingSystem
 
     private async Task OpenParkingResident(EntityUid console, EntityUid actor)
     {
+        if (_settlingRoundEndParking || _ticker.RunLevel == GameRunLevel.PostRound)
+            return;
+
         var context = GetContext(console, actor);
         if (context == null) { await Publish(console, actor); return; }
         var user = context.Session.UserId.UserId;
@@ -40,6 +43,7 @@ public sealed partial class ParkingSystem
         try
         {
             await PrepareParkingProfileRecovery(context);
+            await WaitForParkingRetirement(context);
             await _freeParkingRecallGate.WaitAsync();
             try
             {
@@ -57,14 +61,28 @@ public sealed partial class ParkingSystem
         finally { _busy.Remove(user); await Publish(console, actor, message); }
     }
 
+    private bool MatchesParkedSnapshot(FreeParkingCapture work, out EntityUid map)
+    {
+        var grid = work.Grid;
+        var snapshot = work.Snapshot;
+        return _parkingMaps.TryGetValue(grid, out map) && !TerminatingOrDeleted(map) &&
+            !TerminatingOrDeleted(grid) && !EntityManager.IsQueuedForDeletion(grid) &&
+            !EntityManager.IsQueuedForDeletion(map) && MetaData(map).EntityPaused &&
+            Transform(grid).ParentUid == map && Transform(grid).MapUid == map &&
+            work.Saved && !work.Cancelled && work.Revisions?.ContainsKey(grid) == true &&
+            snapshot.Identity != Guid.Empty && snapshot.Owner != Guid.Empty && snapshot.Revision != Guid.Empty &&
+            _freeParkingCaptures.GetValueOrDefault(grid) == work &&
+            _freeParkingRecovered.GetValueOrDefault(snapshot.Identity) == snapshot && CurrentFreeParking(snapshot) &&
+            _activeShips.GetValueOrDefault(snapshot.Identity) == grid && !_parkingRetirements.ContainsKey(snapshot.Identity) &&
+            TryComp<ParkingShuttleComponent>(grid, out var ship) && ship.Parked &&
+            ship.Identity == snapshot.Identity && ship.OwnerAccount == snapshot.Owner &&
+            (!TryComp<ShipOwnershipComponent>(grid, out var owner) || owner.OwnerUserId.UserId == snapshot.Owner);
+    }
+
     private bool CanRetireParking(FreeParkingCapture work)
     {
-        if (!work.Saved || work.Cancelled || TerminatingOrDeleted(work.Grid) ||
-            !_freeParkingCaptures.TryGetValue(work.Grid, out var current) || current != work ||
-            !_freeParkingRecovered.TryGetValue(work.Snapshot.Identity, out var saved) || saved.Revision != work.Snapshot.Revision ||
-            !TryComp<ParkingShuttleComponent>(work.Grid, out var ship) || !ship.Parked ||
-            !_parkingMaps.TryGetValue(work.Grid, out var map) || TerminatingOrDeleted(map) ||
-            !MetaData(map).EntityPaused || HasComp<FTLComponent>(work.Grid) || _busy.Contains(saved.Owner) ||
+        var saved = work.Snapshot;
+        if (!MatchesParkedSnapshot(work, out var map) || HasComp<FTLComponent>(work.Grid) || _busy.Contains(saved.Owner) ||
             _repairJobs.ContainsKey(work.Grid) || _saveWork != null || _ticker.RunLevel != GameRunLevel.InRound) return false;
         if (_reviews.TryGetValue(saved.Owner, out var review) && review.Grid == work.Grid && review.Expires > _timing.RealTime) return false;
         if (TryComp<ShipGuestAccessComponent>(work.Grid, out var guests) && work.Revisions is { } revisions &&
@@ -104,8 +122,7 @@ public sealed partial class ParkingSystem
             if (!_parkingValidation!.MoveNext())
             {
                 if (_parkingValidated != work.Revisions!.Count) { RefreshChangedParkingSnapshot(); return; }
-                RetireParking(work);
-                FinishParkingValidation(retry: false);
+                FinishParkingValidation(retry: !RetireParking(work));
                 return;
             }
             var uid = _parkingValidation.Current;
@@ -162,13 +179,18 @@ public sealed partial class ParkingSystem
         catch (Exception error) { Log.Error($"Parking recapture failed; resident shuttle retained: {error}"); }
     }
 
-    private void RetireParking(FreeParkingCapture work)
+    private bool RetireParking(FreeParkingCapture work)
     {
         var grid = work.Grid;
-        var map = _parkingMaps[grid];
-        // A private parking map must contain only this grid; never retire a second hull.
-        var children = Transform(map).ChildEnumerator;
-        while (children.MoveNext(out var child)) if (child != grid) return;
+        var deletion = EntityManager.System<StagedMapDeletionSystem>();
+        // Only the verified original, alone on its private map, can transfer
+        // ownership to the durable snapshot. Keep all other ship guards intact.
+        if (!MatchesParkedSnapshot(work, out var map) || Transform(map).ChildCount != 1 ||
+            deletion.IsPending(grid) || deletion.IsPending(map) || deletion.IsRetirementProtected(grid))
+            return false;
+
+        deletion.Queue(map);
+        if (!deletion.IsPending(map)) return false;
         RememberFreeParkingCard(grid);
         if (TryComp<ShipGuestAccessComponent>(grid, out var guests))
             _parkingGuests[work.Snapshot.Identity] = new(work.Snapshot.Revision, guests.GuestIdCards.ToArray(), guests.GuestCyborgs.ToArray());
@@ -176,15 +198,16 @@ public sealed partial class ParkingSystem
         var deeds = AllEntityQuery<ShuttleDeedComponent>();
         while (deeds.MoveNext(out var uid, out var deed)) if (uid != grid && deed.ShuttleUid == grid) cards.Add(uid);
         foreach (var card in cards) { RememberFreeParkingCard(grid, card); RemComp<ShuttleDeedComponent>(card); }
-        RemComp<Content.Server.StationEvents.Components.LinkedLifecycleGridParentComponent>(grid);
-        if (_activeShips.GetValueOrDefault(work.Snapshot.Identity) == grid) _activeShips.Remove(work.Snapshot.Identity);
+        _shipyard.DetachShuttleFragments(grid);
+        _activeShips.Remove(work.Snapshot.Identity);
         _parkingMaps.Remove(grid);
         _freeParkingCaptures.Remove(grid);
         _parkingRetirements.Add(work.Snapshot.Identity, new(map, new TaskCompletionSource()));
         _parkingRetirementChecks.Enqueue(work.Snapshot.Identity);
         work.Revisions = null;
-        EntityManager.System<StagedMapDeletionSystem>().Queue(map);
+        RemComp<ShipOwnershipComponent>(grid);
         Log.Info($"Parked shuttle {work.Snapshot.Identity} unloaded to durable snapshot {work.Snapshot.Revision}.");
+        return true;
     }
 
     private void UpdateParkingRetirements()

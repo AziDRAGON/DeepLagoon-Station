@@ -1,0 +1,14 @@
+- type: reaction
+  id: DLCryptoSyntheticCoolant
+  impact: Medium
+  reactants:
+    SpaceLube:
+      amount: 5
+    Cryoxadone:
+      amount: 5
+    Fluorine:
+      amount: 5
+    Silicon:
+      amount: 5
+  products:
+    DLCryptoSyntheticCoolant: 10

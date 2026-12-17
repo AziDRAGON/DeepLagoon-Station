@@ -183,8 +183,8 @@ public sealed partial class ApartmentSystem
                         }
                         else if (TryTemplate(request.SourceTemplate, out var source) && source.Map != null) entry.Map = source.Map;
                         else throw new ArgumentException("Загрузите YML или выберите существующий шаблон как основу");
-                        if (entry.Width is < 5 or > 32 || entry.Height is < 5 or > 32 || entry.ArrivalX < 0 || entry.ArrivalX >= entry.Width || entry.ArrivalY < 0 || entry.ArrivalY >= entry.Height)
-                            throw new ArgumentException("Квартира должна иметь размер 5–32 тайла по каждой оси и корректную точку прибытия");
+                        if (!ValidApartmentSize(entry.Width, entry.Height) || entry.ArrivalX < 0 || entry.ArrivalX >= entry.Width || entry.ArrivalY < 0 || entry.ArrivalY >= entry.Height)
+                            throw new ArgumentException($"Квартира должна иметь размер {MinApartmentSide}–{MaxApartmentSide} тайлов по каждой оси и корректную точку прибытия");
                     }
                     audit.Before = old; audit.After = entry;
                     next.Entries[entry.Kind + ":" + entry.Id] = entry;

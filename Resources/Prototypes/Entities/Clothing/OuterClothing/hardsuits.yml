@@ -767,7 +767,7 @@
         Blunt: 0.6
         Slash: 0.6
         Piercing: 0.6
-        Heat: 0.35
+        Heat: 0.20
         Radiation: 0.1 # Mono: 0.01 -> 0.1
         Caustic: 0.5
   - type: Item

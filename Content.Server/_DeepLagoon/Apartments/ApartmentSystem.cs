@@ -74,6 +74,9 @@ public sealed partial class ApartmentSystem : EntitySystem
         public required ApartmentDelta Delta;
         public readonly Dictionary<string, EntityUid> Furniture = new();
         public readonly Dictionary<string, ApartmentMapFurniture> MapFurniture = new();
+        internal ApartmentInventory OtherRooms = new();
+        internal bool StorageReady;
+        internal Dictionary<string, int>? Surplus;
         public HashSet<Vector2i> Shell = new();
         public HashSet<Vector2i> Exterior = new();
         public required ApartmentGuestAccess Guests;
@@ -134,6 +137,12 @@ public sealed partial class ApartmentSystem : EntitySystem
     private TimeSpan _nextUpdate;
     private const int ApartmentGap = 2;
     private const int ApartmentRowWidth = 192;
+    private const int MinApartmentSide = 5;
+    private const int MaxApartmentSide = 40;
+
+    private static bool ValidApartmentSize(int width, int height) =>
+        width is >= MinApartmentSide and <= MaxApartmentSide &&
+        height is >= MinApartmentSide and <= MaxApartmentSide;
 
     public bool Enabled => _config.GetCVar(ApartmentCVars.Enabled);
     public IReadOnlyDictionary<NetUserId, Instance> Instances => _instances;
@@ -343,13 +352,15 @@ public sealed partial class ApartmentSystem : EntitySystem
     }
 
     private Instance CreateFresh(NetUserId owner, string templateId, bool ignoreSaved)
+        => CreateWithLayout(owner, templateId, ignoreSaved, ignoreSaved ? null : SelectedLayout(owner));
+
+    private Instance CreateWithLayout(NetUserId owner, string templateId, bool ignoreSaved, ApartmentDelta? saved)
     {
-        var saved = ignoreSaved ? null : SelectedLayout(owner);
         var template = Template(saved?.Template ?? templateId);
         if (!CatalogOwnerAllowed(template.ID, owner)) throw new InvalidOperationException("Эта квартира доступна только её владельцу.");
         if (!ignoreSaved && (template.ExistingOnly || template.GrantOnly) && !OwnsTemplate(owner, template))
             throw new InvalidOperationException("Apartment template is restricted to existing owners.");
-        if (template.Width is < 5 or > 32 || template.Height is < 5 or > 32) throw new InvalidOperationException("Unsupported template bounds.");
+        if (!ValidApartmentSize(template.Width, template.Height)) throw new InvalidOperationException("Unsupported template bounds.");
         var delta = saved ?? ApartmentLayout.Diff(template, template.Furniture, 0);
         if (!ignoreSaved && Store.LoadSnapshot(owner.UserId, template.ID) is { } snapshot)
             return RestoreApartment(owner, template, saved, snapshot);
@@ -639,6 +650,7 @@ public sealed partial class ApartmentSystem : EntitySystem
         }
         if (terminal is { } console && (!HasComp<ApartmentTerminalComponent>(console) || Transform(console).GridUid != instance.Grid)) return false;
         RegisterMapFurniture(instance);
+        if (!PrepareSharedStorage(session, instance)) return false;
         var token = Guid.NewGuid();
         _editors[session.UserId] = token;
         RaiseNetworkEvent(new ApartmentEditorEvent(GetNetEntity(instance.Grid), instance.Template.ID, instance.Delta.Revision, token,
@@ -668,8 +680,9 @@ public sealed partial class ApartmentSystem : EntitySystem
     private async void OnApply(ApartmentApplyEvent ev, EntitySessionEventArgs args)
     {
         var session = args.SenderSession;
-        var mapCount = _visits.TryGetValue(session.UserId, out var current) ? current.Apartment.MapFurniture.Count : _lobbyEditors.GetValueOrDefault(session.UserId)?.MapFurniture.Count ?? 0;
-        if (ev.Layout == null || ev.Layout.Count > ApartmentLayout.SafetyLimit || ev.Layout.Any(p => p == null))
+        var instance = InLobby(session) ? _lobbyEditors.GetValueOrDefault(session.UserId) : _visits.GetValueOrDefault(session.UserId)?.Apartment;
+        var limit = instance?.Template.FurnitureLimit ?? ApartmentLayout.SafetyLimit;
+        if (ev.Layout == null || ev.Layout.Count > limit || ev.Layout.Any(p => p == null))
         { Result(session, false, "Некорректный проект квартиры.", -1); return; }
         try
         {
@@ -712,17 +725,14 @@ public sealed partial class ApartmentSystem : EntitySystem
         if (_lastApply.TryGetValue(session.UserId, out var last) && _timing.RealTime - last < TimeSpan.FromMilliseconds(500)) return "Подождите перед повторным сохранением.";
         _lastApply[session.UserId] = _timing.RealTime;
         var account = _economy.Cached(session.UserId);
-        var legacy = LegacyFurniture(instance);
-        // Hidden instances retain their state and consume the same finite stock as placed ones.
-        var physicalStock = instance.Furniture.Values.Where(Exists)
-            .Select(entity => TryComp<ApartmentFurnitureIdentityComponent>(entity, out var identity) ? Catalog(instance, identity.Furniture) : null)
-            .OfType<ApartmentFurniturePrototype>().Where(item => !item.ExistingOnly).GroupBy(item => item.StockKey)
-            .ToDictionary(group => group.Key, group => group.Count());
+        var local = InventoryOf(instance);
+        var physicalStock = new Dictionary<string, int>(local.Physical);
+        if (account != null) EnsureSurplus(instance, account, local);
         var capacities = new Dictionary<string, int>();
         int Capacity(string id)
         {
             if (capacities.TryGetValue(id, out var count)) return count;
-            count = account == null ? physicalStock.GetValueOrDefault(id) : FurnitureCapacity(id, account, legacy.GetValueOrDefault(id));
+            count = account == null ? local.Physical.GetValueOrDefault(id) : RoomCapacity(instance, account, local, id);
             capacities.Add(id, count);
             return count;
         }
@@ -735,7 +745,7 @@ public sealed partial class ApartmentSystem : EntitySystem
             var capacity = Capacity(definition.StockKey);
             physicalStock[definition.StockKey] = physicalStock.GetValueOrDefault(definition.StockKey) + 1;
             if (!definition.IsForSale || physicalStock[definition.StockKey] > capacity)
-                return "Запас уже находится в хранилище. Разместите сохранённый предмет из хранилища.";
+                return "Нет свободных экземпляров. Запас уже размещён в квартире или находится в хранилище.";
         }
         var old = CurrentLayout(instance).ToDictionary(p => p.Id);
         if (layout.Any(p => old.TryGetValue(p.Id, out var previous) && previous.Furniture != p.Furniture ||

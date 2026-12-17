@@ -20,6 +20,7 @@ public sealed partial class CryptoFarmSystem : EntitySystem
         SubscribeLocalEvent<CryptoFarmComponent, ComponentStartup>(OnMiningStartup);
         SubscribeLocalEvent<CryptoFarmComponent, EntityUnpausedEvent>(OnMiningUnpaused);
         InitializeWalletBinding();
+        InitializeBreakdowns();
     }
 
     private void OnMiningStartup(EntityUid uid, CryptoFarmComponent farm, ref ComponentStartup args)
@@ -43,9 +44,10 @@ public sealed partial class CryptoFarmSystem : EntitySystem
     private void OnCheck(EntityUid uid, CryptoFarmComponent farm, ref ItemMinerCheckEvent args)
     {
         var ready = EntityManager.System<ExchangeSystem>().Enabled && farm.IsBound &&
-            !farm.HasPendingMining && !_binding.Contains(uid);
+            !farm.HasPendingMining && !_binding.Contains(uid) && !farm.Broken && farm.CoolantVolume > 0;
+        // A stopped farm can still own an earned attempt deferred by the shared miner budget.
         if (TryComp<ItemMinerComponent>(uid, out var miner))
-            miner.PendingPayouts = ready ? Math.Min(miner.PendingPayouts, 1) : 0;
+            miner.PendingPayouts = farm.IsBound ? Math.Min(miner.PendingPayouts, 1) : 0;
         if (!ready)
             args.Cancelled = true;
     }
@@ -54,7 +56,7 @@ public sealed partial class CryptoFarmSystem : EntitySystem
     {
         args.Handled = true;
         var exchange = EntityManager.System<ExchangeSystem>();
-        if (!exchange.Enabled || !farm.IsBound || farm.HasPendingMining || _binding.Contains(uid)) return;
+        if (!exchange.Enabled || !farm.IsBound || farm.Broken || farm.HasPendingMining || _binding.Contains(uid)) return;
         farm.MiningOperation = Guid.NewGuid();
         farm.MiningUser = farm.WalletUser;
         farm.MiningProfileId = farm.WalletProfileId;
@@ -64,6 +66,7 @@ public sealed partial class CryptoFarmSystem : EntitySystem
     private TimeSpan _nextMiningRetry;
     public override void Update(float frameTime)
     {
+        UpdateRepairSessions();
         if (_timing.RealTime < _nextMiningRetry) return;
         _nextMiningRetry = _timing.RealTime + TimeSpan.FromSeconds(5);
         var exchange = EntityManager.System<ExchangeSystem>();

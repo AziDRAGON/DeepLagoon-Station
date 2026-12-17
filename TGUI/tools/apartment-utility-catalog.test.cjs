@@ -15,12 +15,41 @@ test('household catalogue covers every agreed category with functional inherited
   assert.deepEqual([...new Set(furniture.map(item => item.category))].sort(), [
     'Уборка и покраска', 'Инструменты', 'Мебель', 'Освещение', 'Декор и растения',
     'Кухня и посуда', 'Хранение', 'Сантехника', 'Электроника', 'Торговые автоматы', 'Лампочки и трубки', 'Ковры',
+    'Музыка и досуг', 'Домашний сад',
   ].sort());
   for (const item of furniture) {
     assert.ok(entities.get(item.entity)?.parent);
     assert.ok(item.maxCount >= 1 && item.maxCount <= 400);
     assert.ok(item.price >= 1 && item.price <= 500);
     assert.ok(entities.get(item.entity).components.some(component => component.type === 'NoDeconstruct'));
+  }
+});
+
+test('all 30 household additions are sold individually for 1 LC', () => {
+  const goods = yaml.load(fs.readFileSync(path.join(directory, 'items.yml'), 'utf8'));
+  for (const base of [
+    'TowelColorWhite', 'BedsheetRainbow', 'BoxCandleSmall', 'ClothingShoesSlippers',
+    'DrinkTeapot', 'DrinkTeacup', 'LunchboxGeneric', 'FoodBoxDonut', 'ClothingOuterApronChef',
+    'BoxPaper', 'BoxFolderClipboard', 'CrayonBox', 'BoxFolderBlue', 'TapeRecorderFilled',
+    'ParchisBoard', 'ViolinInstrument', 'SaxophoneInstrument', 'ElectricGuitarInstrument',
+    'LilySeeds', 'PoppySeeds', 'TeaPlantSeeds', 'TomatoSeeds', 'LemonSeeds',
+  ]) {
+    const matches = goods.filter(item => item.type === 'apartmentItem' && item.entity === base);
+    assert.equal(matches.length, 1, base);
+    assert.equal(matches[0].price, 1, base);
+  }
+  for (const base of [
+    'DLShower', 'Mirror', 'KitchenElectricRange', 'NoticeBoard',
+    'TomDrumsInstrument', 'MinimoogInstrument', 'hydroponicsTray',
+  ]) {
+    const matches = furniture.filter(item => entities.get(item.entity).parent === base);
+    assert.equal(matches.length, 1, base);
+    const [item] = matches;
+    assert.equal(item.price, 1, base);
+    assert.equal(item.maxCount, 1, base);
+    assert.ok(!item.legacyFree, base);
+    if (['Mirror', 'NoticeBoard'].includes(base)) assert.equal(item.layer, 'Wall', base);
+    if (base === 'DLShower') assert.equal(item.blocksMovement, false);
   }
 });
 

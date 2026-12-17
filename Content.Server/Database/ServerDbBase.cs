@@ -676,6 +676,16 @@ namespace Content.Server.Database
         #endregion
 
         #region Playtime
+        public async Task<long> GetMentorActivityTicks(Guid player)
+        {
+            await using var db = await GetDb();
+            // The account summary may have been seeded with manually edited Overall time.
+            return await db.DbContext.LagoonCoinOperations
+                .Where(o => o.UserId == player && o.Reason == "playtime" && o.PlayedTicks > 0 &&
+                    (o.OperationId.StartsWith("activity:time:") || o.OperationId.StartsWith("time:")))
+                .SumAsync(o => o.PlayedTicks);
+        }
+
         public async Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel)
         {
             await using var db = await GetDb(cancel);

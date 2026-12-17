@@ -68,6 +68,11 @@ namespace Content.Shared.Friction
                 if (body.LinearVelocity.Equals(Vector2.Zero) && body.AngularVelocity.Equals(0f))
                     continue;
 
+                // AwakeBodies can still contain movers on a paused expedition map.
+                // Preserve their velocity until simulation resumes.
+                if (Paused(uid))
+                    continue;
+
                 var xform = ent.Comp2;
 
                 float friction;

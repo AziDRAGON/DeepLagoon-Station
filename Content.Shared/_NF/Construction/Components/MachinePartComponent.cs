@@ -1,6 +1,7 @@
 // Frontier: restored upgradeable machine parts.
 
 using Content.Shared.Construction.Prototypes;
+using Content.Shared.Mech.Components;
 using Robust.Shared.GameStates;
 using Robust.Shared.Prototypes;
 
@@ -15,6 +16,12 @@ namespace Content.Shared.Construction.Components
         [ViewVariables(VVAccess.ReadWrite)]
         [DataField("rating")]
         public int Rating { get; private set; } = 1;
+
+        /// <summary>Stock parts use four tiers with upgrade ratings 1, 3, 4 and 6.
+        /// Power cells have a separate rating scale.</summary>
+        public int? StockPartTier => PartType.Id is "Capacitor" or "Manipulator" or "MatterBin"
+            ? MechUpgradesComponent.GetTier(Rating)
+            : null;
 
         /// <summary>
         ///     This number is used in tests to ensure that you can't use high quality machines for arbitrage. In

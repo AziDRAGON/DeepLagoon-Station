@@ -193,6 +193,7 @@ namespace Content.Server.Database
         /// <param name="player">The player to get the role timer information from.</param>
         /// <param name="cancel"></param>
         /// <returns>All role timers belonging to the player.</returns>
+        Task<long> GetMentorActivityTicks(Guid player);
         Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel = default);
 
         /// <summary>
@@ -661,6 +662,9 @@ namespace Content.Server.Database
         #endregion
 
         #region Playtime
+
+        public Task<long> GetMentorActivityTicks(Guid player)
+            => RunDbCommand(() => _db.GetMentorActivityTicks(player));
 
         public Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel)
         {

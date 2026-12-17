@@ -137,6 +137,7 @@ botany-analyzer-sample = Состав образца
 botany-analyzer-candidate = Возможная мутация — { $plant }.
 botany-analyzer-no-mutations = Мутаций нет.
 botany-analyzer-profile = Характеристики сорта
+botany-analyzer-variety = Сорт: { $variety }
 botany-analyzer-source = Образец
 botany-analyzer-produce = Собранный урожай
 botany-analyzer-seeds = Семена

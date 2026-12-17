@@ -40,22 +40,22 @@ public sealed class ApartmentArtTests
             session = pair.Server.PlayerMan.Sessions.Single();
             apartments = pair.Server.EntMan.System<ApartmentSystem>();
             tasks.BlockWaitOnTask(pair.Server.EntMan.System<Content.Server._DeepLagoon.Currency.LagoonCoinSystem>()
-                .Grant(session.UserId, 200, "apartment-item-test", null));
+                .Grant(session.UserId, 38, "apartment-item-test", null));
         });
         var frameOrder = Guid.NewGuid();
-        await Buy("DLApartmentFrame", 35, frameOrder);
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(165));
-        await Buy("DLApartmentFrame", 35, frameOrder);
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(165));
-        await Buy("DLApartmentCanvas", 100, frameOrder); // conflicting replay
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(165));
-        await Buy("DLApartmentCanvas", 1, Guid.NewGuid()); // client cannot select its price
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(165));
-        await Buy("DLApartmentCanvas", 100, Guid.NewGuid());
-        await Buy("DLApartmentFigurineClown", 15, Guid.NewGuid());
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(50));
-        await Buy("DLApartmentCanvas", 100, Guid.NewGuid()); // insufficient funds, no delivery
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(50));
+        await Buy("DLApartmentFrame", 1, frameOrder);
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(37));
+        await Buy("DLApartmentFrame", 1, frameOrder);
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(37));
+        await Buy("DLApartmentCanvas", 1, frameOrder); // conflicting replay
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(37));
+        await Buy("DLApartmentCanvas", 100, Guid.NewGuid()); // reject a stale price
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(37));
+        await Buy("DLApartmentCanvas", 1, Guid.NewGuid());
+        await Buy("DLApartmentFigurineClown", 1, Guid.NewGuid());
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(35));
+
+        // An interrupted order paid at the previous price must retain its original receipt.
         var interrupted = Guid.NewGuid();
         await pair.Server.WaitPost(() =>
         {
@@ -67,9 +67,11 @@ public sealed class ApartmentArtTests
             // Simulate a process ending after payment, before delivery.
             typeof(ApartmentSystem).GetMethod("Cleanup", Private)!.Invoke(apartments, null);
         });
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(15));
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.Zero);
         await Buy("", -1, interrupted, "retryItem");
-        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.EqualTo(15));
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.Zero);
+        await Buy("DLApartmentCanvas", 1, Guid.NewGuid()); // insufficient funds, no delivery
+        Assert.That(await db.GetLagoonCoinsAsync(session.UserId), Is.Zero);
         await pair.Server.WaitAssertion(() =>
         {
             var entities = pair.Server.EntMan;
@@ -128,6 +130,7 @@ public sealed class ApartmentArtTests
             var owner = pair.Server.PlayerMan.Sessions.Single().UserId;
             var home = apartments.PrepareElevatorApartment(owner);
             var products = pair.Server.ResolveDependency<IPrototypeManager>().EnumeratePrototypes<ApartmentItemPrototype>().ToArray();
+            Assert.That(products.Select(product => product.Price), Is.All.EqualTo(1L));
             foreach (var product in products)
             {
                 var item = entities.SpawnEntity(product.Entity,

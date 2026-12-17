@@ -1,4 +1,5 @@
 using Content.Shared.Chemistry.Reagent;
+using Content.Server._DeepLagoon.Apartments;
 using Content.Server.Administration.Logs;
 using Content.Server.Atmos.EntitySystems; // Mono
 using Content.Server.Body.Systems;
@@ -126,6 +127,8 @@ namespace Content.Server.Kitchen.EntitySystems
         {
             if (!TryComp<MicrowaveComponent>(ent, out var microwaveComponent))
                 return;
+            if (ent.Comp.CookTimeRemaining > 0)
+                microwaveComponent.CurrentCookTimeEnd = _gameTiming.CurTime + TimeSpan.FromSeconds(ent.Comp.CookTimeRemaining);
             SetAppearance(ent.Owner, MicrowaveVisualState.Cooking, microwaveComponent);
 
             microwaveComponent.PlayingStream =
@@ -166,10 +169,10 @@ namespace Content.Server.Kitchen.EntitySystems
             if (!TryComp<ActiveMicrowaveComponent>(ent.Comp.Microwave, out var activeMicrowaveComp))
                 return;
 
-            if (activeMicrowaveComp.PortionedRecipe.Item1 == null) // no recipe selected
+            if (!_prototype.TryIndex(activeMicrowaveComp.Recipe, out var recipe))
                 return;
 
-            var recipeReagents = activeMicrowaveComp.PortionedRecipe.Item1.IngredientsReagents.Keys;
+            var recipeReagents = recipe.IngredientsReagents.Keys;
 
             foreach (var reagent in recipeReagents)
             {
@@ -476,7 +479,8 @@ namespace Content.Server.Kitchen.EntitySystems
 
         private void OnAnchorChanged(EntityUid uid, MicrowaveComponent component, ref AnchorStateChangedEvent args)
         {
-            if (!args.Anchored)
+            // Apartment editor moves and storage temporarily unanchor the whole appliance.
+            if (!args.Anchored && !HasComp<ApartmentFurnitureIdentityComponent>(uid))
                 _container.EmptyContainer(component.Storage);
         }
 
@@ -659,7 +663,9 @@ namespace Content.Server.Kitchen.EntitySystems
             var activeComp = AddComp<ActiveMicrowaveComponent>(uid); //microwave is now cooking
             activeComp.CookTimeRemaining = component.CurrentCookTimerTime * component.FinalCookTimeMultiplier; // Frontier: CookTimeMultiplier<FinalCookTimeMultiplier
             activeComp.TotalTime = component.CurrentCookTimerTime; //this doesn't scale so that we can have the "actual" time
-            activeComp.PortionedRecipe = portionedRecipe;
+            if (portionedRecipe.Item1 != null)
+                activeComp.Recipe = portionedRecipe.Item1.ID;
+            activeComp.Portions = portionedRecipe.Item2;
             //Scale tiems with cook times
             component.CurrentCookTimeEnd = _gameTiming.CurTime + TimeSpan.FromSeconds(component.CurrentCookTimerTime * component.FinalCookTimeMultiplier); // Frontier: CookTimeMultiplier<FinalCookTimeMultiplier
             if (malfunctioning)
@@ -746,16 +752,16 @@ namespace Content.Server.Kitchen.EntitySystems
                 //this means the microwave has finished cooking.
                 AddTemperature(microwave, Math.Max(frameTime + active.CookTimeRemaining, 0)); //Though there's still a little bit more heat to pump out
 
-                if (active.PortionedRecipe.Item1 != null)
+                if (_prototype.TryIndex(active.Recipe, out var recipe))
                 {
                     var coords = Transform(uid).Coordinates;
-                    for (var i = 0; i < active.PortionedRecipe.Item2; i++)
+                    for (var i = 0; i < active.Portions; i++)
                     {
-                        SubtractContents(microwave, active.PortionedRecipe.Item1);
+                        SubtractContents(microwave, recipe);
                         // Frontier: ResultCount - support multiple results per recipe
-                        for (var r = 0; r < active.PortionedRecipe.Item1.ResultCount; r++)
+                        for (var r = 0; r < recipe.ResultCount; r++)
                         {
-                            var product = Spawn(active.PortionedRecipe.Item1.Result, coords);
+                            var product = Spawn(recipe.Result, coords);
                             _craftPricing.MarkCraftedProduct(product);
                         }
                         // End Frontier

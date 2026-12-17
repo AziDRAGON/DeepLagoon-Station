@@ -280,13 +280,15 @@ public sealed partial class ParkingSystem
                 throw new InvalidOperationException("На парковке обнаружен пассажир или связанный корпус; снимок отложен.");
             collected.Add(entity);
             if (revisions != null) revisions.Add(entity, MetaData(entity).EntityLastModifiedTick);
-            if (idleParking)
+            if (idleParking && backgroundEncode)
                 foreach (var component in AllComps(entity)) writerTypes.Add(component.GetType());
             if (idleParking && collected.Count % 16 == 0) yield return null;
         }
         var descendants = collected.ToArray();
 #if DEEPLAGOON_ENGINE_INCREMENTAL_SNAPSHOTS
-        if (idleParking)
+        // A round-end capture runs to completion on the game thread. The engine's
+        // writer preparation resumes on that thread, so only wait for it across ticks.
+        if (idleParking && backgroundEncode)
         {
             var preparation = ((SerializationManager)_dependencies.Resolve<ISerializationManager>()).PrepareWritersAsync(writerTypes);
             _ = preparation.ContinueWith(task => { _ = task.Exception; }, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
@@ -468,7 +470,7 @@ public sealed partial class ParkingSystem
             if (idleParking) yield return null;
         }
         MappingDataNode data;
-        if (idleParking)
+        if (idleParking && backgroundEncode)
         {
             // Resolve live registries on the simulation thread, then assemble only
             // this serializer's owned, immutable entity nodes on the disk worker.
@@ -829,11 +831,11 @@ public sealed partial class ParkingSystem
         return work.Completion.Task;
     }
 
-    private SavePlan PrepareSavePlan(SaveWork work, FilteredSnapshotResult snapshot)
+    private SavePlan PrepareSavePlan(SaveWork work, FilteredSnapshotResult snapshot) =>
+        PrepareSavePlan(work.Grid, work.Context.Session.UserId.UserId, work.Context.Character, _shift, snapshot);
+
+    private SavePlan PrepareSavePlan(EntityUid grid, Guid owner, int character, Guid shift, FilteredSnapshotResult snapshot)
     {
-        var context = work.Context;
-        var grid = work.Grid;
-        var user = context.Session.UserId.UserId;
         var ship = Comp<ParkingShuttleComponent>(grid);
         var excluded = ExcludedEntities(grid).ToHashSet();
         var retained = snapshot.Retained;
@@ -844,9 +846,9 @@ public sealed partial class ParkingSystem
         var confiscatedValue = confiscated.Where(IsSnapshotEntity)
             .Sum(entity => _pricing.GetPriceWithVendingDiscount(entity, grid, includeContents: false));
         var price = (int) Math.Clamp(confiscatedValue + materialValue + researchSale.Price, 0, int.MaxValue);
-        var payout = price > 0 ? new ParkingPayout(Guid.NewGuid(), user, context.Character, price) : null;
+        var payout = price > 0 ? new ParkingPayout(Guid.NewGuid(), owner, character, price) : null;
         var stored = new StoredShuttle(ship.Identity, Name(grid), ship.OwnerName, GetCategory(grid), ship.OriginalPrice,
-            snapshot.Data, "", SavedShift: _shift, PurchasedWithVoucher: ship.PurchasedWithVoucher,
+            snapshot.Data, "", SavedShift: shift, PurchasedWithVoucher: ship.PurchasedWithVoucher,
             OriginFaction: ship.OriginFaction, OwnerProfile: ship.ParkingProfile, Vessel: ship.Vessel, UpgradesPreserved: true);
         excluded.UnionWith(snapshot.Omitted);
         var researchNotice = researchSale.Unsupported > 0
@@ -864,18 +866,23 @@ public sealed partial class ParkingSystem
         var user = context.Session.UserId.UserId;
         var ship = Comp<ParkingShuttleComponent>(grid);
         ForgetFreeParkingAfterPaidSave(ship.Identity);
-        if (plan.Payout is { } payout)
-            EntityManager.System<Content.Server._DeepLagoon.Procurement.ProcurementSystem>()
-                .CaptureParkingManifest(payout.Id, user, context.Character, payout.Amount, plan.ConfiscatedValue,
-                    plan.MaterialValue, plan.ResearchPrice, plan.UnsupportedResearch, plan.Retained);
-        EntityManager.System<Content.Server._DeepLagoon.CrashRecovery.CrashRecoverySystem>().ResearchPersisted(plan.Retained);
-        EntityManager.System<Content.Server._DeepLagoon.CrashRecovery.CrashRecoverySystem>().Persisted(plan.Retained);
+        RecordPaidSave(plan);
         ReturnParkingItems(grid, context.Console, plan.Excluded, plan.Confiscated, plan.Retained);
         RemoveParkedShip(grid, ship);
         _reviews.Remove(user);
         return plan.Payout == null
             ? "Шаттл сохранён. Разрешённые исключённые предметы оставлены у консоли." + plan.ResearchNotice
             : $"Шаттл сохранён. Выплата за конфискат, материалы и технологии: {plan.Payout.Amount} кредитов; зачисление будет проверено автоматически." + plan.ResearchNotice;
+    }
+
+    private void RecordPaidSave(SavePlan plan)
+    {
+        if (plan.Payout is { } payout)
+            EntityManager.System<Content.Server._DeepLagoon.Procurement.ProcurementSystem>()
+                .CaptureParkingManifest(payout.Id, payout.Owner, payout.Character, payout.Amount, plan.ConfiscatedValue,
+                    plan.MaterialValue, plan.ResearchPrice, plan.UnsupportedResearch, plan.Retained);
+        EntityManager.System<Content.Server._DeepLagoon.CrashRecovery.CrashRecoverySystem>().ResearchPersisted(plan.Retained);
+        EntityManager.System<Content.Server._DeepLagoon.CrashRecovery.CrashRecoverySystem>().Persisted(plan.Retained);
     }
 
     private void ReturnParkingItems(EntityUid grid, EntityUid console, HashSet<EntityUid> excluded,
@@ -926,7 +933,7 @@ public sealed partial class ParkingSystem
         while (deeds.MoveNext(out var entity, out var deed)) if (entity != grid && deed.ShuttleUid == grid) cards.Add(entity);
         foreach (var card in cards) RemComp<Content.Shared._NF.Shipyard.Components.ShuttleDeedComponent>(card);
         // Split-off grids are not part of this single-grid snapshot and must not be deleted with it.
-        RemComp<Content.Server.StationEvents.Components.LinkedLifecycleGridParentComponent>(grid);
+        _shipyard.DetachShuttleFragments(grid);
         Del(grid);
         if (ship.ReturnStation is { } former && Exists(former) && TryComp<Content.Shared.Station.Components.StationDataComponent>(former, out var formerData) && formerData.Grids.Count == 0)
             _stations.DeleteStation(former, formerData);

@@ -38,6 +38,10 @@ public sealed partial class CrashRecoverySystem
         public RecoveryAsset[] Assets = assets;
         public Dictionary<Guid, EntityUid> Entities = new();
         public bool Prepared;
+        public ManualIssue? Manual;
+        public Dictionary<Guid, string> MissingBases = new();
+        public byte[]? Packed;
+        public int Count;
         public bool ReassignProfile;
         public int DestinationProfile;
         public Guid[] DefaultItems = [];
@@ -115,15 +119,30 @@ public sealed partial class CrashRecoverySystem
                     ? a with { Location = RecoveryLocation.Persistent } : a).ToArray() };
             var refunds = BuildRefundIndex(verified);
             var header = new RecoveryIncident(verified.Run, [], [], verified.TransactionsOnly);
-            foreach (var group in verified.Assets.Where(a => a.Location == RecoveryLocation.Carried)
+            var external = incident.ExternalAssets?.ToHashSet() ?? [];
+            var carried = verified.Assets.Where(a => a.Location == RecoveryLocation.Carried).ToArray();
+            if (!verified.TransactionsOnly && external.Count != 0)
+            {
+                foreach (var group in carried.Where(a => external.Contains(a.Identity)).GroupBy(a => (a.User, a.Profile)))
+                    bundles.Add(new Bundle(header with { TransactionsOnly = true }, group.Key.User, group.Key.Profile, group.ToArray()));
+                carried = carried.Where(a => !external.Contains(a.Identity)).ToArray();
+            }
+            foreach (var group in carried
                          .GroupBy(a => (a.User, a.Profile)))
             {
                 var bundle = new Bundle(header, group.Key.User, group.Key.Profile, group.ToArray())
                 { Refunds = refunds.GetValueOrDefault(group.Key, []) };
+                if (!header.TransactionsOnly && header.Run.Round > 0)
+                {
+                    bundle.MissingBases = RecoverySuitRepair.MissingBases(bundle.Assets, id => known.GetValueOrDefault(id));
+                    bundle.Count = bundle.Assets.Length;
+                    bundle.Packed = RecoveryArchive.Pack(bundle.Assets);
+                    bundle.Assets = [];
+                }
                 bundles.Add(bundle);
             }
             foreach (var group in refunds)
-                if (!bundles.Any(b => b.Incident.Run.Identity == incident.Run.Identity && b.User == group.Key.User && b.Profile == group.Key.Profile))
+                if (!bundles.Any(b => !b.Incident.TransactionsOnly && b.Incident.Run.Identity == incident.Run.Identity && b.User == group.Key.User && b.Profile == group.Key.Profile))
                 {
                     var bundle = new Bundle(header, group.Key.User, group.Key.Profile, []) { Refunds = group.Value };
                     bundles.Add(bundle);
@@ -256,7 +275,7 @@ public sealed partial class CrashRecoverySystem
 
     private void QueueDelivery(EntityUid body, Guid user, int profile)
     {
-        foreach (var bundle in _bundles.Where(b => b.User == user && (b.Profile == profile || b.ReassignProfile) && b.Prepared && !b.Failed && !b.Queued))
+        foreach (var bundle in _bundles.Where(b => b.Manual == null && b.User == user && (b.Profile == profile || b.ReassignProfile) && b.Prepared && !b.Failed && !b.Queued))
         {
             bundle.Body = body;
             bundle.DestinationProfile = profile;
@@ -268,6 +287,11 @@ public sealed partial class CrashRecoverySystem
     private void ProcessDelivery()
     {
         if (!_deliveries.TryPeek(out var bundle)) return;
+        if (bundle.Manual != null)
+        {
+            ProcessManualDelivery(bundle);
+            return;
+        }
         if (TerminatingOrDeleted(bundle.Body))
         {
             _deliveries.Dequeue();

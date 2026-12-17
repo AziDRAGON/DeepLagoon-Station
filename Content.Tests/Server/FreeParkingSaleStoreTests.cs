@@ -78,6 +78,76 @@ public sealed class FreeParkingSaleStoreTests
     }
 
     [Test]
+    public async Task RoundEndTransferUsesBestFitAndRetriesARejectedPaidWriteAfterRestart()
+    {
+        var asset = Guid.NewGuid();
+        FreeParkingSnapshot snapshot;
+        StoredShuttle paid;
+        Guid slot;
+        Guid larger;
+        using (var store = new ParkingStore(_path))
+        {
+            snapshot = await Save(store, asset);
+            larger = GrantSlot(store, snapshot.Owner, 2);
+            GrantSlot(store, snapshot.Owner, 0);
+            GrantSlot(store, Guid.NewGuid(), 1);
+            slot = GrantSlot(store, snapshot.Owner, 1);
+            Assert.That(store.FindFreePaidSlot(snapshot.Owner, 1), Is.EqualTo(slot));
+            Assert.That(store.FindFreePaidSlot(snapshot.Owner, 3), Is.Null);
+            Assert.That(await store.MarkFreeParkingDispositionAsync(snapshot, FreeParkingDisposition.Settlement), Is.True);
+            Assert.That(await store.MarkFreeParkingDispositionAsync(snapshot, FreeParkingDisposition.Transfer), Is.True);
+
+            var reservations = new Dictionary<Guid, string>();
+            store.CopyPendingFreeParkingVessels(reservations);
+            Assert.That(reservations[snapshot.Identity], Is.EqualTo(snapshot.Vessel));
+            Assert.That(await store.ReadRecoveryIdentitiesAsync(), Does.Contain(asset));
+            Assert.That(await store.ClaimFreeParkingAsync(snapshot), Is.False);
+            paid = new(snapshot.Identity, snapshot.Name, snapshot.OwnerName, snapshot.Category, snapshot.OriginalPrice,
+                Yaml, "", SavedShift: Guid.NewGuid(), FreeReturnAt: TimeSpan.Zero, OwnerProfile: snapshot.Profile,
+                OriginFaction: snapshot.OriginFaction, Vessel: snapshot.Vessel, UpgradesPreserved: true);
+
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _path }.ToString());
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "CREATE TRIGGER reject_paid_transfer BEFORE INSERT ON parking_payouts BEGIN SELECT RAISE(ABORT, 'simulated receipt failure'); END";
+            command.ExecuteNonQuery();
+            Assert.ThrowsAsync<SqliteException>(async () =>
+                await store.SaveRoundEndAsync(snapshot.Owner, slot, paid, Payout(snapshot, 100), snapshot));
+            Assert.That(store.Slot(snapshot.Owner, slot).Phase, Is.EqualTo("empty"));
+            Assert.That((await store.ReadFreeParkingAsync(snapshot)).Assets, Is.EqualTo(new[] { asset }));
+            Assert.That(store.PendingPayouts(), Is.Empty);
+            command.CommandText = "DROP TRIGGER reject_paid_transfer";
+            command.ExecuteNonQuery();
+        }
+
+        using (var store = new ParkingStore(_path))
+        {
+            Assert.That(await store.PendingFreeParkingSettlementsAsync(),
+                Is.EqualTo(new[] { new FreeParkingSettlement(snapshot, FreeParkingDisposition.Transfer) }));
+            Assert.That(await store.PendingFreeParkingSalesAsync(), Is.Empty);
+            await store.SaveRoundEndAsync(snapshot.Owner, slot, paid, Payout(snapshot, 100), snapshot);
+            var stored = store.Slot(snapshot.Owner, slot);
+            Assert.That(stored.Phase, Is.EqualTo("stored"));
+            Assert.That(stored.Ship!.Identity, Is.EqualTo(snapshot.Identity));
+            Assert.That(stored.Ship.FreeReturnDeadline(paid.SavedShift), Is.Null);
+            Assert.That(store.FindFreePaidSlot(snapshot.Owner, 1), Is.EqualTo(larger));
+            Assert.That(await store.PendingFreeParkingSettlementsAsync(), Is.Empty);
+            Assert.That(await store.FreeParkingIndexAsync(), Is.Empty);
+            Assert.That(store.PendingPayouts(), Has.Count.EqualTo(1));
+            Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await store.SaveRoundEndAsync(snapshot.Owner, larger, paid, Payout(snapshot, 100), snapshot));
+            Assert.That(store.Slot(snapshot.Owner, larger).Phase, Is.EqualTo("empty"));
+        }
+    }
+
+    private static Guid GrantSlot(ParkingStore store, Guid owner, int category)
+    {
+        var purchase = store.BeginPurchase(owner, Guid.NewGuid(), category);
+        store.GrantPurchase(owner, purchase);
+        return purchase.Id;
+    }
+
+    [Test]
     public async Task ReceiptFailureRollsBackSnapshotRemovalAndCanBeRetried()
     {
         using var store = new ParkingStore(_path);

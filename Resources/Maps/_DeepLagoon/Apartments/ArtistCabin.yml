@@ -1,0 +1,1367 @@
+meta:
+  format: 7
+  category: Grid
+  engineVersion: 292.0.2
+  forkId: ""
+  forkVersion: ""
+  time: 12/03/2026 13:23:20
+  entityCount: 159
+maps: []
+grids:
+- 1
+orphans:
+- 1
+nullspace: []
+tilemap:
+  0: Space
+  1: FloorWhite
+  2: BitrunMapTileOpenFloorWoodStateWoodLarge
+  3: FloorGrayConcreteSmooth
+  4: Plating
+  5: BitrunMapTileOpenFloorWoodParquet
+  6: FloorElevatorShaft
+  7: FloorGrassDark
+entities:
+- proto: ""
+  entities:
+  - uid: 1
+    components:
+    - type: MetaData
+      name: Квартира безумного художника
+    - type: Transform
+      parent: invalid
+      pos: 0,0
+      rot: 0 rad
+    - type: MapGrid
+      chunks:
+        0,0:
+          ind: 0,0
+          tiles: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAcAAAAAAAAHAAAAAAAABwAAAAAAAAAAAAAAAAABAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAQAAAAAAAAUAAAAAAAAFAAAAAAAABQAAAAAAAAEAAAAAAAAFAAAAAAAABQAAAAAAAAEAAAAAAAAHAAAAAAAABwAAAAAAAAcAAAAAAAAAAAAAAAAAAQAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAAFAAAAAAAABQAAAAAAAAUAAAAAAAAFAAAAAAAABQAAAAAAAAUAAAAAAAABAAAAAAAABwAAAAAAAAcAAAAAAAAHAAAAAAAAAAAAAAAAAAEAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAABAAAAAAAABQAAAAAAAAUAAAAAAAAFAAAAAAAAAQAAAAAAAAUAAAAAAAAFAAAAAAAAAQAAAAAAAAcAAAAAAAAHAAAAAAAABwAAAAAAAAAAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAwAAAAAAAAUAAAAAAAAFAAAAAAAABQAAAAAAAAMAAAAAAAAFAAAAAAAABQAAAAAAAAEAAAAAAAAHAAAAAAAABwAAAAAAAAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAFAAAAAAAABQAAAAAAAAUAAAAAAAADAAAAAAAABQAAAAAAAAUAAAAAAAABAAAAAAAABwAAAAAAAAcAAAAAAAAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAABQAAAAAAAAUAAAAAAAAFAAAAAAAAAwAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAGAAAAAAAABgAAAAAAAAYAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAABgAAAAAAAAYAAAAAAAAGAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAYAAAAAAAAGAAAAAAAABgAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+          version: 7
+    - type: Broadphase
+    - type: Physics
+      fixedRotation: False
+      bodyType: Dynamic
+      bodyStatus: InAir
+    - type: Fixtures
+      fixtures: {}
+    - type: GridSplitNode
+    - type: ChunkContainer
+      chunkEntities: []
+    - type: OccluderTree
+    - type: ThermalSignature
+    - type: SpreaderGrid
+    - type: Shuttle
+      dampingModifier: 0.25
+    - type: ImplicitRoof
+    - type: GridPathfinding
+    - type: Gravity
+      inherent: true
+      gravityShakeSound: !type:SoundPathSpecifier
+        path: /Audio/Effects/alert.ogg
+      enabled: true
+    - type: DecalGrid
+      chunkCollection:
+        version: 2
+        nodes: []
+    - type: GridAtmosphere
+      version: 2
+      data:
+        chunkSize: 4
+    - type: GasTileOverlay
+    - type: RadiationGridResistance
+    - type: ExplosionAirtightGrid
+    - type: GridEnvironment
+      gravityCaptured: true
+      forceGravity: true
+      alwaysPowered: true
+- proto: AirlockCommand
+  entities:
+  - uid: 172
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 6.5,11.5
+      anchored: true
+      rot: 3.141592653589793 rad
+    - type: ApcPowerReceiver
+      needsPower: false
+    - type: WiresPanelSecurity
+      wiresAccessible: false
+      examine: wires-panel-component-on-examine-security-level2
+    - type: ContainerContainer
+      containers:
+        board: !type:Container
+          ents:
+          - 173
+          showEnts: false
+          occludes: true
+    - type: DeviceNetwork
+      receiveFrequency: 1280
+    - type: Construction
+      node: medSecurity
+    - type: GridPowerOverride
+      originalNeedsPower: true
+- proto: AlwaysPoweredLightLED
+  entities:
+  - uid: 174
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,14.5
+      anchored: true
+  - uid: 175
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 7.5,14.5
+      anchored: true
+- proto: AlwaysPoweredWallLight
+  entities:
+  - uid: 123
+    components:
+    - type: Transform
+      parent: 1
+      pos: 12.5,8.5
+      rot: 0
+      anchored: true
+  - uid: 124
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 12.5,5.5
+      anchored: true
+  - uid: 125
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 9.5,7.5
+      anchored: true
+  - uid: 126
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 5.5,2.5
+      anchored: true
+  - uid: 127
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 1.5,6.5
+      anchored: true
+  - uid: 128
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 5.5,5.5
+      anchored: true
+  - uid: 129
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 7.5,5.5
+      anchored: true
+  - uid: 135
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 5.5,10.5
+      anchored: true
+  - uid: 136
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5,10.5
+      anchored: true
+- proto: BookshelfFilled
+  entities:
+  - uid: 142
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,9.5
+      rot: 0
+      anchored: true
+  - uid: 143
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,8.5
+      rot: 0
+      anchored: true
+  - uid: 144
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,7.5
+      rot: 0
+      anchored: true
+- proto: ChairGreyscale
+  entities:
+  - uid: 69
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 10.5,6.5
+      anchored: true
+- proto: CigarGoldCase
+  entities:
+  - uid: 154
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5316467,7.793579
+      anchored: false
+- proto: ClothingHeadHatBeretArtist
+  entities:
+  - uid: 92
+    components:
+    - type: Transform
+      parent: 91
+    - type: Clothing
+      inSlotFlag: HEAD
+      inSlot: head
+    - type: Physics
+      canCollide: False
+- proto: ClothingOuterVestIdris
+  entities:
+  - uid: 94
+    components:
+    - type: Transform
+      parent: 91
+    - type: Clothing
+      inSlotFlag: OUTERCLOTHING
+      inSlot: outerClothing
+    - type: Physics
+      canCollide: False
+- proto: DLApartmentAtmosphereController
+  entities:
+  - uid: 176
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 7.5,10.5
+      anchored: true
+- proto: DLApartmentElevatorPanel
+  entities:
+  - uid: 171
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 6.5,15.5
+      anchored: true
+- proto: DLApartmentPaintingFrame
+  entities:
+  - uid: 42
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,6.5
+      rot: 0
+      anchored: true
+  - uid: 44
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,5.5
+      rot: 0
+      anchored: true
+  - uid: 61
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.5,10.5
+      rot: 0
+      anchored: true
+  - uid: 62
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.5,10.5
+      rot: 0
+      anchored: true
+  - uid: 63
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.5,4.5
+      rot: 0
+      anchored: true
+  - uid: 64
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.5,4.5
+      rot: 0
+      anchored: true
+  - uid: 65
+    components:
+    - type: Transform
+      parent: 1
+      pos: 11.5,5.5
+      rot: 0
+      anchored: true
+  - uid: 66
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,5.5
+      rot: 0
+      anchored: true
+  - uid: 67
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,7.5
+      rot: 0
+      anchored: true
+  - uid: 68
+    components:
+    - type: Transform
+      parent: 1
+      pos: 11.5,9.5
+      rot: 0
+      anchored: true
+- proto: DLApartmentTerminal
+  entities:
+  - uid: 98
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 3.5,5.5
+      anchored: true
+- proto: DLApartmentTrashBin
+  entities:
+  - uid: 177
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 7.5,1.5
+      anchored: true
+    - type: UseDelay
+      delays:
+        default:
+          length: 1
+        quickInsert:
+          length: 0.5
+        storage: {}
+- proto: DLArtBrush
+  entities:
+  - uid: 73
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.4188843,9.6156921
+      rot: 0
+      anchored: false
+  - uid: 74
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.2157593,9.7094421
+      rot: 0
+      anchored: false
+  - uid: 75
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.6532593,9.4906921
+      rot: 0
+      anchored: false
+- proto: DLArtDurableCanvas
+  entities:
+  - uid: 76
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.6063843,9.4438171
+      rot: 0
+      anchored: false
+  - uid: 77
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.4501343,9.6156921
+      rot: 0
+      anchored: false
+  - uid: 78
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.5595093,9.7406921
+      rot: 0
+      anchored: false
+  - uid: 79
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.5438843,9.7406921
+      rot: 0
+      anchored: false
+  - uid: 80
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.4813843,9.6781921
+      rot: 0
+      anchored: false
+  - uid: 81
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.5282593,9.7250671
+      rot: 0
+      anchored: false
+  - uid: 82
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.4813843,9.5375671
+      rot: 0
+      anchored: false
+  - uid: 83
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.6220093,9.4906921
+      rot: 0
+      anchored: false
+  - uid: 84
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.6220093,9.5219421
+      rot: 0
+      anchored: false
+- proto: DLArtSprayCan
+  entities:
+  - uid: 87
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.8576508,9.4281921
+      rot: 0
+      anchored: false
+  - uid: 88
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.5920258,9.4281921
+      rot: 0
+      anchored: false
+  - uid: 89
+    components:
+    - type: Transform
+      parent: 1
+      pos: 9.3576508,9.4281921
+      rot: 0
+      anchored: false
+- proto: DoorElectronics
+  entities:
+  - uid: 173
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 172
+    - type: EmitSoundOnCollide
+      nextSound: -17184.6828153
+    - type: Physics
+      canCollide: false
+- proto: FloorDrain
+  entities:
+  - uid: 105
+    components:
+    - type: Transform
+      parent: 1
+      pos: 6.5,2.5
+      rot: 0
+      anchored: true
+    - type: Fixtures
+      fixtures: {}
+- proto: FloraOrakimPlant
+  entities:
+  - uid: 138
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 13.473785,8.3849487
+      anchored: false
+  - uid: 139
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 12.8800354,5.7911987
+      anchored: false
+- proto: FloraTreeCrocusPine
+  entities:
+  - uid: 141
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 13.52066,6.5099487
+      anchored: false
+- proto: FloraTreeStump
+  entities:
+  - uid: 140
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 12.7394104,7.6349487
+      anchored: false
+- proto: FoodBreadTwoSlice
+  entities:
+  - uid: 102
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.2582703,5.521942
+      rot: 0
+      anchored: false
+  - uid: 104
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.6488953,5.443817
+      rot: 0
+      anchored: false
+- proto: FoodMeatAnomalyCooked
+  entities:
+  - uid: 101
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.4613953,5.725067
+      rot: 0
+      anchored: false
+- proto: Mannequin
+  entities:
+  - uid: 91
+    components:
+    - type: Transform
+      parent: 1
+      pos: 10.5,5.5
+      rot: 0
+      anchored: false
+    - type: ContainerContainer
+      containers:
+        jumpsuit: !type:ContainerSlot
+          ent: 93
+          showEnts: False
+          occludes: False
+        outerClothing: !type:ContainerSlot
+          ent: 94
+          showEnts: False
+          occludes: False
+        neck: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: False
+        mask: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: False
+        eyes: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: False
+        head: !type:ContainerSlot
+          ent: 92
+          showEnts: False
+          occludes: False
+        suitstorage: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: False
+        back: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: False
+- proto: Mirror
+  entities:
+  - uid: 145
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 8.0628967,8.512329
+      anchored: true
+- proto: N14BedWood
+  entities:
+  - uid: 95
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,7.5
+      rot: 0
+      anchored: true
+- proto: N14ClosetCabinetWood
+  entities:
+  - uid: 45
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,7.5
+      rot: 0
+      anchored: true
+- proto: N14Dresser
+  entities:
+  - uid: 43
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,7.5
+      rot: 0
+      anchored: true
+- proto: N14WallSuperstore
+  entities:
+  - uid: 11
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,8.5
+      anchored: true
+  - uid: 12
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,8.5
+      anchored: true
+  - uid: 13
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,9.5
+      anchored: true
+  - uid: 14
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,10.5
+      anchored: true
+  - uid: 15
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,9.5
+      anchored: true
+  - uid: 16
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,10.5
+      anchored: true
+  - uid: 19
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,1.5
+      anchored: true
+  - uid: 20
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,5.5
+      anchored: true
+  - uid: 21
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,7.5
+      anchored: true
+  - uid: 22
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,4.5
+      anchored: true
+  - uid: 23
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,7.5
+      anchored: true
+  - uid: 24
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,4.5
+      anchored: true
+  - uid: 25
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,3.5
+      anchored: true
+  - uid: 26
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,5.5
+      anchored: true
+  - uid: 27
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 5.5,4.5
+      anchored: true
+  - uid: 28
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 7.5,4.5
+      anchored: true
+  - uid: 29
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,2.5
+      anchored: true
+  - uid: 30
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 4.5,0.5
+      anchored: true
+  - uid: 31
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 5.5,0.5
+      anchored: true
+  - uid: 32
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 6.5,0.5
+      anchored: true
+  - uid: 33
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 7.5,0.5
+      anchored: true
+  - uid: 34
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,0.5
+      anchored: true
+  - uid: 35
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,3.5
+      anchored: true
+  - uid: 36
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,2.5
+      anchored: true
+  - uid: 37
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 8.5,1.5
+      anchored: true
+  - uid: 38
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 3.5,4.5
+      anchored: true
+  - uid: 39
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 2.5,4.5
+      anchored: true
+  - uid: 40
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 0.5,4.5
+      anchored: true
+  - uid: 41
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 1.5,4.5
+      anchored: true
+  - uid: 46
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 0.5,7.5
+      anchored: true
+  - uid: 47
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 0.5,6.5
+      anchored: true
+  - uid: 48
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 0.5,5.5
+      anchored: true
+  - uid: 49
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 0.5,8.5
+      anchored: true
+  - uid: 50
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 9.5,10.5
+      anchored: true
+  - uid: 51
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 10.5,10.5
+      anchored: true
+  - uid: 52
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 11.5,10.5
+      anchored: true
+  - uid: 53
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 9.5,4.5
+      anchored: true
+  - uid: 54
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 10.5,4.5
+      anchored: true
+  - uid: 55
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 11.5,4.5
+      anchored: true
+  - uid: 56
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 11.5,5.5
+      anchored: true
+  - uid: 57
+    components:
+    - type: Transform
+      parent: 1
+      rot: 180
+      pos: 11.5,9.5
+      anchored: true
+  - uid: 90
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,8.5
+      rot: 0
+      anchored: true
+  - uid: 96
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,8.5
+      rot: 0
+      anchored: true
+  - uid: 97
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,8.5
+      rot: 0
+      anchored: true
+- proto: N14WallWoodAltSlantedIndestructible
+  entities:
+  - uid: 113
+    components:
+    - type: Transform
+      parent: 1
+      pos: 12.5,4.5
+      rot: 0
+      anchored: true
+  - uid: 114
+    components:
+    - type: Transform
+      parent: 1
+      pos: 13.5,4.5
+      rot: 0
+      anchored: true
+  - uid: 115
+    components:
+    - type: Transform
+      parent: 1
+      pos: 14.5,4.5
+      rot: 0
+      anchored: true
+  - uid: 116
+    components:
+    - type: Transform
+      parent: 1
+      pos: 14.5,5.5
+      rot: 0
+      anchored: true
+  - uid: 117
+    components:
+    - type: Transform
+      parent: 1
+      pos: 14.5,6.5
+      rot: 0
+      anchored: true
+  - uid: 118
+    components:
+    - type: Transform
+      parent: 1
+      pos: 14.5,7.5
+      rot: 0
+      anchored: true
+  - uid: 119
+    components:
+    - type: Transform
+      parent: 1
+      pos: 14.5,9.5
+      rot: 0
+      anchored: true
+  - uid: 120
+    components:
+    - type: Transform
+      parent: 1
+      pos: 14.5,8.5
+      rot: 0
+      anchored: true
+  - uid: 121
+    components:
+    - type: Transform
+      parent: 1
+      pos: 13.5,9.5
+      rot: 0
+      anchored: true
+  - uid: 122
+    components:
+    - type: Transform
+      parent: 1
+      pos: 12.5,9.5
+      rot: 0
+      anchored: true
+- proto: N14WindowStoreMiddleHorizontal
+  entities:
+  - uid: 58
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 11.5,7.5
+      anchored: true
+  - uid: 59
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 11.5,6.5
+      anchored: true
+  - uid: 60
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 11.5,8.5
+      anchored: true
+- proto: Paper
+  entities:
+  - uid: 150
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5316467,9.1685791
+      anchored: false
+  - uid: 151
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.3128967,8.652954
+      anchored: false
+  - uid: 152
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.7191467,8.996704
+      anchored: false
+  - uid: 153
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.7035217,8.496704
+      anchored: false
+- proto: PaperDoor
+  entities:
+  - uid: 70
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 8.5,6.5
+      anchored: true
+  - uid: 71
+    components:
+    - type: Transform
+      parent: 1
+      pos: 6.5,4.5
+      rot: 0
+      anchored: true
+  - uid: 72
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 4.5,6.5
+      anchored: true
+- proto: PhoneInstrument
+  entities:
+  - uid: 149
+    components:
+    - type: Transform
+      parent: 1
+      pos: 7.4535217,9.6685791
+      rot: 0
+      anchored: false
+- proto: PirateClothingUniformJumpsuitTshirtJeans
+  entities:
+  - uid: 93
+    components:
+    - type: Transform
+      parent: 91
+    - type: Clothing
+      inSlotFlag: INNERCLOTHING
+      inSlot: jumpsuit
+    - type: Physics
+      canCollide: False
+- proto: Rack
+  entities:
+  - uid: 85
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 9.5,9.5
+      anchored: true
+  - uid: 86
+    components:
+    - type: Transform
+      parent: 1
+      rot: 90
+      pos: 10.5,9.5
+      anchored: true
+  - uid: 106
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,1.5
+      rot: 0
+      anchored: true
+- proto: SinkWide
+  entities:
+  - uid: 155
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5,2.5
+      anchored: false
+- proto: Table
+  entities:
+  - uid: 100
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,5.5
+      rot: 0
+      anchored: true
+- proto: TableWood
+  entities:
+  - uid: 146
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5,8.5
+      anchored: true
+  - uid: 147
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5,7.5
+      anchored: true
+  - uid: 148
+    components:
+    - type: Transform
+      parent: 1
+      rot: -90
+      pos: 7.5,9.5
+      anchored: true
+- proto: ToiletDirtyWater
+  entities:
+  - uid: 103
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,3.5
+      rot: 0
+      anchored: true
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: TowelColorMime
+  entities:
+  - uid: 107
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.23408508,1.7091675
+      rot: 0
+      anchored: false
+  - uid: 108
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.32783508,1.4122925
+      rot: 0
+      anchored: false
+- proto: TowelColorRed
+  entities:
+  - uid: 111
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.8590851,1.7404175
+      rot: 0
+      anchored: false
+  - uid: 112
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.9997101,1.4904175
+      rot: 0
+      anchored: false
+- proto: TowelColorTeal
+  entities:
+  - uid: 109
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.49971008,1.7560425
+      rot: 0
+      anchored: false
+  - uid: 110
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.6247101,1.4904175
+      rot: 0
+      anchored: false
+- proto: WallPlastitaniumIndestructible
+  entities:
+  - uid: 156
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,11.5
+      anchored: true
+  - uid: 157
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,12.5
+      anchored: true
+  - uid: 158
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,13.5
+      anchored: true
+  - uid: 159
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,14.5
+      anchored: true
+  - uid: 160
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,15.5
+      anchored: true
+  - uid: 161
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,11.5
+      anchored: true
+  - uid: 162
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 5.5,15.5
+      anchored: true
+  - uid: 163
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 6.5,15.5
+      anchored: true
+  - uid: 164
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 7.5,11.5
+      anchored: true
+  - uid: 165
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 7.5,15.5
+      anchored: true
+  - uid: 166
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,11.5
+      anchored: true
+  - uid: 167
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,12.5
+      anchored: true
+  - uid: 168
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,13.5
+      anchored: true
+  - uid: 169
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,14.5
+      anchored: true
+  - uid: 170
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 8.5,15.5
+      anchored: true

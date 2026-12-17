@@ -116,7 +116,7 @@ public sealed partial class AdminCleanupSystem
         return "invalid_hierarchy";
     }
 
-    private bool FullStorage(EntityUid uid)
+    internal bool FullStorage(EntityUid uid)
     {
         if (TryComp<StorageComponent>(uid, out var storage) && (storage.StoredItems.Count > 0 || storage.Container?.ContainedEntities.Count > 0)) return true;
         if (!(HasComp<StorageComponent>(uid) || HasComp<EntityStorageComponent>(uid)) || !TryComp<ContainerManagerComponent>(uid, out var manager)) return false;

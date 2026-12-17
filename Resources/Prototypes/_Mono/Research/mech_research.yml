@@ -193,10 +193,34 @@
   tier: 2
   cost: 40000
   allowRecipeDisks: false
-  position: 3, 10
+  position: 3, 9
   technologyPrerequisites:
   - Broadsword
   recipeUnlocks:
   - MechChargingStationCircuitboard
   genericUnlocks:
   - unlockDescription: research-unlock-mech-charging-stations
+
+- type: technology
+  id: MechCompactFields
+  name: research-technology-mech-compact-fields
+  entityIcon: MechShieldGenerator
+  discipline: MechaEngineering
+  tier: 4
+  cost: 45000
+  allowRecipeDisks: false
+  position: 6, 11
+  technologyPrerequisites: [MechFuelCells]
+  recipeUnlocks: [MechShieldGenerator]
+
+- type: technology
+  id: MechAutomatedMaintenance
+  name: research-technology-mech-automated-maintenance
+  entityIcon: MechRepairBoard
+  discipline: MechaEngineering
+  tier: 4
+  cost: 30000
+  allowRecipeDisks: false
+  position: 4, 9
+  technologyPrerequisites: [MechChargingStations]
+  recipeUnlocks: [MechRepairBoard]

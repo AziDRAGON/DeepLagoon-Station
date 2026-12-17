@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Shared._Crescent.Hardpoints;
 using Content.Shared._Mono.ShipRepair.Components;
 using Robust.Shared.Network;
 
@@ -6,6 +7,17 @@ namespace Content.Server._Mono.ShipRepair;
 
 public sealed partial class ShipRepairLineageSystem
 {
+    internal void OnRepairFragmentReturned(EntityUid grid, EntityUid entity)
+    {
+        if (!HasComp<HardpointComponent>(entity))
+            return;
+
+        if (_batch != null)
+            _batch.ReturnedMounts.Add((grid, entity));
+        else
+            EntityManager.System<ShipRepairSystem>().RestoreMountLink(grid, entity);
+    }
+
     internal sealed record Replacement(EntityUid Entity, Guid Identity, long PreviousGeneration,
         ShipRepairEntitySpecifier Specifier, NetEntity? PreviousReference, EntityUid Grid,
         ShipRepairAuditContext Audit, string PreviousDescription);
@@ -15,13 +27,28 @@ public sealed partial class ShipRepairLineageSystem
     {
         private readonly ShipRepairLineageSystem _owner;
         internal readonly List<Replacement> Entries = new();
+        internal readonly List<(EntityUid Grid, EntityUid Mount)> ReturnedMounts = new();
         private bool _committed;
         internal ReconstructionBatch(ShipRepairLineageSystem owner) => _owner = owner;
 
         public void Commit()
         {
             if (_committed) throw new InvalidOperationException("Repair batch already committed.");
-            if (Entries.Count == 0) { _committed = true; return; }
+            if (Entries.Count == 0)
+                _committed = true;
+            else
+                CommitReplacements();
+
+            // A returned mount can be the only work in the batch.
+            var repairs = _owner.EntityManager.System<ShipRepairSystem>();
+            foreach (var entry in Entries)
+                repairs.RestoreMountLink(entry.Grid, entry.Entity);
+            foreach (var (grid, mount) in ReturnedMounts)
+                repairs.RestoreMountLink(grid, mount);
+        }
+
+        private void CommitReplacements()
+        {
             foreach (var entry in Entries)
                 if (_owner.TerminatingOrDeleted(entry.Entity) || _owner.EntityManager.IsQueuedForDeletion(entry.Entity) ||
                     !_owner.TryComp<ShipRepairOriginComponent>(entry.Entity, out var prepared) ||

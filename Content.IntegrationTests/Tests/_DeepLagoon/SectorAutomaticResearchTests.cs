@@ -68,7 +68,7 @@ public sealed class SectorAutomaticResearchTests
         await pair.CleanReturnAsync();
     }
     [Test]
-    public async Task FactionPublisherRequiresRealBankMoneyAndDoesNotReserveTheSameSectorTwice()
+    public async Task FactionPublisherUsesCentComOnlyWhenNecessaryAndDoesNotReserveTwice()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         var server = pair.Server; var e = server.EntMan; var system = e.System<SectorExpeditionSystem>();
@@ -77,15 +77,18 @@ public sealed class SectorAutomaticResearchTests
         var read = db.ReadVoyageWorldAsync(true, [], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         var world = await read;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        async Task Publish()
+        async Task Publish(string target)
         {
             Task pending = null!;
-            await server.WaitAssertion(() => pending = (Task)typeof(SectorExpeditionSystem).GetMethod("PublishFactionResearch", flags)!.Invoke(system, [world, new AutomaticSectorResearchTarget[] { new("echo", 3, 6000) }])!);
+            await server.WaitAssertion(() => pending = (Task)typeof(SectorExpeditionSystem).GetMethod("PublishFactionResearch", flags)!.Invoke(system, [world, new AutomaticSectorResearchTarget[] { new(target, 3, 6000) }])!);
             for (var i = 0; i < 100 && !pending.IsCompleted; i++) { await server.WaitRunTicks(1); await Task.Delay(10); }
             await pending;
         }
-        await Publish();
-        Assert.That((await db.ReadSectorResearchAsync(world.Cycle, Guid.Empty, 0)).Orders, Is.Empty);
+        await Publish("echo");
+        var fallback = (await db.ReadSectorResearchAsync(world.Cycle, Guid.Empty, 0)).Orders.Single();
+        Assert.That(fallback.Buyer, Is.EqualTo("Исследовательский фонд Центкома"));
+        Assert.That(fallback.Remaining, Is.EqualTo(6000));
+        Assert.That(fallback.DebugFunded, Is.False);
         EntityUid bankUid = default;
         await server.WaitAssertion(() =>
         {
@@ -95,10 +98,12 @@ public sealed class SectorAutomaticResearchTests
             var bank = e.GetComponent<SectorBankComponent>(bankUid);
             foreach (var (kind, account) in bank.Accounts) account.Balance = kind == SectorBankAccount.Frontier ? 100000 : 0;
         });
-        await Publish(); await Publish();
+        await Publish("echo"); await Publish("frontier"); await Publish("frontier");
         var board = await db.ReadSectorResearchAsync(world.Cycle, Guid.Empty, 0);
-        Assert.That(board.Orders, Has.Length.EqualTo(1)); Assert.That(board.Orders[0].DebugFunded, Is.False);
-        Assert.That(board.Orders[0].Faction, Is.EqualTo((byte)SectorBankAccount.Frontier));
+        Assert.That(board.Orders, Has.Length.EqualTo(2));
+        var funded = board.Orders.Single(o => o.Sector == "frontier");
+        Assert.That(funded.DebugFunded, Is.False);
+        Assert.That(funded.Faction, Is.EqualTo((byte)SectorBankAccount.Frontier));
         await server.WaitAssertion(() => Assert.That(e.GetComponent<SectorBankComponent>(bankUid).Accounts[SectorBankAccount.Frontier].Balance, Is.EqualTo(94000)));
         await pair.CleanReturnAsync();
     }

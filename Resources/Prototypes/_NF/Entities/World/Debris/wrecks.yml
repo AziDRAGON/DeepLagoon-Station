@@ -3,6 +3,7 @@
   parent: NFBaseDebris
   abstract: true
   components:
+  - type: WorldgenWreck
   - type: BlobFloorPlanBuilder
     floorTileset:
       - Plating
@@ -102,6 +103,7 @@
   parent: NFBaseDebris
   abstract: true
   components:
+  - type: WorldgenWreck
   - type: BlobFloorPlanBuilder
     floorTileset:
       - PlatingBrass

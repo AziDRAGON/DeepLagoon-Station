@@ -15,7 +15,12 @@ public sealed partial class ParkingStore
     internal Task SaveCapturedAsync(Guid owner, Guid slot, StoredShuttle ship, ParkingPayout? payout = null)
         => WriteSave(owner, slot, ship, payout, captureChecksum: true);
 
-    private Task WriteSave(Guid owner, Guid slot, StoredShuttle ship, ParkingPayout? payout, bool captureChecksum)
+    internal Task SaveRoundEndAsync(Guid owner, Guid slot, StoredShuttle ship, ParkingPayout? payout, FreeParkingSnapshot? source)
+        => WriteSave(owner, slot, ship with { SavedShift = Guid.Empty, FreeReturnAt = null }, payout,
+            captureChecksum: true, roundEnd: true, source: source);
+
+    private Task WriteSave(Guid owner, Guid slot, StoredShuttle ship, ParkingPayout? payout, bool captureChecksum,
+        bool roundEnd = false, FreeParkingSnapshot? source = null)
     {
         var connectionString = _connectionString;
         return Task.Run(() =>
@@ -34,13 +39,42 @@ public sealed partial class ParkingStore
                 settings.ExecuteNonQuery();
             }
             using var transaction = db.BeginTransaction(deferred: false);
+            if (source != null)
+            {
+                if (source.Identity != ship.Identity || source.Owner != owner || source.Profile != ship.OwnerProfile ||
+                    source.OriginFaction != ship.OriginFaction)
+                    throw new InvalidDataException("Free-parking transfer owner or hull changed.");
+                using var check = db.CreateCommand();
+                check.Transaction = transaction;
+                check.CommandText = """
+                    SELECT 1 FROM free_parking WHERE identity=$identity AND owner=$owner AND character=$character
+                        AND revision=$revision AND phase='pending_transfer'
+                        AND json_extract(metadata,'$.Profile')=$profile AND json_extract(metadata,'$.OriginFaction') IS $faction
+                    """;
+                check.Parameters.AddWithValue("$identity", source.Identity.ToString());
+                check.Parameters.AddWithValue("$owner", source.Owner.ToString());
+                check.Parameters.AddWithValue("$character", source.Character);
+                check.Parameters.AddWithValue("$revision", source.Revision.ToString());
+                check.Parameters.AddWithValue("$profile", source.Profile);
+                check.Parameters.AddWithValue("$faction", (object?) source.OriginFaction ?? DBNull.Value);
+                if (check.ExecuteScalar() == null) throw new InvalidOperationException("Free-parking transfer source changed.");
+            }
             using var save = db.CreateCommand();
             save.Transaction = transaction;
             save.CommandText = """
-                UPDATE parking_slots SET ship=$ship,phase='saving'
+                UPDATE parking_slots SET ship=$ship,phase=$phase
                 WHERE id=$id AND owner=$owner AND phase='empty' AND ship IS NULL AND category >= $category
                 """;
+            if (roundEnd)
+            {
+                save.CommandText += """
+
+                    AND NOT EXISTS(SELECT 1 FROM parking_slots WHERE ship IS NOT NULL AND json_extract(ship,'$.Identity')=$identity)
+                    """;
+                save.Parameters.AddWithValue("$identity", ship.Identity.ToString());
+            }
             save.Parameters.AddWithValue("$ship", json);
+            save.Parameters.AddWithValue("$phase", roundEnd ? "stored" : "saving");
             save.Parameters.AddWithValue("$id", slot.ToString());
             save.Parameters.AddWithValue("$owner", owner.ToString());
             save.Parameters.AddWithValue("$category", ship.Category);
@@ -67,6 +101,13 @@ public sealed partial class ParkingStore
             }
             transaction.Commit();
             ReserveStoredVessel(ship);
+            if (source != null)
+            {
+                // A failed file deletion cannot undo or retry the committed transfer.
+                try { File.Delete(FreeParkingFile(source)); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         });
     }
 
