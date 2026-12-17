@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Content.Server.Database;
 using Content.Server.Research.Disk;
 using Content.Server.GameTicking;
+using Content.Server.Mind;
 using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Shared._DeepLagoon.Apartments;
 using Content.Shared.Storage;
@@ -16,6 +17,7 @@ using Content.Shared.Inventory;
 using Content.Shared.Implants.Components;
 using Content.Server._DeepLagoon.Modsuits;
 using Robust.Shared.Console;
+using Robust.Server.Console;
 using Robust.Shared.Containers;
 using Content.Shared.GameTicking;
 using Robust.Shared.Asynchronous;
@@ -28,6 +30,111 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class CrashRecoveryStartupIntegrationTests : PersonalStorageServerTest
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CrashItemsGiveSkipsExistingItemsAndRechecksBeforeDelivery(bool allExist)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        var map = await pair.CreateTestMap();
+        var server = pair.Server;
+        var recovery = server.EntMan.System<CrashRecoverySystem>();
+        var ticker = server.EntMan.System<GameTicker>();
+        var type = typeof(CrashRecoverySystem);
+        var scope = "test" + Guid.NewGuid().ToString("N");
+        var player = pair.Player!;
+        var user = player.UserId.UserId;
+        const int profile = 123;
+        var disk = new RecoveryAsset(Guid.NewGuid(), 1, user, profile, 0, "ResearchDisk", RecoveryLocation.Carried, null, [], "", "research", 2_631_230);
+        var bag = new RecoveryAsset(Guid.NewGuid(), 1, user, profile, 1, "ClothingBackpack", RecoveryLocation.Carried, null, [], "uid: 1\ncomponents: []\n");
+        var child = new RecoveryAsset(Guid.NewGuid(), 1, user, profile, 2, "Pen", RecoveryLocation.Carried, bag.Identity, ["storagebase"], "uid: 2\ncomponents: []\n");
+        await server.WaitAssertion(() =>
+        {
+            server.CfgMan.SetCVar(RecoveryCVars.Scope, scope);
+            server.CfgMan.SetCVar(RecoveryCVars.Enabled, true);
+        });
+        await PoolManager.WaitUntil(server, () => recovery.Ready, 1800);
+        await server.WaitAssertion(() =>
+        {
+            var em = server.EntMan;
+            var body = em.SpawnEntity("MobHumanDummy", map.GridCoords);
+            var minds = em.System<MindSystem>();
+            minds.TransferTo(minds.GetOrCreateMind(player.UserId).Owner, body);
+            recovery.RegisterBody(body, user, profile);
+            var boot = new RecoveryBoot([new(new(Guid.NewGuid(), "crashed", DateTime.UtcNow, 236), [disk, bag, child], [])]);
+            type.GetMethod("StartIncidentPreparation", Private)!.Invoke(recovery, [boot]);
+            type.GetField("_incidentsPrepared", Private)!.SetValue(recovery, false);
+        });
+        await PoolManager.WaitUntil(server, () => recovery.Ready, 1800);
+
+        var db = new Mock<IServerDbManager>();
+        var claims = new System.Collections.Generic.List<ManualRecoveryRequest>();
+        db.Setup(m => m.IssuedRecoveryProfiles(scope, 236, user)).ReturnsAsync(Array.Empty<int>());
+        db.Setup(m => m.ExistingRecoveryAssets(scope, recovery.RunIdentity, It.IsAny<Guid[]>()))
+            .ReturnsAsync(allExist ? new[] { disk.Identity, bag.Identity, child.Identity } : new[] { disk.Identity });
+        db.Setup(m => m.ClaimManualRecovery(scope, It.IsAny<Guid>(), recovery.RunIdentity, user, profile, 240, profile,
+                It.IsAny<ManualRecoveryRequest>()))
+            .Returns((string _, Guid _, Guid _, Guid _, int _, int _, int _, ManualRecoveryRequest request) =>
+            {
+                claims.Add(request);
+                return claims.Count == 1
+                    ? Task.FromException<RecoveryClaim>(new ManualRecoveryConflictException([bag.Identity]))
+                    : Task.FromResult(new RecoveryClaim(0, request.Assets));
+            });
+        var shell = new Mock<IConsoleShell>();
+        var database = type.GetField("_db", Private)!;
+        var originalDatabase = database.GetValue(recovery);
+        var runLevel = typeof(GameTicker).GetField("_runLevel", Private)!;
+        var round = typeof(SharedGameTicker).GetProperty(nameof(GameTicker.RoundId))!;
+        var originalRound = ticker.RoundId;
+        try
+        {
+            await server.WaitAssertion(() =>
+            {
+                runLevel.SetValue(ticker, GameRunLevel.InRound);
+                round.SetValue(ticker, 240);
+                database.SetValue(recovery, db.Object);
+                var console = server.ResolveDependency<IServerConsoleHost>();
+                console.AvailableCommands["crashitems"].Execute(shell.Object, "", ["give", "236", player.Name, "123"]);
+            });
+            await PoolManager.WaitUntil(server, () => shell.Invocations.Any(call =>
+                call.Arguments.Count > 0 && call.Arguments[0] is string value &&
+                value.Contains(allExist ? "остаётся доступной" : "Выдано за №236")), 1800);
+            await server.WaitAssertion(() =>
+            {
+                var crates = server.EntMan.EntityQuery<RecoveryEscrowComponent, EntityStorageComponent>(includePaused: true)
+                    .Where(e => e.Item1.User == user).Select(e => e.Item2).ToArray();
+                if (allExist)
+                {
+                    Assert.That(claims, Is.Empty);
+                    Assert.That(crates, Is.Empty);
+                    shell.Verify(s => s.WriteError(It.Is<string>(v => v.Contains("записей: 3"))), Times.Once);
+                    return;
+                }
+                Assert.That(claims, Has.Count.EqualTo(2));
+                Assert.That(claims[0].Assets.Select(a => a.Identity), Is.EquivalentTo(new[] { bag.Identity, child.Identity }));
+                Assert.That(claims[1].Assets.Single().Identity, Is.EqualTo(child.Identity));
+                var delivered = crates.Single().Contents.ContainedEntities.Single();
+                Assert.That(server.EntMan.GetComponent<RecoveryIdentityComponent>(delivered).Identity, Is.EqualTo(child.Identity));
+                Assert.That(server.EntMan.EntityQuery<RecoveryIdentityComponent>(includePaused: true)
+                    .Where(c => c.Identity == disk.Identity || c.Identity == bag.Identity || c.Identity == child.Identity)
+                    .Select(c => c.Identity), Is.EqualTo(new[] { child.Identity }));
+                shell.Verify(s => s.WriteLine(It.Is<string>(v => v.Contains("пропущено уже существующих записей: 2"))), Times.Once);
+            });
+        }
+        finally
+        {
+            await server.WaitAssertion(() =>
+            {
+                database.SetValue(recovery, originalDatabase);
+                runLevel.SetValue(ticker, GameRunLevel.PreRoundLobby);
+                round.SetValue(ticker, originalRound);
+            });
+        }
+        await recovery.CloseNormally();
+        await recovery.StopWorker();
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task ManualCrateRebuildsMissingModAndRetractsAnOrphanedHelmetWithoutDuplicatingParts()

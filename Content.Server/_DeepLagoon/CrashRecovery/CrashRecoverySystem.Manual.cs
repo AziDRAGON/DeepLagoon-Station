@@ -50,6 +50,9 @@ public sealed partial class CrashRecoverySystem
     private sealed record ManualIssue(IConsoleShell Shell, string Actor, bool Archive)
     {
         public EntityCoordinates Position;
+        // A null snapshot denotes an already existing suit control that would otherwise be recreated.
+        public readonly Dictionary<Guid, RecoveryAsset?> Existing = new();
+        public int Skipped;
     }
 
     private static bool IsReservedRound(string scope, int round) => scope == "main" && round == RecoveryArchive.Round;
@@ -130,11 +133,15 @@ public sealed partial class CrashRecoverySystem
                 bundle = new(source.Incident, user, profile, assets) { Refunds = source.Refunds, MissingBases = source.MissingBases };
             }
             if (bundle.Assets.Length == 0 && bundle.Refunds.Length == 0) { shell.WriteError("В этом профиле нет доступного имущества."); return; }
+            bundle.Manual = new(shell, actor, archive);
+            var identities = ManualCandidates(bundle);
+            var existing = identities.Count == 0 ? [] : await _db.ExistingRecoveryAssets(scope, run, identities.ToArray());
             if (run != _run || !_open || _closing || !Recipient(user, out var current, out var selected) || current != body || selected != target)
             { shell.WriteError("Раунд или получатель изменился. Повторите команду."); return; }
-            bundle.Manual = new(shell, actor, archive);
             bundle.Body = body;
             bundle.DestinationProfile = target;
+            SkipManualConflicts(bundle, existing.Concat(FindActiveManualConflicts(identities)));
+            if (FinishEmptyManualIssue(bundle)) return;
             _bundles.Add(bundle);
             _restore.Enqueue(bundle);
             reserved = false;
@@ -151,6 +158,62 @@ public sealed partial class CrashRecoverySystem
         }
     }
 
+    private static HashSet<Guid> ManualCandidates(Bundle bundle)
+        => bundle.Assets.Select(a => a.Identity).Concat(bundle.MissingBases.Keys).Except(bundle.Manual!.Existing.Keys).ToHashSet();
+
+    private Guid[] FindActiveManualConflicts(HashSet<Guid> identities)
+    {
+        if (identities.Count == 0) return [];
+        var matches = identities.Where(id => _entitiesByIdentity.ContainsKey(id) || _pending.ContainsKey(id)).ToHashSet();
+        // Check snapshots already handed to the writer as well as research with no tracked item.
+        var writing = _inFlight.Concat(_retryAtomic ?? []).Concat(_atomic.SelectMany(batch => batch)).Select(entry => entry.Asset);
+        matches.UnionWith(writing.Concat(_researchBalances.Values).Concat(_researchPrints.Values)
+            .Select(asset => asset.Identity).Where(identities.Contains));
+        return matches.ToArray();
+    }
+
+    private static void SkipManualConflicts(Bundle bundle, IEnumerable<Guid> identities)
+    {
+        var duplicates = identities.ToHashSet();
+        if (duplicates.Count == 0) return;
+        var issue = bundle.Manual!;
+        var kept = new List<RecoveryAsset>(bundle.Assets.Length);
+        foreach (var asset in bundle.Assets)
+        {
+            if (duplicates.Contains(asset.Identity))
+            {
+                issue.Existing.Add(asset.Identity, asset);
+                issue.Skipped++;
+            }
+            else
+                kept.Add(asset);
+        }
+        bundle.Assets = kept.ToArray();
+        foreach (var id in bundle.MissingBases.Keys.Where(duplicates.Contains))
+            issue.Existing.TryAdd(id, null);
+    }
+
+    private bool FinishEmptyManualIssue(Bundle bundle)
+    {
+        if (bundle.Assets.Length != 0 || bundle.Refunds.Length != 0) return false;
+        FinishManual(bundle, $"Пропущено уже существующих записей: {bundle.Manual!.Skipped}. Компенсация остаётся доступной.", false);
+        return true;
+    }
+
+    private void ReprepareManual(Bundle bundle, Guid[] existing)
+    {
+        SkipManualConflicts(bundle, existing);
+        if (FinishEmptyManualIssue(bundle)) return;
+        // Rebuild containment from the filtered snapshots. Removing a staged container directly
+        // would also delete its contents, which can still be eligible for delivery.
+        if (bundle.Crate is { } crate) QueueDel(crate);
+        bundle.Crate = null;
+        bundle.Entities.Clear();
+        bundle.Claim = null;
+        bundle.Prepared = false;
+        _restore.Enqueue(bundle);
+    }
+
     private IEnumerable<bool> PackManualCrate(Bundle bundle)
     {
         if (bundle.Entities.Count == 0) yield break;
@@ -158,9 +221,8 @@ public sealed partial class CrashRecoverySystem
         bundle.Crate = crate;
         EntityManager.System<MetaDataSystem>().SetEntityName(crate, $"Компенсация за раунд №{bundle.Incident.Run.Round} — {Name(bundle.Body)}");
         var contents = Comp<EntityStorageComponent>(crate).Contents;
-        foreach (var (id, uid) in bundle.Entities)
+        foreach (var uid in bundle.Entities.Values)
         {
-            if (_entitiesByIdentity.ContainsKey(id)) throw new InvalidDataException("Recovery identity already active.");
             if (Transform(uid).ParentUid == _recoveryMap)
             {
                 if (!_containers.Insert(uid, contents, force: true))
@@ -194,21 +256,33 @@ public sealed partial class CrashRecoverySystem
         var source = bundle.Incident.Run;
         if (bundle.Claim == null)
         {
-            if (!Recipient(bundle.User, out var body, out var profile) || body != bundle.Body || profile != bundle.DestinationProfile ||
-                bundle.Entities.Keys.Any(_entitiesByIdentity.ContainsKey))
+            if (!Recipient(bundle.User, out var body, out var profile) || body != bundle.Body || profile != bundle.DestinationProfile)
             {
                 _deliveries.Dequeue();
-                FinishManual(bundle, "Получатель изменился или имущество уже существует. Выдача не списана.", false);
+                FinishManual(bundle, "Получатель изменился. Выдача не списана.", false);
+                return;
+            }
+            var existing = FindActiveManualConflicts(ManualCandidates(bundle));
+            if (existing.Length != 0)
+            {
+                _deliveries.Dequeue();
+                ReprepareManual(bundle, existing);
                 return;
             }
             issue.Position = Transform(body).Coordinates;
             bundle.Claim = _db.ClaimManualRecovery(_scope, source.Identity, _run, bundle.User, bundle.Profile, _ticker.RoundId, profile,
-                new(source.Round, issue.Archive, bundle.Assets, bundle.Refunds, issue.Actor));
+                new(source.Round, issue.Archive, bundle.Assets, bundle.Refunds, issue.Actor,
+                    bundle.MissingBases.Keys.Except(issue.Existing.Keys).ToArray()));
         }
         if (!bundle.Claim.IsCompleted) { _deliveries.Enqueue(_deliveries.Dequeue()); return; }
         _deliveries.Dequeue();
         if (!bundle.Claim.IsCompletedSuccessfully)
         {
+            if (bundle.Claim.Exception?.GetBaseException() is ManualRecoveryConflictException conflict)
+            {
+                ReprepareManual(bundle, conflict.Identities);
+                return;
+            }
             Log.Error($"Manual recovery claim failed: {bundle.Claim.Exception}");
             FinishManual(bundle, "База не подтвердила выдачу. Проверьте статус через crashitems list.", false);
             return;
@@ -236,7 +310,8 @@ public sealed partial class CrashRecoverySystem
         var publication = new Publication(CrashRecoveryOperations.ManualDeliverySource(source.Identity), bundle.User, bundle.Profile);
         _publications.Add(publication);
         BeginPublicationAcknowledgement(publication);
-        FinishManual(bundle, $"Выдано за №{source.Round}. Записей {bundle.Assets.Length}, возвратов {bundle.Refunds.Length}.", true);
+        FinishManual(bundle, $"Выдано за №{source.Round}. Записей {bundle.Assets.Length}, возвратов {bundle.Refunds.Length}, " +
+            $"пропущено уже существующих записей: {issue.Skipped}.", true);
     }
 
     private void FinishManual(Bundle bundle, string message, bool success)

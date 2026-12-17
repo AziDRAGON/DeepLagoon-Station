@@ -79,6 +79,9 @@ stages a crate privately, folds attached suit parts into their control and resto
 from the control prototype. A discarded control contributes only its prototype. The original items
 and their contents take priority. Ambiguous links stop preparation before a claim is recorded.
 Research disks go in the crate. Eligible cash refunds credit the active character.
+`give` skips identities already present in the current round and reports the number skipped.
+Recoverable contents of a skipped container go in the crate separately. When every record is
+skipped and no refunds are due, the profile remains available for another attempt.
 A durable receipt per scope, source round, account and source profile prevents repeat issuance,
 including to another character. The ordinary claim window ends when the next round ends.
 

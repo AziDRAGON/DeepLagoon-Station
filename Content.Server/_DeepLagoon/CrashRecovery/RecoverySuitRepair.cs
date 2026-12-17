@@ -32,14 +32,15 @@ public sealed partial class CrashRecoverySystem
         return specs;
     }
 
-    private void FitReplacementControl(EntityUid uid)
+    private void FitReplacementControl(EntityUid uid, HashSet<string>? existingSlots)
     {
         if (!HasComp<ModControlComponent>(uid) || !TryComp<ItemSlotsComponent>(uid, out var slots)) return;
         // The replacement is map-initialized to suppress automatic module and cargo spawners.
         // Only install the original prototype's essential core and power cell.
         foreach (var key in new[] { ModControlComponent.CoreSlot, "cell_slot" })
         {
-            if (!EntityManager.System<ItemSlotsSystem>().TryGetSlot(uid, key, out var slot, slots) || slot.HasItem || slot.StartingItem is not { } prototype ||
+            if (existingSlots?.Contains(key) == true || !EntityManager.System<ItemSlotsSystem>().TryGetSlot(uid, key, out var slot, slots) ||
+                slot.HasItem || slot.StartingItem is not { } prototype ||
                 slot.ContainerSlot == null) continue;
             var part = Spawn(prototype, new EntityCoordinates(RecoveryMap(), 0, 0));
             if (_containers.Insert(part, slot.ContainerSlot)) continue;
@@ -108,13 +109,35 @@ public static class RecoverySuitRepair
         return result;
     }
 
-    public static RecoveryAsset[] Rebuild(RecoveryAsset[] items, Dictionary<Guid, string> missing,
-        Dictionary<string, Dictionary<string, string>> specs)
+    private static Guid? SkippedPartControl(RecoveryAsset part)
     {
+        try { return Reverse(Parse(part)) ?? part.Parent; }
+        catch (YamlException) { return part.Parent; }
+    }
+
+    public static (RecoveryAsset[] Items, Dictionary<Guid, Guid> ReplacedControls) Rebuild(RecoveryAsset[] items,
+        Dictionary<Guid, string> missing, Dictionary<string, Dictionary<string, string>> specs,
+        IReadOnlyDictionary<Guid, RecoveryAsset?>? existing = null)
+    {
+        existing ??= new Dictionary<Guid, RecoveryAsset?>();
+        var skippedParts = existing.Values.OfType<RecoveryAsset>()
+            .Where(a => a.Data.Contains("AttachedClothing", StringComparison.Ordinal)).ToLookup(SkippedPartControl);
         var assets = items.ToDictionary(a => a.Identity);
         var nodes = items.Where(a => specs.ContainsKey(a.Prototype) || a.Data.Contains("AttachedClothing", StringComparison.Ordinal))
             .ToDictionary(a => a.Identity, Parse);
-        var links = nodes.Where(p => Component(p.Value, "AttachedClothing") != null).ToDictionary(p => p.Key, p => Reverse(p.Value));
+        var links = new Dictionary<Guid, Guid?>();
+        foreach (var (id, node) in nodes)
+        {
+            if (Component(node, "AttachedClothing") is not { } attached) continue;
+            var control = Reverse(node);
+            if ((control ?? assets[id].Parent) is { } parent && existing.ContainsKey(parent))
+            {
+                // The recovered part must not point at or modify a control already in the world.
+                ((YamlSequenceNode) node.Children["components"]).Children.Remove(attached);
+                continue;
+            }
+            links.Add(id, control);
+        }
         var assigned = new HashSet<Guid>();
         var replaced = new Dictionary<Guid, Guid>();
         RecoveryAsset NewPart(RecoveryAsset owner, string prototype) =>
@@ -124,7 +147,7 @@ public static class RecoverySuitRepair
         foreach (var (old, prototype) in missing)
         {
             var part = links.FirstOrDefault(p => p.Value == old).Key;
-            if (part == Guid.Empty || assets.ContainsKey(old)) continue;
+            if (part == Guid.Empty || assets.ContainsKey(old) || existing.ContainsKey(old)) continue;
             if (!specs.ContainsKey(prototype)) throw new InvalidDataException($"Unknown suit control: {prototype}");
             var replacement = NewPart(assets[part], prototype);
             replaced[replacement.Identity] = old;
@@ -139,14 +162,17 @@ public static class RecoverySuitRepair
             var original = replaced.GetValueOrDefault(suit.Identity, suit.Identity);
             var expected = specs[suit.Prototype];
             var bySlot = new Dictionary<string, Guid>();
+            var skippedSlots = new HashSet<string>();
             if (clothing.Children.TryGetValue("clothingUids", out var value) && value is YamlMappingNode oldLinks)
             {
                 foreach (var (key, slot) in oldLinks.Children)
                 {
                     if (key is not YamlScalarNode { Value: { } reference } ||
-                        !Guid.TryParse(reference.Replace("recovery-ref:", ""), out var part) || !assets.ContainsKey(part)) continue;
+                        !Guid.TryParse(reference.Replace("recovery-ref:", ""), out var part) || !expected.ContainsKey(slot.ToString())) continue;
+                    if (existing.ContainsKey(part)) { skippedSlots.Add(slot.ToString()); continue; }
+                    if (!assets.ContainsKey(part)) continue;
                     if (links.GetValueOrDefault(part) is { } other && other != original) continue;
-                    if (expected.ContainsKey(slot.ToString())) bySlot.Add(slot.ToString(), part);
+                    bySlot.Add(slot.ToString(), part);
                 }
             }
             foreach (var (id, parent) in links)
@@ -161,6 +187,12 @@ public static class RecoverySuitRepair
             {
                 if (!bySlot.TryGetValue(slot, out var part))
                 {
+                    // A snapshot can retain only the reverse part-to-control link. Respect it too.
+                    if (skippedSlots.Contains(slot) || skippedParts[original].Any(a => a.Prototype == prototype))
+                    {
+                        node.Children["mapInit"] = new YamlScalarNode("true");
+                        continue;
+                    }
                     var replacement = NewPart(suit, prototype);
                     part = replacement.Identity;
                     assets.Add(part, replacement);
@@ -182,6 +214,6 @@ public static class RecoverySuitRepair
             new YamlStream(new YamlDocument(node)).Save(new YamlMappingFix(new Emitter(output)), false);
             assets[id] = assets[id] with { Data = output.ToString() };
         }
-        return assets.Values.ToArray();
+        return (assets.Values.ToArray(), replaced);
     }
 }

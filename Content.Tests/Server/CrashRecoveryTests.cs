@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -85,6 +86,77 @@ public sealed class CrashRecoveryTests
         }
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ManualClaimRechecksDuplicatesAndRetainsOnlyTheDeliveredAssets(bool archive)
+    {
+        const string scope = "main";
+        var sourceRound = archive ? 236 : 240;
+        var source = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        var disk = Asset(revision: 24) with { Kind = "research", Amount = 2_631_230, Data = "" };
+        var bag = Asset(revision: 25) with { Prototype = "ClothingBackpack" };
+        var looseChildren = Enumerable.Range(0, 143).Select(_ => Asset() with
+        {
+            Prototype = "Crowbar", Parent = bag.Identity, BodyPath = ["storagebase"],
+        }).ToArray();
+        var archivedAssets = new[] { disk, bag }.Concat(looseChildren).ToArray();
+        if (!archive)
+        {
+            await using var db = Db();
+            await CrashRecoveryOperations.Boot(db, scope, source, _now);
+            foreach (var batch in archivedAssets.Chunk(64))
+                await CrashRecoveryOperations.Write(db, scope, source, batch, [], _now, round: sourceRound);
+        }
+        await using (var db = Db()) await CrashRecoveryOperations.Boot(db, scope, run, _now.AddMinutes(1));
+        await using (var db = Db())
+            await CrashRecoveryOperations.Write(db, scope, run, [disk], [], _now.AddMinutes(1), round: 241);
+
+        var ids = archivedAssets.Select(a => a.Identity).ToArray();
+        await using (var db = Db())
+            Assert.That(await CrashRecoveryOperations.ExistingAssets(db, scope, run, ids), Is.EqualTo(new[] { disk.Identity }));
+        await using (var db = Db())
+            await CrashRecoveryOperations.Write(db, scope, run, [bag], [], _now.AddMinutes(1), round: 241);
+
+        var firstAttempt = archivedAssets.Where(a => a.Identity != disk.Identity).ToArray();
+        var request = new ManualRecoveryRequest(sourceRound, archive, firstAttempt, [], "console");
+        await using (var db = Db())
+        {
+            var conflict = Assert.ThrowsAsync<ManualRecoveryConflictException>(() => CrashRecoveryOperations.Claim(db, scope, source, run,
+                _user, _profile, firstAttempt.Select(a => a.Identity).ToArray(), [], round: 241, manual: request));
+            Assert.That(conflict!.Identities, Is.EqualTo(new[] { bag.Identity }));
+        }
+        var remaining = looseChildren.Select(a => a.Identity).ToArray();
+        await using (var db = Db())
+        {
+            var conflict = Assert.ThrowsAsync<ManualRecoveryConflictException>(() => CrashRecoveryOperations.Claim(db, scope, source, run,
+                _user, _profile, remaining, [], round: 241, manual: request with { Assets = looseChildren, ReplacementControls = [bag.Identity] }));
+            Assert.That(conflict!.Identities, Is.EqualTo(new[] { bag.Identity }));
+        }
+        await using (var db = Db())
+            Assert.That(await CrashRecoveryOperations.IssuedProfiles(db, scope, sourceRound, _user), Is.Empty);
+
+        await using (var db = Db())
+        {
+            var result = await CrashRecoveryOperations.Claim(db, scope, source, run, _user, _profile, remaining, [],
+                round: 241, manual: request with { Assets = looseChildren });
+            Assert.That(result.Assets.Select(a => a.Identity), Is.EquivalentTo(remaining));
+            Assert.That(result.Assets.All(a => a.Parent == null && a.BodyPath.Length == 0), Is.True);
+        }
+        await using (var db = Db())
+        {
+            var journal = await CrashRecoveryOperations.ReadIncident(db, scope, run);
+            Assert.That(journal.Assets, Has.Length.EqualTo(145));
+            var existingDisk = journal.Assets.Single(a => a.Identity == disk.Identity);
+            Assert.That(existingDisk.Revision, Is.EqualTo(disk.Revision));
+            Assert.That(existingDisk.Amount, Is.EqualTo(disk.Amount));
+            Assert.That(journal.Assets.Single(a => a.Identity == bag.Identity).Revision, Is.EqualTo(bag.Revision));
+            Assert.That(await CrashRecoveryOperations.IssuedProfiles(db, scope, sourceRound, _user), Is.EqualTo(new[] { _profile }));
+            Assert.ThrowsAsync<InvalidOperationException>(() => CrashRecoveryOperations.Claim(db, scope, source, run,
+                _user, _profile, remaining, [], round: 241, manual: request with { Assets = looseChildren }));
+        }
+    }
+
     [Test]
     public async Task ManualCrashPaysOnlyTheSelectedProfilesRefundToAnOwnedCharacter()
     {
@@ -152,13 +224,34 @@ public sealed class CrashRecoveryTests
             Assert.That(data.Assets.Select(a => a.Identity), Is.EquivalentTo(new[] { part.Identity, nested.Identity }));
             Assert.That(data.Bases[control.Identity], Is.EqualTo("Suit"));
             var repaired = RecoverySuitRepair.Rebuild(RecoveryArchive.Unpack(RecoveryArchive.Pack(data.Assets)), data.Bases,
-                new() { ["Suit"] = new() { ["head"] = "Helmet", ["gloves"] = "Gloves" } });
+                new() { ["Suit"] = new() { ["head"] = "Helmet", ["gloves"] = "Gloves" } }).Items;
             Assert.That(repaired.Length, Is.EqualTo(4));
             Assert.That(repaired.Single(a => a.Prototype == "Helmet").Identity, Is.EqualTo(part.Identity));
             Assert.That(repaired.Single(a => a.Prototype == "Suit").Identity, Is.Not.EqualTo(control.Identity));
             Assert.That(CrashRecoverySystem.BuildDocument(repaired), Does.Not.Contain("recovery-ref:"));
         }
         finally { File.Delete(file); }
+    }
+
+    [Test]
+    public void RebuildSuitKeepsExistingPartsOutOfTheCrate()
+    {
+        var suit = Asset() with { Prototype = "Suit" };
+        var helmet = Asset() with { Prototype = "Helmet", Parent = suit.Identity,
+            Data = $"uid: 1\ncomponents:\n- type: AttachedClothing\n  attachedUid: !recovery-ref {suit.Identity:N}\n" };
+        var specs = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["Suit"] = new() { ["head"] = "Helmet", ["gloves"] = "Gloves" },
+        };
+        var keptSuit = RecoverySuitRepair.Rebuild([suit], [], specs, new Dictionary<Guid, RecoveryAsset>
+            { [helmet.Identity] = helmet }).Items;
+        Assert.That(keptSuit.Select(a => a.Prototype), Is.EquivalentTo(new[] { "Suit", "Gloves" }));
+        Assert.That(keptSuit.Single(a => a.Identity == suit.Identity).Data, Does.Contain("mapInit: true"));
+
+        var keptHelmet = RecoverySuitRepair.Rebuild([helmet], new() { [suit.Identity] = suit.Prototype }, specs,
+            new Dictionary<Guid, RecoveryAsset> { [suit.Identity] = suit }).Items;
+        Assert.That(keptHelmet.Single().Identity, Is.EqualTo(helmet.Identity));
+        Assert.That(keptHelmet.Single().Data, Does.Not.Contain("AttachedClothing"));
     }
 
     [Test]

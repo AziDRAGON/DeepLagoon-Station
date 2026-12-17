@@ -25,7 +25,13 @@ public sealed record RecoveryDelivery(Guid User, int Profile, Guid[] Assets, boo
     Guid[]? ExternalAssets = null);
 public sealed record RecoveryIncident(RecoveryRun Run, RecoveryAsset[] Assets, RecoveryPurchase[] Purchases, bool TransactionsOnly = false,
     Guid[]? ExternalAssets = null);
-public sealed record ManualRecoveryRequest(int SourceRound, bool Archive, RecoveryAsset[] Assets, Guid[] Refunds, string Actor);
+public sealed record ManualRecoveryRequest(int SourceRound, bool Archive, RecoveryAsset[] Assets, Guid[] Refunds, string Actor,
+    Guid[]? ReplacementControls = null);
+public sealed class ManualRecoveryConflictException(Guid[] identities)
+    : InvalidOperationException("Имущество уже зарегистрировано в текущем раунде.")
+{
+    public Guid[] Identities { get; } = identities;
+}
 public sealed record RecoveryProfileOwner(Guid User, int Profile);
 public sealed record RecoveryBoot(RecoveryIncident[] Incidents, RecoveryProfileOwner[]? Profiles = null,
     RecoveryRun[]? CrashedRuns = null, RecoveryShipModel[]? CrashedShips = null);
@@ -395,6 +401,16 @@ public static class CrashRecoveryOperations
         return keys.Select(k => int.Parse(k.AsSpan(prefix.Length), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     }
 
+    public static async Task<Guid[]> ExistingAssets(ServerDbContext db, string scope, Guid run, Guid[] identities,
+        CancellationToken cancel = default)
+    {
+        if (identities.Length == 0) return [];
+        var targetKeys = identities.Select(id => AssetKey(scope, run, id)).ToArray();
+        var keys = await db.LagoonEconomyRecords.AsNoTracking().Where(r => targetKeys.Contains(r.Id))
+            .Select(r => r.Id).ToArrayAsync(cancel);
+        return Array.ConvertAll(keys, key => Guid.ParseExact(key.AsSpan(key.Length - 32), "N"));
+    }
+
     /// <summary>Transfer entitlements before materialization. A second crash recovers from the new run.</summary>
     public static async Task<RecoveryClaim> Claim(ServerDbContext db, string scope, Guid incident, Guid destination,
         Guid user, int profile, Guid[] assets, Guid[] refunds, CancellationToken cancel = default, int round = 0, int destinationProfile = 0,
@@ -418,6 +434,7 @@ public static class CrashRecoveryOperations
         if (manual != null)
         {
             if (manual.SourceRound <= 0 || manual.SourceRound >= round || incident == destination || profile <= 0 ||
+                assets.Length == 0 && refunds.Length == 0 ||
                 (archive && (scope != "main" || manual.SourceRound != 236 || refunds.Length != 0 || source?.State == "open")) ||
                 (!archive && (source!.Round != manual.SourceRound || source.RoundCompleted)) ||
                 manual.Assets.Any(a => a.Profile != profile || a.User != user || a.Location != RecoveryLocation.Carried ||
@@ -431,6 +448,11 @@ public static class CrashRecoveryOperations
         var targetRun = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == RunKey(scope, destination), cancel);
         await db.Entry(targetRun).ReloadAsync(cancel);
         if (Read<RecoveryRun>(targetRun).State != "open") throw new InvalidOperationException("Recovery destination is not open.");
+        var candidates = manual?.ReplacementControls is { Length: > 0 } controls ? assets.Concat(controls).ToArray() : assets;
+        var existingTargets = await ExistingAssets(db, scope, destination, candidates, cancel);
+        if (manual != null && existingTargets.Length != 0)
+            throw new ManualRecoveryConflictException(existingTargets);
+        var existing = existingTargets.ToHashSet();
         var claimed = new List<RecoveryAsset>();
         var assetPrefix = Prefix(scope) + incident.ToString("N") + ":a:";
         List<LagoonEconomyRecord> assetRows;
@@ -458,10 +480,8 @@ public static class CrashRecoveryOperations
         var effective = Normalize(assetRows.Select(Read<RecoveryAsset>).ToArray()).ToDictionary(a => a.Identity);
         var archivedAssets = archive ? manual!.Assets.ToDictionary(a => a.Identity) : null;
         var sourceRows = assetRows.ToDictionary(row => row.Id);
-        var targetKeys = assets.Distinct().Select(id => AssetKey(scope, destination, id)).ToArray();
-        var existingTargets = (await db.LagoonEconomyRecords.AsNoTracking().Where(r => targetKeys.Contains(r.Id))
-            .Select(r => r.Id).ToArrayAsync(cancel)).ToHashSet();
-        foreach (var id in assets.Distinct())
+        var selectedAssets = assets.ToHashSet();
+        foreach (var id in selectedAssets)
         {
             if (!archive && !sourceRows.ContainsKey(AssetKey(scope, incident, id)))
                 throw new InvalidOperationException("Missing source snapshot.");
@@ -479,11 +499,11 @@ public static class CrashRecoveryOperations
                 asset = asset with { Data = DefaultItemSnapshot };
             if (asset.Location != RecoveryLocation.Carried || asset.Data.Length == 0 && asset.Kind == "item")
                 throw new InvalidOperationException("Asset is not recoverable.");
-            var targetKey = AssetKey(scope, destination, id);
-            if (!existingTargets.Contains(targetKey))
-                db.LagoonEconomyRecords.Add(Row(targetKey, user, asset with { Revision = 1, Profile = targetProfile, Insured = !external && asset.Insured }));
-            else if (manual != null)
-                throw new InvalidOperationException("Имущество уже существует в текущем раунде.");
+            var delivered = asset with { Profile = targetProfile, Insured = !external && asset.Insured };
+            if (manual != null && delivered.Parent is { } parent && !selectedAssets.Contains(parent))
+                delivered = delivered with { Parent = null, BodyPath = [] };
+            if (!existing.Contains(id))
+                db.LagoonEconomyRecords.Add(Row(AssetKey(scope, destination, id), user, delivered with { Revision = 1 }));
             if (row != null) row.Data = JsonSerializer.Serialize(asset with { Location = RecoveryLocation.Issued });
             if (asset.ContainerStore is { } boxId)
             {
@@ -492,7 +512,7 @@ public static class CrashRecoveryOperations
                 box.LastWithdrawn = DateTime.UtcNow;
                 box.LastWithdrawnRoundId = round;
             }
-            claimed.Add(asset with { Profile = targetProfile, Insured = !external && asset.Insured });
+            claimed.Add(delivered);
         }
         foreach (var id in refunds.Distinct())
         {

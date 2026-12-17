@@ -88,13 +88,17 @@ public sealed partial class CrashRecoverySystem
         if (items.Length > 8192) throw new InvalidDataException("Recovery bundle exceeds entity limit.");
         if (items.Length > 0)
         {
-            if (bundle.Manual != null)
+            Dictionary<Guid, Guid>? replacedControls = null;
+            var existingSlots = bundle.Manual?.Existing.Values.OfType<RecoveryAsset>()
+                .Where(a => a.Parent != null && a.BodyPath.Length != 0)
+                .ToLookup(a => a.Parent!.Value, a => a.BodyPath[^1]);
+            if (bundle.Manual is { } issue)
             {
                 var specs = SuitSpecifications(items, bundle.MissingBases);
-                var repair = Task.Run(() => RecoverySuitRepair.Rebuild(items, bundle.MissingBases, specs));
+                var repair = Task.Run(() => RecoverySuitRepair.Rebuild(items, bundle.MissingBases, specs, issue.Existing));
                 ObservePreparation(repair);
                 while (!repair.IsCompleted) yield return true;
-                items = repair.GetAwaiter().GetResult();
+                (items, replacedControls) = repair.GetAwaiter().GetResult();
             }
             var document = Task.Run(() => BuildStagedDocument(items));
             ObservePreparation(document);
@@ -131,14 +135,14 @@ public sealed partial class CrashRecoverySystem
                     yield return step;
             foreach (var id in bundle.Entities.Where(pair => TerminatingOrDeleted(pair.Value)).Select(pair => pair.Key).ToArray())
                 bundle.Entities.Remove(id);
-            var originals = bundle.Manual == null ? null : bundle.Assets.Select(a => a.Identity).ToHashSet();
             foreach (var (id, uid) in bundle.Entities)
             {
                 if (TerminatingOrDeleted(uid)) { yield return true; continue; }
                 RepairRecoveredEquipment(uid);
-                if (originals != null)
+                if (bundle.Manual != null)
                 {
-                    if (!originals.Contains(id)) FitReplacementControl(uid);
+                    if (replacedControls != null && replacedControls.TryGetValue(id, out var original))
+                        FitReplacementControl(uid, existingSlots?[original].ToHashSet());
                     FoldRecoveredSuit(uid);
                 }
                 if (Transform(uid).ParentUid == load.Root)
