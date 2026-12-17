@@ -147,30 +147,38 @@ public partial class ChatSystem
     /// <returns>True if emote sound was played.</returns>
     public bool TryPlayEmoteSound(EntityUid uid, EmoteSoundsPrototype? proto, string emoteId, AudioParams? audioParams = null)
     {
-        // try to get specific sound for this emote
+        // Sound resolution order:
+        // 1. The entity's own emote sounds collection (specific sound, then its fallback sound).
+        // 2. Trait-provided fallback sounds, for emotes the entity's own collection does not define.
+        // 3. The generic sound defined on the emote prototype itself.
+        // Specialized handlers (zombies, cluwnes, etc.) pass their own collection as proto,
+        // so their specific and fallback sounds always take priority over trait fallbacks.
         SoundSpecifier? sound = null;
         var explicitSound = false;
         var soundCollection = proto;
+
         proto?.Sounds.TryGetValue(emoteId, out sound);
-        if (sound == null && TryComp<TraitEmoteSoundsComponent>(uid, out var traitSounds) &&
+        sound ??= proto?.FallbackSound;
+
+        if (sound == null &&
+            TryComp<TraitEmoteSoundsComponent>(uid, out var traitSounds) &&
             traitSounds.Sounds.TryGetValue(emoteId, out var traitSoundCollectionId) &&
             _prototypeManager.TryIndex(traitSoundCollectionId, out var traitSoundCollection) &&
-            traitSoundCollection.Sounds.TryGetValue(emoteId, out sound))
+            traitSoundCollection.Sounds.TryGetValue(emoteId, out var traitSound))
         {
+            sound = traitSound;
             soundCollection = traitSoundCollection;
         }
-        if (sound == null)
+
+        if (sound == null && _prototypeManager.TryIndex<EmotePrototype>(emoteId, out var emote))
         {
-            if (_prototypeManager.TryIndex<EmotePrototype>(emoteId, out var emote))
-            {
-                var female = TryComp<HumanoidAppearanceComponent>(uid, out var appearance) && appearance.Sex == Sex.Female;
-                sound = (female ? emote.FemaleSound : emote.MaleSound) ?? emote.Sound;
-                explicitSound = sound != null;
-            }
-            sound ??= proto?.FallbackSound;
-            if (sound == null)
-                return false;
+            var female = TryComp<HumanoidAppearanceComponent>(uid, out var appearance) && appearance.Sex == Sex.Female;
+            sound = (female ? emote.FemaleSound : emote.MaleSound) ?? emote.Sound;
+            explicitSound = sound != null;
         }
+
+        if (sound == null)
+            return false;
 
         // optional override params > general params for all sounds in set > individual sound params
         var param = audioParams ?? (explicitSound ? sound.Params : soundCollection?.GeneralParams ?? sound.Params);

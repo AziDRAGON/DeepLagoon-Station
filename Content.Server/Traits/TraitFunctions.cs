@@ -329,22 +329,22 @@ public sealed partial class TraitAddEmotes : TraitFunction
         IEntityManager entityManager,
         ISerializationManager serializationManager)
     {
-        if (!entityManager.TryGetComponent<SpeechComponent>(uid, out var speech))
-            return;
-
-        var changed = false;
-
-        foreach (var emote in Emotes)
+        if (entityManager.TryGetComponent<SpeechComponent>(uid, out var speech))
         {
-            if (speech.AllowedEmotes.Contains(emote))
-                continue;
+            var changed = false;
 
-            speech.AllowedEmotes.Add(emote);
-            changed = true;
+            foreach (var emote in Emotes)
+            {
+                if (speech.AllowedEmotes.Contains(emote))
+                    continue;
+
+                speech.AllowedEmotes.Add(emote);
+                changed = true;
+            }
+
+            if (changed)
+                entityManager.Dirty(uid, speech);
         }
-
-        if (changed)
-            entityManager.Dirty(uid, speech);
 
         AddEmoteSounds(uid, entityManager);
     }
@@ -358,6 +358,7 @@ public sealed partial class TraitAddEmotes : TraitFunction
             ? appearance.Sex
             : Sex.Unsexed;
 
+        // Fall back to the unsexed collection when the character's sex has no dedicated one.
         if (!Sounds.TryGetValue(sex, out var soundsId) && !Sounds.TryGetValue(Sex.Unsexed, out soundsId))
             return;
 
@@ -382,6 +383,7 @@ public sealed partial class TraitAddEmotes : TraitFunction
 
         foreach (var emote in Emotes)
         {
+            // Keep the first registered trait binding for emotes granted by several traits.
             if (soundsProto.Sounds.ContainsKey(emote))
                 traitSounds.Sounds.TryAdd(emote, soundsId);
         }
