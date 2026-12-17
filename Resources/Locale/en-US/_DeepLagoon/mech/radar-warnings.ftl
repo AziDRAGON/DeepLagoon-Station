@@ -1,1 +1,12 @@
 mech-radar-incoming-lock = MISSILE LOCK
+mech-radar-critical-damage = CRITICAL DAMAGE
+mech-radar-collision-warning = COLLISION WARNING
+mech-radar-new-contact = NEW CONTACT +{ $count }
+mech-radar-hull = HULL
+mech-radar-shield = SHIELD
+mech-radar-shield-active = ACTIVE { $percent }%
+mech-radar-shield-recovering = RECOVERING { $percent }%
+mech-radar-shield-broken = BROKEN
+mech-radar-shield-no-power = NO POWER
+mech-radar-shield-off = OFF
+mech-radar-shield-missing = NOT FITTED

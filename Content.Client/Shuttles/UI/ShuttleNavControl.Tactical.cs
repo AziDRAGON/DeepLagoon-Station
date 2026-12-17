@@ -326,15 +326,15 @@ public partial class ShuttleNavControl
         if (warnings.Critical)
         {
             var pulse = 0.5f + 0.5f * (float) Math.Cos(now * Math.Tau);
-            DrawTacticalWarning(handle, "CRITICAL DAMAGE", TacticalRed, width, height, top,
-                scale, pulse, reserveOnly);
+            DrawTacticalWarning(handle, Loc.GetString("mech-radar-critical-damage"), TacticalRed,
+                width, height, top, scale, pulse, reserveOnly);
             top += height + 4f * scale;
         }
         if (warnings.CollisionWarning)
         {
             var pulse = 0.5f + 0.5f * (float) Math.Cos(now * Math.Tau * 2f);
-            DrawTacticalWarning(handle, "COLLISION WARNING", TacticalAmber, width, height, top,
-                scale, pulse, reserveOnly);
+            DrawTacticalWarning(handle, Loc.GetString("mech-radar-collision-warning"), TacticalAmber,
+                width, height, top, scale, pulse, reserveOnly);
         }
 
         var footerHeight = 46f * scale;
@@ -344,8 +344,8 @@ public partial class ShuttleNavControl
 
         if (warnings.NewContacts > 0)
         {
-            DrawTacticalWarning(handle, $"NEW CONTACT +{warnings.NewContacts}", TacticalCyan,
-                width, height, footerTop - height - 5f * scale, scale,
+            DrawTacticalWarning(handle, Loc.GetString("mech-radar-new-contact", ("count", warnings.NewContacts)),
+                TacticalCyan, width, height, footerTop - height - 5f * scale, scale,
                 1f, reserveOnly, warnings.ContactDisplayOpacity);
         }
 
@@ -372,7 +372,7 @@ public partial class ShuttleNavControl
             : 0f;
         var hullColor = integrity <= 0.35f ? TacticalRed :
             integrity <= 0.60f ? TacticalAmber : TacticalGreen;
-        DrawTacticalGauge(handle, hullBounds, "HULL", $"{integrity * 100f:F0}%",
+        DrawTacticalGauge(handle, hullBounds, Loc.GetString("mech-radar-hull"), $"{integrity * 100f:F0}%",
             integrity, scale, hullColor);
 
         var state = MechShieldState.Missing;
@@ -384,16 +384,17 @@ public partial class ShuttleNavControl
                 shieldFraction = Math.Clamp((float) upgrades.Shield / upgrades.Maximum, 0f, 1f);
         }
 
+        var shieldPercent = (shieldFraction * 100f).ToString("F0");
         var (shieldLabel, shieldColor) = state switch
         {
-            MechShieldState.Active => ($"ACTIVE  {shieldFraction * 100f:F0}%", TacticalCyan),
-            MechShieldState.Recovering => ($"RECOVERING  {shieldFraction * 100f:F0}%", TacticalAmber),
-            MechShieldState.Broken => ("BROKEN", TacticalRed),
-            MechShieldState.NoPower => ("NO POWER", TacticalAmber),
-            MechShieldState.Off => ("OFF", TacticalMuted),
-            _ => ("NOT FITTED", TacticalMuted),
+            MechShieldState.Active => (Loc.GetString("mech-radar-shield-active", ("percent", shieldPercent)), TacticalCyan),
+            MechShieldState.Recovering => (Loc.GetString("mech-radar-shield-recovering", ("percent", shieldPercent)), TacticalAmber),
+            MechShieldState.Broken => (Loc.GetString("mech-radar-shield-broken"), TacticalRed),
+            MechShieldState.NoPower => (Loc.GetString("mech-radar-shield-no-power"), TacticalAmber),
+            MechShieldState.Off => (Loc.GetString("mech-radar-shield-off"), TacticalMuted),
+            _ => (Loc.GetString("mech-radar-shield-missing"), TacticalMuted),
         };
-        DrawTacticalGauge(handle, shieldBounds, "SHIELD", shieldLabel,
+        DrawTacticalGauge(handle, shieldBounds, Loc.GetString("mech-radar-shield"), shieldLabel,
             shieldFraction, scale, shieldColor);
     }
 

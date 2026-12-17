@@ -1077,19 +1077,18 @@ public partial class ShuttleNavControl : BaseShuttleControl // Mono
 
                 if (IsMechRadar &&
                     !blipOnly &&
-                    _consoleEntity is { } warningMech)
+                    _consoleEntity is { } warningMech &&
+                    Matrix3x2.Invert(curGridToWorld, out var worldToGrid))
                 {
                     var physics = EntManager.System<SharedPhysicsSystem>();
-                    var mechPosition = _transform.GetWorldPosition(warningMech);
+                    // Use the grid's own bounds so a rotated grid does not include empty corners.
+                    var bounds = grid.Comp.LocalAABB;
+                    var mechPosition = Vector2.Transform(_transform.GetWorldPosition(warningMech), worldToGrid);
+                    var relativeVelocity = Vector2.TransformNormal(
+                        physics.GetMapLinearVelocity(warningMech) - physics.GetMapLinearVelocity(gUid),
+                        worldToGrid);
 
-                    var relativeVelocity =
-                        physics.GetMapLinearVelocity(warningMech) -
-                        physics.GetMapLinearVelocity(gUid);
-
-                    var nearest = Vector2.Clamp(
-                        mechPosition,
-                        gridAABB.BottomLeft,
-                        gridAABB.TopRight);
+                    var nearest = Vector2.Clamp(mechPosition, bounds.BottomLeft, bounds.TopRight);
 
                     var delta = nearest - mechPosition;
                     var distance = delta.Length();
@@ -1107,10 +1106,7 @@ public partial class ShuttleNavControl : BaseShuttleControl // Mono
                             var predicted = mechPosition + relativeVelocity *
                                 Math.Clamp(distance / closingSpeed, 0f, 3f);
 
-                            var closest = Vector2.Clamp(
-                                predicted,
-                                gridAABB.BottomLeft,
-                                gridAABB.TopRight);
+                            var closest = Vector2.Clamp(predicted, bounds.BottomLeft, bounds.TopRight);
 
                             if (Vector2.DistanceSquared(predicted, closest) <= 64f)
                                 _collisionRisk = true;
