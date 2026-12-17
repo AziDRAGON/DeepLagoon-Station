@@ -108,7 +108,7 @@ public sealed partial class CryptoFarmSystem
         // At most one active repair UI for each player and each farm.
         foreach (var old in _repairSessions.Values.ToArray())
             if (old.Repairer == user) old.Close();
-        var eui = new CryptoFarmRepairEui(this, uid, farm, user, _repairRandom);
+        var eui = new CryptoFarmRepairEui(this, uid, farm, user, _repairRandom, _timing);
         _repairSessions[uid] = eui;
         _repairEuiManager.OpenEui(eui, actor.PlayerSession);
         return true;

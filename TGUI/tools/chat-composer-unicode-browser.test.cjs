@@ -1,5 +1,5 @@
 // The signed CEF drops the U+041B Char event. Exercise recovery using only
-// its surviving keydown, against the production composer and action bridge.
+// its surviving keydown, against the production chat, character editor and action bridge.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -48,7 +48,7 @@ const root = path.resolve(__dirname, '../../Resources/Web/DeepLagoon');
     const input = page.getByRole('textbox', { name: 'Сообщение', exact: true });
     await input.waitFor();
     await input.focus();
-    const letter = (extra = {}) => input.evaluate((element, extra) => !element.dispatchEvent(new KeyboardEvent('keydown', {
+    const letter = (extra = {}, field = input) => field.evaluate((element, extra) => !element.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Л', keyCode: 75, which: 75, shiftKey: true, bubbles: true, cancelable: true, ...extra,
     })), extra);
     assert.equal(await letter(), true, 'Cancel native default to avoid duplicate text on fixed modules');
@@ -92,8 +92,22 @@ const root = path.resolve(__dirname, '../../Resources/Web/DeepLagoon');
     await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/submit' && m.payload.text === '1Л34'));
     await input.press('Escape');
     await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/cancel'));
+    await page.evaluate(() => window.update(JSON.stringify({ type: 'update', payload: {
+      replaceData: true,
+      config: { interface: 'CharacterEditor', status: 2, window: { key: 'name', fancy: false } },
+      data: { available: true, mode: 'appearance', name: 'Тест', species: 'Human', age: 25,
+        height: 1, width: 1, previewSlots: [], hairOptions: [], beardOptions: [] },
+    } })));
+    const name = page.getByRole('textbox', { name: 'Имя персонажа', exact: true });
+    await name.fill('илия');
+    await name.evaluate(element => element.setSelectionRange(0, 0));
+    const cancelled = await letter({}, name);
+    assert.equal(await name.inputValue(), 'Лилия', 'Recover a dropped uppercase Л in the character name');
+    assert.equal(cancelled, true, 'Prevent a second Л from the native input event');
+    await name.press('Enter');
+    await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/name' && m.payload.value === 'Лилия'));
     assert.deepEqual(errors, []);
-    console.log('PASS: dropped U+041B Char recovery, draft/submit, selection, caret, undo/redo, repeat, maxlength, shortcuts, IME, other text and real Escape');
+    console.log('PASS: character name, dropped U+041B Char recovery, draft/submit, selection, caret, undo/redo, repeat, maxlength, shortcuts, IME, other text and real Escape');
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

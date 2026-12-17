@@ -107,6 +107,38 @@ public sealed class ApartmentSnapshotWorkerTests
     }
 
     [Test]
+    public void StorageHandoffRollsBackBothRoomsAndKeepsTheOriginalSurplus()
+    {
+        using var store = new ApartmentLayoutStore(":memory:");
+        var owner = Guid.NewGuid();
+        var first = new ApartmentSnapshot { Grid = "original A", Layout = new() { Template = "A" } };
+        var second = new ApartmentSnapshot { Grid = "original B", Layout = new() { Template = "B" } };
+        store.SaveSnapshot(owner, "A", first, first);
+        store.SaveSnapshot(owner, "B", second, second);
+        var connection = (Microsoft.Data.Sqlite.SqliteConnection)typeof(ApartmentLayoutStore)
+            .GetField("_connection", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(store)!;
+        using var trigger = connection.CreateCommand();
+        trigger.CommandText = """
+            CREATE TRIGGER reject_storage BEFORE UPDATE ON apartment_snapshots
+            WHEN NEW.template='B' BEGIN SELECT RAISE(ABORT, 'second snapshot failed'); END;
+            """;
+        trigger.ExecuteNonQuery();
+        ApartmentStorageWrite Capture(ApartmentSnapshot snapshot) =>
+            new(new ApartmentSnapshotCapture(Grid(), [], []), snapshot);
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => store.CommitStorage(owner, [Capture(first), Capture(second)]));
+        Assert.That(store.LoadSnapshot(owner, "A")!.Grid, Is.EqualTo("original A"));
+        Assert.That(store.LoadSnapshot(owner, "B")!.Grid, Is.EqualTo("original B"));
+        trigger.CommandText = "DROP TRIGGER reject_storage";
+        trigger.ExecuteNonQuery();
+        store.CommitStorage(owner, [Capture(first), Capture(second)]);
+        Assert.That(store.LoadSnapshot(owner, "A")!.Grid, Is.EqualTo(NativeYaml(Grid())));
+        Assert.That(store.LoadSnapshot(owner, "B")!.Grid, Is.EqualTo(NativeYaml(Grid())));
+        Assert.That(store.FurnitureSurplus(owner, new() { ["chair"] = 1 })["chair"], Is.EqualTo(1));
+        Assert.That(store.FurnitureSurplus(owner, new())["chair"], Is.EqualTo(1));
+        Assert.That(store.FurnitureSurplus(Guid.NewGuid(), new()), Is.Empty);
+    }
+
+    [Test]
     public async Task FormattingFailureKeepsPreviousSaveAndDeliveryWhileFollowingSnapshotDerivesRoundEndAndFlushes()
     {
         using var store = new ApartmentLayoutStore(":memory:");

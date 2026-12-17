@@ -1,9 +1,11 @@
 ﻿using System.Threading.Tasks;
+using System.Linq;
 using Content.Server.Administration.Managers;
 using Content.Server.Database;
 using Content.Server.EUI;
 using Content.Shared.Administration;
 using Content.Shared.Administration.BanList;
+using Content.Shared.Database;
 using Content.Shared.Eui;
 using Robust.Shared.Network;
 
@@ -24,12 +26,15 @@ public sealed partial class BanListEui : BaseEui
     private string BanListPlayerName { get; set; } = string.Empty;
     private List<SharedServerBan> Bans { get; } = new();
     private List<SharedServerRoleBan> RoleBans { get; } = new();
+    private bool _loading;
+    private bool _reloadRequested;
 
     public override void Opened()
     {
         base.Opened();
 
         _admins.OnPermsChanged += OnPermsChanged;
+        _db.ModerationChanged += OnModerationChanged;
     }
 
     public override void Closed()
@@ -37,6 +42,23 @@ public sealed partial class BanListEui : BaseEui
         base.Closed();
 
         _admins.OnPermsChanged -= OnPermsChanged;
+        _db.ModerationChanged -= OnModerationChanged;
+    }
+
+    private async void OnModerationChanged(ModerationEvent change)
+    {
+        if (change.Type != NoteType.RoleBan || change.Player?.UserId != BanListPlayer ||
+            change.Roles?.Any(role => ChatBanRoles.Channel(role) != null) != true)
+            return;
+
+        try
+        {
+            await LoadFromDb();
+        }
+        catch (Exception e)
+        {
+            Logger.GetSawmill(BanManager.SawmillId).Error($"Failed to refresh chat ban history: {e}");
+        }
     }
 
     public override EuiStateBase GetNewState()
@@ -136,17 +158,33 @@ public sealed partial class BanListEui : BaseEui
 
     private async Task LoadFromDb()
     {
-        Bans.Clear();
-        RoleBans.Clear();
+        if (_loading)
+        {
+            _reloadRequested = true;
+            return;
+        }
 
-        var userId = new NetUserId(BanListPlayer);
-        BanListPlayerName = (await _playerLocator.LookupIdAsync(userId))?.Username ??
-                            string.Empty;
+        _loading = true;
+        try
+        {
+            do
+            {
+                _reloadRequested = false;
+                Bans.Clear();
+                RoleBans.Clear();
+                var userId = new NetUserId(BanListPlayer);
+                BanListPlayerName = (await _playerLocator.LookupIdAsync(userId))?.Username ?? string.Empty;
+                await LoadBans(userId);
+                await LoadRoleBans(userId);
+            } while (_reloadRequested && !IsShutDown);
 
-        await LoadBans(userId);
-        await LoadRoleBans(userId);
-
-        StateDirty();
+            if (!IsShutDown)
+                StateDirty();
+        }
+        finally
+        {
+            _loading = false;
+        }
     }
 
     public async Task ChangeBanListPlayer(Guid banListPlayer)

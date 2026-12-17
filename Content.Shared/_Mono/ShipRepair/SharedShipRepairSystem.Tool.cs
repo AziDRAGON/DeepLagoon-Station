@@ -298,6 +298,7 @@ public abstract partial class SharedShipRepairSystem : EntitySystem
                             restored = origUid;
                             outcome = "fragment-returned";
                             reason = "completed";
+                            OnRepairFragmentReturned(targetGrid, origUid);
                         }
 
                         return;
@@ -357,7 +358,9 @@ public abstract partial class SharedShipRepairSystem : EntitySystem
         return false;
     }
 
-    private bool IsAtRepairLocation(EntityUid original, EntityUid grid, ShipRepairEntitySpecifier spec)
+    protected virtual void OnRepairFragmentReturned(EntityUid grid, EntityUid original) { }
+
+    protected bool IsAtRepairLocation(EntityUid original, EntityUid grid, ShipRepairEntitySpecifier spec)
     {
         var transform = Transform(original);
         return transform.Anchored && transform.ParentUid == grid &&

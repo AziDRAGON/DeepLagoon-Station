@@ -1,6 +1,11 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Content.Server.Administration;
+using Content.Shared.CCVar;
+using Content.Shared.Players.RateLimiting;
 using Content.Shared._DeepLagoon.Ahelp;
+using Robust.Shared.Enums;
+using Robust.Shared.Player;
 using Robust.Shared.Network;
 
 namespace Content.Server._DeepLagoon.Ahelp;
@@ -12,11 +17,115 @@ public sealed partial class AhelpSystem
     private readonly Dictionary<Guid, MentorAccess> _mentorSessions = new();
     private long _mentorSyncUntil;
 
-    private async Task<MentorAccess> AccessFor(Guid actor)
+    // A change invalidates all in-flight reads for this user, including attachment previews.
+    private readonly Dictionary<Guid, Task> _dutyChanges = new();
+    private TimeSpan _nextMentorReminder;
+
+    private void AdminDutyChanged(AdminPermsChangedEventArgs args)
+    {
+        if (Enabled && !_stopping && _admins.GetAdminData(args.Player, includeDeAdmin: true) is { } admin)
+            ChangeMentorDuty(args.Player, !admin.Active, adminSession: true);
+    }
+
+    // Flagless ranks and Discord-only mentors do not have an AdminManager session.
+    internal async void ChangeMentorDuty(ICommonSession session, bool offDuty, bool adminSession = false)
+    {
+        var actor = session.UserId.UserId;
+        try
+        {
+            if (!adminSession && (!Enabled || (!offDuty || _mentorSessions.GetValueOrDefault(actor) == MentorAccess.None)
+                && _rate.CountAction(session, ReadRate) != RateLimitStatus.Allowed))
+            {
+                _chat.DispatchServerMessage(session, "Сейчас нельзя изменить менторский режим.");
+                return;
+            }
+
+            var previous = _dutyChanges.GetValueOrDefault(actor, Task.CompletedTask);
+            var change = ApplyDuty(previous, session, offDuty, adminSession);
+            _dutyChanges[actor] = change;
+            try
+            {
+                if (!await change) return;
+            }
+            finally
+            {
+                // Keep the completed task as a generation marker until disconnect.
+                if (_dutyChanges.GetValueOrDefault(actor) == change &&
+                    (change.IsFaulted || session.Status == SessionStatus.Disconnected))
+                    _dutyChanges.Remove(actor);
+            }
+            if (_stopping || session.Status != SessionStatus.InGame || _dutyChanges.GetValueOrDefault(actor) != change)
+                return;
+            if (!offDuty) await RefreshMentor(actor);
+            if (_dutyChanges.GetValueOrDefault(actor) != change) return;
+            Reply(session, new AhelpNotice(Guid.Empty, --_reminderSequence, false, false, false, mentor: true));
+            if (!adminSession)
+                _chat.DispatchServerMessage(session, offDuty
+                    ? "Менторский режим выключен. Для возврата используйте readmin."
+                    : "Менторский режим включён.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Mentor duty change failed: {Content.Server._DeepLagoon.Diagnostics.ExceptionDiagnostics.Describe(ex)}");
+            if (!_stopping) _chat.DispatchServerMessage(session, "Не удалось изменить менторский режим.");
+        }
+    }
+
+    private async Task<bool> ApplyDuty(Task previous, ICommonSession session, bool offDuty, bool adminSession)
+    {
+        await previous;
+        var actor = session.UserId.UserId;
+        // An active mentor can always step down immediately. Returning requires a fresh role check.
+        if (!adminSession && (!offDuty || _mentorSessions.GetValueOrDefault(actor) == MentorAccess.None))
+        {
+            if (await AccessFor(actor) == MentorAccess.None)
+            {
+                _chat.DispatchServerMessage(session, "Нет доступа к менторским тикетам.");
+                return false;
+            }
+            if (_admins.GetAdminData(session, includeDeAdmin: true) != null) return false;
+        }
+        if (_stopping) return false;
+        if (offDuty)
+        {
+            _mentorSessions.Remove(actor);
+            _downloads.Remove(session.UserId);
+            _typingRequests.Remove(actor);
+            ClearTyping(actor, discord: false);
+            Reply(session, new AhelpSnapshot(false, [], null, [], 0, mentor: true));
+        }
+        var released = await Task.Run(() => Store.SetMentorOffDuty(actor, offDuty, Now));
+        foreach (var result in released) Publish(result);
+        return true;
+    }
+
+    private async Task RemindMentors(long cutoff)
+    {
+        if (_timing.RealTime < _nextMentorReminder || !_mentorSessions.Values.Any(role => role != MentorAccess.None))
+            return;
+        var excluded = await Task.Run(() => Store.MentorReminderExclusions(cutoff));
+        if (excluded == null) return;
+
+        AhelpNotice? reminder = null;
+        foreach (var (uid, role) in _mentorSessions.ToArray())
+        {
+            if (role == MentorAccess.None || excluded.Contains(uid) ||
+                await RefreshMentor(uid) == MentorAccess.None ||
+                !_players.TryGetSessionById(new NetUserId(uid), out var session) || session.Status != SessionStatus.InGame)
+                continue;
+            reminder ??= new AhelpNotice(Guid.Empty, --_reminderSequence, true, false, true, mentor: true);
+            Reply(session, reminder);
+        }
+        if (reminder != null)
+            _nextMentorReminder = _timing.RealTime + TimeSpan.FromSeconds(Math.Max(1, _config.GetCVar(CCVars.AhelpReminderRepeatSeconds)));
+    }
+
+    private async Task<MentorAccess> AccessFor(Guid actor, bool game = false)
     {
         var admin = await _db.GetAdminDataForAsync(new NetUserId(actor));
         var discord = _identity.AhelpDiscordId(actor);
-        if (admin?.Suspended == true || await Task.Run(() => Store.IsBlocked(actor, discord)))
+        if (admin?.Suspended == true || await Task.Run(() => Store.IsBlocked(actor, discord) ||
+            game && Store.MentorOffDuty(actor)))
             return MentorAccess.None;
 
         var manual = admin?.AdminRank?.Name switch
@@ -31,9 +140,15 @@ public sealed partial class AhelpSystem
 
     private async Task<MentorAccess> RefreshMentor(Guid actor)
     {
-        var access = await AccessFor(actor);
-        if (_players.TryGetSessionById(new NetUserId(actor), out _))
-            _mentorSessions[actor] = access;
+        var duty = _dutyChanges.GetValueOrDefault(actor);
+        if (duty is { IsCompleted: false }) return MentorAccess.None;
+        var access = await AccessFor(actor, game: true);
+        if (_stopping || _dutyChanges.GetValueOrDefault(actor) != duty ||
+            !_players.TryGetSessionById(new NetUserId(actor), out var session) || session.Status != SessionStatus.InGame)
+            return MentorAccess.None;
+        if (_admins.GetAdminData(session, includeDeAdmin: true) is { Active: false })
+            access = MentorAccess.None;
+        _mentorSessions[actor] = access;
         return access;
     }
 
@@ -79,7 +194,7 @@ public sealed partial class AhelpSystem
     }
 
     private async Task<AhelpStore.Result> MentorAction(Guid ticketId, Guid actor, string name, MentorAccess access,
-        AhelpAction action, string reason, string origin, long assignment)
+        AhelpAction action, string reason, string origin, long assignment, bool fromDiscord = false)
     {
         var ticket = await Task.Run(() => Store.Get(ticketId));
         if (ticket is not { Mentor: true }) return new("forbidden");
@@ -112,7 +227,7 @@ public sealed partial class AhelpSystem
             replacementName = user.Username;
         }
         var result = await Task.Run(() => Store.MentorChange(ticketId, actor, name, access, action, reason,
-            origin, Now, assignment, assigned, replacement, replacementName));
+            origin, Now, assignment, assigned, replacement, replacementName, discord: fromDiscord));
         if (action == AhelpAction.Suspend && result.Applied && ticket.Assignee is { } suspended)
         {
             _mentorSessions.Remove(suspended);
@@ -131,7 +246,7 @@ public sealed partial class AhelpSystem
         {
             if (ticket.Assignee is not { } helper) continue;
             if (!checkedMentors.TryGetValue(helper, out var role))
-                checkedMentors[helper] = role = await RefreshMentor(helper);
+                checkedMentors[helper] = role = await AccessFor(helper);
             if (role != MentorAccess.None) continue;
             if (Now >= _mentorSyncUntil && _identity.AhelpDiscordId(helper) != null &&
                 !await Task.Run(() => Store.IsBlocked(helper))) continue;

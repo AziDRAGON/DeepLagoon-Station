@@ -25,14 +25,6 @@ public sealed partial class ApartmentSystem
     private IEnumerable<ApartmentFurniturePrototype> ProductVariants(string product) =>
         EffectiveFurniture().Where(item => !item.ExistingOnly && item.StockKey == product);
 
-    private Dictionary<string, int> LegacyFurniture(Instance instance) => instance.Furniture.Values
-        .Select(uid => TryComp<ApartmentFurnitureIdentityComponent>(uid, out var identity) && !identity.PlacedWithPurchase
-            ? Catalog(identity.Furniture)
-            : null)
-        .OfType<ApartmentFurniturePrototype>()
-        .GroupBy(item => item.StockKey)
-        .ToDictionary(group => group.Key, group => group.Count());
-
     private int FurnitureCapacity(string product, LagoonEconomySnapshot? account, int legacyPlacements)
     {
         if (Catalog(product) is not { } model || model.StockKey != model.ID) return 0;
@@ -44,7 +36,8 @@ public sealed partial class ApartmentSystem
     private List<ApartmentProduct> FurnitureProducts(Instance instance, LagoonEconomySnapshot account)
     {
         var tier = Math.Max(account.State.ExternalTier, account.State.PassTicks > 0 ? account.State.PassTier : 0);
-        var legacy = LegacyFurniture(instance);
+        var local = InventoryOf(instance);
+        EnsureSurplus(instance, account, local);
         return EffectiveFurniture()
             .Where(item => item.IsForSale).GroupBy(item => item.StockKey)
             .Select(group =>
@@ -53,8 +46,7 @@ public sealed partial class ApartmentSystem
                 if (product == null || !product.IsForSale || product.StockKey != product.ID)
                     return null;
                 return new ApartmentProduct { Id = product.ID, Name = CatalogText(product.Name), Category = product.Category,
-                    PackSize = product.MaxCount, Stock = ApartmentFurnitureStock.Capacity(product, group,
-                        account.State.FurnitureStock, account.State.Furniture, legacy.GetValueOrDefault(product.ID)),
+                    PackSize = product.MaxCount, Stock = RoomCapacity(instance, account, local, product.ID, group),
                     Price = LagoonEconomyRules.DecorPrice(product.Price, tier), Available = CatalogEnabled("furniture", product.ID),
                     Variants = group.OrderBy(item => item.ID == product.ID ? 0 : 1).ThenBy(item => item.ID).Select(item => item.ID).ToArray() };
             }).OfType<ApartmentProduct>().Where(item => item.Available || item.Stock > 0).OrderBy(item => item.Category).ThenBy(item => item.Price).ThenBy(item => item.Id).ToList();
@@ -97,11 +89,17 @@ public sealed partial class ApartmentSystem
     private async void OnFurniturePurchase(ApartmentFurniturePurchaseEvent ev, EntitySessionEventArgs args)
     {
         var session = args.SenderSession;
-        if (CommerceEditor(session, ev.Token) == null || ev.Order == Guid.Empty ||
+        if (CommerceEditor(session, ev.Token) is not { } instance || ev.Order == Guid.Empty ||
             ev.Product is not { Length: > 0 and <= 128 } || ev.Quantity < 1 || ev.UnitPrice is < 1 or > 500) return;
         if (!_furnitureBusy.Add(session.UserId)) return;
         try
         {
+            if (instance.Surplus == null)
+            {
+                var before = await _economy.Current(session);
+                if (CommerceEditor(session, ev.Token) != instance) return;
+                EnsureSurplus(instance, before, InventoryOf(instance));
+            }
             var product = Catalog(ev.Product);
             if (product == null || !product.IsForSale || !CatalogEnabled("furniture", product.ID) || product.StockKey != product.ID)
                 throw new ArgumentException("Этот набор отсутствует в каталоге квартиры.");

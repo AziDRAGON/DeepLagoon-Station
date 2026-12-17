@@ -128,7 +128,6 @@ public sealed partial class ItemMinerSystem : EntitySystem
                 {
                     checkEv.Cancelled = true;
                     canWork = false;
-                    miner.PendingPayouts = 0;
                 }
             }
             if (!canWork)

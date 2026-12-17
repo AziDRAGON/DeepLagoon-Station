@@ -1,15 +1,20 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Content.Client._DeepLagoon.Ahelp;
 using Content.Client.Administration.Systems;
+using Content.Server.Administration.Managers;
 using Content.Server.Database;
 using Content.Server._DeepLagoon.Ahelp;
 using Content.Server.Players.PlayTimeTracking;
 using Content.Server.Preferences.Managers;
+using Content.Shared.CCVar;
 using Content.Shared.Database;
 using Content.Shared._DeepLagoon.Ahelp;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.Asynchronous;
+using Robust.Shared.Configuration;
+using Robust.Shared.Console;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
@@ -51,7 +56,135 @@ public sealed class MentorHelpTests
             Assert.That(((BoxContainer) Field("_sidebar")).Visible, Is.False);
             Load(ticket with { Player = actor, Assignee = author, Answered = false }, MentorAccess.None);
             Assert.That(Actions(), Does.Not.Contain("Помогло · +1 LC ментору"));
+            Load(ticket, MentorAccess.Lead);
+            var closed = false;
+            panel.TicketClosed += () => closed = true;
+            type.GetMethod("OnState", flags)!.Invoke(panel, [new AhelpSnapshot(false, [], null, [], 0, mentor: true)]);
+            Assert.That(closed, Is.True);
         });
+        await pair.CleanReturnAsync();
+    }
+
+    [TestCase(MentorAccess.None)]
+    [TestCase(MentorAccess.Mentor)]
+    [TestCase(MentorAccess.Lead)]
+    public async Task MentorCommandsAndRemindersRespectActiveRoles(MentorAccess role)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        var server = pair.Server;
+        var session = pair.Player!;
+        var uid = session.UserId.UserId;
+        var admins = server.ResolveDependency<IAdminManager>();
+        var config = server.ResolveDependency<IConfigurationManager>();
+        var console = server.ResolveDependency<IConsoleHost>();
+        var db = server.ResolveDependency<IServerDbManager>();
+        var system = server.System<AhelpSystem>();
+        var client = pair.Client.System<BwoinkSystem>();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(AhelpSystem);
+        var store = (AhelpStore)type.GetProperty("Store", flags)!.GetValue(system)!;
+        var notices = new List<AhelpNotice>();
+        var states = new List<AhelpSnapshot>();
+        await pair.Client.WaitPost(() =>
+        {
+            client.TicketNotice += notices.Add;
+            client.TicketSnapshot += states.Add;
+        });
+        await server.WaitPost(() =>
+        {
+            config.SetCVar(CCVars.ConsoleLoginLocal, false);
+            admins.ReloadAdmin(session);
+            type.GetField("_nextMaintenance", flags)!.SetValue(system, TimeSpan.MaxValue);
+            config.SetCVar(CCVars.AhelpTickets, true);
+        });
+        await PoolManager.WaitUntil(server, () => !admins.IsAdmin(session, true));
+        var lead = role == MentorAccess.Lead;
+        var adminOnly = role == MentorAccess.None;
+        var rank = new AdminRank
+        {
+            Name = adminOnly ? "Администратор" : lead ? "Главный ментор" : "Ментор",
+            ShortName = "M",
+            Flags = new(),
+        };
+        if (lead || adminOnly) rank.Flags.Add(new AdminRankFlag { Flag = adminOnly ? "ADMINHELP" : "ADMIN" });
+        await db.AddAdminRankAsync(rank);
+        await db.AddAdminAsync(new Admin { UserId = uid, AdminRankId = rank.Id, Flags = new() });
+        if (lead || adminOnly)
+        {
+            await server.WaitPost(() => admins.ReloadAdmin(session));
+            await PoolManager.WaitUntil(server, () => admins.IsAdmin(session));
+            await Until(() => notices.Any(n => n.Mentor && !n.AdminSound));
+        }
+        var author = Guid.NewGuid();
+        var ticket = store.Send(default, author, "Player", author, "Player", false, false,
+            "private", "mentor", 1, mentor: true).Event!.Ticket.Id;
+        store.Send(default, author, "Player", author, "Player", false, false, "admin", "admin", 1);
+
+        async Task Until(Func<bool> done)
+        {
+            for (var i = 0; i < 100 && !done(); i++) await pair.RunTicksSync(3);
+            Assert.That(done(), Is.True);
+        }
+        async Task<AhelpSnapshot> Read()
+        {
+            var id = Guid.NewGuid();
+            await pair.Client.WaitPost(() => client.SendTicket(new AhelpRequest(AhelpAction.Read, ticket,
+                operation: id, mentor: true)));
+            await Until(() => states.Any(s => s.Operation == id));
+            return states.Single(s => s.Operation == id);
+        }
+        async Task Remind()
+        {
+            await server.WaitPost(() => type.GetMethod("Maintain", flags)!.Invoke(system, null));
+            await Until(() => !(bool)type.GetField("_maintaining", flags)!.GetValue(system)!);
+            await pair.RunTicksSync(4);
+        }
+
+        Assert.That((await Read()).Access, Is.EqualTo(role));
+        await Remind();
+        await Remind();
+        Assert.That(notices.Where(n => n.Remind).Select(n => (n.Mentor, n.AdminSound)),
+            Is.EqualTo(new[] { (!adminOnly, true) }));
+        if (adminOnly)
+        {
+            await pair.CleanReturnAsync();
+            return;
+        }
+        store.MentorChange(ticket, uid, session.Name, role, AhelpAction.Claim, "", "claim", 3);
+        Assert.That((await Read()).Lines.Single().Text, Is.EqualTo("private"));
+        await server.WaitPost(() => console.ExecuteCommand(session, "deadmin"));
+        await Until(() => states.Any(s => !s.Enabled && s.Mentor) && store.MentorOffDuty(uid));
+        Assert.That(store.Get(ticket)!.Assignee, Is.Null);
+        Assert.That((await Read()).Tickets, Is.Empty);
+        // The released ticket just restarted its timer. Another ticket is already overdue.
+        var other = Guid.NewGuid();
+        store.Send(default, other, "Other", other, "Other", false, false, "question", "waiting", 1, mentor: true);
+        await server.WaitPost(() => type.GetField("_nextMentorReminder", flags)!.SetValue(system, TimeSpan.Zero));
+        await Remind();
+        Assert.That(notices.Count(n => n.Remind), Is.EqualTo(1));
+        var before = notices.Count;
+        await server.WaitPost(() => console.ExecuteCommand(session, "readmin"));
+        await Until(() => !store.MentorOffDuty(uid) && notices.Skip(before).Any(n => n.Mentor && !n.AdminSound));
+        Assert.That((await Read()).Access, Is.EqualTo(role));
+        await server.WaitAssertion(() => Assert.That(admins.IsAdmin(session), Is.EqualTo(lead)));
+        await Remind();
+        Assert.That(notices.Count(n => n.Remind && n.Mentor && n.AdminSound), Is.EqualTo(2));
+        if (!lead)
+        {
+            await server.WaitPost(() => console.ExecuteCommand(session, "deadmin"));
+            await Until(() => store.MentorOffDuty(uid));
+            await db.RemoveAdminAsync(session.UserId);
+            var change = Task.CompletedTask;
+            await server.WaitPost(() =>
+            {
+                console.ExecuteCommand(session, "readmin");
+                change = ((Dictionary<Guid, Task>)type.GetField("_dutyChanges", flags)!.GetValue(system)!)[uid];
+            });
+            await Until(() => change.IsCompleted);
+            await change;
+            Assert.That(store.MentorOffDuty(uid), Is.True);
+            Assert.That((await Read()).Access, Is.EqualTo(MentorAccess.None));
+        }
         await pair.CleanReturnAsync();
     }
 

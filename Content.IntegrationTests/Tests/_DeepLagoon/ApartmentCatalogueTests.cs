@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using ApartmentShopSystem = Content.Client._DeepLagoon.Apartments.ApartmentShopSystem;
+using ApartmentEditorSystem = Content.Client._DeepLagoon.Apartments.ApartmentEditorSystem;
 using Content.Server._DeepLagoon.Apartments;
 using Content.Server.Atmos.EntitySystems;
 using Content.Server.NPC.HTN;
@@ -46,9 +47,10 @@ public sealed class ApartmentCatalogueTests
         (ApartmentShopState) typeof(ApartmentShopSystem).GetField("_state", Private)!.GetValue(entities.System<ApartmentShopSystem>())!;
 
     [Test]
-    public async Task AllSixMapsLoadWithTheirPricesAndUsableElevatorCabins()
+    public async Task CatalogueMapsLoadWithTheirPricesAndUsableElevatorCabins()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, InLobby = true });
+        var expected = new Dictionary<string, int>();
         await pair.Server.WaitAssertion(() =>
         {
             pair.Server.CfgMan.SetCVar(ApartmentCVars.Enabled, true);
@@ -58,15 +60,32 @@ public sealed class ApartmentCatalogueTests
             var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
             Assert.That(pair.Server.CfgMan.GetCVar(ApartmentCVars.DefaultTemplate), Is.EqualTo("DLApartmentSmall"));
             typeof(ApartmentSystem).GetMethod("EnsureMaps", Private)!.Invoke(system, null);
-            foreach (var (id, price) in new[] { ("DLApartmentSmall", 0), ("DLApartmentNormal", 550),
-                ("DLApartmentSilhouette", 1230), ("DLApartmentScrap", 450), ("DLApartmentSnowCabin", 1050), ("DLApartmentStrip", 2100) })
+            foreach (var (id, price) in new[]
             {
+                ("DLApartmentSmall", 0), ("DLApartmentNormal", 550),
+                ("DLApartmentSilhouette", 1230), ("DLApartmentScrap", 450),
+                ("DLApartmentSnowCabin", 1050), ("DLApartmentStrip", 2100),
+                ("DLApartmentLizardRoom", 300), ("DLApartmentGadyushnik", 50),
+                ("DLApartmentLibrary", 315), ("DLApartmentChemLab", 360),
+                ("DLApartmentKennel", 10), ("DLApartmentBeachCabin", 420),
+                ("DLApartmentHighRise", 530), ("DLApartmentBlankCanvas", 100),
+                ("DLApartmentHotelSPA", 550), ("DLApartmentArtistCabin", 320),
+                ("DLApartmentForestCabin", 275), ("DLApartmentOrbitalOasis", 1100),
+            })
+            {
+                expected.Add(id, price);
                 TestContext.Progress.WriteLine("Loading apartment template: " + id);
                 var template = prototypes.Index<ApartmentTemplatePrototype>(id);
                 Assert.That(template.Price, Is.EqualTo(price), id);
-                Assert.That(template.Available && !template.ExistingOnly, Is.True, id);
+                Assert.That(template.FurnitureLimit, Is.EqualTo(id == "DLApartmentOrbitalOasis" ? 800 : 400), id);
+                Assert.That(template.Available && !template.ExistingOnly && !template.GrantOnly, Is.True, id);
                 var home = (ApartmentSystem.Instance) typeof(ApartmentSystem).GetMethod("CreateFresh", Private)!
                     .Invoke(system, new object[] { new NetUserId(Guid.NewGuid()), id, true })!;
+                if (id == "DLApartmentOrbitalOasis")
+                {
+                    Assert.That(home.MapFurniture.Count, Is.GreaterThan(400));
+                    Assert.That(home.MapFurniture.Values.Any(item => item.Prototype == "WallShuttle"), Is.True);
+                }
                 var panel = (EntityUid) typeof(ApartmentElevatorSystem).GetMethod("PanelOn", Private)!.Invoke(elevator, new object[] { home.Grid })!;
                 var body = entities.SpawnEntity("MobHuman", new EntityCoordinates(home.Grid, new Vector2(template.Arrival.X + .5f, template.Arrival.Y + .5f)));
                 Assert.That(typeof(ApartmentElevatorSystem).GetMethod("Inside", Private)!.Invoke(elevator, new object[] { body, panel }), Is.True, id);
@@ -93,6 +112,73 @@ public sealed class ApartmentCatalogueTests
                 entities.DeleteEntity(body);
                 entities.DeleteEntity(home.Grid);
             }
+            Show(system, pair.Server.PlayerMan.Sessions.Single());
+        });
+        await pair.RunTicksSync(20);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var entries = ClientState(pair.Client.EntMan).Templates.ToDictionary(entry => entry.Id);
+            foreach (var (id, price) in expected)
+            {
+                Assert.That(entries[id].Price, Is.EqualTo(price), id);
+                Assert.That(entries[id].Name, Is.Not.Empty.And.Not.StartWith("dl-apartment-"), id);
+                Assert.That(entries[id].Description, Is.Not.Empty.And.Not.StartWith("dl-apartment-"), id);
+            }
+            typeof(ApartmentShopSystem).GetMethod("Close", Private)!.Invoke(pair.Client.EntMan.System<ApartmentShopSystem>(), null);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task OrbitalOasisSavesInteriorWallMovesThroughLobbyEditor()
+    {
+        const string id = "DLApartmentOrbitalOasis";
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, InLobby = true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            pair.Server.CfgMan.SetCVar(ApartmentCVars.Enabled, true);
+            var session = pair.Server.PlayerMan.Sessions.Single();
+            var system = pair.Server.EntMan.System<ApartmentSystem>();
+            Assert.That(system.GrantTemplate(session.UserId, id, out _), Is.Null);
+            Store(system).Select(session.UserId.UserId, pair.Server.ResolveDependency<IPrototypeManager>().Index<ApartmentTemplatePrototype>(id));
+            typeof(ApartmentSystem).GetMethod("OpenLobbyEditor", Private)!.Invoke(system, new object[] { session });
+        });
+        await pair.RunTicksSync(20);
+        ApartmentPlacement moved = default!;
+        await pair.Client.WaitAssertion(() =>
+        {
+            var editor = pair.Client.EntMan.System<ApartmentEditorSystem>();
+            Assert.That(editor.Template!.FurnitureLimit, Is.EqualTo(800));
+            Assert.That(editor.Draft.Count, Is.GreaterThan(400));
+            var layout = editor.Draft.Select(p => p.Copy()).ToList();
+            // Swap two interior walls so the same cells stay blocked and exit routes remain intact.
+            var walls = layout.Where(p => editor.Catalog(p.Furniture)?.Entity == "WallShuttle").Take(2).ToArray();
+            Assert.That(walls, Has.Length.EqualTo(2));
+            (walls[0].X, walls[1].X) = (walls[1].X, walls[0].X);
+            (walls[0].Y, walls[1].Y) = (walls[1].Y, walls[0].Y);
+            moved = walls[0];
+            var upload = Guid.NewGuid();
+            var chunks = layout.Chunk(20).ToArray();
+            for (var index = 0; index < chunks.Length; index++)
+            {
+                var payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    upload, operation = "apply", index, count = chunks.Length,
+                    layout = chunks[index].Select(p => new { id = p.Id, furniture = p.Furniture, x = p.X, y = p.Y, rotation = p.Rotation })
+                });
+                typeof(ApartmentEditorSystem).GetMethod("OnAction", Private)!.Invoke(editor, new object[] { "layoutChunk", payload });
+            }
+        });
+        await pair.RunTicksSync(40);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var system = pair.Server.EntMan.System<ApartmentSystem>();
+            var owner = pair.Server.PlayerMan.Sessions.Single().UserId;
+            var saved = Store(system).Load(owner.UserId)!;
+            Assert.That(saved.Changed.Any(p => p.SameAs(moved)), Is.True);
+            var wall = system.Instances[owner].Furniture[moved.Id];
+            Assert.That(pair.Server.EntMan.GetComponent<TransformComponent>(wall).LocalPosition,
+                Is.EqualTo(new Vector2(moved.X + .5f, moved.Y + .5f)));
         });
         await pair.CleanReturnAsync();
     }

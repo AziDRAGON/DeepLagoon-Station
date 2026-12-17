@@ -1,9 +1,15 @@
+- type: Tag
+  id: TradeCommodityCrate
+
 - type: entity
   # This means that it's not anchored on spawn.
   id: BaseTradeItem
   parent: BaseStructureDynamic
   abstract: true
   components:
+  - type: Tag
+    tags:
+    - TradeCommodityCrate
   - type: Transform
     noRot: true
   - type: Sprite # Mono

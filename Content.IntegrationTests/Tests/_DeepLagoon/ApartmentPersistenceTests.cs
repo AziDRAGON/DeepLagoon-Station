@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using Content.Server._DeepLagoon.Apartments;
+using Content.Server.Database;
 using Content.Server.Decals;
 using Content.Server.Fluids.EntitySystems;
 using Content.Server.Spreader;
@@ -227,6 +228,116 @@ public sealed class ApartmentPersistenceTests
                 storeField.SetValue(apartments, originalStore);
                 timingField.SetValue(apartments, originalTiming);
             }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task SharedStorageMigratesCollidingTemplatesOnceAndKeepsContentsAndSurplus()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, InLobby = true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            pair.Server.CfgMan.SetCVar(ApartmentCVars.Enabled, true);
+            var entities = pair.Server.EntMan;
+            var containers = entities.System<SharedContainerSystem>();
+            var session = pair.Server.PlayerMan.Sessions.Single();
+            var owner = session.UserId;
+            var apartments = entities.System<ApartmentSystem>();
+            var store = (IApartmentLayoutStore)typeof(ApartmentSystem).GetProperty("Store", Private)!.GetValue(apartments)!;
+            var prototypes = pair.Server.ResolveDependency<Robust.Shared.Prototypes.IPrototypeManager>();
+            object Call(string method, params object[] args) =>
+                typeof(ApartmentSystem).GetMethod(method, Private)!.Invoke(apartments, args)!;
+            ApartmentSystem.Instance Select(string template)
+            {
+                store.Select(owner.UserId, prototypes.Index<ApartmentTemplatePrototype>(template));
+                return apartments.PrepareElevatorApartment(owner);
+            }
+            const string model = "DLAptDecor006";
+            const string key = "map_999998";
+            void Seed(ApartmentSystem.Instance home, string note)
+            {
+                var drawer = entities.SpawnEntity("Dresser", new EntityCoordinates(home.Grid, 4.5f, 4.5f));
+                var identity = entities.AddComponent<ApartmentFurnitureIdentityComponent>(drawer);
+                identity.Id = identity.Furniture = key;
+                home.MapFurniture.Add(key, new ApartmentMapFurniture
+                {
+                    Baseline = new() { Id = key, Furniture = key, X = 4, Y = 4 },
+                    Name = "Dresser", Prototype = "Dresser", AllowsOverlap = true,
+                });
+                home.Furniture.Add(key, drawer);
+                var paper = entities.SpawnEntity("Paper", new EntityCoordinates(home.Grid, Vector2.One));
+                entities.GetComponent<PaperComponent>(paper).Content = note;
+                Assert.That(containers.Insert(paper, containers.EnsureContainer<Container>(drawer, "keepsakes")), Is.True);
+                Call("StoreFurniture", home, drawer);
+                var placed = new ApartmentPlacement { Id = "old-paid", Furniture = model, X = 4, Y = 4 };
+                home.Furniture.Add(placed.Id, (EntityUid)Call("SpawnFurniture", placed, home.Grid, true));
+                Assert.That(apartments.SaveApartment(home), Is.True);
+            }
+            List<ApartmentPlacement> Stored(ApartmentSystem.Instance room) =>
+                (List<ApartmentPlacement>)Call("StoredFurniture", room);
+            string Note(ApartmentSystem.Instance room, string id) => entities.GetComponent<PaperComponent>(
+                containers.GetContainer(room.Furniture[id], "keepsakes").ContainedEntities.Single()).Content!;
+            var first = Select("DLApartmentSmall");
+            Seed(first, "from A");
+            var second = Select("DLApartmentNormal");
+            Seed(second, "from B");
+            var field = typeof(ApartmentSystem).GetField("_store", Private)!;
+            var failing = new Mock<IApartmentLayoutStore>();
+            failing.Setup(s => s.OtherApartments(owner.UserId, second.Template.ID))
+                .Returns(store.OtherApartments(owner.UserId, second.Template.ID));
+            failing.Setup(s => s.CommitStorage(owner.UserId, It.IsAny<List<ApartmentStorageWrite>>()))
+                .Throws(new IOException("Simulated storage failure"));
+            field.SetValue(apartments, failing.Object);
+            try
+            {
+                var error = Assert.Throws<TargetInvocationException>(() => Call("CollectStorage", second));
+                Assert.That(error!.InnerException, Is.TypeOf<IOException>());
+                Assert.That(Note(first, Stored(first).Single().Id), Is.EqualTo("from A"));
+                Assert.That(Note(second, Stored(second).Single().Id), Is.EqualTo("from B"));
+                Assert.That(first.MapFurniture.ContainsKey(key), Is.True);
+            }
+            finally { field.SetValue(apartments, store); }
+            // Pre-index snapshots are the migration input. Both rooms use the very same map and stock IDs.
+            Call("Cleanup");
+            foreach (var template in new[] { first.Template.ID, second.Template.ID })
+            {
+                var old = store.LoadSnapshot(owner.UserId, template)!;
+                old.Inventory = null;
+                store.SaveSnapshot(owner.UserId, template, old, old);
+            }
+            second = Select("DLApartmentNormal");
+            Call("OpenLobbyEditor", session);
+            Call("OpenLobbyEditor", session);
+            var items = Stored(second);
+            Assert.That(items, Has.Count.EqualTo(2));
+            Assert.That(items.Select(p => Note(second, p.Id)), Is.EquivalentTo(new[] { "from A", "from B" }));
+            Assert.That(entities.GetComponent<ApartmentFurnitureIdentityComponent>(second.Furniture["old-paid"]).Stored, Is.False);
+            var account = new LagoonEconomySnapshot(100, new LagoonEconomyState());
+            int Stock() => ((List<ApartmentProduct>)Call("FurnitureProducts", second, account)).Single(p => p.Id == model).Stock;
+            account.State.FurnitureStock[model] = 1;
+            Assert.That(Stock(), Is.EqualTo(1), "one local copy, one grandfathered copy in another room");
+            account.State.FurnitureStock[model] += 6;
+            Assert.That(Stock(), Is.EqualTo(7), "new packs must not be consumed by old duplicates");
+            var fromA = items.Single(p => Note(second, p.Id) == "from A");
+            fromA.X = 3;
+            fromA.Y = 3;
+            var layout = (List<ApartmentPlacement>)Call("CurrentLayout", second);
+            var editors = (Dictionary<NetUserId, Guid>)typeof(ApartmentSystem).GetField("_editors", Private)!.GetValue(apartments)!;
+            Assert.That(apartments.Apply(session, editors[owner], second.Delta.Revision, layout.Append(fromA).ToArray()), Is.Null);
+            Assert.That(Stored(second), Has.Count.EqualTo(1));
+            Call("Cleanup");
+            first = Select("DLApartmentSmall");
+            Call("OpenLobbyEditor", session);
+            Assert.That(Note(first, Stored(first).Single().Id), Is.EqualTo("from B"));
+            Assert.That(first.Furniture.ContainsKey("old-paid"), Is.True);
+            second = Select("DLApartmentNormal");
+            Call("OpenLobbyEditor", session);
+            Assert.That(Stored(first), Is.Empty);
+            Assert.That(Note(second, Stored(second).Single().Id), Is.EqualTo("from B"));
+            Assert.That(Note(second, fromA.Id), Is.EqualTo("from A"));
+            Assert.That(Stock(), Is.EqualTo(7));
+            Assert.That(store.OtherApartments(Guid.NewGuid(), second.Template.ID), Is.Empty);
         });
         await pair.CleanReturnAsync();
     }

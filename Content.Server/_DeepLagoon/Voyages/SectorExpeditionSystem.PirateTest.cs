@@ -35,14 +35,14 @@ public sealed partial class SectorExpeditionSystem
     private readonly HashSet<EntityUid> _testShips = new();
     private const string PirateTestBuyer = "Испытательный рейс · один пиратский корабль";
 
-    private void ArmPirateTest(EntityUid ship, SectorResearchOrder order)
+    private bool ArmPirateTest(EntityUid ship, SectorResearchOrder order)
     {
         // A restored order can lead to a different sector than the stand prepared on this boot.
         // Training vessels also guarantee a fight when the tester selects an ordinary research order.
         if (!_testShips.Contains(ship) && !(order.DebugFunded && order.Automatic &&
-            (order.DebugPirateTest || order.Buyer == PirateTestBuyer))) return;
-        _testEncounters[order.Sector] = 1;
+            (order.DebugPirateTest || order.Buyer == PirateTestBuyer))) return false;
         Log.Info($"Pirate test route armed: ship={ship}, order={order.Id}, sector={order.Sector}, pirates=1.");
+        return true;
     }
 
     private void InitializePirateTestStand()

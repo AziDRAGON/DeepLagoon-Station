@@ -894,6 +894,11 @@ public sealed partial class AhelpWindow : FancyWindow
 
     private void OnState(AhelpSnapshot state)
     {
+        if (!state.Enabled)
+        {
+            if (Mentor && state.Mentor) Dispose();
+            return;
+        }
         var changedRound = _round.Length > 0 && state.Round.Length > 0 && state.Round != _round;
         if (state.Round.Length > 0) _round = state.Round;
         if (changedRound)

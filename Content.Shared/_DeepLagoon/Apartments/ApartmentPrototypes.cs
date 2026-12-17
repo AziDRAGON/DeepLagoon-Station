@@ -58,6 +58,8 @@ public sealed partial class ApartmentTemplatePrototype : IPrototype
     [DataField] public string Floor = "FloorWood";
     [DataField] public EntProtoId Wall = "WallSolid";
     [DataField] public int MaxFurniture = ApartmentLayout.SafetyLimit;
+    // Older templates used small stock quotas here. Preserve their existing 400-object layouts.
+    public int FurnitureLimit => Math.Clamp(MaxFurniture, ApartmentLayout.SafetyLimit, ApartmentLayout.MaxLayoutSize);
     [DataField] public int MaxVisitors = 4;
     [DataField] public Vector2i Arrival = new(1, 1);
     [DataField] public List<ApartmentPlacement> Furniture = new();

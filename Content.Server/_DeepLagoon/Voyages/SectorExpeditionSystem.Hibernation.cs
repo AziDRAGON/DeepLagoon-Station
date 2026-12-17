@@ -17,6 +17,8 @@ using Content.Shared.Mind.Components;
 using Content.Shared._Mono.VendingMachine;
 using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Shuttles.Components;
+using Content.Shared.Weapons.Ranged.Components;
+using Content.Shared.Weapons.Ranged.Systems;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.ContentPack;
@@ -214,6 +216,17 @@ public sealed partial class SectorExpeditionSystem
             var biomes = EntityManager.System<Content.Server.Parallax.BiomeSystem>();
             if (!biomes.CanPersistRuntimeBiome(uid))
                 throw new InvalidOperationException("Planet biome streaming is still active.");
+            // Some NPC actions own a disposable helper outside the map hierarchy.
+            // Keep the action (including its cooldown) and recreate just the helper.
+            // References to other maps must still fail closed.
+            if (TryComp<ActionGunComponent>(uid, out var action) && action.Gun is { } helper &&
+                TryComp<TransformComponent>(helper, out var transform) && transform.MapUid == null &&
+                !transform.ParentUid.IsValid())
+            {
+                foreach (var _ in serializer.PrepareComponentSteps(uid, "ActionGun",
+                             context => SaveAction(context, action)))
+                    yield return true;
+            }
             if (TryComp<VendingMachinePurchaseComponent>(uid, out var purchase) &&
                 purchase.PurchaseGrid.IsValid() && !graph.Contains(purchase.PurchaseGrid))
             {
@@ -234,6 +247,11 @@ public sealed partial class SectorExpeditionSystem
                 if (chunks.Count != 0) resume.Add(uid, chunks);
                 foreach (var _ in serializer.PrepareComponentSteps(uid, "Biome", context => biomes.PrepareRuntimeBiome(uid, graph, context))) yield return true;
             }
+        }
+        IEnumerable<MappingDataNode?> SaveAction(EntitySerializer context, ActionGunComponent action)
+        {
+            yield return serialization.WriteValueAs<MappingDataNode>(typeof(ActionGunComponent),
+                ActionGunSystem.SnapshotWithoutRuntimeEntity(action), alwaysWrite: true, context: context);
         }
         IEnumerable<MappingDataNode?> ForeignPurchase(EntitySerializer context, VendingMachinePurchaseComponent source)
         {
@@ -507,6 +525,8 @@ public sealed partial class SectorExpeditionSystem
         foreach (var uid in work.Load!.Entities)
         {
             if (TerminatingOrDeleted(uid)) throw new InvalidDataException("Restored planet entity disappeared before publication.");
+            if (TryComp<ActionGunComponent>(uid, out var action) && Exists(action.ActionEntity))
+                EntityManager.System<ActionGunSystem>().EnsureRuntimeEntity(action);
             if (TryComp<DeviceNetworkComponent>(uid, out var device)) network.RestoreDeviceConnection(uid, device);
             foreach (var _ in EntityManager.System<Content.Server.Parallax.BiomeSystem>().RestoreRuntimeBiomeTracking(uid)) yield return true;
             yield return true;

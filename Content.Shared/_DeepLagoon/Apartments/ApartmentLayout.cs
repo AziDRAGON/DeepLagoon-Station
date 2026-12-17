@@ -6,6 +6,7 @@ namespace Content.Shared._DeepLagoon.Apartments;
 public static class ApartmentLayout
 {
     public const int SafetyLimit = 400;
+    public const int MaxLayoutSize = 800;
     public static List<ApartmentPlacement> Resolve(ApartmentTemplatePrototype template, ApartmentDelta delta,
         IEnumerable<ApartmentPlacement>? mapFurniture = null)
     {
@@ -53,7 +54,7 @@ public static class ApartmentLayout
         IEnumerable<ApartmentPlacement>? mapFurniture = null, Func<string, int>? stock = null, bool validateStock = true)
     {
         var mapped = (mapFurniture ?? []).ToDictionary(p => p.Id);
-        if (layout.Count > SafetyLimit) return "Не удалось разместить мебель: слишком много объектов.";
+        if (layout.Count > template.FurnitureLimit) return "Не удалось разместить мебель: слишком много объектов.";
         var ids = new HashSet<string>();
         var blocked = new HashSet<Vector2i>();
         var counts = new Dictionary<string, int>();

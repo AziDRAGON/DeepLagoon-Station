@@ -132,7 +132,9 @@ public sealed partial class NPCSteeringComponent : Component
     /// <summary>
     /// If the NPC is using a do_after to clear an obstacle.
     /// </summary>
-    [DataField("doAfterId")]
+    // This handle belongs to the current pathfinding job. A restored NPC
+    // computes a fresh route and must not wait on the previous job's handle.
+    [ViewVariables]
     public DoAfterId? DoAfterId = null;
 }
 

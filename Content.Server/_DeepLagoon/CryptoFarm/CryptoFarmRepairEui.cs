@@ -2,12 +2,16 @@ using Content.Server.EUI;
 using Content.Shared._DeepLagoon.CryptoFarm;
 using Content.Shared.Eui;
 using Robust.Shared.Random;
+using Robust.Shared.Timing;
 
 namespace Content.Server._DeepLagoon.CryptoFarm;
 
 public sealed class CryptoFarmRepairEui : BaseEui
 {
     public const int TaskCount = 6;
+    private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(60);
+    private readonly IGameTiming _timing;
+    private TimeSpan _expiresAt;
     private readonly CryptoFarmSystem _system;
     private readonly EntityUid _farm;
     private readonly CryptoFarmComponent _component;
@@ -20,13 +24,14 @@ public sealed class CryptoFarmRepairEui : BaseEui
     private bool _failed;
 
     public CryptoFarmRepairEui(CryptoFarmSystem system, EntityUid farm, CryptoFarmComponent component,
-        EntityUid repairer, IRobustRandom random)
+        EntityUid repairer, IRobustRandom random, IGameTiming timing)
     {
         _system = system;
         _farm = farm;
         _component = component;
         Repairer = repairer;
         _random = random;
+        _timing = timing;
         Generate(false);
     }
 
@@ -47,8 +52,15 @@ public sealed class CryptoFarmRepairEui : BaseEui
     }
 
     public static int CalculateAnswer(int a, int b, bool add) => Math.Abs(add ? a + b : a - b) % 10;
-    public bool Valid() => !IsShutDown && _system.CanRepair(_farm, _component, Repairer, Player);
-    public override void Opened() => StateDirty();
+    public bool Valid() => !IsShutDown && _timing.RealTime < _expiresAt &&
+        _system.CanRepair(_farm, _component, Repairer, Player);
+
+    public override void Opened()
+    {
+        _expiresAt = _timing.RealTime + IdleTimeout;
+        StateDirty();
+    }
+
     public override void Closed() => _system.EndRepair(_farm, this);
     public override EuiStateBase GetNewState() => new CryptoFarmRepairState
     {
@@ -61,6 +73,7 @@ public sealed class CryptoFarmRepairEui : BaseEui
         if (!Valid()) { Close(); return; }
         if (answer.Challenge != _challenge || answer.Step != _step || _step >= TaskCount || answer.Answer is < 0 or > 9)
             return;
+        _expiresAt = _timing.RealTime + IdleTimeout;
         if (answer.Answer != _answers[_step])
         {
             Generate(true);

@@ -18,6 +18,7 @@ using Content.Server.Shuttles.Systems;
 using Content.Shared._DeepLagoon.SpaceEnvironment;
 using Content.Shared._Goobstation.Dash;
 using Content.Shared._Mono.VendingMachine;
+using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Actions;
 using Content.Shared.Damage;
 using Content.Shared.Damage.Systems;
@@ -40,6 +41,7 @@ using Robust.Shared.Map.Components;
 using Robust.Shared.Maths;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Physics.Dynamics;
 using Robust.Shared.Physics.Systems;
 using Robust.Shared.Timing;
 using Robust.Shared.Log;
@@ -749,6 +751,71 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         await Finish(pair, disk);
     }
 
+    [Test]
+    public async Task PausedPlanetPreservesVelocityUntilItWakes()
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var uid = em.SpawnEntity("Crowbar", map.GridCoords);
+            var body = em.GetComponent<PhysicsComponent>(uid);
+            var physics = em.System<SharedPhysicsSystem>();
+            var friction = em.System<Content.Shared.Friction.TileFrictionController>();
+            var maps = em.System<SharedMapSystem>();
+            var velocity = new Vector2(5, 0);
+            physics.SetBodyType(uid, BodyType.KinematicController, body: body);
+            physics.SetLinearVelocity(uid, velocity, body: body);
+
+            maps.SetPaused(map.MapId, true);
+            friction.UpdateBeforeSolve(false, 1f / 30);
+            Assert.That(body.LinearVelocity, Is.EqualTo(velocity));
+
+            maps.SetPaused(map.MapId, false);
+            friction.UpdateBeforeSolve(false, 1f / 30);
+            Assert.That(body.LinearVelocity.Length(), Is.LessThan(velocity.Length()));
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task PausedPlanetFreezesInternalBatteriesUntilItWakes()
+    {
+        await using var pair = await StartHarness();
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        BatteryComponent battery = null;
+        ApcPowerReceiverBatteryComponent backup = null;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var uid = em.SpawnEntity(null, map.GridCoords);
+            var receiver = em.EnsureComponent<Content.Server.Power.Components.ApcPowerReceiverComponent>(uid);
+            receiver.NeedsPower = true;
+            receiver.Load = 5;
+            battery = em.EnsureComponent<BatteryComponent>(uid);
+            backup = em.EnsureComponent<ApcPowerReceiverBatteryComponent>(uid);
+#pragma warning disable RA0002 // Seed a disconnected device before the first simulation tick.
+            battery.MaxCharge = battery.CurrentCharge = 100;
+#pragma warning restore RA0002
+            em.System<SharedMapSystem>().SetPaused(map.MapId, true);
+        });
+        await pair.RunTicksSync(30);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(battery.CurrentCharge, Is.EqualTo(100));
+            Assert.That(backup.Enabled, Is.False);
+            em.System<SharedMapSystem>().SetPaused(map.MapId, false);
+        });
+        await pair.RunTicksSync(30);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(battery.CurrentCharge, Is.LessThan(100));
+            Assert.That(backup.Enabled, Is.True);
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [TestCase(false), TestCase(true)]
     public async Task EmptyPlanetRoundTripKeepsMissionProgressLootAndRemovedTiles(bool pathSong)
     {
@@ -760,6 +827,7 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         object Field(string name) => type.GetField(name, Private)!.GetValue(system)!;
         var key = ("DL-test-surface", 1);
         string selectedSong = null;
+        EntityUid originalHelper = default;
         EntityUid takenLoot = default;
         EntityUid vendorGrid = default;
         long lootDue = 0;
@@ -781,6 +849,13 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             if (pathSong) mission.SelectedSong = new Robust.Shared.Audio.ResolvedPathSpecifier("/Audio/Misc/notice1.ogg");
             selectedSong = mission.SelectedSong.ToString();
             em.System<Content.Server.Salvage.SalvageSystem>().RestoreSettledSectorSurface(map.MapUid, true);
+            var npc = em.SpawnEntity(null, new EntityCoordinates(map.MapUid, new Vector2(.5f)));
+            em.System<MetaDataSystem>().SetEntityName(npc, "DL-planet-steering");
+            em.EnsureComponent<Content.Server.NPC.Components.NPCSteeringComponent>(npc).DoAfterId = new(npc, 17);
+            var creature = em.SpawnEntity("MobHorrorExpeditions", new EntityCoordinates(map.MapUid, new Vector2(.5f)));
+            em.System<MetaDataSystem>().SetEntityName(creature, "DL-planet-creature");
+            originalHelper = em.GetComponent<ActionGunComponent>(creature).Gun!.Value;
+            Assert.That(em.GetComponent<TransformComponent>(originalHelper).MapUid, Is.Null);
             var wall = em.SpawnEntity("WallSolid", new EntityCoordinates(map.MapUid, new Vector2(.5f)));
             em.System<MetaDataSystem>().SetEntityName(wall, "DL-damaged-planet-wall");
             em.System<DamageableSystem>().TryChangeDamage(wall,
@@ -844,6 +919,13 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         {
             var restored = (EntityUid)((IDictionary)Field("_planetMaps"))[key]!;
             Assert.That(restored, Is.Not.EqualTo(map.MapUid));
+            var npc = Named(em, "DL-planet-steering");
+            Assert.That(em.GetComponent<Content.Server.NPC.Components.NPCSteeringComponent>(npc).DoAfterId, Is.Null);
+            var action = em.GetComponent<ActionGunComponent>(Named(em, "DL-planet-creature"));
+            Assert.That(em.EntityExists(originalHelper), Is.False);
+            Assert.That(em.EntityExists(action.Gun), Is.True);
+            Assert.That(em.GetComponent<TransformComponent>(action.Gun!.Value).MapUid, Is.Null);
+            Assert.That(em.GetComponent<TransformComponent>(action.ActionEntity!.Value).MapUid, Is.EqualTo(restored));
             var mission = em.GetComponent<Content.Server.Salvage.Expeditions.SalvageExpeditionComponent>(restored);
             Assert.That((mission.MissionParams.Seed, mission.Completed, mission.ObjectivesTotal, mission.ObjectivesCompleted, mission.RewardAmount), Is.EqualTo((71, true, 5, 3, 12345)));
             Assert.That(em.System<Content.Server.Salvage.SalvageSystem>().IsSettledSectorSurface(restored), Is.True);

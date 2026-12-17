@@ -5,6 +5,57 @@ namespace Content.Server._DeepLagoon.Ahelp;
 
 public sealed partial class AhelpStore
 {
+    // Only the in-game mentor view is disabled. Discord has independent role checks.
+    public bool MentorOffDuty(Guid actor)
+    {
+        lock (_lock)
+        {
+            using var check = Command("SELECT 1 FROM ahelp_state WHERE name=$key", ("$key", $"mentor-off:{actor}"));
+            return check.ExecuteScalar() != null;
+        }
+    }
+
+    private MentorAccess GameAccess(Guid actor, MentorAccess access)
+        => access != MentorAccess.None && MentorOffDuty(actor) ? MentorAccess.None : access;
+
+    public Result[] SetMentorOffDuty(Guid actor, bool offDuty, long now)
+        => Write(() =>
+        {
+            if (!offDuty)
+            {
+                Execute("DELETE FROM ahelp_state WHERE name=$key", ("$key", $"mentor-off:{actor}"));
+                return Array.Empty<Result>();
+            }
+
+            // Repeating deadmin must not release a later Discord assignment.
+            if (Execute("INSERT OR IGNORE INTO ahelp_state(name,value) VALUES($key,'1')", ("$key", $"mentor-off:{actor}")) == 0)
+                return Array.Empty<Result>();
+            return AssignedMentorTickets().Where(t => t.Assignee == actor)
+                .Select(t => ReleaseAssignment(t.Id, actor, now)).ToArray();
+        });
+
+    // A mentor cannot take their own ticket. They can still be reminded about anyone else's.
+    public HashSet<Guid>? MentorReminderExclusions(long cutoff)
+    {
+        lock (_lock)
+        {
+            using var cmd = Command("""
+                SELECT player FROM tickets
+                WHERE mentor=1 AND status=0 AND queued<=$cutoff LIMIT 2
+                """, ("$cutoff", cutoff));
+            Guid? onlyAuthor;
+            using (var rows = cmd.ExecuteReader())
+            {
+                if (!rows.Read()) return null;
+                onlyAuthor = Guid.Parse(rows.GetString(0));
+                if (rows.Read()) onlyAuthor = null;
+            }
+            var excluded = AssignedMentorTickets().Select(t => t.Assignee!.Value).ToHashSet();
+            if (onlyAuthor != null) excluded.Add(onlyAuthor.Value);
+            return excluded;
+        }
+    }
+
     public AhelpTicket[] AssignedMentorTickets()
     {
         lock (_lock)
@@ -31,6 +82,7 @@ public sealed partial class AhelpStore
     {
         lock (_lock)
         {
+            access = GameAccess(actor, access);
             using var cmd = Command("""
                 SELECT t.mentor,COUNT(*) FROM tickets t
                 JOIN events e ON e.ticket=t.id LEFT JOIN reads r ON r.ticket=t.id AND r.reader=$actor
@@ -49,13 +101,14 @@ public sealed partial class AhelpStore
 
     public Result MentorChange(Guid id, Guid actor, string name, MentorAccess access, AhelpAction action,
         string reason, string origin, long now, long assignment = 0, string? assigneeDiscord = null,
-        Guid replacement = default, string? replacementName = null)
+        Guid replacement = default, string? replacementName = null, bool discord = false)
         => Write(() =>
         {
             if (FindEvent(origin) is { } prior)
                 return new Result("", prior);
             if (Find(id) is not { Mentor: true } ticket || ticket.Status >= AhelpStatus.Closing)
                 return new Result("closed");
+            if (!discord) access = GameAccess(actor, access);
             if (IsBlocked(actor)) access = MentorAccess.None;
             var author = ticket.Player == actor;
             var lead = access == MentorAccess.Lead;
@@ -70,7 +123,8 @@ public sealed partial class AhelpStore
                     replacementName = name;
                 }
                 else if (!lead || author || replacement == Guid.Empty || replacement == ticket.Player ||
-                         replacementName == null || IsBlocked(replacement) || ticket.Assignment != assignment)
+                         replacementName == null || IsBlocked(replacement) || !discord && MentorOffDuty(replacement) ||
+                         ticket.Assignment != assignment)
                     return new Result("forbidden");
 
                 // Use the claim event ID to bind a confirmation to this particular assignment.

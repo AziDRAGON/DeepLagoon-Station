@@ -26,7 +26,7 @@
   id: DLAptDecor006
   name: dl-apt-decor-006
   entity: DLAptDecor006Entity
-  price: 35
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -60,7 +60,7 @@
   id: DLAptDecor007
   name: dl-apt-decor-007
   entity: DLAptDecor007Entity
-  price: 35
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -94,7 +94,7 @@
   id: DLAptDecor008
   name: dl-apt-decor-008
   entity: DLAptDecor008Entity
-  price: 45
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -128,7 +128,7 @@
   id: DLAptDecor009
   name: dl-apt-decor-009
   entity: DLAptDecor009Entity
-  price: 60
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -162,7 +162,7 @@
   id: DLAptDecor010
   name: dl-apt-decor-010
   entity: DLAptDecor010Entity
-  price: 60
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -196,7 +196,7 @@
   id: DLAptDecor011
   name: dl-apt-decor-011
   entity: DLAptDecor011Entity
-  price: 80
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -230,7 +230,7 @@
   id: DLAptDecor012
   name: dl-apt-decor-012
   entity: DLAptDecor012Entity
-  price: 90
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -264,7 +264,7 @@
   id: DLAptDecor013
   name: dl-apt-decor-013
   entity: DLAptDecor013Entity
-  price: 80
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -298,7 +298,7 @@
   id: DLAptDecor014
   name: dl-apt-decor-014
   entity: DLAptDecor014Entity
-  price: 80
+  price: 1
   category: Стулья и кресла
   layer: Furniture
   size: 1,1
@@ -333,7 +333,7 @@
   product: DLAptSofa
   name: dl-apt-decor-015
   entity: DLAptDecor015Entity
-  price: 55
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -368,7 +368,7 @@
   product: DLAptSofa
   name: dl-apt-decor-016
   entity: DLAptDecor016Entity
-  price: 55
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -407,7 +407,7 @@
   product: DLAptSofa
   name: dl-apt-decor-017
   entity: DLAptDecor017Entity
-  price: 75
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -441,7 +441,7 @@
   id: DLAptDecor018
   name: dl-apt-decor-018
   entity: DLAptDecor018Entity
-  price: 95
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -476,7 +476,7 @@
   product: DLAptDecor018
   name: dl-apt-decor-019
   entity: DLAptDecor019Entity
-  price: 95
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -511,7 +511,7 @@
   product: DLAptDecor018
   name: dl-apt-decor-020
   entity: DLAptDecor020Entity
-  price: 95
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -550,7 +550,7 @@
   product: DLAptDecor018
   name: dl-apt-decor-021
   entity: DLAptDecor021Entity
-  price: 120
+  price: 1
   category: Модульные диваны
   layer: Furniture
   size: 1,1
@@ -595,7 +595,7 @@
   id: DLAptDecor022
   name: dl-apt-decor-022
   entity: DLAptDecor022Entity
-  price: 50
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -640,7 +640,7 @@
   id: DLAptDecor023
   name: dl-apt-decor-023
   entity: DLAptDecor023Entity
-  price: 65
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -685,7 +685,7 @@
   id: DLAptDecor024
   name: dl-apt-decor-024
   entity: DLAptDecor024Entity
-  price: 75
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -730,7 +730,7 @@
   id: DLAptDecor025
   name: dl-apt-decor-025
   entity: DLAptDecor025Entity
-  price: 90
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -775,7 +775,7 @@
   id: DLAptDecor026
   name: dl-apt-decor-026
   entity: DLAptDecor026Entity
-  price: 65
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -820,7 +820,7 @@
   id: DLAptDecor027
   name: dl-apt-decor-027
   entity: DLAptDecor027Entity
-  price: 75
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -865,7 +865,7 @@
   id: DLAptDecor028
   name: dl-apt-decor-028
   entity: DLAptDecor028Entity
-  price: 80
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -910,7 +910,7 @@
   id: DLAptDecor029
   name: dl-apt-decor-029
   entity: DLAptDecor029Entity
-  price: 80
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -955,7 +955,7 @@
   id: DLAptDecor030
   name: dl-apt-decor-030
   entity: DLAptDecor030Entity
-  price: 80
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -1000,7 +1000,7 @@
   id: DLAptDecor031
   name: dl-apt-decor-031
   entity: DLAptDecor031Entity
-  price: 80
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -1045,7 +1045,7 @@
   id: DLAptDecor032
   name: dl-apt-decor-032
   entity: DLAptDecor032Entity
-  price: 80
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -1090,7 +1090,7 @@
   id: DLAptDecor033
   name: dl-apt-decor-033
   entity: DLAptDecor033Entity
-  price: 80
+  price: 1
   category: Столы и стойки
   layer: Furniture
   size: 1,1
@@ -1123,7 +1123,7 @@
   id: DLAptDecor034
   name: dl-apt-decor-034
   entity: DLAptDecor034Entity
-  price: 35
+  price: 1
   category: Спальня
   layer: Furniture
   size: 1,1
@@ -1156,7 +1156,7 @@
   id: DLAptDecor035
   name: dl-apt-decor-035
   entity: DLAptDecor035Entity
-  price: 50
+  price: 1
   category: Спальня
   layer: Furniture
   size: 1,1
@@ -1189,7 +1189,7 @@
   id: DLAptDecor036
   name: dl-apt-decor-036
   entity: DLAptDecor036Entity
-  price: 110
+  price: 1
   category: Спальня
   layer: Furniture
   size: 1,1
@@ -1222,7 +1222,7 @@
   id: DLAptDecor037
   name: dl-apt-decor-037
   entity: DLAptDecor037Entity
-  price: 100
+  price: 1
   category: Спальня
   layer: Furniture
   size: 1,1
@@ -1255,7 +1255,7 @@
   id: DLAptDecor038
   name: dl-apt-decor-038
   entity: DLAptDecor038Entity
-  price: 180
+  price: 1
   category: Спальня
   layer: Furniture
   size: 1,1
@@ -1288,7 +1288,7 @@
   id: DLAptDecor039
   name: dl-apt-decor-039
   entity: DLAptDecor039Entity
-  price: 25
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1321,7 +1321,7 @@
   id: DLAptDecor040
   name: dl-apt-decor-040
   entity: DLAptDecor040Entity
-  price: 25
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1354,7 +1354,7 @@
   id: DLAptDecor041
   name: dl-apt-decor-041
   entity: DLAptDecor041Entity
-  price: 25
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1387,7 +1387,7 @@
   id: DLAptDecor042
   name: dl-apt-decor-042
   entity: DLAptDecor042Entity
-  price: 25
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1420,7 +1420,7 @@
   id: DLAptDecor043
   name: dl-apt-decor-043
   entity: DLAptDecor043Entity
-  price: 35
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1453,7 +1453,7 @@
   id: DLAptDecor044
   name: dl-apt-decor-044
   entity: DLAptDecor044Entity
-  price: 35
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1486,7 +1486,7 @@
   id: DLAptDecor045
   name: dl-apt-decor-045
   entity: DLAptDecor045Entity
-  price: 35
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1519,7 +1519,7 @@
   id: DLAptDecor046
   name: dl-apt-decor-046
   entity: DLAptDecor046Entity
-  price: 35
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1552,7 +1552,7 @@
   id: DLAptDecor047
   name: dl-apt-decor-047
   entity: DLAptDecor047Entity
-  price: 45
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1585,7 +1585,7 @@
   id: DLAptDecor048
   name: dl-apt-decor-048
   entity: DLAptDecor048Entity
-  price: 45
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1618,7 +1618,7 @@
   id: DLAptDecor049
   name: dl-apt-decor-049
   entity: DLAptDecor049Entity
-  price: 45
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1651,7 +1651,7 @@
   id: DLAptDecor050
   name: dl-apt-decor-050
   entity: DLAptDecor050Entity
-  price: 45
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1684,7 +1684,7 @@
   id: DLAptDecor051
   name: dl-apt-decor-051
   entity: DLAptDecor051Entity
-  price: 55
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1717,7 +1717,7 @@
   id: DLAptDecor052
   name: dl-apt-decor-052
   entity: DLAptDecor052Entity
-  price: 55
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1750,7 +1750,7 @@
   id: DLAptDecor053
   name: dl-apt-decor-053
   entity: DLAptDecor053Entity
-  price: 55
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1783,7 +1783,7 @@
   id: DLAptDecor054
   name: dl-apt-decor-054
   entity: DLAptDecor054Entity
-  price: 55
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1816,7 +1816,7 @@
   id: DLAptDecor055
   name: dl-apt-decor-055
   entity: DLAptDecor055Entity
-  price: 65
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1849,7 +1849,7 @@
   id: DLAptDecor056
   name: dl-apt-decor-056
   entity: DLAptDecor056Entity
-  price: 65
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1882,7 +1882,7 @@
   id: DLAptDecor057
   name: dl-apt-decor-057
   entity: DLAptDecor057Entity
-  price: 65
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1915,7 +1915,7 @@
   id: DLAptDecor058
   name: dl-apt-decor-058
   entity: DLAptDecor058Entity
-  price: 65
+  price: 1
   category: Растения
   layer: Furniture
   size: 1,1
@@ -1950,7 +1950,7 @@
   id: DLAptDecor059
   name: dl-apt-decor-059
   entity: DLAptDecor059Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -1985,7 +1985,7 @@
   id: DLAptDecor060
   name: dl-apt-decor-060
   entity: DLAptDecor060Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2020,7 +2020,7 @@
   id: DLAptDecor061
   name: dl-apt-decor-061
   entity: DLAptDecor061Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2055,7 +2055,7 @@
   id: DLAptDecor062
   name: dl-apt-decor-062
   entity: DLAptDecor062Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2090,7 +2090,7 @@
   id: DLAptDecor063
   name: dl-apt-decor-063
   entity: DLAptDecor063Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2125,7 +2125,7 @@
   id: DLAptDecor064
   name: dl-apt-decor-064
   entity: DLAptDecor064Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2160,7 +2160,7 @@
   id: DLAptDecor065
   name: dl-apt-decor-065
   entity: DLAptDecor065Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2195,7 +2195,7 @@
   id: DLAptDecor066
   name: dl-apt-decor-066
   entity: DLAptDecor066Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2230,7 +2230,7 @@
   id: DLAptDecor067
   name: dl-apt-decor-067
   entity: DLAptDecor067Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2265,7 +2265,7 @@
   id: DLAptDecor068
   name: dl-apt-decor-068
   entity: DLAptDecor068Entity
-  price: 45
+  price: 1
   category: Ковры
   layer: Floor
   size: 1,1
@@ -2310,7 +2310,7 @@
   id: DLAptDecor069
   name: dl-apt-decor-069
   entity: DLAptDecor069Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2355,7 +2355,7 @@
   id: DLAptDecor070
   name: dl-apt-decor-070
   entity: DLAptDecor070Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2400,7 +2400,7 @@
   id: DLAptDecor071
   name: dl-apt-decor-071
   entity: DLAptDecor071Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2445,7 +2445,7 @@
   id: DLAptDecor072
   name: dl-apt-decor-072
   entity: DLAptDecor072Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2490,7 +2490,7 @@
   id: DLAptDecor073
   name: dl-apt-decor-073
   entity: DLAptDecor073Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2535,7 +2535,7 @@
   id: DLAptDecor074
   name: dl-apt-decor-074
   entity: DLAptDecor074Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2580,7 +2580,7 @@
   id: DLAptDecor075
   name: dl-apt-decor-075
   entity: DLAptDecor075Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2625,7 +2625,7 @@
   id: DLAptDecor076
   name: dl-apt-decor-076
   entity: DLAptDecor076Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2670,7 +2670,7 @@
   id: DLAptDecor077
   name: dl-apt-decor-077
   entity: DLAptDecor077Entity
-  price: 60
+  price: 1
   category: Шторы
   layer: Furniture
   size: 1,1
@@ -2703,7 +2703,7 @@
   id: DLAptDecor078
   name: dl-apt-decor-078
   entity: DLAptDecor078Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2736,7 +2736,7 @@
   id: DLAptDecor079
   name: dl-apt-decor-079
   entity: DLAptDecor079Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2769,7 +2769,7 @@
   id: DLAptDecor080
   name: dl-apt-decor-080
   entity: DLAptDecor080Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2802,7 +2802,7 @@
   id: DLAptDecor081
   name: dl-apt-decor-081
   entity: DLAptDecor081Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2835,7 +2835,7 @@
   id: DLAptDecor082
   name: dl-apt-decor-082
   entity: DLAptDecor082Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2868,7 +2868,7 @@
   id: DLAptDecor083
   name: dl-apt-decor-083
   entity: DLAptDecor083Entity
-  price: 90
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2901,7 +2901,7 @@
   id: DLAptDecor084
   name: dl-apt-decor-084
   entity: DLAptDecor084Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2934,7 +2934,7 @@
   id: DLAptDecor085
   name: dl-apt-decor-085
   entity: DLAptDecor085Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -2967,7 +2967,7 @@
   id: DLAptDecor086
   name: dl-apt-decor-086
   entity: DLAptDecor086Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -3000,7 +3000,7 @@
   id: DLAptDecor087
   name: dl-apt-decor-087
   entity: DLAptDecor087Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -3033,7 +3033,7 @@
   id: DLAptDecor088
   name: dl-apt-decor-088
   entity: DLAptDecor088Entity
-  price: 60
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -3066,7 +3066,7 @@
   id: DLAptDecor089
   name: dl-apt-decor-089
   entity: DLAptDecor089Entity
-  price: 90
+  price: 1
   category: Картины
   layer: Wall
   size: 1,1
@@ -3097,7 +3097,7 @@
   id: DLAptDecor090
   name: dl-apt-decor-090
   entity: DLAptDecor090Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3128,7 +3128,7 @@
   id: DLAptDecor091
   name: dl-apt-decor-091
   entity: DLAptDecor091Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3159,7 +3159,7 @@
   id: DLAptDecor092
   name: dl-apt-decor-092
   entity: DLAptDecor092Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3190,7 +3190,7 @@
   id: DLAptDecor093
   name: dl-apt-decor-093
   entity: DLAptDecor093Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3221,7 +3221,7 @@
   id: DLAptDecor094
   name: dl-apt-decor-094
   entity: DLAptDecor094Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3252,7 +3252,7 @@
   id: DLAptDecor095
   name: dl-apt-decor-095
   entity: DLAptDecor095Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3283,7 +3283,7 @@
   id: DLAptDecor096
   name: dl-apt-decor-096
   entity: DLAptDecor096Entity
-  price: 70
+  price: 1
   category: Баннеры
   layer: Wall
   size: 1,1
@@ -3338,7 +3338,7 @@
   id: DLAptDecor097
   name: dl-apt-decor-097
   entity: DLAptDecor097Entity
-  price: 60
+  price: 1
   category: Освещение
   layer: Furniture
   size: 1,1
@@ -3393,7 +3393,7 @@
   id: DLAptDecor098
   name: dl-apt-decor-098
   entity: DLAptDecor098Entity
-  price: 120
+  price: 1
   category: Освещение
   layer: Furniture
   size: 1,1
@@ -3448,7 +3448,7 @@
   id: DLAptDecor099
   name: dl-apt-decor-099
   entity: DLAptDecor099Entity
-  price: 80
+  price: 1
   category: Освещение
   layer: Furniture
   size: 1,1
@@ -3496,7 +3496,7 @@
   id: DLAptDecor100
   name: dl-apt-decor-100
   entity: DLAptDecor100Entity
-  price: 100
+  price: 1
   category: Шкафы и полки
   layer: Furniture
   size: 1,1
@@ -3538,7 +3538,7 @@
   id: DLAptDecor101
   name: dl-apt-decor-101
   entity: DLAptDecor101Entity
-  price: 100
+  price: 1
   category: Шкафы и полки
   layer: Furniture
   size: 1,1
@@ -3582,7 +3582,7 @@
   id: DLAptDecor102
   name: dl-apt-decor-102
   entity: DLAptDecor102Entity
-  price: 50
+  price: 1
   category: Шкафы и полки
   layer: Furniture
   size: 1,1
@@ -3626,7 +3626,7 @@
   id: DLAptDecor103
   name: dl-apt-decor-103
   entity: DLAptDecor103Entity
-  price: 75
+  price: 1
   category: Шкафы и полки
   layer: Furniture
   size: 1,1
@@ -3684,7 +3684,7 @@
   id: DLAptDecor104
   name: dl-apt-decor-104
   entity: DLAptDecor104Entity
-  price: 240
+  price: 1
   category: Музыка и досуг
   layer: Furniture
   size: 1,1
@@ -3735,7 +3735,7 @@
   id: DLAptDecor105
   name: dl-apt-decor-105
   entity: DLAptDecor105Entity
-  price: 300
+  price: 1
   category: Музыка и досуг
   layer: Furniture
   size: 2,2
@@ -3786,7 +3786,7 @@
   id: DLAptDecor106
   name: dl-apt-decor-106
   entity: DLAptDecor106Entity
-  price: 240
+  price: 1
   category: Музыка и досуг
   layer: Furniture
   size: 1,1
@@ -3883,7 +3883,7 @@
   id: DLAptDecor107
   name: dl-apt-decor-107
   entity: DLAptDecor107Entity
-  price: 240
+  price: 1
   category: Музыка и досуг
   layer: Furniture
   size: 1,1
@@ -3983,7 +3983,7 @@
   id: DLAptDecor108
   name: dl-apt-decor-108
   entity: DLAptDecor108Entity
-  price: 240
+  price: 1
   category: Музыка и досуг
   layer: Furniture
   size: 1,1
@@ -4041,7 +4041,7 @@
   id: DLAptDecor109
   name: dl-apt-decor-109
   entity: DLAptDecor109Entity
-  price: 220
+  price: 1
   category: Акценты интерьера
   layer: Furniture
   size: 1,1
@@ -4082,7 +4082,7 @@
   id: DLAptDecor110
   name: dl-apt-decor-110
   entity: DLAptDecor110Entity
-  price: 200
+  price: 1
   category: Акценты интерьера
   layer: Furniture
   size: 1,1
@@ -4123,7 +4123,7 @@
   id: DLAptDecor111
   name: dl-apt-decor-111
   entity: DLAptDecor111Entity
-  price: 200
+  price: 1
   category: Акценты интерьера
   layer: Furniture
   size: 1,1
@@ -4172,7 +4172,7 @@
   id: DLAptDecor112
   name: dl-apt-decor-112
   entity: DLAptDecor112Entity
-  price: 150
+  price: 1
   category: Акценты интерьера
   layer: Furniture
   size: 1,1

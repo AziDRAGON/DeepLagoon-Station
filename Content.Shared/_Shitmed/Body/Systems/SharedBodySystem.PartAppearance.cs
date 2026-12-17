@@ -207,6 +207,15 @@ public partial class SharedBodySystem
             _humanoid.SetLayerVisibility((target, bodyAppearance), visualLayer, true, null);
             foreach (var marking in markingList)
             {
+                // A prosthesis and its attached hand or foot can carry the same marking.
+                if (_markingManager.TryGetMarking(marking, out var prototype) &&
+                    bodyAppearance.MarkingSet.TryGetMarking(prototype.MarkingCategory, marking.MarkingId, out var existing))
+                {
+                    for (var layer = 0; layer < Math.Min(existing.MarkingColors.Count, marking.MarkingColors.Count); layer++)
+                        existing.SetColor(layer, marking.MarkingColors[layer]);
+                    continue;
+                }
+
                 _humanoid.AddMarking(target, marking.MarkingId, marking.MarkingColors, true, true, bodyAppearance);
             }
         }

@@ -70,20 +70,23 @@ public sealed class ApartmentCommerceTests
             token = state.GetProperty("token").GetGuid();
             var products = state.GetProperty("products").EnumerateArray().ToArray();
             Assert.That(products.Select(item => item.GetProperty("id").GetString()), Is.Unique);
-            Assert.That(products.All(item => item.GetProperty("price").GetInt64() is >= 1 and <= 500), Is.True);
+            Assert.That(products.Select(item => item.GetProperty("price").GetInt64()), Is.All.EqualTo(1L));
             Assert.That(products.Select(item => item.GetProperty("id").GetString()), Is.SupersetOf(new[]
             {
                 "DLAptPartitionWallSolid", "DLAptFloorFloorWood", "DLAptFloorFloorSteel",
                 "DLAptUtilityCarpetSBlue", "DLAptUtilityLedLightBulb", "DLAptUtilityLightTubeCrystalCyan",
+                "DLAptUtilityDLShower", "DLAptUtilityMirror", "DLAptUtilityKitchenElectricRange",
+                "DLAptUtilityNoticeBoard", "DLAptUtilityTomDrumsInstrument",
+                "DLAptUtilityMinimoogInstrument", "DLAptUtilityhydroponicsTray",
             }));
             Assert.That(products.Single(item => item.GetProperty("id").GetString() == "DLAptSofa").GetProperty("stock").GetInt32(), Is.Zero);
             Assert.That(products.Single(item => item.GetProperty("id").GetString() == "DLAptSofa").GetProperty("variants").GetArrayLength(), Is.EqualTo(4));
-            Buy("DLAptDecor006", 2, 35);
+            Buy("DLAptDecor006", 2, 1);
         });
         await pair.RunTicksSync(30);
         await pair.Server.WaitAssertion(() =>
         {
-            var account = Account(); Assert.That(account.Balance, Is.EqualTo(430)); Assert.That(account.State.FurnitureStock["DLAptDecor006"], Is.EqualTo(12));
+            var account = Account(); Assert.That(account.Balance, Is.EqualTo(498)); Assert.That(account.State.FurnitureStock["DLAptDecor006"], Is.EqualTo(12));
         });
         await pair.Client.WaitAssertion(() =>
         {
@@ -91,22 +94,25 @@ public sealed class ApartmentCommerceTests
             var draft = editor.Draft.Select(item => item.Copy()).ToList();
             draft.Add(new ApartmentPlacement { Id = "local-draft", Furniture = "DLAptDecor006", X = 1, Y = 1 });
             typeof(ApartmentEditorSystem).GetMethod("OnAction", flags)!.Invoke(editor, new object[] { "preview", JsonSerializer.Serialize(new { layout = draft.Select(item => new { id=item.Id, furniture=item.Furniture, x=item.X, y=item.Y, rotation=item.Rotation }) }) });
-            Buy("DLAptDecor006", 2, 35);
+            Buy("DLAptDecor006", 2, 1);
         });
         await pair.RunTicksSync(30);
         await pair.Client.WaitAssertion(() => Assert.That(pair.Client.EntMan.System<ApartmentEditorSystem>().Draft.Any(item => item.Id == "local-draft"), Is.True));
-        await pair.Server.WaitAssertion(() => { Assert.That(Account().Balance, Is.EqualTo(430)); Assert.That(Account().State.FurnitureStock["DLAptDecor006"], Is.EqualTo(12)); });
-        await pair.Client.WaitAssertion(() => Buy("DLAptDecor006", 1, 35));
+        await pair.Server.WaitAssertion(() => { Assert.That(Account().Balance, Is.EqualTo(498)); Assert.That(Account().State.FurnitureStock["DLAptDecor006"], Is.EqualTo(12)); });
+        await pair.Client.WaitAssertion(() => Buy("DLAptDecor006", 1, 1));
         await pair.RunTicksSync(30);
-        await pair.Server.WaitAssertion(() => Assert.That(Account().Balance, Is.EqualTo(430), "Changing an existing receipt cannot charge again"));
-        await pair.Client.WaitAssertion(() => Buy("DLAptDecor019", 1, 95, Guid.NewGuid()));
+        await pair.Server.WaitAssertion(() => Assert.That(Account().Balance, Is.EqualTo(498), "Changing an existing receipt cannot charge again"));
+        await pair.Client.WaitAssertion(() => Buy("DLAptDecor019", 1, 1, Guid.NewGuid()));
         await pair.RunTicksSync(30);
-        await pair.Server.WaitAssertion(() => Assert.That(Account().Balance, Is.EqualTo(430), "Individual sofa sections must not be sold"));
+        await pair.Server.WaitAssertion(() => Assert.That(Account().Balance, Is.EqualTo(498), "Individual sofa sections must not be sold"));
         await pair.Client.WaitAssertion(() => Buy("DLAptDecor018", 1, 95, Guid.NewGuid()));
+        await pair.RunTicksSync(30);
+        await pair.Server.WaitAssertion(() => Assert.That(Account().Balance, Is.EqualTo(498), "Reject a stale pack price"));
+        await pair.Client.WaitAssertion(() => Buy("DLAptDecor018", 1, 1, Guid.NewGuid()));
         await pair.RunTicksSync(30);
         await pair.Server.WaitAssertion(() =>
         {
-            var account = Account(); Assert.That(account.Balance, Is.EqualTo(335)); Assert.That(account.State.FurnitureStock["DLAptDecor018"], Is.EqualTo(8));
+            var account = Account(); Assert.That(account.Balance, Is.EqualTo(497)); Assert.That(account.State.FurnitureStock["DLAptDecor018"], Is.EqualTo(8));
             var system = pair.Server.EntMan.System<ApartmentSystem>(); var session = pair.Server.PlayerMan.Sessions.Single();
             var instance = system.Instances[session.UserId];
             var layout = (List<ApartmentPlacement>) typeof(ApartmentSystem).GetMethod("CurrentLayout", flags)!.Invoke(system, new object[] { instance })!;
