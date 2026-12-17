@@ -318,7 +318,8 @@ public sealed partial class TraitAddEmotes : TraitFunction
 
     /// <summary>
     ///     Optional sound collections for the granted emotes, keyed by actor sex.
-    ///     Used as a fallback when the actor's own emote sounds collection has no sound for an emote.
+    ///     Trait sounds override the actor's regular native voice set for the same emote,
+    ///     but not specialized voice sets that define their own fallback sound.
     /// </summary>
     [DataField, AlwaysPushInheritance]
     public Dictionary<Sex, ProtoId<EmoteSoundsPrototype>>? Sounds { get; private set; }

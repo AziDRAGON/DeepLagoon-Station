@@ -106,7 +106,7 @@ public sealed class EmoteTraitSoundTests
     }
 
     [Test]
-    public async Task NativeAndSpecializedVoiceSetsTakePriorityOverTraitFallback()
+    public async Task TraitFallbackOverridesNativeVoiceButNotSpecializedFallback()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
         var map = await pair.CreateTestMap();
@@ -118,8 +118,8 @@ public sealed class EmoteTraitSoundTests
             var serialization = pair.Server.ResolveDependency<ISerializationManager>();
             var chat = entities.System<ChatSystem>();
 
-            // The native voice set's specific emote sound takes priority over a trait fallback
-            // for the same emote (Moth Chitter vs Vox trait Chitter).
+            // A trait-granted emote sound overrides the native voice set for the same emote
+            // (Vox trait Chitter instead of Moth native Chitter).
             var moth = entities.SpawnEntity("MobMoth", map.GridCoords);
             try
             {
@@ -141,10 +141,17 @@ public sealed class EmoteTraitSoundTests
 
                 var playedFile = CaptureSingleSound(entities, () =>
                     chat.TryPlayEmoteSound(moth, nativeVoice, "Chitter"));
-                Assert.That(nativeChitterFiles, Does.Contain(playedFile),
-                    "Moth native Chitter must win over the Vox trait collection");
-                Assert.That(traitChitterFiles, Does.Not.Contain(playedFile),
-                    "Moth native Chitter must not use the Vox trait collection");
+                Assert.That(traitChitterFiles, Does.Contain(playedFile),
+                    "Vox trait Chitter must win over the Moth native voice set");
+                Assert.That(nativeChitterFiles, Does.Not.Contain(playedFile),
+                    "Moth native Chitter must not override the Vox trait collection");
+
+                // Emotes without a trait binding still use the native voice set.
+                var nativeScreamFiles = GetSoundFiles(prototypes, nativeVoice.Sounds["Scream"]);
+                var nativeScream = CaptureSingleSound(entities, () =>
+                    chat.TryPlayEmoteSound(moth, nativeVoice, "Scream"));
+                Assert.That(nativeScreamFiles, Does.Contain(nativeScream),
+                    "Emotes without a trait binding must keep the native voice set");
             }
             finally
             {

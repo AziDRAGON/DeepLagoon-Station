@@ -148,17 +148,21 @@ public partial class ChatSystem
     public bool TryPlayEmoteSound(EntityUid uid, EmoteSoundsPrototype? proto, string emoteId, AudioParams? audioParams = null)
     {
         // Sound resolution order:
-        // 1. The entity's own emote sounds collection (specific sound, then its fallback sound).
-        // 2. Trait-provided fallback sounds, for emotes the entity's own collection does not define.
-        // 3. The generic sound defined on the emote prototype itself.
-        // Specialized handlers (zombies, cluwnes, etc.) pass their own collection as proto,
-        // so their specific and fallback sounds always take priority over trait fallbacks.
+        // 1. Specialized voice sets with a fallback sound (zombies, cluwnes, animals):
+        //    their specific sound, then their fallback sound, always take priority over traits.
+        // 2. Trait-provided sounds, which override the entity's regular native voice set
+        //    for the same emote.
+        // 3. The entity's own emote sounds collection (when no trait grants this emote).
+        // 4. The generic sound defined on the emote prototype itself.
         SoundSpecifier? sound = null;
         var explicitSound = false;
         var soundCollection = proto;
 
-        proto?.Sounds.TryGetValue(emoteId, out sound);
-        sound ??= proto?.FallbackSound;
+        if (proto?.FallbackSound != null)
+        {
+            proto.Sounds.TryGetValue(emoteId, out sound);
+            sound ??= proto.FallbackSound;
+        }
 
         if (sound == null &&
             TryComp<TraitEmoteSoundsComponent>(uid, out var traitSounds) &&
@@ -169,6 +173,9 @@ public partial class ChatSystem
             sound = traitSound;
             soundCollection = traitSoundCollection;
         }
+
+        if (sound == null)
+            proto?.Sounds.TryGetValue(emoteId, out sound);
 
         if (sound == null && _prototypeManager.TryIndex<EmotePrototype>(emoteId, out var emote))
         {
