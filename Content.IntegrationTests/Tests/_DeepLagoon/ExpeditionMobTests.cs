@@ -11,7 +11,11 @@ using Content.Server.Cloning;
 using Content.Server.Construction;
 using Content.Server.Lathe;
 using Content.Server.Lathe.Components;
+using Content.Server.Ghost;
+using Content.Server.Ghost.Roles;
+using Content.Server.Ghost.Roles.Components;
 using Content.Server.Mind;
+using Robust.Shared.Spawners;
 using Content.Server.Polymorph.Systems;
 using Content.Server.Salvage;
 using Content.Server.Salvage.Expeditions;
@@ -743,36 +747,90 @@ public sealed class ExpeditionMobTests
         await pair.CleanReturnAsync();
     }
 
-    [Test]
-    public async Task DragonEggRetainsItsParentThroughGhostRoleAndHatchingAnimation()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task DragonEggChecksOriginBeforeTakingGhostRole(bool native)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         var expedition = await pair.CreateTestMap();
         var home = await pair.CreateTestMap();
-        EntityUid child = default;
+        EntityUid child = default, egg = default, shell = default;
         await pair.Server.WaitAssertion(() =>
         {
             var e = pair.Server.EntMan;
+            var player = pair.Player!;
+            var minds = e.System<MindSystem>();
+            var observer = minds.GetOrCreateMind(player.UserId);
+            var ghost = e.System<GhostSystem>().SpawnGhost(observer.Owner, home.GridCoords);
+            Assert.That(ghost, Is.Not.Null);
+            Assert.That(player.AttachedEntity, Is.EqualTo(ghost));
             MarkExpedition(e, expedition.MapUid);
-            var parent = e.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobDragonDungeon", expedition.GridCoords);
-            var egg = e.SpawnEntity("DragonEgg", expedition.GridCoords);
-            e.System<ExpeditionSalvageSystem>().ProtectButcherProduct(parent, egg);
-            e.System<SharedTransformSystem>().SetCoordinates(egg, home.GridCoords);
-            e.DeleteEntity(parent);
-            var take = new Content.Server.Ghost.Roles.Components.TakeGhostRoleEvent(pair.Player!);
-            e.EventBus.RaiseLocalEvent(egg, ref take);
-            Assert.That(take.TookRole, Is.True);
-            var shell = pair.Player!.AttachedEntity!.Value;
+            var maps = e.System<SharedMapSystem>();
+            maps.SetPaused(e.GetComponent<TransformComponent>(expedition.MapUid).MapID, false);
+            egg = e.SpawnEntity("DragonEgg", expedition.GridCoords);
+            if (native)
+            {
+                var parent = e.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobDragonDungeon", expedition.GridCoords);
+                e.System<ExpeditionSalvageSystem>().ProtectButcherProduct(parent, egg);
+                e.DeleteEntity(parent);
+            }
+
+            var roles = e.System<GhostRoleSystem>();
+            var role = e.GetComponent<GhostRoleComponent>(egg);
+            var available = roles.GetGhostRoleCount();
+            var listed = roles.GetGhostRolesInfo(player).Single(info => info.Identifier == role.Identifier);
+            var transforms = e.System<SharedTransformSystem>();
+            transforms.SetCoordinates(egg, home.GridCoords);
+            if (native)
+            {
+                // A request from a previously opened menu must not consume the egg or replace the observer.
+                var visible = roles.GetGhostRolesInfo(player).Any(info => info.Identifier == listed.Identifier);
+                var accepted = roles.Takeover(player, listed.Identifier);
+                Assert.That(accepted, Is.False);
+                Assert.That(visible, Is.False);
+                Assert.That(roles.GetGhostRoleCount(), Is.EqualTo(available - 1));
+                Assert.That(e.IsQueuedForDeletion(egg), Is.False);
+                Assert.That(role.Taken, Is.False);
+                Assert.That(player.AttachedEntity, Is.EqualTo(ghost));
+                Assert.That(minds.GetOrCreateMind(player.UserId).Owner, Is.EqualTo(observer.Owner));
+                transforms.SetCoordinates(egg, expedition.GridCoords);
+            }
+
+            Assert.That(roles.GetGhostRoleCount(), Is.EqualTo(available));
+            Assert.That(roles.GetGhostRolesInfo(player).Any(info => info.Identifier == role.Identifier), Is.True);
+            Assert.That(roles.Takeover(player, role.Identifier), Is.True);
+            Assert.That(roles.Takeover(player, role.Identifier), Is.False);
+            Assert.That(e.IsQueuedForDeletion(egg), Is.True);
+            shell = player.AttachedEntity!.Value;
             Assert.That(e.GetComponent<MetaDataComponent>(shell).EntityPrototype!.ID, Is.EqualTo("MobSpawnBabyDragon"));
-            var hatch = new Robust.Shared.Spawners.TimedDespawnEvent();
-            e.EventBus.RaiseLocalEvent(shell, ref hatch);
-            child = pair.Player.AttachedEntity!.Value;
+            var mind = minds.GetOrCreateMind(player.UserId).Owner;
+            e.GetComponent<TimedDespawnComponent>(shell).Lifetime = 0;
+            e.System<Robust.Server.Spawners.TimedDespawnSystem>().Update(0f);
+            child = player.AttachedEntity!.Value;
             Assert.That(e.GetComponent<MetaDataComponent>(child).EntityPrototype!.ID, Is.EqualTo("MobDragonPet"));
-            Assert.That(e.GetComponent<ExpeditionMobComponent>(child).Expedition, Is.EqualTo(expedition.MapUid));
-            Assert.That(e.HasComponent<ExpeditionSalvageComponent>(child), Is.True);
+            Assert.That(minds.GetOrCreateMind(player.UserId).Owner, Is.EqualTo(mind));
+            Assert.That(e.HasComponent<ExpeditionMobComponent>(child), Is.EqualTo(native));
+            Assert.That(e.HasComponent<ExpeditionSalvageComponent>(child), Is.EqualTo(native));
+            if (native)
+                Assert.That(e.GetComponent<ExpeditionMobComponent>(child).Expedition, Is.EqualTo(expedition.MapUid));
+            maps.SetPaused(e.GetComponent<TransformComponent>(expedition.MapUid).MapID, true);
         });
         await pair.RunTicksSync(3);
-        await pair.Server.WaitAssertion(() => Assert.That(pair.Server.EntMan.EntityExists(child), Is.False));
+        await pair.Server.WaitAssertion(() =>
+        {
+            var e = pair.Server.EntMan;
+            Assert.That(e.EntityExists(egg), Is.False);
+            Assert.That(e.EntityExists(shell), Is.False);
+            Assert.That(e.EntityExists(child), Is.True);
+            Assert.That(pair.Player!.AttachedEntity, Is.EqualTo(child));
+            if (native)
+                e.System<SharedTransformSystem>().SetCoordinates(child, home.GridCoords);
+        });
+        if (native)
+        {
+            await pair.RunTicksSync(3);
+            await pair.Server.WaitAssertion(() => Assert.That(pair.Server.EntMan.EntityExists(child), Is.False));
+        }
         await pair.CleanReturnAsync();
     }
 

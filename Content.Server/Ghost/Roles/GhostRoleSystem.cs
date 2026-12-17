@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server._DeepLagoon.Salvage;
 using Content.Server.Administration.Logs;
 using Content.Server.EUI;
 using Content.Server.Ghost.Roles.Components;
@@ -303,7 +304,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
     {
         if (args.NewStatus == SessionStatus.InGame)
         {
-            var response = new GhostUpdateGhostRoleCountEvent(_ghostRoles.Count);
+            var response = new GhostUpdateGhostRoleCountEvent(GetGhostRoleCount());
             RaiseNetworkEvent(response, args.Session.Channel);
         }
         else
@@ -388,7 +389,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
     /// (A raffle will have the same ID as the ghost role it's for.)</param>
     private void JoinRaffle(ICommonSession player, uint identifier)
     {
-        if (!_ghostRoles.TryGetValue(identifier, out var roleEnt))
+        if (!_ghostRoles.TryGetValue(identifier, out var roleEnt) || !CanSpawnHere(roleEnt))
             return;
 
         // Frontier: check for ghost role whitelist if we don't have one.
@@ -559,7 +560,8 @@ public sealed partial class GhostRoleSystem : EntitySystem
     public int GetGhostRoleCount()
     {
         var metaQuery = GetEntityQuery<MetaDataComponent>();
-        return _ghostRoles.Count(pair => metaQuery.GetComponent(pair.Value.Owner).EntityPaused == false);
+        return _ghostRoles.Count(pair =>
+            !metaQuery.GetComponent(pair.Value.Owner).EntityPaused && CanSpawnHere(pair.Value.Owner));
     }
 
     /// <summary>
@@ -575,7 +577,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
 
         foreach (var (id, (uid, role)) in _ghostRoles)
         {
-            if (metaQuery.GetComponent(uid).EntityPaused)
+            if (metaQuery.GetComponent(uid).EntityPaused || !CanSpawnHere(uid))
                 continue;
 
 
@@ -709,10 +711,16 @@ public sealed partial class GhostRoleSystem : EntitySystem
         UnregisterGhostRole(role);
     }
 
+    // A native egg can travel as loot, but its hatchling cannot survive outside the original map.
+    // Recheck on acceptance because the spawner may have moved since the role list was opened.
+    private bool CanSpawnHere(EntityUid uid)
+        => !TryComp<ExpeditionLootOriginComponent>(uid, out var origin) || !origin.FaunaSource ||
+           !HasComp<GhostRoleMobSpawnerComponent>(uid) || Transform(uid).MapUid == origin.Expedition;
+
     private void OnSpawnerTakeRole(EntityUid uid, GhostRoleMobSpawnerComponent component, ref TakeGhostRoleEvent args)
     {
         if (!TryComp(uid, out GhostRoleComponent? ghostRole) ||
-            !CanTakeGhost(uid, ghostRole))
+            !CanTakeGhost(uid, ghostRole) || !CanSpawnHere(uid))
         {
             args.TookRole = false;
             return;
@@ -721,7 +729,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
         if (string.IsNullOrEmpty(component.Prototype))
             throw new NullReferenceException("Prototype string cannot be null or empty!");
 
-        var mob = EntityManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem>().SpawnChild(uid, component.Prototype, Transform(uid).Coordinates);
+        var mob = EntityManager.System<ExpeditionLootSystem>().SpawnChild(uid, component.Prototype, Transform(uid).Coordinates);
         _transform.AttachToGridOrMap(mob);
 
         var spawnedEvent = new GhostRoleSpawnerUsedEvent(uid, mob);

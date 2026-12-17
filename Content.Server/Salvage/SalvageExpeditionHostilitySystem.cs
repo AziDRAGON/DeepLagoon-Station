@@ -26,12 +26,16 @@ public sealed class SalvageExpeditionHostilitySystem : EntitySystem
     }
 
     private void OnMapInit(Entity<NpcFactionMemberComponent> ent, ref MapInitEvent args)
+        => AssignHostility(ent);
+
+    public void AssignHostility(Entity<NpcFactionMemberComponent> ent)
     {
         var xform = Transform(ent);
         if (!HasComp<HTNComponent>(ent) ||
             xform.MapUid is not { } map ||
             !HasComp<SalvageExpeditionComponent>(map) ||
             !TryComp<ExpeditionLootOriginComponent>(ent, out var origin) || !origin.FaunaSource ||
+            origin.Expedition != map ||
             (xform.GridUid != map && !HasComp<NFSalvageMobRestrictionsComponent>(ent)))
             return;
 

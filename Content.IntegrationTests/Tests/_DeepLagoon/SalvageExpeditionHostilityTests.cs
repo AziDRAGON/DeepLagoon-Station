@@ -13,6 +13,9 @@ using Content.Server._NF.Salvage;
 using Content.Server.NPC.HTN;
 using Content.Server.Salvage.Expeditions;
 using Content.Server.Spawners.Components;
+using Content.Server.Spawners.EntitySystems;
+using Content.Shared.Chemistry;
+using Content.Shared.Chemistry.Components;
 using Content.Shared.CombatMode.Pacification;
 using Content.Shared.Mind;
 using Content.Shared.NPC.Components;
@@ -132,6 +135,70 @@ public sealed class SalvageExpeditionHostilityTests
                         CheckSpawn(id);
             }
             TestContext.Out.WriteLine($"Checked {visited.Count} mission prototypes, including common, rare and timed spawner children.");
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task NativeNestTimerAndRehydratedCubesRespectOrigin()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        var home = await pair.CreateTestMap();
+        EntityUid native = default, visitor = default, child = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var e = pair.Server.EntMan;
+            var map = CreateExpedition(e, pair.Server.ResolveDependency<ITileDefinitionManager>());
+            var coords = new EntityCoordinates(map, new Vector2(0.5f, 0.5f));
+            var maps = e.System<SharedMapSystem>();
+            var mapId = e.GetComponent<MapComponent>(map).MapId;
+            maps.SetPaused(mapId, false);
+            var loot = e.System<ExpeditionLootSystem>();
+            var nest = loot.SpawnBiomeEntity("AberrantFleshDigestiveSack", coords);
+            var timer = e.GetComponent<TimedSpawnerComponent>(nest);
+            timer.NextFire = TimeSpan.Zero;
+            timer.Chance = 1;
+            timer.MinimumEntitiesSpawned = timer.MaximumEntitiesSpawned = 1;
+            e.System<SpawnerSystem>().Update(0f);
+            child = e.AllComponents<MobStateComponent>().Single(m =>
+                e.GetComponent<TransformComponent>(m.Uid).MapUid == map &&
+                e.GetComponent<MetaDataComponent>(m.Uid).EntityPrototype!.ID.StartsWith("MobFlesh")).Uid;
+            AssertNative(child);
+
+            EntityUid Hydrate(ComponentRegistry overrides = null)
+            {
+                var cube = e.SpawnEntity("MonkeyCube", coords, overrides);
+                e.System<ReactiveSystem>().DoEntityReaction(cube, new Solution("Water", 1), ReactionMethod.Touch);
+                Assert.That(e.IsQueuedForDeletion(cube), Is.True);
+                return e.AllComponents<MobStateComponent>().Single(m => m.Uid != visitor &&
+                    e.GetComponent<TransformComponent>(m.Uid).MapUid == map &&
+                    e.GetComponent<MetaDataComponent>(m.Uid).EntityPrototype!.ID == "MobMonkey").Uid;
+            }
+
+            visitor = Hydrate();
+            Assert.That(e.HasComponent<ExpeditionMobComponent>(visitor), Is.False);
+            Assert.That(e.HasComponent<NpcForcedHostilityComponent>(visitor), Is.False);
+            native = Hydrate(e.System<ExpeditionMobSystem>().Replacement(child));
+            AssertNative(native);
+
+            void AssertNative(EntityUid mob)
+            {
+                Assert.That(e.GetComponent<ExpeditionMobComponent>(mob).Expedition, Is.EqualTo(map));
+                Assert.That(e.HasComponent<Content.Server.Salvage.ExpeditionSalvageComponent>(mob), Is.True);
+                Assert.That(e.GetComponent<NpcForcedHostilityComponent>(mob).Group, Is.EqualTo(map));
+            }
+
+            maps.SetPaused(mapId, true);
+            foreach (var mob in new[] { native, visitor, child })
+                e.System<SharedTransformSystem>().SetCoordinates(mob, home.GridCoords);
+        });
+        await pair.RunTicksSync(3);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var e = pair.Server.EntMan;
+            Assert.That(e.EntityExists(native), Is.False);
+            Assert.That(e.EntityExists(child), Is.False);
+            Assert.That(e.EntityExists(visitor), Is.True);
         });
         await pair.CleanReturnAsync();
     }

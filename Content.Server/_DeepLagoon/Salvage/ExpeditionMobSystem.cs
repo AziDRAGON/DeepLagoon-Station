@@ -8,6 +8,7 @@ using Content.Shared.Cloning;
 using Content.Shared.Gibbing.Components;
 using Content.Shared.Gibbing.Events;
 using Content.Shared.Gibbing.Systems;
+using Content.Shared.NPC.Components;
 using Robust.Server.GameObjects;
 using Robust.Shared.Containers;
 using Robust.Shared.Physics.Components;
@@ -60,7 +61,13 @@ public sealed partial class ExpeditionMobSystem : EntitySystem
         {
             EntityManager.System<ExpeditionLootSystem>().MarkFaunaSource(target, native.Expedition);
             if (!HasComp<ExpeditionMobComponent>(target))
+            {
                 AddComp(target, new ExpeditionMobComponent { Expedition = native.Expedition });
+                // Rehydration and cloning can supply origin after the NPC's MapInit has already run.
+                if (MetaData(target).EntityLifeStage == EntityLifeStage.MapInitialized &&
+                    TryComp<NpcFactionMemberComponent>(target, out var faction))
+                    EntityManager.System<SalvageExpeditionHostilitySystem>().AssignHostility((target, faction));
+            }
         }
         else if (HasComp<ExpeditionSalvageComponent>(source))
         {
