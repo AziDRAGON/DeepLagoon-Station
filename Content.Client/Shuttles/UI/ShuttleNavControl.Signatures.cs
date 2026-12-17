@@ -19,7 +19,7 @@ public partial class ShuttleNavControl
     private readonly List<RadarSignature> _crowdedSignatures = new();
     private readonly List<PlacedSignature> _placedSignatures = new();
     private readonly List<UIBox2> _occupiedLabelBounds = new();
-    private readonly List<(Vector2 Point, string Name, Color Color, string? Distance)> _offscreenSignatures = new();
+    private readonly List<OffscreenSignature> _offscreenSignatures = new();
     private readonly List<bool> _assignedSignatures = new();
     private readonly List<int> _signatureOrder = new();
     private readonly List<int> _signatureGroupEnds = new();
@@ -31,7 +31,11 @@ public partial class ShuttleNavControl
     private Label? _signaturePopupLabel;
 
     internal readonly record struct RadarSignature(EntityUid Entity, Vector2 Point, string Name, string Main,
-        string? Affiliation, string? Coordinates, string? Track, Color Color, UIBox2 Bounds, Vector2 NameSize, NetEntity? Remote = null);
+        string? Affiliation, string? Coordinates, string? Track, Color Color, UIBox2 Bounds, Vector2 NameSize,
+        NetEntity? Remote = null, NetEntity? WarningContact = null);
+
+    private readonly record struct OffscreenSignature(Vector2 Point, string Name, Color Color, string? Distance,
+        NetEntity? WarningContact);
 
     private readonly record struct PlacedSignature(RadarSignature Signature, UIBox2 Bounds, bool NameOnly);
     private readonly record struct SignatureKey(EntityUid Entity, NetEntity? Remote)
@@ -52,8 +56,12 @@ public partial class ShuttleNavControl
     }
 
     private void CollectSignature(DrawingHandleScreen handle, EntityUid uid, Vector2 point, Vector2 worldPosition,
-        float distance, string label, Color color, bool hidden, IFFComponent? iff, bool beacon, NetEntity? remote = null)
+        float distance, string label, Color color, bool hidden, IFFComponent? iff, bool beacon,
+        NetEntity? remote = null, NetEntity? warningContact = null)
     {
+        if (warningContact is { } contact)
+            _currentWarningContacts.Add(contact);
+
         var newline = label.IndexOf('\n');
         var name = newline < 0 ? label : label[..newline];
         string? compactDistance = null;
@@ -66,7 +74,7 @@ public partial class ShuttleNavControl
         }
         if (!SignatureInView(point, PixelSize, CircularRadar, ScaledMinimapRadius))
         {
-            _offscreenSignatures.Add((point, name, color, compactDistance));
+            _offscreenSignatures.Add(new OffscreenSignature(point, name, color, compactDistance, warningContact));
             return;
         }
 
@@ -110,7 +118,8 @@ public partial class ShuttleNavControl
             labelBounds = leftBounds;
 
         var nameSize = name == main ? dimensions : handle.GetDimensions(Font, name, SignatureTitleScale * UIScale);
-        _signatures.Add(new RadarSignature(uid, point, name, main, affiliation, coordinates, track, color, labelBounds, nameSize, remote));
+        _signatures.Add(new RadarSignature(uid, point, name, main, affiliation, coordinates, track, color,
+            labelBounds, nameSize, remote, warningContact));
 
         void AddDetailSize(string? detail)
         {
@@ -259,7 +268,7 @@ public partial class ShuttleNavControl
         _crowdedSignatures.Clear();
         _placedSignatures.Clear();
 
-        var markerScale = RadarBlipSize * UIScale;
+        var markerScale = SignatureMarkerScale;
         var markerRadius = markerScale * (2f / 3f);
         foreach (var signature in _signatures)
         {
@@ -268,6 +277,9 @@ public partial class ShuttleNavControl
                 point + new Vector2(-0.5f, -1f / 3f) * markerScale,
                 point + new Vector2(0.5f, 2f / 3f) * markerScale));
         }
+
+        if (IsMechRadar)
+            PrepareMechEdgeMarkers();
 
         if (!IsMechRadar && !ShowIFFDetailed && _offscreenSignatures.Count > 0)
             DrawSignatureButton(handle, EntityUid.Invalid, new Vector2(PixelSize.X / 2f, PixelSize.Y), 0, _offscreenSignatures.Count);
@@ -294,6 +306,7 @@ public partial class ShuttleNavControl
         foreach (var placed in _placedSignatures)
             DrawLabelConnector(handle, placed.Signature.Point, placed.Bounds, placed.Signature.Color);
 
+        DrawTacticalNewContacts(handle, markerScale);
         DrawSignatureMarkers(handle);
         foreach (var placed in _placedSignatures)
             DrawSignatureDetails(handle, placed);
@@ -316,7 +329,9 @@ public partial class ShuttleNavControl
             start = end;
         }
 
-        if (ShowIFFDetailed || IsMechRadar)
+        if (IsMechRadar)
+            DrawMechEdgeMarkers(handle);
+        else if (ShowIFFDetailed)
             DrawOffscreenSignatureNames(handle);
 
         bool PlaceLabel(RadarSignature signature, bool nameOnly)
@@ -363,7 +378,7 @@ public partial class ShuttleNavControl
         var arrowLength = 6 * scale;
         var viewport = (Vector2) PixelSize;
         var radius = SignatureViewportRadius;
-        foreach (var (point, name, color, distance) in _offscreenSignatures)
+        foreach (var (point, name, color, distance, _) in _offscreenSignatures)
         {
             if (!TryGetOffscreenSignaturePoint(point, viewport, radius, 2 * scale, out var edge))
                 continue;
@@ -385,7 +400,7 @@ public partial class ShuttleNavControl
                 if (distance == null || !TryFindLabelBounds(edge, size, size.Y, arrowLength, viewport, radius, scale, _occupiedLabelBounds, out bounds))
                 {
                     if (distance != null)
-                        DrawArrowLine(handle, tail, edge, color, 4 * scale);
+                        DrawArrowLine(handle, tail, edge, color, 4f * scale);
                     _occupiedLabelBounds.RemoveAt(_occupiedLabelBounds.Count - 1);
                     continue;
                 }
@@ -393,7 +408,7 @@ public partial class ShuttleNavControl
 
             _occupiedLabelBounds.Add(bounds);
             DrawLabelConnector(handle, tail, bounds, color);
-            DrawArrowLine(handle, tail, edge, color, 4 * scale);
+            DrawArrowLine(handle, tail, edge, color, 4f * scale);
             handle.DrawString(Font, bounds.TopLeft, label, fontScale, color);
         }
     }
@@ -410,7 +425,7 @@ public partial class ShuttleNavControl
             return;
 
         var vertices = new Dictionary<Color, ValueList<Vector2>>();
-        var scale = RadarBlipSize * UIScale;
+        var scale = SignatureMarkerScale;
         foreach (var signature in _signatures)
         {
             vertices.TryGetValue(signature.Color, out var batch);
@@ -589,8 +604,8 @@ public partial class ShuttleNavControl
             _popupNames.Clear();
             if (button.Key.IsOffscreen)
             {
-                foreach (var (_, name, _, _) in _offscreenSignatures)
-                    _popupNames.Add(name);
+                foreach (var signature in _offscreenSignatures)
+                    _popupNames.Add(signature.Name);
             }
             else
             {

@@ -4,7 +4,6 @@ using Content.Shared.Damage;
 using Content.Shared.Mech;
 using Content.Shared.Mech.Components;
 using Content.Shared.Mech.Equipment.Components;
-using Content.Shared.NPC.Systems;
 using Content.Shared.Projectiles;
 using Content.Shared.Tag;
 using Content.Shared.Power.Components;
@@ -23,14 +22,13 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private SharedPhysicsSystem _physics = default!;
     [Dependency] private TagSystem _tags = default!;
-    [Dependency] private NpcFactionSystem _factions = default!;
 
     private readonly Dictionary<EntityUid, MechCombatPulse> _pending = new();
     private float _elapsed;
 
     public override void Initialize()
     {
-        SubscribeLocalEvent<MechUpgradesComponent, DamageChangedEvent>(OnDamage);
+        SubscribeLocalEvent<MechUpgradesComponent, DamageChangedEvent>(OnDamage, before: [typeof(MechSystem)]);
         SubscribeLocalEvent<MechUpgradesComponent, MechShieldImpact>(OnShield);
         SubscribeLocalEvent<MechUpgradesComponent, EntityStartedBeingSeekedTargetEvent>(OnLock);
         SubscribeLocalEvent<BatteryComponent, GunShotEvent>(OnShot);
@@ -57,8 +55,15 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
 
     private void OnDamage(EntityUid uid, MechUpgradesComponent upgrades, DamageChangedEvent args)
     {
-        var damage = args.DamageDelta?.GetTotal().Float() ?? 0f;
-        if (damage <= 0 || Batch(uid) is not { } pulse)
+        if (!TryComp<MechComponent>(uid, out var mech))
+            return;
+
+        // Run before MechSystem applies the new hull state. Matches its integrity
+        // calculation even when a caller changed total damage without a DamageDelta.
+        var max = mech.MaxIntegrity.Float();
+        var next = Math.Clamp(max - args.Damageable.TotalDamage.Float(), 0f, max);
+        var damage = mech.Integrity.Float() - next;
+        if (damage <= 0f || Batch(uid) is not { } pulse)
             return;
 
         pulse.HullDamage += damage;
@@ -115,7 +120,7 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
         if (!args.Exposed || !TryComp<ProjectileComponent>(args.Seeker.Owner, out var projectile) ||
             projectile.Shooter is not { } shooter || shooter == ent.Owner ||
             Comp<MechComponent>(ent).PilotSlot.ContainedEntity is not { } pilot || shooter == pilot ||
-            _factions.IsEntityFriendly(shooter, pilot) || Batch(ent.Owner) is not { } pulse)
+            Batch(ent.Owner) is not { } pulse)
             return;
 
         pulse.Locked = true;

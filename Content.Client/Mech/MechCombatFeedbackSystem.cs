@@ -30,6 +30,8 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
     [Dependency] private IConfigurationManager _config = default!;
 
     public event Action<MechCombatFeedback>? Feedback;
+    public int PulsesReceived { get; private set; }
+    public int PulsesAccepted { get; private set; }
 
     private EntityUid? _pilot;
     private EntityUid? _mech;
@@ -58,6 +60,11 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
     {
         if (_pilot == uid)
             Reset();
+    }
+
+    public bool IsActiveMech(EntityUid mech)
+    {
+        return SyncPilot() && _mech == mech;
     }
 
     private void Reset()
@@ -106,7 +113,7 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
             _mech = rider.Mech;
         }
 
-        var critical = hull.MaxIntegrity > 0 && hull.Integrity <= hull.MaxIntegrity * 0.25f;
+        var critical = hull.MaxIntegrity > 0 && hull.Integrity <= hull.MaxIntegrity * 0.35f;
         if (_critical != critical)
         {
             _critical = critical;
@@ -126,9 +133,12 @@ public sealed class MechCombatFeedbackSystem : EntitySystem
 
     private void OnPulse(MechCombatPulse pulse)
     {
-        if (!SyncPilot() || GetEntity(pulse.Pilot) != _pilot || GetEntity(pulse.Mech) != _mech)
+        PulsesReceived++;
+        if (!SyncPilot() || _pilot is not { } pilot || _mech is not { } mech ||
+            GetNetEntity(pilot) != pulse.Pilot || GetNetEntity(mech) != pulse.Mech)
             return;
 
+        PulsesAccepted++;
         if (pulse.HullDamage > 0)
             Impact(MechCombatCue.HullHit, pulse.HullDamage, pulse.HullSource, 1f);
         if (pulse.ShieldDamage > 0)

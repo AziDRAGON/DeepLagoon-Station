@@ -1,4 +1,6 @@
 using Content.Client.Computer;
+using Content.Shared.Mech.Components;
+using Robust.Client.Graphics;
 using Content.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.Controls; // Mono
 using Content.Shared.Shuttles.BUIStates;
@@ -21,6 +23,11 @@ public partial class RadarConsoleWindow : FancyWindow,
     private bool _online;
     private bool _handheld;
     private readonly bool _mechScanner;
+    private bool _tacticalWindowStyled;
+    private StyleBoxFlat? _tacticalButtonNormal;
+    private StyleBoxFlat? _tacticalButtonHover;
+    private StyleBoxFlat? _tacticalButtonSelected;
+    private StyleBoxFlat? _tacticalButtonSelectedHover;
     public RadarConsoleWindow() : this(false)
     {
     }
@@ -79,6 +86,9 @@ public partial class RadarConsoleWindow : FancyWindow,
     public void SetConsole(EntityUid consoleEntity)
     {
         RadarScreen.SetConsole(consoleEntity);
+        if (_mechScanner && !_tacticalWindowStyled &&
+            IoCManager.Resolve<IEntityManager>().HasComponent<MechUpgradesComponent>(consoleEntity))
+            ApplyTacticalWindowStyle();
     }
 
     public void SetMechFireHandler(Func<EntityCoordinates, NetEntity?, bool> handler)
@@ -108,6 +118,8 @@ public partial class RadarConsoleWindow : FancyWindow,
     {
         RadarScreen.ShowIFF ^= true;
         args.Button.Pressed = RadarScreen.ShowIFF;
+        if (_tacticalWindowStyled)
+            RefreshTacticalButton(IFFToggle);
     }
 
     // Mono
@@ -122,12 +134,141 @@ public partial class RadarConsoleWindow : FancyWindow,
         }
     }
 
+    private static StyleBoxFlat TacticalStyle(string color, int horizontalPadding = 0, int verticalPadding = 0)
+    {
+        var box = new StyleBoxFlat { BackgroundColor = Color.FromHex(color) };
+        box.SetContentMarginOverride(StyleBox.Margin.Horizontal, horizontalPadding);
+        box.SetContentMarginOverride(StyleBox.Margin.Vertical, verticalPadding);
+        return box;
+    }
+
+    private void ApplyTacticalWindowStyle()
+    {
+        _tacticalWindowStyled = true;
+        // Style only this FancyWindow instance. No shared stylesheet changes.
+        if (ChildCount > 0 && GetChild(0) is PanelContainer chrome)
+            chrome.PanelOverride = TacticalStyle("#102230");
+        HeadingBackground.PanelOverride = TacticalStyle("#173747");
+        WindowTitle.FontColorOverride = Color.FromHex("#C1E7F0");
+
+        // Reuse the existing controls and their event subscriptions.
+        // Keep the compact radar controls and IFF toggles in a dedicated footer.
+        var radarParent = RadarScreen.Parent!;
+        var buttonsParent = IFFToggle.Parent!;
+        radarParent.RemoveChild(RadarScreen);
+        buttonsParent.RemoveChild(IFFDetailedToggle);
+        buttonsParent.RemoveChild(IFFToggle);
+        radarParent.Visible = false;
+        buttonsParent.Visible = false;
+
+        var layout = new BoxContainer
+        {
+            Orientation = BoxContainer.LayoutOrientation.Vertical,
+            SeparationOverride = 5,
+            Margin = new Thickness(6),
+            HorizontalExpand = true,
+            VerticalExpand = true,
+        };
+        // MapGridControl defaults to an explicit 648x648 size. Clear both dimensions so
+        // zoom comes from WorldRange and pixel scaling comes from the arranged viewport.
+        RadarScreen.SetSize = new Vector2(float.NaN);
+        var radarFrame = new PanelContainer
+        {
+            PanelOverride = TacticalStyle("#0B1721", 1, 1),
+            HorizontalExpand = true,
+            VerticalExpand = true,
+        };
+        radarFrame.AddChild(new SquareRadarViewport(RadarScreen));
+        layout.AddChild(radarFrame);
+
+        var toolbar = new PanelContainer
+        {
+            PanelOverride = TacticalStyle("#122B39", 5, 3),
+            HorizontalExpand = true,
+        };
+        var row = new BoxContainer
+        {
+            Orientation = BoxContainer.LayoutOrientation.Horizontal,
+            SeparationOverride = 6,
+            HorizontalExpand = true,
+        };
+        _tacticalButtonNormal = TacticalStyle("#203D4D", 8, 5);
+        _tacticalButtonHover = TacticalStyle("#305367", 8, 5);
+        _tacticalButtonSelected = TacticalStyle("#236577", 8, 5);
+        _tacticalButtonSelectedHover = TacticalStyle("#307C90", 8, 5);
+        StyleTacticalButton(IFFDetailedToggle);
+        StyleTacticalButton(IFFToggle);
+        var modes = RadarScreen.GetTacticalModeButtons();
+        modes.VerticalAlignment = VAlignment.Center;
+        row.AddChild(modes);
+        row.AddChild(IFFDetailedToggle);
+        row.AddChild(IFFToggle);
+        toolbar.AddChild(row);
+        layout.AddChild(toolbar);
+        ContentsContainer.AddChild(layout);
+
+        MinSize = new Vector2(370, 420);
+        SetSize = new Vector2(540, 600);
+    }
+
+    private sealed class SquareRadarViewport : Control
+    {
+        private readonly ShuttleNavControl _radar;
+
+        public SquareRadarViewport(ShuttleNavControl radar)
+        {
+            _radar = radar;
+            AddChild(radar);
+        }
+
+        protected override Vector2 MeasureOverride(Vector2 availableSize)
+        {
+            // Keep the footer's measured height independent of radar size. This control
+            // takes the remaining space in the vertical BoxContainer.
+            _radar.Measure(new Vector2(MathF.Min(availableSize.X, availableSize.Y)));
+            return Vector2.Zero;
+        }
+
+        protected override Vector2 ArrangeOverride(Vector2 finalSize)
+        {
+            // Fitting a square keeps equal world extents on both axes, even in a wide window.
+            var side = MathF.Max(0f, MathF.Min(finalSize.X, finalSize.Y));
+            var extent = new Vector2(side);
+            var origin = (finalSize - extent) * 0.5f;
+            _radar.Arrange(new UIBox2(origin, origin + extent));
+            return finalSize;
+        }
+    }
+
+    private void StyleTacticalButton(Button button)
+    {
+        button.HorizontalAlignment = HAlignment.Left;
+        button.HorizontalExpand = false;
+        button.MinHeight = 26f;
+        button.OnMouseEntered += _ => RefreshTacticalButton(button, true);
+        button.OnMouseExited += _ => RefreshTacticalButton(button, false);
+        RefreshTacticalButton(button);
+    }
+
+    private void RefreshTacticalButton(Button button, bool? hovered = null)
+    {
+        var hover = hovered ?? button.IsHovered;
+        button.StyleBoxOverride = button.Pressed
+            ? (hover ? _tacticalButtonSelectedHover : _tacticalButtonSelected)
+            : (hover ? _tacticalButtonHover : _tacticalButtonNormal);
+        button.Label.FontColorOverride = button.Pressed
+            ? Color.FromHex("#E7FAFF")
+            : Color.FromHex("#B0CDD8");
+    }
+
     private void UpdateMechDisplayMode()
     {
         var detailed = RadarScreen.ShowIFFDetailed;
         IFFDetailedToggle.Pressed = detailed;
         IFFDetailedToggle.Text = Loc.GetString(detailed ? "mech-radar-mode-detailed" : "mech-radar-mode-simple");
         IFFDetailedToggle.ToolTip = Loc.GetString("mech-radar-mode-tooltip");
+        if (_tacticalWindowStyled)
+            RefreshTacticalButton(IFFDetailedToggle);
     }
 }
 
@@ -137,4 +278,5 @@ public sealed class MechRadarConsoleWindow : RadarConsoleWindow
     {
     }
 }
+
 

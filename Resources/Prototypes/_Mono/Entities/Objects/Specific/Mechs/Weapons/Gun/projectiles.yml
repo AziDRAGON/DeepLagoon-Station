@@ -402,3 +402,4 @@
         Heat: 60
   - type: TargetSeeking
     seekMechs: true
+    turnRate: 120
