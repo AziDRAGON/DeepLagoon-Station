@@ -127,7 +127,8 @@ public sealed partial class MicrowaveSystem : EntitySystem
         component.CurrentCookTimerTime = (uint)portionedRecipe.Item2 * portionedRecipe.Item1.CookTime;
         activeComp.CookTimeRemaining = component.CurrentCookTimerTime * component.FinalCookTimeMultiplier; // Frontier: CookTimeMultiplier<FinalCookTimeMultiplier
         activeComp.TotalTime = component.CurrentCookTimerTime; //this doesn't scale so that we can have the "actual" time
-        activeComp.PortionedRecipe = portionedRecipe;
+        activeComp.Recipe = portionedRecipe.Item1.ID;
+        activeComp.Portions = portionedRecipe.Item2;
         //Scale times with cook times
         component.CurrentCookTimeEnd = _gameTiming.CurTime + TimeSpan.FromSeconds(component.CurrentCookTimerTime * component.FinalCookTimeMultiplier); // Frontier: CookTimeMultiplier<FinalCookTimeMultiplier
         if (malfunctioning)

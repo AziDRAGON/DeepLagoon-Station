@@ -9,7 +9,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscgrassjungle
   entity: DLAptFloorBitrunTile213423256bfcEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25,7 +25,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorwoodstatewood
   entity: DLAptFloorBitrunTile43efc592a59eEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -41,7 +41,7 @@
   name: dl-apt-utility-bitrunmapopenfloorcarpetcyan
   entity: DLAptUtilityCarpetCyanBitrunArtffc47b617db1Entity
   category: Ковры
-  price: 15
+  price: 1
   legacyFree: true
   maxCount: 8
   blocksMovement: false

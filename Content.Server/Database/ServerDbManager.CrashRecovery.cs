@@ -4,6 +4,9 @@ namespace Content.Server.Database;
 
 public partial interface IServerDbManager
 {
+    Task<int[]> IssuedRecoveryProfiles(string scope, int round, Guid user);
+    Task<RecoveryClaim> ClaimManualRecovery(string scope, Guid source, Guid destination, Guid user, int profile,
+        int round, int targetProfile, ManualRecoveryRequest request);
     Task<bool> CanReassignRecoveryProfile(Guid user, int sourceProfile, int destinationProfile);
     Task AcknowledgeCrashRecoveryDelivery(string scope, Guid run, Guid source, Guid user, int profile);
     Task<RecoveryBoot> BootCrashRecovery(string scope, Guid run, bool insurance = true);
@@ -16,6 +19,11 @@ public partial interface IServerDbManager
 
 public sealed partial class ServerDbManager
 {
+    public Task<int[]> IssuedRecoveryProfiles(string scope, int round, Guid user)
+        => RunRecoveryCommand(() => _db.IssuedRecoveryProfiles(scope, round, user));
+    public Task<RecoveryClaim> ClaimManualRecovery(string scope, Guid source, Guid destination, Guid user, int profile,
+        int round, int targetProfile, ManualRecoveryRequest request)
+        => RunRecoveryCommand(() => _db.ClaimManualRecovery(scope, source, destination, user, profile, round, targetProfile, request));
     public Task<bool> CanReassignRecoveryProfile(Guid user, int sourceProfile, int destinationProfile)
         => RunRecoveryCommand(() => _db.CanReassignRecoveryProfile(user, sourceProfile, destinationProfile));
     public Task AcknowledgeCrashRecoveryDelivery(string scope, Guid run, Guid source, Guid user, int profile)
@@ -35,6 +43,21 @@ public sealed partial class ServerDbManager
 
 public abstract partial class ServerDbBase
 {
+    public async Task<int[]> IssuedRecoveryProfiles(string scope, int round, Guid user)
+    {
+        await using var db = await GetDb();
+        return await CrashRecoveryOperations.IssuedProfiles(db.DbContext, scope, round, user);
+    }
+
+    public async Task<RecoveryClaim> ClaimManualRecovery(string scope, Guid source, Guid destination, Guid user, int profile,
+        int round, int targetProfile, ManualRecoveryRequest request)
+    {
+        await using var db = await GetDb();
+        return await CrashRecoveryOperations.Claim(db.DbContext, scope, source, destination, user, profile,
+            Array.ConvertAll(request.Assets, a => a.Identity), request.Refunds, round: round, destinationProfile: targetProfile,
+            defaultItems: Array.ConvertAll(Array.FindAll(request.Assets, a => a.Data.Length == 0), a => a.Identity), manual: request);
+    }
+
     public async Task<bool> CanReassignRecoveryProfile(Guid user, int sourceProfile, int destinationProfile)
     {
         await using var db = await GetDb();

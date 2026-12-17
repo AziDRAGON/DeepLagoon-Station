@@ -25,3 +25,6 @@
     sprite: Clothing/OuterClothing/Misc/webcocoon.rsi
     state: cocoon
   - type: AntiRottingContainer
+  - type: Tag
+    tags:
+    - WebCocoon

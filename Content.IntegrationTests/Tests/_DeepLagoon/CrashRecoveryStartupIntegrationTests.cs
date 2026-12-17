@@ -9,6 +9,14 @@ using Content.Server.GameTicking;
 using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Shared._DeepLagoon.Apartments;
 using Content.Shared.Storage;
+using Content.Server.Storage.Components;
+using Content.Shared.Clothing.Components;
+using Content.Shared.Clothing.EntitySystems;
+using Content.Shared.Inventory;
+using Content.Shared.Implants.Components;
+using Content.Server._DeepLagoon.Modsuits;
+using Robust.Shared.Console;
+using Robust.Shared.Containers;
 using Content.Shared.GameTicking;
 using Robust.Shared.Asynchronous;
 using Robust.Shared.GameObjects;
@@ -20,6 +28,108 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class CrashRecoveryStartupIntegrationTests : PersonalStorageServerTest
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    [Test]
+    public async Task ManualCrateRebuildsMissingModAndRetractsAnOrphanedHelmetWithoutDuplicatingParts()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true, Connected = false });
+        var map = await pair.CreateTestMap();
+        var server = pair.Server;
+        var em = server.EntMan;
+        var recovery = em.System<CrashRecoverySystem>();
+        var user = Guid.NewGuid();
+        var control = Guid.NewGuid();
+        var helmet = Guid.NewGuid();
+        var suit = Guid.NewGuid();
+        var head = Guid.NewGuid();
+        var data = new[]
+        {
+            new RecoveryAsset(control, 1, user, 123, 1, "ClothingModsuitHeadOfSecurityPowerCell", RecoveryLocation.Destroyed, null, [], ""),
+            new RecoveryAsset(helmet, 1, user, 123, 2, "ClothingModsuitHelmetHeadOfSecurity", RecoveryLocation.Carried, null, ["head"],
+                $"uid: 2\nmapInit: true\ncomponents:\n- type: AttachedClothing\n  attachedUid: !recovery-ref {control:N}\n"),
+            new RecoveryAsset(suit, 1, user, 123, 3, "ClothingOuterHardsuitNfsdSheriff", RecoveryLocation.Carried, null, ["outerClothing"],
+                $"uid: 3\nmapInit: true\ncomponents:\n- type: ToggleableClothing\n  clothingUids:\n    recovery-ref:{Guid.NewGuid():N}: head\n"),
+            new RecoveryAsset(head, 1, user, 123, 4, "ClothingHeadHelmetHardsuitNfsdSheriff", RecoveryLocation.Carried, null, ["head"],
+                $"uid: 4\nmapInit: true\ncomponents:\n- type: AttachedClothing\n  attachedUid: !recovery-ref {suit:N}\n"),
+            new RecoveryAsset(Guid.NewGuid(), 1, user, 123, 6, "SadTromboneImplant", RecoveryLocation.Carried, null, ["implant"],
+                "uid: 6\nmapInit: true\ncomponents: []\n"),
+            new RecoveryAsset(Guid.NewGuid(), 1, user, 123, 5, "ResearchDisk", RecoveryLocation.Carried, null, [], "", "research", 7654),
+        };
+        await server.WaitAssertion(() =>
+        {
+            server.CfgMan.SetCVar(RecoveryCVars.Scope, "test" + Guid.NewGuid().ToString("N"));
+            server.CfgMan.SetCVar(RecoveryCVars.Enabled, true);
+        });
+        await PoolManager.WaitUntil(server, () => recovery.Ready, 1800);
+        await server.WaitAssertion(() =>
+        {
+            var body = em.SpawnEntity("MobHumanDummy", map.GridCoords);
+            var boot = new RecoveryBoot([new(new(Guid.NewGuid(), "crashed", DateTime.UtcNow, 241), data, [])]);
+            var type = typeof(CrashRecoverySystem);
+            type.GetMethod("StartIncidentPreparation", Private)!.Invoke(recovery, new object[] { boot });
+            type.GetField("_incidentsPrepared", Private)!.SetValue(recovery, false);
+            recovery.RegisterBody(body, user, 123);
+        });
+        await PoolManager.WaitUntil(server, () => recovery.Ready, 1800);
+        await server.WaitAssertion(() =>
+        {
+            var type = typeof(CrashRecoverySystem);
+            var sources = (IList) type.GetField("_manualSources", Private)!.GetValue(recovery)!;
+            Assert.That(sources.Count, Is.EqualTo(1));
+            Assert.That(((IList) type.GetField("_bundles", Private)!.GetValue(recovery)!).Count, Is.Zero);
+            Assert.That(em.EntityQuery<RecoveryIdentityComponent>(includePaused: true).Any(x => x.Identity == helmet), Is.False);
+            var bundle = sources[0]!;
+            var fields = bundle.GetType();
+            fields.GetField("Assets")!.SetValue(bundle, RecoveryArchive.Unpack((byte[]) fields.GetField("Packed")!.GetValue(bundle)!));
+            var body = em.SpawnEntity("MobHumanDummy", map.GridCoords);
+            fields.GetField("Body")!.SetValue(bundle, body);
+            var issue = fields.GetField("Manual")!;
+            issue.SetValue(bundle, Activator.CreateInstance(issue.FieldType, Mock.Of<IConsoleShell>(), "console", false));
+            var workType = type.GetNestedType("RestoreWork", BindingFlags.NonPublic)!;
+            var work = Activator.CreateInstance(workType, bundle)!;
+            var steps = (IEnumerable) type.GetMethod("PrepareBundle", Private)!.Invoke(recovery, new[] { work })!;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var _ in steps)
+            {
+                if (watch.Elapsed > TimeSpan.FromSeconds(30)) Assert.Fail("Timed out preparing manual crate");
+                System.Threading.Thread.Yield();
+            }
+            var queue = type.GetField("_deliveries", Private)!.GetValue(recovery)!;
+            queue.GetType().GetMethod("Clear")!.Invoke(queue, null);
+            var crate = (EntityUid) fields.GetField("Crate")!.GetValue(bundle)!;
+            var contents = em.GetComponent<EntityStorageComponent>(crate).Contents;
+            Assert.That(contents.ContainedEntities, Has.Count.EqualTo(4), "Two complete suits, a packed implant and a disk.");
+            var tool = contents.ContainedEntities.Single(em.HasComponent<ImplanterComponent>);
+            Assert.That(em.GetComponent<ImplanterComponent>(tool).CurrentMode, Is.EqualTo(ImplanterToggleMode.Inject));
+            var implant = em.System<SharedContainerSystem>().GetContainer(tool, ImplanterComponent.ImplanterSlotId).ContainedEntities.Single();
+            Assert.That(em.GetComponent<SubdermalImplantComponent>(implant).ImplantedEntity, Is.Null);
+            var disk = contents.ContainedEntities.Single(em.HasComponent<ResearchDiskComponent>);
+            Assert.That(em.GetComponent<ResearchDiskComponent>(disk).Points, Is.EqualTo(7654));
+            foreach (var root in contents.ContainedEntities.Where(em.HasComponent<ToggleableClothingComponent>).ToArray())
+            {
+                var toggle = em.System<ToggleableClothingSystem>();
+                var mod = em.HasComponent<ModControlComponent>(root);
+                var parts = toggle.GetAttachedClothingsList(root)!;
+                Assert.That(parts, Has.Count.EqualTo(mod ? 4 : 3));
+                Assert.That(toggle.GetAttachedToggleStatus(root), Is.EqualTo(ToggleableClothingAttachedStatus.NoneToggled));
+                var original = parts.Single(p => em.GetComponent<RecoveryIdentityComponent>(p).Identity == (mod ? helmet : head));
+                if (mod)
+                {
+                    Assert.That(em.GetComponent<ModControlComponent>(root).Modules.Count, Is.Zero);
+                    Assert.That(em.System<SharedContainerSystem>().GetContainer(root, ModControlComponent.CoreSlot).Count, Is.EqualTo(1));
+                    Assert.That(em.System<SharedContainerSystem>().GetContainer(root, "cell_slot").Count, Is.EqualTo(1));
+                }
+                Assert.That(em.System<SharedContainerSystem>().Remove(root, contents, force: true), Is.True);
+                Assert.That(em.System<InventorySystem>().TryEquip(body, root, mod ? "back" : "outerClothing", force: true), Is.True);
+                var clothing = em.GetComponent<ToggleableClothingComponent>(root);
+                Assert.That(toggle.SetPartDeployed(body, (root, clothing), original, true), Is.True);
+                Assert.That(toggle.SetPartDeployed(body, (root, clothing), original, false), Is.True);
+            }
+        });
+        await recovery.CloseNormally();
+        await recovery.StopWorker();
+        await pair.CleanReturnAsync();
+    }
 
     [TestCase("startup", false)]
     [TestCase("post-round", true)]

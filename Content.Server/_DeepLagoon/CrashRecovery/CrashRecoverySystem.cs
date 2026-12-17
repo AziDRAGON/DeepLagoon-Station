@@ -107,6 +107,7 @@ public sealed partial class CrashRecoverySystem : EntitySystem
         _synchronousDatabase = _cfg.GetCVar(Content.Shared.CCVar.CCVars.DatabaseSynchronous);
         CrashRecoveryOperations.Prefix(_scope);
         SubscribeLocalEvent<PlayerSpawnCompleteEvent>(OnSpawn);
+        SubscribeLocalEvent<RecoveryImplantStateComponent, Content.Shared.Implants.ImplantImplantedEvent>(OnRecoveredImplanted);
         EntityManager.EntityInitialized += OnEntityInitialized;
         SubscribeLocalEvent<EntParentChangedMessage>(OnParentChanged);
         SubscribeLocalEvent<EntityTerminatingEvent>(OnEntityTerminating);

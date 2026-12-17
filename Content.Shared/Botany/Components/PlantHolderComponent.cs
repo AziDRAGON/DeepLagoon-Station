@@ -25,7 +25,7 @@ public sealed partial class PlantHolderComponent : Component
     /// <summary>
     /// Whether the plant is dead.
     /// </summary>
-    [ViewVariables, AutoNetworkedField]
+    [DataField, AutoNetworkedField]
     public bool Dead;
 
     /// <summary>
@@ -65,13 +65,13 @@ public sealed partial class PlantHolderComponent : Component
     /// <summary>
     /// Whether the plant is currently ready for harvest.
     /// </summary>
-    [ViewVariables, AutoNetworkedField]
+    [DataField, AutoNetworkedField]
     public bool ReadyForHarvest = false;
 
     /// <summary>
     /// The age of the plant when last harvested.
     /// </summary>
-    [ViewVariables, AutoNetworkedField]
+    [DataField, AutoNetworkedField]
     public int LastHarvest = 0;
 
     /// <summary>

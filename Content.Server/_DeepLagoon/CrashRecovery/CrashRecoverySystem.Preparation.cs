@@ -56,6 +56,8 @@ public sealed partial class CrashRecoverySystem
             {
                 Log.Error($"Recovery bundle deferred without consuming entitlement; incident={work.Bundle.Incident.Run.Identity} profile={work.Bundle.Profile}: {error}");
                 work.Bundle.Failed = true;
+                if (work.Bundle.Manual != null)
+                    FinishManual(work.Bundle, "Подготовить ящик не удалось. Выдача не списана. Подробности в журнале сервера.", false);
                 work.Steps.Dispose();
                 _restoreCleanup.Enqueue(CleanupRestore(work, work.Bundle.Entities.Values.ToArray()).GetEnumerator());
                 ReleaseFinishedPayload(work.Bundle);
@@ -72,6 +74,7 @@ public sealed partial class CrashRecoverySystem
              asset.Prototype.Length > 0 && !_prototypeManager.HasIndex<Robust.Shared.Prototypes.EntityPrototype>(asset.Prototype))).ToArray();
         if (missing.Length > 0)
         {
+            if (bundle.Manual != null) throw new InvalidDataException($"Missing recovery prototypes: {string.Join(", ", missing.Select(a => a.Prototype))}");
             Log.Warning($"Recovery retains {missing.Length} incomplete item records for profile={bundle.Profile}; other items remain recoverable.");
             bundle.Assets = bundle.Assets.Except(missing).ToArray();
         }
@@ -85,6 +88,14 @@ public sealed partial class CrashRecoverySystem
         if (items.Length > 8192) throw new InvalidDataException("Recovery bundle exceeds entity limit.");
         if (items.Length > 0)
         {
+            if (bundle.Manual != null)
+            {
+                var specs = SuitSpecifications(items, bundle.MissingBases);
+                var repair = Task.Run(() => RecoverySuitRepair.Rebuild(items, bundle.MissingBases, specs));
+                ObservePreparation(repair);
+                while (!repair.IsCompleted) yield return true;
+                items = repair.GetAwaiter().GetResult();
+            }
             var document = Task.Run(() => BuildStagedDocument(items));
             ObservePreparation(document);
             while (!document.IsCompleted) yield return true;
@@ -120,10 +131,16 @@ public sealed partial class CrashRecoverySystem
                     yield return step;
             foreach (var id in bundle.Entities.Where(pair => TerminatingOrDeleted(pair.Value)).Select(pair => pair.Key).ToArray())
                 bundle.Entities.Remove(id);
-            foreach (var uid in bundle.Entities.Values)
+            var originals = bundle.Manual == null ? null : bundle.Assets.Select(a => a.Identity).ToHashSet();
+            foreach (var (id, uid) in bundle.Entities)
             {
                 if (TerminatingOrDeleted(uid)) { yield return true; continue; }
                 RepairRecoveredEquipment(uid);
+                if (originals != null)
+                {
+                    if (!originals.Contains(id)) FitReplacementControl(uid);
+                    FoldRecoveredSuit(uid);
+                }
                 if (Transform(uid).ParentUid == load.Root)
                     _transform.SetCoordinates(uid, new EntityCoordinates(RecoveryMap(), 0, 0));
                 yield return true;
@@ -145,6 +162,12 @@ public sealed partial class CrashRecoverySystem
         }
         bundle.Prepared = true;
         bundle.AssetIds = bundle.Assets.Select(asset => asset.Identity).ToArray();
+        if (bundle.Manual != null)
+        {
+            foreach (var step in PackManualCrate(bundle)) yield return step;
+            _deliveries.Enqueue(bundle);
+            yield break;
+        }
         ReleasePreparedPayload(bundle);
         foreach (var body in _bodies)
             if (TryComp<RecoveryBodyComponent>(body, out var owner) && owner.User == bundle.User && (owner.Profile == bundle.Profile || bundle.ReassignProfile))

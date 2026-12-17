@@ -8,9 +8,12 @@ using Content.Shared.Foldable;
 using Content.Shared.Materials;
 using Content.Shared.Power;
 using Content.Shared.Storage.EntitySystems;
+using Robust.Shared.Audio;
 using Robust.Shared.Audio.Components;
 using Robust.Shared.Configuration;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Map;
+using Robust.Shared.Maths;
 using Robust.Shared.Timing;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
@@ -126,7 +129,7 @@ public sealed class MaterialReclaimerAudioTests
     }
 
     [Test]
-    public async Task SimultaneousProcessingRespectsTheClientLimitForOneSound()
+    public async Task SimultaneousProcessingKeepsTheNearestLoopsAsTheListenerMoves()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
         var map = await pair.CreateTestMap();
@@ -134,17 +137,23 @@ public sealed class MaterialReclaimerAudioTests
         var client = pair.Client.EntMan;
         var machines = new EntityUid[7];
         var netMachines = new NetEntity[machines.Length];
+        EntityUid listener = default;
+        EntityCoordinates Position(int i) => new(map.Grid.Owner, i + 0.5f, 0.5f);
         await pair.Client.WaitAssertion(() =>
             pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.MaxAmbientSources, 16));
         await pair.Server.WaitAssertion(() =>
         {
+            for (var i = 0; i < machines.Length; i++)
+                server.System<SharedMapSystem>().SetTile(map.Grid, new Vector2i(i, 0), map.Tile.Tile);
+
             var session = pair.Server.PlayerMan.Sessions.Single();
-            pair.Server.PlayerMan.SetAttachedEntity(session, server.SpawnEntity("MobHuman", map.GridCoords));
+            listener = server.SpawnEntity("MobObserver", Position(2));
+            pair.Server.PlayerMan.SetAttachedEntity(session, listener);
             pair.Server.PlayerMan.JoinGame(session);
 
             for (var i = 0; i < machines.Length; i++)
             {
-                var machine = server.SpawnEntity("MaterialReclaimer", map.GridCoords);
+                var machine = server.SpawnEntity("MaterialReclaimer", Position(i));
                 server.GetComponent<ApcPowerReceiverComponent>(machine).NeedsPower = false;
                 server.GetComponent<MaterialReclaimerMagnetPickupComponent>(machine).MagnetEnabled = false;
                 machines[i] = machine;
@@ -160,21 +169,88 @@ public sealed class MaterialReclaimerAudioTests
             {
                 var item = server.SpawnEntity("Screwdriver", map.GridCoords);
                 Assert.That(reclaimer.TryStartProcessItem(machine, item, predictSound: false), Is.True);
+                SetFixtureField(server.GetComponent<ActiveMaterialReclaimerComponent>(machine),
+                    nameof(ActiveMaterialReclaimerComponent.EndTime),
+                    pair.Server.ResolveDependency<IGameTiming>().CurTime + TimeSpan.FromSeconds(60));
             }
         });
         await pair.RunTicksSync(10);
 
-        await pair.Client.WaitAssertion(() =>
+        void CheckSelection(int excluded)
         {
             var ambient = client.System<Content.Client.Audio.AmbientSoundSystem>();
-            var active = netMachines.Count(netMachine =>
+            for (var i = 0; i < netMachines.Length; i++)
             {
-                var machine = client.GetEntity(netMachine);
+                var machine = client.GetEntity(netMachines[i]);
                 var source = client.GetComponent<AmbientSoundComponent>(machine);
                 Assert.That(source.Enabled, Is.True);
-                return ambient.IsActive((machine, source));
-            });
-            Assert.That(active, Is.EqualTo(6));
+                Assert.That(ambient.IsActive((machine, source)), Is.EqualTo(i != excluded), $"Machine {i}");
+            }
+        }
+
+        AudioComponent Loop(int index) => client.EntityQuery<AudioComponent, TransformComponent>()
+            .Single(entry => entry.Item2.ParentUid == client.GetEntity(netMachines[index]) &&
+                entry.Item1.FileName == "/Audio/Ambience/Objects/crushing.ogg").Item1;
+
+        AudioComponent middle = null;
+        await pair.Client.WaitAssertion(() =>
+        {
+            CheckSelection(6);
+            middle = Loop(3);
+        });
+
+        // Fill the global budget with two other sound groups before changing the nearest machine.
+        var others = new NetEntity[11];
+        await pair.Server.WaitPost(() =>
+        {
+            for (var i = 0; i < others.Length; i++)
+            {
+                var uid = server.SpawnEntity(null, Position(3));
+                var sound = server.AddComponent<AmbientSoundComponent>(uid);
+                SetFixtureField(sound, nameof(AmbientSoundComponent.Sound), new SoundPathSpecifier(i < 6
+                    ? "/Audio/Ambience/Objects/server_fans.ogg"
+                    : "/Audio/Ambience/Objects/vending_machine_hum.ogg"));
+                others[i] = server.GetNetEntity(uid);
+            }
+        });
+        await pair.RunTicksSync(10);
+
+        NetEntity[] OtherSources() => others.Where(id =>
+        {
+            var uid = client.GetEntity(id);
+            return client.System<Content.Client.Audio.AmbientSoundSystem>()
+                .IsActive((uid, client.GetComponent<AmbientSoundComponent>(uid)));
+        }).ToArray();
+
+        NetEntity[] retained = null;
+        await pair.Client.WaitAssertion(() =>
+        {
+            retained = OtherSources();
+            Assert.That(retained, Has.Length.EqualTo(10));
+        });
+        await pair.Server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(listener, Position(4)));
+        await pair.RunTicksSync(10);
+        AudioComponent right = null;
+        await pair.Client.WaitAssertion(() =>
+        {
+            CheckSelection(0);
+            Assert.That(Loop(3), Is.SameAs(middle));
+            Assert.That(OtherSources(), Is.EquivalentTo(retained));
+            right = Loop(6);
+        });
+
+        // The two ends now tie for the last slot. Keep the one already playing.
+        await pair.Server.WaitPost(() => server.System<SharedTransformSystem>().SetCoordinates(listener, Position(3)));
+        await pair.RunTicksSync(10);
+        await pair.Client.WaitAssertion(() =>
+        {
+            CheckSelection(0);
+            Assert.That(Loop(6), Is.SameAs(right));
+            var cfg = pair.Client.ResolveDependency<IConfigurationManager>();
+            cfg.SetCVar(CCVars.AmbienceVolume, 0f);
+            Assert.That(Loop(3).Params.Volume, Is.EqualTo(float.NegativeInfinity));
+            cfg.SetCVar(CCVars.AmbienceVolume, 1f);
+            Assert.That(Loop(3).Params.Volume, Is.GreaterThan(float.NegativeInfinity));
         });
         await pair.CleanReturnAsync();
     }

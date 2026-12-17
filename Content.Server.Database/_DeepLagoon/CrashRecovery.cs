@@ -23,7 +23,9 @@ public sealed record RecoveryRun(Guid Identity, string State, DateTime Heartbeat
     bool HasPendingDeliveries = false, bool HasManualReview = false, bool RoundCompleted = false, bool WasCrash = false);
 public sealed record RecoveryDelivery(Guid User, int Profile, Guid[] Assets, bool Published = false, bool? External = null,
     Guid[]? ExternalAssets = null);
-public sealed record RecoveryIncident(RecoveryRun Run, RecoveryAsset[] Assets, RecoveryPurchase[] Purchases, bool TransactionsOnly = false);
+public sealed record RecoveryIncident(RecoveryRun Run, RecoveryAsset[] Assets, RecoveryPurchase[] Purchases, bool TransactionsOnly = false,
+    Guid[]? ExternalAssets = null);
+public sealed record ManualRecoveryRequest(int SourceRound, bool Archive, RecoveryAsset[] Assets, Guid[] Refunds, string Actor);
 public sealed record RecoveryProfileOwner(Guid User, int Profile);
 public sealed record RecoveryBoot(RecoveryIncident[] Incidents, RecoveryProfileOwner[]? Profiles = null,
     RecoveryRun[]? CrashedRuns = null, RecoveryShipModel[]? CrashedShips = null);
@@ -192,7 +194,7 @@ public static class CrashRecoveryOperations
                         {
                             previous = previous with { State = "delivery-pending" };
                             row.Data = JsonSerializer.Serialize(previous);
-                            incidents.Add(new(previous, pendingAssets, []));
+                            incidents.Add(new(previous, pendingAssets, [], ExternalAssets: deliveries.SelectMany(UnpublishedExternalAssets).Distinct().ToArray()));
                             continue;
                         }
                     }
@@ -246,7 +248,8 @@ public static class CrashRecoveryOperations
                 row.Data = JsonSerializer.Serialize(previous with { State = previous.HasManualReview ? "manual-review" : "settled" });
                 continue;
             }
-            incidents.Add(new(previous, assets, purchases));
+            incidents.Add(new(previous, assets, purchases, ExternalAssets: data.Where(r => r.Id.Contains(":d:"))
+                .SelectMany(UnpublishedExternalAssets).Distinct().ToArray()));
         }
         if (!rows.Any(r => Read<RecoveryRun>(r).Identity == run))
             db.LagoonEconomyRecords.Add(Row(RunKey(scope, run), Guid.Empty, new RecoveryRun(run, "open", now)));
@@ -382,10 +385,20 @@ public static class CrashRecoveryOperations
             records.Where(r => r.Id.Contains(":p:")).Select(Read<RecoveryPurchase>).ToArray());
     }
 
+    private static string ManualKey(string scope, int round, Guid user, int profile)
+        => $"{Prefix(scope)}manual:{round}:{user:N}:{profile}";
+
+    public static async Task<int[]> IssuedProfiles(ServerDbContext db, string scope, int round, Guid user)
+    {
+        var prefix = $"{Prefix(scope)}manual:{round}:{user:N}:";
+        var keys = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(prefix)).Select(r => r.Id).ToArrayAsync();
+        return keys.Select(k => int.Parse(k.AsSpan(prefix.Length), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+    }
+
     /// <summary>Transfer entitlements before materialization. A second crash recovers from the new run.</summary>
     public static async Task<RecoveryClaim> Claim(ServerDbContext db, string scope, Guid incident, Guid destination,
         Guid user, int profile, Guid[] assets, Guid[] refunds, CancellationToken cancel = default, int round = 0, int destinationProfile = 0,
-        Guid[]? defaultItems = null, bool external = false)
+        Guid[]? defaultItems = null, bool external = false, ManualRecoveryRequest? manual = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(cancel);
         foreach (var key in new[] { RunKey(scope, incident), RunKey(scope, destination) }.Distinct().OrderBy(k => k, StringComparer.Ordinal))
@@ -394,18 +407,36 @@ public static class CrashRecoveryOperations
         await AccountCurrencyOperations.LockAccount(db, user, cancel);
         var targetProfile = destinationProfile > 0 ? destinationProfile : profile;
         var character = await db.Profile.SingleAsync(p => p.Id == targetProfile && p.Preference.UserId == user, cancel);
-        if (targetProfile != profile && await db.Profile.AnyAsync(p => p.Id == profile && p.Preference.UserId == user, cancel))
+        if (manual == null && targetProfile != profile && await db.Profile.AnyAsync(p => p.Id == profile && p.Preference.UserId == user, cancel))
             throw new InvalidOperationException("An existing character's recovery cannot be reassigned.");
-        var runRow = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == RunKey(scope, incident), cancel);
-        await db.Entry(runRow).ReloadAsync(cancel);
-        if (Read<RecoveryRun>(runRow).State is not ("crashed" or "delivery-pending")) throw new InvalidOperationException("Only crashed rounds or unpublished deliveries can be recovered.");
+        var archive = manual?.Archive == true;
+        var runRow = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == RunKey(scope, incident), cancel);
+        if (runRow != null) await db.Entry(runRow).ReloadAsync(cancel);
+        var source = runRow == null ? null : Read<RecoveryRun>(runRow);
+        if (!archive && source?.State is not ("crashed" or "delivery-pending"))
+            throw new InvalidOperationException("Only crashed rounds or unpublished deliveries can be recovered.");
+        if (manual != null)
+        {
+            if (manual.SourceRound <= 0 || manual.SourceRound >= round || incident == destination || profile <= 0 ||
+                (archive && (scope != "main" || manual.SourceRound != 236 || refunds.Length != 0 || source?.State == "open")) ||
+                (!archive && (source!.Round != manual.SourceRound || source.RoundCompleted)) ||
+                manual.Assets.Any(a => a.Profile != profile || a.User != user || a.Location != RecoveryLocation.Carried ||
+                    a.Kind is not ("item" or "research") || !a.Insured))
+                throw new InvalidOperationException("Недопустимый источник компенсации.");
+            var key = ManualKey(scope, manual.SourceRound, user, profile);
+            if (await db.LagoonEconomyRecords.AnyAsync(r => r.Id == key, cancel))
+                throw new InvalidOperationException("Компенсация уже выдана.");
+            db.LagoonEconomyRecords.Add(Row(key, user, new { incident, destination, round, targetProfile, manual.Actor, time = DateTime.UtcNow }));
+        }
         var targetRun = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == RunKey(scope, destination), cancel);
         await db.Entry(targetRun).ReloadAsync(cancel);
         if (Read<RecoveryRun>(targetRun).State != "open") throw new InvalidOperationException("Recovery destination is not open.");
         var claimed = new List<RecoveryAsset>();
         var assetPrefix = Prefix(scope) + incident.ToString("N") + ":a:";
         List<LagoonEconomyRecord> assetRows;
-        if (refunds.Length > 0)
+        if (archive)
+            assetRows = []; // The live journal may already have expired. Never mix it into the frozen archive.
+        else if (refunds.Length > 0)
             assetRows = await db.LagoonEconomyRecords.Where(r => r.Id.StartsWith(assetPrefix)).ToListAsync(cancel);
         else
         {
@@ -425,13 +456,21 @@ public static class CrashRecoveryOperations
             }
         }
         var effective = Normalize(assetRows.Select(Read<RecoveryAsset>).ToArray()).ToDictionary(a => a.Identity);
+        var archivedAssets = archive ? manual!.Assets.ToDictionary(a => a.Identity) : null;
+        var sourceRows = assetRows.ToDictionary(row => row.Id);
+        var targetKeys = assets.Distinct().Select(id => AssetKey(scope, destination, id)).ToArray();
+        var existingTargets = (await db.LagoonEconomyRecords.AsNoTracking().Where(r => targetKeys.Contains(r.Id))
+            .Select(r => r.Id).ToArrayAsync(cancel)).ToHashSet();
         foreach (var id in assets.Distinct())
         {
-            var row = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == AssetKey(scope, incident, id), cancel);
-            var asset = effective[id];
+            if (!archive && !sourceRows.ContainsKey(AssetKey(scope, incident, id)))
+                throw new InvalidOperationException("Missing source snapshot.");
+            var row = archive ? null : sourceRows[AssetKey(scope, incident, id)];
+            var asset = archivedAssets?[id] ?? effective[id];
             if (asset.User != user || asset.Profile != profile) throw new InvalidOperationException("Recovery owner mismatch.");
             if (asset.Location == RecoveryLocation.Issued)
             {
+                if (manual != null) throw new InvalidOperationException("Имущество уже выдавалось.");
                 var priorTarget = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == AssetKey(scope, destination, id), cancel);
                 if (priorTarget != null) claimed.Add(Read<RecoveryAsset>(priorTarget));
                 continue;
@@ -441,9 +480,11 @@ public static class CrashRecoveryOperations
             if (asset.Location != RecoveryLocation.Carried || asset.Data.Length == 0 && asset.Kind == "item")
                 throw new InvalidOperationException("Asset is not recoverable.");
             var targetKey = AssetKey(scope, destination, id);
-            if (!await db.LagoonEconomyRecords.AnyAsync(r => r.Id == targetKey, cancel))
+            if (!existingTargets.Contains(targetKey))
                 db.LagoonEconomyRecords.Add(Row(targetKey, user, asset with { Revision = 1, Profile = targetProfile, Insured = !external && asset.Insured }));
-            row.Data = JsonSerializer.Serialize(asset with { Location = RecoveryLocation.Issued });
+            else if (manual != null)
+                throw new InvalidOperationException("Имущество уже существует в текущем раунде.");
+            if (row != null) row.Data = JsonSerializer.Serialize(asset with { Location = RecoveryLocation.Issued });
             if (asset.ContainerStore is { } boxId)
             {
                 var box = await db.WayfarerSafetyDepositBox.SingleAsync(b => b.BoxId == boxId, cancel);
@@ -477,7 +518,8 @@ public static class CrashRecoveryOperations
             BankFinancialOperation.Record(db, user, character, purchase.Amount, "bank_crash_refund");
             row.Data = JsonSerializer.Serialize(purchase with { State = "refunded" });
         }
-        var deliveryKey = DeliveryKey(scope, destination, incident, user, profile);
+        // Manual crates and interrupted external transactions can share an owner and source run.
+        var deliveryKey = DeliveryKey(scope, destination, manual == null ? incident : ManualDeliverySource(incident), user, profile);
         var deliveryRow = await db.LagoonEconomyRecords.SingleOrDefaultAsync(record => record.Id == deliveryKey, cancel);
         if (deliveryRow == null)
         {
@@ -486,7 +528,7 @@ public static class CrashRecoveryOperations
             var sourceDeliveries = await db.LagoonEconomyRecords.AsNoTracking()
                 .Where(record => record.UserId == user && record.Id.StartsWith(DeliveryPrefix(scope, incident))).ToListAsync(cancel);
             var ordinary = sourceDeliveries.SelectMany(UnpublishedExternalAssets).ToHashSet();
-            var transactionAssets = claimed.Where(asset => external || ordinary.Contains(asset.Identity)).Select(asset => asset.Identity).ToArray();
+            var transactionAssets = claimed.Where(asset => manual == null && (external || ordinary.Contains(asset.Identity))).Select(asset => asset.Identity).ToArray();
             db.LagoonEconomyRecords.Add(Row(deliveryKey, user, new RecoveryDelivery(user, profile, claimed.Select(asset => asset.Identity).ToArray(),
                 External: external, ExternalAssets: transactionAssets)));
             targetRun.Data = JsonSerializer.Serialize(Read<RecoveryRun>(targetRun) with { HasPendingDeliveries = true });
@@ -494,6 +536,13 @@ public static class CrashRecoveryOperations
         await db.SaveChangesAsync(cancel);
         await tx.CommitAsync(cancel);
         return new(character.BankBalance, claimed.ToArray());
+    }
+
+    public static Guid ManualDeliverySource(Guid incident)
+    {
+        var bytes = incident.ToByteArray();
+        bytes[7] ^= 0x80; // disjoint from ordinary v4 run IDs, stable across retries
+        return new Guid(bytes);
     }
 
     private static string DeliveryPrefix(string scope, Guid run) => Prefix(scope) + run.ToString("N") + ":d:";

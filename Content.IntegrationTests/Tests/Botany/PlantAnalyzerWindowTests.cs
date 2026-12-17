@@ -20,6 +20,48 @@ namespace Content.IntegrationTests.Tests.Botany;
 public sealed class PlantAnalyzerWindowTests
 {
     [Test]
+    public async Task SpecimenNameWrapsAndDoesNotRepeatTheVariety()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var entities = pair.Client.EntMan;
+            var sample = entities.SpawnEntity(null, Robust.Shared.Map.MapCoordinates.Nullspace);
+            try
+            {
+                var metadata = entities.System<MetaDataSystem>();
+                using var window = new PlantAnalyzerWindow();
+                window.OpenCentered();
+                var state = new BotanyAnalyzerState { Target = entities.GetNetEntity(sample), Name = "seeds-wheat-name" };
+                var variety = window.FindControl<RichTextLabel>("PlantVariety");
+                var name = window.FindControl<RichTextLabel>("PlantName");
+                metadata.SetEntityName(sample, Loc.GetString(state.Name).ToUpperInvariant());
+                window.Update(state);
+                Assert.That(variety.Visible, Is.False);
+
+                var longName = string.Join(" ", Enumerable.Repeat("Пшеница", 10));
+                metadata.SetEntityName(sample, longName);
+                window.Update(state);
+                var size = new Vector2(740, 460);
+                window.SetSize = size;
+                window.Measure(size);
+                window.Arrange(UIBox2.FromDimensions(Vector2.Zero, size));
+                Assert.That(name.GetMessage(), Is.EqualTo(longName));
+                Assert.That(variety.Visible, Is.True);
+                Assert.That(name.Width, Is.LessThanOrEqualTo(248));
+                Assert.That(name.Height, Is.GreaterThan(variety.Height));
+                Assert.That(name.GlobalPosition.Y + name.Height, Is.LessThanOrEqualTo(variety.GlobalPosition.Y));
+                window.Close();
+            }
+            finally
+            {
+                entities.DeleteEntity(sample);
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
     public async Task ReagentViewportHasRoomForRowsWithManyMutations()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });

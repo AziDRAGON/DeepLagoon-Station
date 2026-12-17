@@ -340,7 +340,7 @@ public sealed partial class ApartmentSystem
 
             stage = "format_and_storage_worker";
             serializationDone = Stopwatch.GetTimestamp();
-            var metadata = new ApartmentSnapshot { Layout = layout, MapFurniture = instance.MapFurniture.Values.ToList() };
+            var metadata = new ApartmentSnapshot { Layout = layout, MapFurniture = instance.MapFurniture.Values.ToList(), Inventory = InventoryOf(instance) };
             // The store copies mutable metadata synchronously before enqueueing. No ECS or
             // editor state is read after this await to complete the captured snapshot.
             var receipt = Store.SaveCapturedSnapshotAsync(instance.Owner.UserId, instance.Template.ID, capture, metadata, delivery);
@@ -402,6 +402,10 @@ public sealed partial class ApartmentSystem
     }
 
     private Instance RestoreApartment(Robust.Shared.Network.NetUserId owner, ApartmentTemplatePrototype template, ApartmentDelta? selected, ApartmentSnapshot snapshot)
+        => RestoreGrid(owner, template, selected, snapshot, true);
+
+    private Instance RestoreGrid(Robust.Shared.Network.NetUserId owner, ApartmentTemplatePrototype template, ApartmentDelta? selected,
+        ApartmentSnapshot snapshot, bool restoreGear)
     {
         using var reader = new StringReader(snapshot.Grid);
         if (!_mapLoader.TryLoadGrid(Comp<MapComponent>(_activeMap).MapId, reader, $"apartment {owner}/{template.ID}", out var grid,
@@ -430,8 +434,11 @@ public sealed partial class ApartmentSystem
             foreach (var mapped in snapshot.MapFurniture) instance.MapFurniture.Add(mapped.Baseline.Id, mapped);
             RestoreFurnitureIdentities(instance);
             RegisterMapFurniture(instance);
-            RestoreReturnBuffers(instance);
-            RestoreStowedKits(instance);
+            if (restoreGear)
+            {
+                RestoreReturnBuffers(instance);
+                RestoreStowedKits(instance);
+            }
             return instance;
         }
         catch { Del(grid.Value.Owner); throw; }

@@ -93,9 +93,6 @@ function entityLabel(id) {
     key: definition.localizationId };
   return [].concat(definition.parent || []).map(entityLabel).find(value => value.text) || {};
 }
-function materialBase(id) {
-  return id.startsWith('BitrunMap') ? materialBase([].concat(entities.get(id)?.parent || [])[0] || '') : id;
-}
 const wallBases = new Set(['BaseWall', 'BaseWallDiagonal', 'WallRock']);
 const wallParts = new Set(['Sprite', 'Icon', 'IconSmooth', 'Occluder', 'Fixtures']);
 const wallStyles = new Set();
@@ -125,9 +122,7 @@ for (const [base, definition] of [...entities].sort(wallOrder)) {
     { type: 'Transform', anchored: true }, { type: 'Physics', bodyType: 'Static' },
     { type: 'Tag', tags }, ...parts, { type: 'NoDeconstruct' },
   ] });
-  const material = materialBase(base);
-  const price = /Nanolaminate|Capital|Indestructible|Vault/.test(material) ? 180 : /Reinforced|Plastitanium|Gold|Plasma|Uranium|Xenoborg/.test(material) ? 100 : 45;
-  finishes.push({ type: 'apartmentFurniture', id, name, entity, category: 'Стены', price, maxCount: 8, canRotate: !noRotation });
+  finishes.push({ type: 'apartmentFurniture', id, name, entity, category: 'Стены', price: 1, maxCount: 8, canRotate: !noRotation });
 }
 
 function tileField(tile, field) {
@@ -142,16 +137,14 @@ for (const [tile, definition] of [...tiles].sort(([a], [b]) => a.localeCompare(b
   const fallback = imported ? 'virtual floor' : tile.replace(/([a-z])([A-Z])/g, '$1 $2');
   const suffix = !imported && !definition.name && inherited ? fallback : undefined;
   const name = finishName(id, inherited, fallback, suffix);
-  // Imported floor art keeps its uniform catalogue price independently of its ID.
   const carpet = !imported && /carpet/i.test(tile);
-  const price = imported ? 10 : /reinforc|circuit|glass|uranium|plasma|gold/i.test(tile) ? 35 : carpet ? 15 : 10;
   finishes.push({ type: 'entity', id: entity, name: fallback, categories: ['HideSpawnMenu'], components: [
     { type: 'Transform', anchored: true }, { type: 'Physics', bodyType: 'Static', canCollide: false }, { type: 'Fixtures', fixtures: {} },
     { type: 'Sprite', drawdepth: 'BelowFloor', texture: 'Tiles/plating.png' }, { type: 'ApartmentFloorFinish', tile },
     { type: 'NoDeconstruct' },
   ] });
   finishes.push({ type: 'apartmentFurniture', id, name, entity, category: carpet ? 'Ковровые покрытия' : 'Полы и плитка',
-    price, maxCount: 12, layer: 'FloorFinish', allowsOverlap: true, blocksMovement: false,
+    price: 1, maxCount: 12, layer: 'FloorFinish', allowsOverlap: true, blocksMovement: false,
     canRotate: tileField(definition, 'allowRotationMirror') === true });
 }
 write('Resources/Prototypes/_DeepLagoon/Apartments/finishes.generated.yml',
