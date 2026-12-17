@@ -92,7 +92,9 @@ public sealed partial class ReformSystem : EntitySystem
 
         // Spawn a new entity
         // This is, to an extent, taken from polymorph. I don't use polymorph for various reasons- most notably that this is permanent.
-        var child = Spawn(comp.ReformPrototype, Transform(uid).Coordinates);
+        var spawn = new ReformSpawnEvent(uid);
+        RaiseLocalEvent(ref spawn);
+        var child = SpawnAttachedTo(comp.ReformPrototype, Transform(uid).Coordinates, spawn.Overrides);
 
         // This transfers the mind to the new entity
         if (_mindSystem.TryGetMind(uid, out var mindId, out var mind))
@@ -117,6 +119,9 @@ public sealed partial class ReformSystem : EntitySystem
     }
 
     public sealed partial class ReformEvent : InstantActionEvent { }
+
+    [ByRefEvent]
+    public record struct ReformSpawnEvent(EntityUid Source, ComponentRegistry? Overrides = null);
     
     [Serializable, NetSerializable]
     public sealed partial class ReformDoAfterEvent : SimpleDoAfterEvent { }

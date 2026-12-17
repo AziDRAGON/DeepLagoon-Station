@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using Content.Server._DeepLagoon.Cleanup;
+using Content.Server._DeepLagoon.Salvage;
 using Content.Server._DeepLagoon.Procurement;
 using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server.Body.Systems;
@@ -54,7 +55,9 @@ public sealed class ExpeditionAnatomyTests
             var visitor = e.SpawnEntity("MobHuman", home.GridCoords);
             transforms.SetCoordinates(visitor, expedition.GridCoords);
             Assert.That(e.HasComponent<ExpeditionSalvageComponent>(visitor), Is.False, "Arriving players/visitors are not native expedition loot.");
-            var mob = e.SpawnEntity(prototype, expedition.GridCoords);
+            var mob = expeditionMap
+                ? e.System<ExpeditionLootSystem>().SpawnBiomeEntity(prototype, expedition.GridCoords)
+                : e.SpawnEntity(prototype, expedition.GridCoords);
             e.System<MobStateSystem>().ChangeMobState(mob, MobState.Dead);
             Assert.That(e.HasComponent<ExpeditionSalvageComponent>(mob), Is.True);
             var organs = body.GetBodyOrgans(mob).Select(o => o.Id).ToArray();

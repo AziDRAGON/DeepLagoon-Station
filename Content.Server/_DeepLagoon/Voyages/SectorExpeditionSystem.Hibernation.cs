@@ -313,6 +313,7 @@ public sealed partial class SectorExpeditionSystem
                 Expedition = EntityUid.Invalid,
                 Difficulty = origin.Difficulty,
                 MaximumTier = origin.MaximumTier,
+                FaunaSource = origin.FaunaSource,
             };
             yield return serialization.WriteValueAs<MappingDataNode>(typeof(ExpeditionLootOriginComponent),
                 snapshotOrigin, alwaysWrite: true, context: context);

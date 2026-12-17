@@ -1,3 +1,5 @@
+using Content.Server._DeepLagoon.Salvage;
+using Content.Shared.Mobs.Components;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -51,7 +53,7 @@ public sealed class SalvageExpeditionHostilityTests
                 "MobArgocyteLeviathingExpeditions", "MobDinosaurTrexExpeditions", "MobMercenaryCaptain",
                 "MobExplorerBoss", "MobRogueSiliconBoss", "MobPunkGangerLeader",
                 "WeaponTurretSyndicate", "WeaponTurretXeno", "BloodCultTurret"
-            }.Select(id => entities.SpawnEntity(id, coords)).ToArray();
+            }.Select(id => entities.System<ExpeditionLootSystem>().SpawnBiomeEntity(id, coords)).ToArray();
 
             foreach (var defender in defenders)
             {
@@ -111,7 +113,9 @@ public sealed class SalvageExpeditionHostilityTests
                             CheckSpawn(child);
                 }
 
-                var spawned = entities.SpawnEntity(id, coords);
+                var spawned = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity(id, coords);
+                if (entities.EntityExists(spawned) && entities.HasComponent<MobStateComponent>(spawned))
+                    Assert.That(entities.GetComponent<ExpeditionMobComponent>(spawned).Expedition, Is.EqualTo(map), id.Id);
                 if (!entities.EntityExists(spawned) || !entities.HasComponent<HTNComponent>(spawned))
                     return;
                 Assert.That(entities.HasComponent<NpcForcedHostilityComponent>(spawned), Is.True, id.Id);
@@ -157,16 +161,20 @@ public sealed class SalvageExpeditionHostilityTests
             Assert.That(factions.IsEntityFriendly(ordinaryFlesh, crew), Is.True);
             Assert.That(entities.HasComponent<NpcForcedHostilityComponent>(ordinaryFlesh), Is.False);
 
-            var defender = entities.SpawnEntity("MobHorrorExpeditions", coords);
-            var ally = entities.SpawnEntity("MobHorrorExpeditions", coords);
+            var defender = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobHorrorExpeditions", coords);
+            var ally = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobHorrorExpeditions", coords);
             xforms.SetCoordinates(homeGrid, new EntityCoordinates(map, Vector2.Zero));
             Assert.That(entities.HasComponent<NpcForcedHostilityComponent>(pet), Is.False);
             Assert.That(factions.IsIgnored(pet, crew), Is.True);
             // Newly spawned crew bodies on the expedition terrain must not become defenders either.
+            var manual = entities.SpawnEntity("MobMouse", coords);
+            Assert.That(entities.HasComponent<ExpeditionMobComponent>(manual), Is.False);
+            Assert.That(entities.HasComponent<NpcForcedHostilityComponent>(manual), Is.False);
+            Assert.That(entities.HasComponent<Content.Server.Salvage.ExpeditionSalvageComponent>(manual), Is.False);
             var replacementBody = entities.SpawnEntity("MobHuman", coords);
             Assert.That(entities.HasComponent<NpcForcedHostilityComponent>(replacementBody), Is.False);
 
-            var lateDefender = entities.SpawnEntity("MobHorrorExpeditions", coords);
+            var lateDefender = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobHorrorExpeditions", coords);
             Assert.That(entities.GetComponent<NpcForcedHostilityComponent>(lateDefender).Group, Is.EqualTo(map));
             Assert.That(entities.GetComponent<NpcForcedHostilityComponent>(defender).Group, Is.EqualTo(map));
             var newPet = entities.SpawnEntity("MobCarp", homeCoords);
@@ -206,10 +214,10 @@ public sealed class SalvageExpeditionHostilityTests
             var utility = entities.System<NPCUtilitySystem>();
             var pilot = entities.SpawnEntity("MobHuman", coords);
             var mech = entities.SpawnEntity("MechRipleyBattery", coords.Offset(new Vector2(2f, 0f)));
-            var defender = entities.SpawnEntity("MobHorrorExpeditions", coords);
+            var defender = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobHorrorExpeditions", coords);
             var ordinary = entities.SpawnEntity("MobHorrorExpeditions", MapCoordinates.Nullspace);
             entities.System<SharedTransformSystem>().SetCoordinates(ordinary, coords);
-            var turret = entities.SpawnEntity("WeaponTurretSyndicate", coords);
+            var turret = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("WeaponTurretSyndicate", coords);
             var blackboard = new NPCBlackboard();
             factions.ClearFactions(pilot);
             factions.AddFaction(pilot, "Chimera");
@@ -259,9 +267,9 @@ public sealed class SalvageExpeditionHostilityTests
             var map = CreateExpedition(entities, tiles);
             var otherMap = CreateExpedition(entities, tiles);
             var coords = new EntityCoordinates(map, new Vector2(0.5f, 0.5f));
-            var defender = entities.SpawnEntity("MobHorrorExpeditions", coords);
-            var otherDefender = entities.SpawnEntity("MobHorrorExpeditions", new EntityCoordinates(otherMap, new Vector2(0.5f, 0.5f)));
-            var role = entities.SpawnEntity("MobExplorerBoss", coords);
+            var defender = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobHorrorExpeditions", coords);
+            var otherDefender = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobHorrorExpeditions", new EntityCoordinates(otherMap, new Vector2(0.5f, 0.5f)));
+            var role = entities.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobExplorerBoss", coords);
             var mech = entities.SpawnEntity("MechRipleyBattery", coords.Offset(new Vector2(2f, 0f)));
             var roleId = entities.GetComponent<GhostRoleComponent>(role).Identifier;
 
@@ -279,6 +287,51 @@ public sealed class SalvageExpeditionHostilityTests
             Assert.That(factions.IsEntityFriendly(defender, mech), Is.True);
             Assert.That(factions.GetNearbyHostiles(defender, 8f), Does.Not.Contain(mech));
             Assert.That(factions.IsEntityFriendly(otherDefender, mech), Is.False);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task RoomSpawnAndVisitingParentKeepSeparateOriginsAfterDeparture()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        var home = await pair.CreateTestMap();
+        EntityUid child = default, visitor = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var e = pair.Server.EntMan;
+            var map = CreateExpedition(e, pair.Server.ResolveDependency<ITileDefinitionManager>());
+            var tile = new EntityCoordinates(map, new Vector2(0.5f, 0.5f));
+            var loot = e.System<ExpeditionLootSystem>();
+            // Same root and spawn path as DungeonSystem.SpawnRoomSteps.
+            var native = loot.SpawnLoot(map, "MobCow", tile);
+            visitor = e.SpawnEntity("MobCow", tile);
+            Assert.That(e.GetComponent<ExpeditionMobComponent>(native).Expedition, Is.EqualTo(map));
+            Assert.That(e.HasComponent<ExpeditionMobComponent>(visitor), Is.False);
+            var husbandry = e.System<Content.Server.Nutrition.EntitySystems.AnimalHusbandrySystem>();
+            e.GetComponent<Content.Shared.Nutrition.AnimalHusbandry.ReproductiveComponent>(visitor).BreedChance = 1;
+            Assert.That(husbandry.TryReproduce(visitor, native), Is.True);
+            e.DeleteEntity(native);
+            e.System<SharedTransformSystem>().SetCoordinates(visitor, home.GridCoords);
+            husbandry.Birth(visitor);
+
+            var mobs = e.AllEntityQueryEnumerator<MobStateComponent, TransformComponent>();
+            while (mobs.MoveNext(out var mob, out _, out var xform))
+            {
+                if (mob == visitor || xform.MapUid != home.MapUid)
+                    continue;
+                Assert.That(child.Valid, Is.False);
+                child = mob;
+            }
+            Assert.That(child.Valid, Is.True);
+            Assert.That(e.GetComponent<ExpeditionMobComponent>(child).Expedition, Is.EqualTo(map));
+            Assert.That(e.HasComponent<Content.Server.Salvage.ExpeditionSalvageComponent>(visitor), Is.False);
+        });
+        await pair.RunTicksSync(3);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(pair.Server.EntMan.EntityExists(visitor), Is.True);
+            Assert.That(pair.Server.EntMan.EntityExists(child), Is.False);
         });
         await pair.CleanReturnAsync();
     }

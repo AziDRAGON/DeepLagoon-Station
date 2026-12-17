@@ -11,4 +11,7 @@ public sealed partial class ExpeditionSalvageComponent : Component;
 
 /// <summary>A kitchen spike's pending butcher products inherit the victim's export restriction.</summary>
 [RegisterComponent]
-public sealed partial class ExpeditionButcherSourceComponent : Component;
+public sealed partial class ExpeditionButcherSourceComponent : Component
+{
+    [DataField] public EntityUid? Expedition;
+}

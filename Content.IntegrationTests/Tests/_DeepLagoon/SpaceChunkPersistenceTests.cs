@@ -751,6 +751,51 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         await Finish(pair, disk);
     }
 
+    // The caller owns a destructive pair so crew and their ship stay alive through the disk cycle.
+    internal static async Task<EntityUid> RoundTripForRevisit(ServerIntegrationInstance server, EntityUid surface)
+    {
+        var pair = new Harness(server);
+        await using var disk = await UseDisk(pair);
+        var em = server.EntMan;
+        var sectors = em.System<Content.Server._DeepLagoon.Voyages.SectorExpeditionSystem>();
+        var type = sectors.GetType();
+        var key = ("DL-test-revisit", 1);
+        object Field(string name) => type.GetField(name, Private)!.GetValue(sectors)!;
+        bool CanRetire() => (bool)type.GetMethod("CanRetireSector", Private)!.Invoke(sectors, new object[] { key.Item1 })!;
+        await server.WaitAssertion(() =>
+        {
+            var mission = em.GetComponent<Content.Server.Salvage.Expeditions.SalvageExpeditionComponent>(surface);
+            mission.Stage = Content.Shared.Salvage.Expeditions.ExpeditionStage.Running;
+            mission.Completed = true;
+            em.System<Content.Server.Salvage.SalvageSystem>().RestoreSettledSectorSurface(surface, true);
+            ((HashSet<EntityUid>)Field("_retainedPlanets")).Add(surface);
+            ((IDictionary)Field("_planetMaps"))[key] = surface;
+            ((IDictionary)Field("_landingOrigins"))[surface] = new Vector2(10, 10);
+            ((IDictionary)Field("_planetIdleSince"))[surface] = TimeSpan.FromDays(-1);
+            Assert.That(CanRetire(), Is.False);
+            type.GetMethod("QueueIdlePlanetSnapshots", Private)!.Invoke(sectors, null);
+        });
+        await Pump(pair, () => !em.EntityExists(surface) && ((IDictionary)Field("_sleepingPlanets")).Contains(key));
+        Task restore = null;
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(CanRetire(), Is.True);
+            restore = (Task)type.GetMethod("RestoreSleepingPlanet", Private)!.Invoke(sectors, new object[] { key })!;
+            Assert.That(CanRetire(), Is.False);
+        });
+        await Pump(pair, () => restore.IsCompleted);
+        await restore;
+        EntityUid restored = default;
+        await server.WaitAssertion(() =>
+        {
+            restored = (EntityUid)((IDictionary)Field("_planetMaps"))[key]!;
+            Assert.That(restored, Is.Not.EqualTo(surface));
+            Assert.That(CanRetire(), Is.False);
+            Assert.That((bool)type.GetMethod("CanJoinPlanet", Private)!.Invoke(sectors, new object[] { restored })!, Is.True);
+        });
+        return restored;
+    }
+
     [Test]
     public async Task PausedPlanetPreservesVelocityUntilItWakes()
     {

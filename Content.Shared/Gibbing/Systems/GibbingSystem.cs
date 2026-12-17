@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Numerics;
 using Content.Shared.Gibbing.Components;
 using Content.Shared.Gibbing.Events;
@@ -139,7 +140,8 @@ public sealed partial class GibbingSystem : EntitySystem
             {
                 foreach (var container in validContainers)
                 {
-                    foreach (var ent in container.ContainedEntities)
+                    // Dropping a child can immediately remove it from this container.
+                    foreach (var ent in container.ContainedEntities.ToArray())
                     {
                         // Do not gib solution entities
                         if (HasComp<ContainedSolutionComponent>(ent))
@@ -156,7 +158,7 @@ public sealed partial class GibbingSystem : EntitySystem
             {
                 foreach (var container in validContainers)
                 {
-                    foreach (var ent in container.ContainedEntities)
+                    foreach (var ent in container.ContainedEntities.ToArray())
                     {
                         // Do not gib solution entities
                         if (HasComp<ContainedSolutionComponent>(ent))

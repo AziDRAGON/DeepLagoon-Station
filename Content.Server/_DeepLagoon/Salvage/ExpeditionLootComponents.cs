@@ -10,6 +10,9 @@ public sealed partial class ExpeditionLootOriginComponent : Component
     [DataField] public DifficultyRating Difficulty;
     [DataField] public int MaximumTier = 1;
     [DataField] public EntityUid Expedition;
+
+    // Terrain alone sets loot tiers. Only generation and descendants can produce native fauna.
+    [DataField] public bool FaunaSource;
 }
 
 /// <summary>A single shared rarity roll, never a fresh roll for each crate, NPC or opening.</summary>

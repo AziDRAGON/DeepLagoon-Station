@@ -65,6 +65,9 @@ public sealed partial class ReproductiveComponent : Component
     [DataField]
     public bool Gestating;
 
+    /// <summary>Retain the other parent's expedition even if it dies before birth.</summary>
+    [DataField] public EntityUid? OtherParentExpedition;
+
     /// <summary>
     /// When gestation will end.
     /// Null if <see cref="Gestating"/> is false
