@@ -235,13 +235,21 @@ public sealed partial class SpaceChunkSystem
         if (_staging.Count > 0 && IsStagingMap(_transform.GetMap(coordinates))) return false;
         if (_cold.Count == 0 && _work == null && _load == null) return true;
         if (!Exists(coordinates.EntityId) || _transform.GetMap(coordinates) is not { } map || !World(map)) return true;
-        return AreaReady(map, Box2.CenteredAround(_transform.ToMapCoordinates(coordinates).Position, new Vector2(radius * 2)));
+        return AreaReady(map, Box2.CenteredAround(_transform.ToMapCoordinates(coordinates).Position, new Vector2(radius * 2)),
+            allowUnloadedMaterials: true);
     }
-    private bool AreaReady(EntityUid map, Box2 area)
+    private bool AreaReady(EntityUid map, Box2 area, bool allowUnloadedMaterials)
     {
-        FindCold(map, area); foreach (var id in _candidates) RequestRegion(id, urgent: true);
-        if (_candidates.Count != 0) return false;
-        return _work == null || _work.Map != map || !_work.Bounds.Intersects(area);
+        FindCold(map, area);
+        var blocking = false;
+        foreach (var id in _candidates)
+        {
+            var affectsTravel = !allowUnloadedMaterials || !_cold[id].LooseMaterialsOnly;
+            RequestRegion(id, urgent: affectsTravel);
+            blocking |= affectsTravel;
+        }
+        return !blocking && (_work == null || (allowUnloadedMaterials && _work.LooseMaterialsOnly) ||
+            _work.Map != map || !_work.Bounds.Intersects(area));
     }
     private void ProtectTravel(float frameTime)
     {
@@ -258,7 +266,7 @@ public sealed partial class SpaceChunkSystem
             if (xform.MapUid is not { } map || !World(map) || _retiring.Contains(uid)) continue;
             var area = Bounds(uid).Enlarged(32);
             area = Box2.Union(area, area.Translated(_physics.GetMapLinearVelocity(uid) * Math.Max(frameTime * 2, .5f)));
-            if (AreaReady(map, area)) continue;
+            if (AreaReady(map, area, allowUnloadedMaterials: HasComp<MapGridComponent>(uid))) continue;
             if (!MetaData(uid).EntityPaused)
             {
                 _held[uid] = (map, area); _meta.SetEntityPaused(uid, true);
@@ -274,7 +282,8 @@ public sealed partial class SpaceChunkSystem
             if (!_held.TryGetValue(uid, out var blocked)) continue;
             if (TerminatingOrDeleted(uid)) { _held.Remove(uid); continue; }
             var xform = Transform(uid);
-            if (xform.MapUid == blocked.Map && !AreaReady(blocked.Map, blocked.Bounds)) continue;
+            if (xform.MapUid == blocked.Map &&
+                !AreaReady(blocked.Map, blocked.Bounds, allowUnloadedMaterials: HasComp<MapGridComponent>(uid))) continue;
             _held.Remove(uid);
             ReleaseChunkPause(uid);
         }
