@@ -279,6 +279,7 @@ class EngineCompatibilityTests(unittest.TestCase):
         self.changed = reviewed
         self.assertEqual(self.contract["official_engine_version"], gate.check(self.root)["engine_version"])
         for forbidden in ("Robust.Shared/Network/Messages/MsgState.cs",
+                          "Robust.Shared/Network/Messages/MsgEntity.cs",
                           "Robust.LoaderApi/Loader.cs", "Robust.Shared/Physics/UnsafeShapeReader.cs"):
             with self.subTest(path=forbidden):
                 self.changed = reviewed + [forbidden]

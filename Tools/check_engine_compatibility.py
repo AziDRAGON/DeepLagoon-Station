@@ -18,10 +18,13 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 # Changes to these files must be reviewed byte-for-byte, never by path alone.
 # 299.1.0: handshake packet ownership and failed-send handling, plus server
-# pacing of bulk creation states. Login decisions and wire layouts stay official.
+# pacing of bulk creation states. Local input origin and compression timing
+# never enter the packet. Login decisions and wire layouts stay official.
 REVIEWED_NETWORK_SOURCES = {
+    "Robust.Shared/Network/Messages/MsgEntity.cs":
+        "af667314f58be6ed01fb4c0134ba9bc289de13e56f9857a04299a0c865e944e9",
     "Robust.Shared/Network/Messages/MsgState.cs":
-        "7d68cccdb07f01c1fa5d5a9191a3086ba94c82e8dc6d49f8b175e20faff492b9",
+        "065260fa22cd1d1eb221670da57e31efe49aeaa3b840507dc54a9c16a13d07bd",
     "Robust.Shared/Network/NetManager.ClientConnect.cs":
         "06ec6b56c353a42f33e538e6f607b9781ebd1919748326b4664efbcf9c44b6d5",
     "Robust.Shared/Network/NetManager.ServerAuth.cs":
@@ -188,6 +191,10 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Robust.Client/Audio/AudioSystem.cs",
     "Robust.UnitTesting/Client/Audio/AudioConcurrencyTest.cs",
     "Robust.Server/ServerTickTiming.Diagnostics.cs",
+    "Robust.Server/ServerTickTiming.Network.cs",
+    "Robust.Server/ServerTickTiming.PvsTransport.cs",
+    "Robust.Shared.IntegrationTests/Networking/PacketDrainBudgetTest.cs",
+    "Robust.Shared.IntegrationTests/Networking/StateSendAdmissionTest.cs",
     "Robust.Server/ServerTickTiming.Performance.cs",
     "Robust.Server/ServerTickTiming.PerformanceOutput.cs",
     "Robust.Server/ServerTickTiming.PvsPerformance.cs",
@@ -308,6 +315,7 @@ REVIEWED_ENGINE_PATHS = frozenset({
     # The preload opt-out is limited to ClydeHeadless with preloading disabled.
     "Robust.Client/ResourceManagement/ResourceCache.Preload.cs",
     "Robust.Shared.IntegrationTests/ContentPack/HeadlessTexturePreloadTests.cs",
+    "Robust.Shared.IntegrationTests/Testing/EngineTestErrorLogFails.cs",
 })
 
 # Reviewed in cb6fed23842de455619a22988da117a571265667: byte-identical PVS

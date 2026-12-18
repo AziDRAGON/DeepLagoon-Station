@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Numerics;
+using System.Text.Json;
 using Content.IntegrationTests.Tests.Interaction;
 using Content.Shared.Doors.Components;
 using Content.Shared.Doors.Systems;
@@ -11,6 +13,7 @@ using Robust.Shared.Input;
 using Robust.Shared.Map;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Profiling;
 using Robust.Shared.Utility;
 
 namespace Content.IntegrationTests.Tests.Movement;
@@ -18,6 +21,64 @@ namespace Content.IntegrationTests.Tests.Movement;
 public sealed class FirelockPassageTest : InteractionTest
 {
     protected override string PlayerPrototype => "MobHuman";
+
+    [TestCase(true)]
+    [TestCase(false)]
+    [Explicit("Manual client CPU profile. Does not measure display or GPU times.")]
+    public async Task ProfileHokkaidoPassage(bool pvs)
+    {
+        var profiler = Client.ResolveDependency<ProfManager>();
+        var previousSize = Client.CfgMan.GetCVar(CVars.ProfBufferSize);
+        var previousEnabled = Client.CfgMan.GetCVar(CVars.ProfEnabled);
+        var previousPvs = Server.CfgMan.GetCVar(CVars.NetPVS);
+        long start = 0;
+        var groups = new Dictionary<string, List<(int Tick, float Ms)>>();
+        var queue = new List<int>();
+        try
+        {
+            await Server.WaitPost(() => Server.CfgMan.SetCVar(CVars.NetPVS, pvs));
+            await Client.WaitPost(() =>
+            {
+                Client.CfgMan.SetCVar(CVars.ProfBufferSize, 1 << 21);
+                Client.CfgMan.SetCVar(CVars.ProfEnabled, true);
+                start = profiler.Buffer.LogWriteOffset;
+            });
+            await HokkaidoAirlockPassage(11.5f, -0.5f, true);
+            await Client.WaitAssertion(() =>
+            {
+                var buffer = profiler.Buffer;
+                Assert.That(buffer.LogWriteOffset - start, Is.LessThanOrEqualTo(buffer.LogBuffer.Length));
+                for (var i = start; i < buffer.LogWriteOffset; i++)
+                {
+                    ref var entry = ref buffer.Log(i);
+                    if (entry.Type == ProfLogType.Value && profiler.GetString(entry.Value.StringId) == "State buffer size")
+                        queue.Add(entry.Value.Value.Int32);
+                    if (entry.Type != ProfLogType.GroupEnd || entry.GroupEnd.Value.Type != ProfValueType.TimeAllocSample)
+                        continue;
+                    var name = profiler.GetString(entry.GroupEnd.StringId);
+                    if (name is not ("ApplyGameState" or "Prediction" or "ResetPredictedEntities" or "FullRep" or
+                        "Create uninitialized entities" or "Apply States" or "Update Broadphase" or "MergeImplicitData"))
+                        continue;
+                    if (!groups.TryGetValue(name, out var samples))
+                        groups.Add(name, samples = new());
+                    samples.Add((queue.Count, 1000 * entry.GroupEnd.Value.TimeAllocSample.Time));
+                }
+            });
+        }
+        finally
+        {
+            await Server.WaitPost(() => Server.CfgMan.SetCVar(CVars.NetPVS, previousPvs));
+            await Client.WaitPost(() =>
+            {
+                Client.CfgMan.SetCVar(CVars.ProfEnabled, previousEnabled);
+                Client.CfgMan.SetCVar(CVars.ProfBufferSize, previousSize);
+            });
+        }
+        Assert.That(queue, Is.Not.Empty);
+        Assert.That(groups.Keys, Does.Contain("ApplyGameState").And.Contain("Prediction"));
+        TestContext.Out.WriteLine("CLIENT_PASSAGE_PROFILE " + JsonSerializer.Serialize(new { pvs, queue, groups },
+            new JsonSerializerOptions { IncludeFields = true }));
+    }
 
     [TestCase(11.5f, -0.5f, true)]
     [TestCase(11.5f, -0.5f, false)]
