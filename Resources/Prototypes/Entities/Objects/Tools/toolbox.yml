@@ -60,6 +60,11 @@
   id: ToolboxMechanical
   description: A blue box, stocked with mechanical tools.
   components:
+  - type: Storage
+    storageOpenSound:
+      path: /Audio/_Goobstation/Items/handling/toolbox_pickup.ogg
+    storageCloseSound:
+      path: /Audio/Items/toolbox_drop.ogg
   - type: Sprite
     sprite: _Impstation/Objects/Tools/Toolboxes/toolbox_blue.rsi #imp edit
     state: icon
