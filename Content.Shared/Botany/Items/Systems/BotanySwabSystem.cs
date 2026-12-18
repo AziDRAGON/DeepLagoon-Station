@@ -7,6 +7,7 @@ using Content.Shared.Examine;
 using Content.Shared.Interaction;
 using Content.Shared.Popups;
 using Content.Shared.Swab;
+using Robust.Shared.Network;
 
 namespace Content.Shared.Botany.Items.Systems;
 
@@ -25,6 +26,7 @@ public sealed partial class BotanySwabSystem : EntitySystem
     [Dependency] private PlantMutationSystem _mutation = default!;
     [Dependency] private SharedDoAfterSystem _doAfter = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
+    [Dependency] private INetManager _net = default!;
 
      private EntityQuery<PlantComponent> _plantQuery;
 
@@ -64,7 +66,8 @@ public sealed partial class BotanySwabSystem : EntitySystem
     /// </summary>
     private void OnDoAfter(Entity<BotanySwabComponent> ent, ref BotanySwabDoAfterEvent args)
     {
-        if (args.Cancelled || args.Handled || !_plantQuery.HasComp(args.Args.Target))
+        // Prediction replays must not clone pollen snapshots or roll plant mutations.
+        if (_net.IsClient || args.Cancelled || args.Handled || !_plantQuery.HasComp(args.Args.Target))
             return;
 
         var targetPlant = args.Args.Target.Value;

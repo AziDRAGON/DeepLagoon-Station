@@ -1,5 +1,6 @@
 using Content.Server.Atmos.EntitySystems;
 using Content.Shared.Atmos;
+using Content.Shared.Botany;
 using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Events;
 using Content.Shared.Botany.Systems;
@@ -26,7 +27,10 @@ public sealed partial class PlantAtmosphericSystem : SharedPlantAtmosphericSyste
             return;
 
         var environment = _atmosphere.GetContainingMixture(ent.Owner, true, true) ?? GasMixture.SpaceGas;
-        if (environment.Temperature < ent.Comp.LowHeatTolerance || environment.Temperature > ent.Comp.HighHeatTolerance)
+        // Tolerances may mutate after this check, before the next scan.
+        holder.LastHeatViolation = CheckRange(environment.Temperature,
+            ent.Comp.LowHeatTolerance, ent.Comp.HighHeatTolerance);
+        if (holder.LastHeatViolation.HasValue)
         {
             _plantHolder.AdjustsHealth((ent.Owner, holder), -ent.Comp.HeatToleranceDamage);
             holder.ImproperHeat = true;
@@ -34,8 +38,9 @@ public sealed partial class PlantAtmosphericSystem : SharedPlantAtmosphericSyste
         else
             holder.ImproperHeat = false;
 
-        var pressure = environment.Pressure;
-        if (pressure < ent.Comp.LowPressureTolerance || pressure > ent.Comp.HighPressureTolerance)
+        holder.LastPressureViolation = CheckRange(environment.Pressure,
+            ent.Comp.LowPressureTolerance, ent.Comp.HighPressureTolerance);
+        if (holder.LastPressureViolation.HasValue)
         {
             _plantHolder.AdjustsHealth((ent.Owner, holder), -ent.Comp.PressureToleranceDamage);
             holder.ImproperPressure = true;
@@ -44,5 +49,13 @@ public sealed partial class PlantAtmosphericSystem : SharedPlantAtmosphericSyste
             holder.ImproperPressure = false;
 
         Dirty(ent);
+    }
+
+    private static AnalyzerViolation? CheckRange(float reading, float min, float max)
+    {
+        if (reading < min)
+            return new AnalyzerViolation(reading, min);
+
+        return reading > max ? new AnalyzerViolation(reading, max) : null;
     }
 }
