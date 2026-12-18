@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Loader;
@@ -36,24 +37,68 @@ public sealed class ClientSandboxTest
         var moduleDirectory = ModuleDirectory ?? AppContext.BaseDirectory;
         var modulePath = Path.Combine(moduleDirectory, moduleName + ".dll");
         Assert.That(File.Exists(modulePath), Is.True, $"Client module missing at {modulePath}.");
+        var enginePath = Path.Combine(engineDirectory, "Robust.Shared.dll");
+        TestContext.Out.WriteLine($"Checking {modulePath} with {AssemblyName.GetAssemblyName(enginePath)} from {enginePath}.");
         var logPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"sandbox-{Guid.NewGuid():N}.log");
-        var context = new InstalledEngineContext(engineDirectory);
+        // A collectible load context can remain visible after Unload. RobustUnitTest
+        // requires a single Robust.Shared in the entire test host, even during setup.
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            ArgumentList =
+            {
+                typeof(ClientSandboxTest).Assembly.Location,
+                "--check-client-sandbox",
+                engineDirectory,
+                modulePath,
+                logPath,
+            },
+        };
+
         try
         {
-            var engine = context.LoadFromAssemblyPath(Path.Combine(engineDirectory, "Robust.Shared.dll"));
-            TestContext.Out.WriteLine($"Checking {modulePath} with {engine.GetName()} from {engine.Location}.");
-            var result = CheckInstalledModule(engine, modulePath, logPath,
-                name => OpenVerificationDependency(engineDirectory, moduleDirectory, name));
-            Assert.That(result, Is.True, $"{moduleName} was rejected by the installed engine sandbox.");
+            using var child = Process.Start(start) ?? throw new InvalidOperationException("Failed to start sandbox check.");
+            var errors = child.StandardError.ReadToEndAsync();
+            if (!child.WaitForExit(120_000))
+            {
+                child.Kill(entireProcessTree: true);
+                child.WaitForExit();
+                Assert.Fail($"Timed out checking {modulePath}.");
+            }
+
+            Assert.That(child.ExitCode, Is.Zero, $"{moduleName} failed the installed engine sandbox. {errors.GetAwaiter().GetResult()}");
         }
         finally
         {
-            context.Unload();
             if (File.Exists(logPath))
             {
                 TestContext.Out.Write(File.ReadAllText(logPath));
                 File.Delete(logPath);
             }
+        }
+    }
+
+    // Only used by the child process above. Normal tests run through the NUnit adapter.
+    public static int Main(string[] args)
+    {
+        if (args is not ["--check-client-sandbox", var engineDirectory, var modulePath, var logPath])
+            return 2;
+
+        try
+        {
+            var context = new InstalledEngineContext(engineDirectory);
+            var engine = context.LoadFromAssemblyPath(Path.Combine(engineDirectory, "Robust.Shared.dll"));
+            var moduleDirectory = Path.GetDirectoryName(modulePath)!;
+            var accepted = CheckInstalledModule(engine, modulePath, logPath,
+                name => OpenVerificationDependency(engineDirectory, moduleDirectory, name));
+            return accepted ? 0 : 1;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine(e);
+            return 2;
         }
     }
 
@@ -147,7 +192,7 @@ public sealed class ClientSandboxTest
         Assert.That(result, Is.True, $"{module.GetName().Name} must pass the engine sandbox as well as the compiler.");
     }
 
-    private sealed class InstalledEngineContext(string directory) : AssemblyLoadContext(isCollectible: true)
+    private sealed class InstalledEngineContext(string directory) : AssemblyLoadContext(isCollectible: false)
     {
         private static readonly string FrameworkDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
 
