@@ -1,13 +1,24 @@
 using System.Numerics;
 using Content.Client.Actions;
+using Content.Client.Clickable;
+using Content.Client.Construction;
+using Content.Client.ContextMenu.UI;
+using Content.Client.Interaction;
+using Content.Client.SprayPainter.UI;
+using Content.Client.Storage.Visualizers;
+using Content.Shared.Atmos.Piping;
+using Content.Shared.SprayPainter.Components;
+using Content.Shared.Storage;
 using Content.Client.Decals.Overlays;
 using Content.Client._Exodus.Decals; // Exodus
 using Content.Shared.Actions;
 using Content.Shared.Decals;
 using Content.Shared.Input; // Exodus
+using Content.Shared.Interaction;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
 using Robust.Client.Input;
+using Robust.Shared.Graphics.RSI;
 using Robust.Shared.Input;
 using Robust.Shared.Input.Binding;
 using Robust.Shared.Map; // Exodus
@@ -20,6 +31,9 @@ namespace Content.Client.Decals;
 // TODO refactor placementmanager so this isnt shit anymore
 public sealed partial class DecalPlacementSystem : EntitySystem
 {
+    [Dependency] private AppearanceSystem _appearance = default!;
+    [Dependency] private IClickMapManager _clickMaps = default!;
+    [Dependency] private IEyeManager _eye = default!;
     [Dependency] private IInputManager _inputManager = default!;
     [Dependency] private SharedMapSystem _mapManager = default!;
     [Dependency] private IOverlayManager _overlay = default!;
@@ -41,36 +55,127 @@ public sealed partial class DecalPlacementSystem : EntitySystem
     private bool _placing;
     private bool _erasing;
     private object? _activeOwner;
-    private object? _itemOwner;
-    private Action<Decal, EntityCoordinates>? _itemPlacement;
-    private Action<EntityCoordinates>? _itemRemoval;
+    private SprayPainterWindow? _painter;
+    private bool _cancelConsumed;
+    private bool _sampleConsumed;
 
-    public void SetItemPlacement(object owner, Action<Decal, EntityCoordinates>? placement, Action<EntityCoordinates>? removal)
+    // The editor owns its own selection and context. Item use stays in normal gameplay.
+    private SprayPainterWindow? ActiveWindow => _active ? null : _painter;
+    private SprayPainterWindow? Painter => ActiveWindow is { DrawingDecals: true } painter ? painter : null;
+
+    internal bool IsPainterActive(SprayPainterWindow window) => ActiveWindow == window;
+
+    internal void TogglePainterEyedropper(SprayPainterWindow window)
     {
-        _itemOwner = owner;
-        _itemPlacement = placement;
-        _itemRemoval = removal;
+        if (ActiveWindow == window && !window.Erasing)
+            _tool.SetEyedropper(!_tool.EyedropperActive);
     }
 
-    public void ClearItemPlacement(object owner)
+    internal void SetPainter(SprayPainterWindow window, bool enabled)
     {
-        if (_itemOwner != owner)
+        if (!enabled && _painter != window)
             return;
-        _itemOwner = null;
-        _itemPlacement = null;
-        _itemRemoval = null;
+
+        _painter = enabled ? window : null;
+        if (!_active)
+            _tool.SetActive(enabled);
+    }
+
+    // Replayed inputs may predate the menu. Only a fresh click can sample, paint or erase.
+    private bool UsePainter(ICommonSession? session, EntityCoordinates coords, EntityUid uid)
+    {
+        if (_inputSystem.Predicted || ActiveWindow is not { Erasing: false } painter)
+            return false;
+
+        if (PickColor(coords, uid))
+        {
+            _sampleConsumed = true;
+            return true;
+        }
+
+        if (!painter.DrawingDecals)
+            return false;
+
+        if (_tool.Stamping)
+        {
+            PlaceStamp(coords);
+            return true;
+        }
+
+        if (painter.Selection is not { } decal || !TryGetGridLocal(coords, out var grid, out var point))
+            return true;
+
+        if (painter.Snap)
+            point = point.Floored() + new Vector2(0.5f);
+
+        point -= new Vector2(0.5f);
+        painter.OnPlace?.Invoke(decal.WithCoordinates(point), new EntityCoordinates(grid, point));
+        return true;
+    }
+
+    private bool ReleasePainter(ICommonSession? session, EntityCoordinates coords, EntityUid uid)
+    {
+        if (_inputSystem.Predicted)
+            return false;
+
+        var consumed = _sampleConsumed || Painter is { Erasing: false };
+        _sampleConsumed = false;
+        return consumed;
+    }
+
+    private bool CancelPainter(ICommonSession? session, EntityCoordinates coords, EntityUid uid)
+    {
+        if (_inputSystem.Predicted || ActiveWindow == null)
+            return false;
+
+        if (_tool.EyedropperActive)
+            _tool.SetEyedropper(false);
+        else if (_tool.Stamping)
+            _tool.ClearStamp();
+        else
+            return false;
+
+        _cancelConsumed = true;
+        return true;
+    }
+
+    private bool ReleaseCancel(ICommonSession? session, EntityCoordinates coords, EntityUid uid)
+    {
+        if (_inputSystem.Predicted || !_cancelConsumed)
+            return false;
+        _cancelConsumed = false;
+        return true;
+    }
+
+    private bool PickColor(EntityCoordinates coords, EntityUid target = default)
+    {
+        if (!_tool.EyedropperActive)
+            return false;
+
+        _tool.SetEyedropper(false);
+        if (TryPickColor(coords, target, out var picked))
+        {
+            if (ActiveWindow is { } painter)
+                painter.ApplyColor(picked);
+            else
+                _tool.NotifyEyedropperColorPicked(picked);
+        }
+        else
+            ActiveWindow?.ShowNoSample();
+
+        return true;
     }
 
     private void RequestPlacement(Decal decal, EntityCoordinates coordinates)
     {
-        if (_itemPlacement != null && _itemOwner == _activeOwner)
-            _itemPlacement(decal.WithCleanable(true), coordinates);
-        else
-            RaiseNetworkEvent(new RequestDecalPlacementEvent(decal, GetNetCoordinates(coordinates)));
+        RaiseNetworkEvent(new RequestDecalPlacementEvent(decal, GetNetCoordinates(coordinates)));
     }
 
     public (DecalPrototype? Decal, bool Snap, Angle Angle, Color Color) GetActiveDecal()
     {
+        if (Painter is { Erasing: false, Selection: { } selection } painter && _protoMan.TryIndex<DecalPrototype>(selection.Id, out var proto))
+            return (proto, painter.Snap, selection.Angle, selection.Color ?? Color.White);
+
         return _active && _decalId != null ?
             (_protoMan.Index<DecalPrototype>(_decalId), _snap, _decalAngle, _decalColor) :
             (null, false, Angle.Zero, Color.Wheat);
@@ -81,27 +186,29 @@ public sealed partial class DecalPlacementSystem : EntitySystem
         base.Initialize();
         _overlay.AddOverlay(new DecalPlacementOverlay(this, _transform, _sprite));
 
-        CommandBinds.Builder.Bind(EngineKeyFunctions.EditorPlaceObject, new PointerStateInputCmdHandler(
+        CommandBinds.Builder
+            .BindBefore(EngineKeyFunctions.Use,
+                new PointerStateInputCmdHandler(UsePainter, ReleasePainter, outsidePrediction: true),
+                typeof(ConstructionSystem), typeof(DragDropSystem), typeof(SharedInteractionSystem))
+            .BindBefore(EngineKeyFunctions.UseSecondary,
+                new PointerStateInputCmdHandler(CancelPainter, ReleaseCancel, outsidePrediction: true),
+                typeof(EntityMenuUIController))
+            .Bind(EngineKeyFunctions.EditorPlaceObject, new PointerStateInputCmdHandler(
             (session, coords, uid) =>
             {
-                // Exodus-Start
-                if (_tool.EyedropperActive)
-                {
-                    _tool.SetEyedropper(false);
+                if (!_active)
+                    return false;
 
-                    if (TryPickDecalColor(coords, out var picked))
-                        _tool.NotifyEyedropperColorPicked(picked);
-
+                if (PickColor(coords))
                     return true;
-                }
+
                 if (_tool.Stamping)
                 {
                     PlaceStamp(coords);
                     return true;
                 }
-                // Exodus-End
 
-                if (!_active || _placing || _decalId == null)
+                if (_placing || _decalId == null)
                     return false;
 
                 _placing = true;
@@ -136,7 +243,9 @@ public sealed partial class DecalPlacementSystem : EntitySystem
             .Bind(EngineKeyFunctions.EditorCancelPlace, new PointerStateInputCmdHandler(
             (session, coords, uid) =>
             {
-                // Exodus-Start
+                if (!_active)
+                    return false;
+
                 if (_tool.EyedropperActive)
                 {
                     _tool.SetEyedropper(false);
@@ -148,17 +257,13 @@ public sealed partial class DecalPlacementSystem : EntitySystem
                     _tool.ClearStamp();
                     return true;
                 }
-                // Exodus-End
 
-                if (!_active || _erasing)
+                if (_erasing)
                     return false;
 
                 _erasing = true;
 
-                if (_itemRemoval != null && _itemOwner == _activeOwner)
-                    _itemRemoval(coords);
-                else
-                    RaiseNetworkEvent(new RequestDecalRemovalEvent(GetNetCoordinates(coords)));
+                RaiseNetworkEvent(new RequestDecalRemovalEvent(GetNetCoordinates(coords)));
 
                 return true;
             }, (session, coords, uid) =>
@@ -170,8 +275,8 @@ public sealed partial class DecalPlacementSystem : EntitySystem
                 return true;
             }, true))
             // Exodus-Start copy the decal (O - not 0) or the whole stack (Ctrl+O) under the cursor.
-            .Bind(ContentKeyFunctions.EditorCopyDecal, new PointerInputCmdHandler(OnCopyDecal))
-            .Bind(ContentKeyFunctions.EditorCopyDecalStack, new PointerInputCmdHandler(OnCopyDecalStack))
+            .Bind(ContentKeyFunctions.EditorCopyDecal, new PointerInputCmdHandler(OnCopyDecal, outsidePrediction: true))
+            .Bind(ContentKeyFunctions.EditorCopyDecalStack, new PointerInputCmdHandler(OnCopyDecalStack, outsidePrediction: true))
             // Exodus-End
             .Register<DecalPlacementSystem>();
 
@@ -275,7 +380,8 @@ public sealed partial class DecalPlacementSystem : EntitySystem
             return;
         _activeOwner = active ? owner : null;
         _active = active;
-        _tool.SetActive(active); // Exodus mirror active state so the tool manager can reset/gate itself
+        _placing = _erasing = false;
+        _tool.SetActive(active || _painter != null);
         if (_active)
             _inputManager.Contexts.SetActiveContext("editor");
         else
@@ -285,22 +391,33 @@ public sealed partial class DecalPlacementSystem : EntitySystem
     // Exodus-Start
     private bool OnCopyDecal(ICommonSession? session, EntityCoordinates coords, EntityUid uid)
     {
-        if (!_active)
+        if (_inputSystem.Predicted || !_active && Painter == null)
             return false;
+
+        if (Painter is { Erasing: true })
+            return true;
 
         _tool.SetEyedropper(false);
         _tool.ClearStamp();
 
         if (TryGetDecalsUnder(coords, out _, out var decals) && Topmost(decals) is { } top)
-            _tool.NotifyDecalCopied(top.Decal);
+        {
+            if (Painter is { } painter)
+                painter.CopyDecal(top.Decal);
+            else
+                _tool.NotifyDecalCopied(top.Decal);
+        }
 
         return true;
     }
 
     private bool OnCopyDecalStack(ICommonSession? session, EntityCoordinates coords, EntityUid uid)
     {
-        if (!_active)
+        if (_inputSystem.Predicted || !_active && Painter == null)
             return false;
+
+        if (Painter is { Erasing: true })
+            return true;
 
         _tool.SetEyedropper(false);
         _tool.ClearStamp();
@@ -332,14 +449,33 @@ public sealed partial class DecalPlacementSystem : EntitySystem
                 continue;
 
             var copy = new Decal(newPos, decal.Id, decal.Color, decal.Angle, decal.ZIndex, decal.Cleanable);
-            RequestPlacement(copy, target);
+            if (Painter is { } painter)
+                painter.OnPlace?.Invoke(copy.WithCleanable(true), target);
+            else
+                RequestPlacement(copy, target);
         }
     }
 
-    private bool TryPickDecalColor(EntityCoordinates coords, out Color color)
+    private bool TryPickColor(EntityCoordinates coords, EntityUid target, out Color color)
     {
+        // Read the applied tint, never the style, lighting or a decal hidden under a crate.
+        if (ActiveWindow != null && target.IsValid())
+        {
+            if (TryComp<PaintableAirlockComponent>(target, out var door))
+            {
+                color = door.PaintColor;
+                return true;
+            }
+
+            if (HasComp<EntityStorageVisualsComponent>(target))
+                return _appearance.TryGetData(target, StorageVisuals.CratePaint, out color);
+
+            if (_appearance.TryGetData(target, PipeColorVisuals.Color, out color))
+                return true;
+        }
+
         color = Color.White;
-        if (!TryGetDecalsUnder(coords, out _, out var decals) || Topmost(decals) is not { } top)
+        if (!TryGetDecalsUnder(coords, out _, out var decals, visibleOnly: ActiveWindow != null) || Topmost(decals) is not { } top)
             return false;
 
         color = top.Decal.Color ?? Color.White;
@@ -350,6 +486,10 @@ public sealed partial class DecalPlacementSystem : EntitySystem
     private bool TryGetGridLocal(EntityCoordinates coords, out EntityUid gridUid, out Vector2 localPos)
     {
         localPos = default;
+        gridUid = default;
+        if (!coords.IsValid(EntityManager))
+            return false;
+
         var mapPos = _transform.ToMapCoordinates(coords);
         if (!_mapManager.TryFindGridAt(mapPos, out gridUid, out _))
             return false;
@@ -358,26 +498,61 @@ public sealed partial class DecalPlacementSystem : EntitySystem
         return true;
     }
 
-    /// <summary>Collect every decal whose 1x1 footprint contains the cursor.</summary>
-    private bool TryGetDecalsUnder(EntityCoordinates coords, out Vector2 localPos, out List<(uint Index, Decal Decal)> decals)
+    // Match DecalOverlay's first frame and rotation about the image center. The
+    // click maps are already built by the client when it loads the textures.
+    private bool HitsPaint(Decal decal, Vector2 offset, Angle cardinal)
+    {
+        if (decal.Color is { A: <= 0 } || !_protoMan.TryIndex<DecalPrototype>(decal.Id, out var prototype))
+            return false;
+
+        var frame = _sprite.RsiStateLike(prototype.Sprite);
+        var size = frame.Default.Size;
+        var center = size / 2f;
+        var angle = prototype.SnapCardinals ? decal.Angle - cardinal : decal.Angle;
+        var local = (-angle).RotateVec(offset * EyeManager.PixelsPerMeter - center);
+        var pixel = (center + new Vector2(local.X, -local.Y)).Floored();
+        var hit = frame is RSI.State state
+            ? _clickMaps.GetClickHit(state.RSI, state.StateId, RsiDirection.South, 0, pixel)
+            : _clickMaps.GetClickHit(frame.Default, pixel);
+        return hit == ClickHit.Direct;
+    }
+
+    private bool TryGetDecalsUnder(EntityCoordinates coords, out Vector2 localPos,
+        out List<(uint Index, Decal Decal)> decals, bool visibleOnly = false)
     {
         decals = new();
         if (!TryGetGridLocal(coords, out var gridUid, out localPos)
             || !TryComp<DecalGridComponent>(gridUid, out var decalGrid))
             return false;
 
-        var chunkIndices = SharedDecalSystem.GetChunkIndices(localPos);
-        if (!decalGrid.ChunkCollection.ChunkCollection.TryGetValue(chunkIndices, out var chunk))
-            return false;
-
-        foreach (var (id, decal) in chunk.Decals)
+        // Include rotated corners across chunk boundaries for the painter only.
+        var padding = visibleOnly ? new Vector2(0.25f) : Vector2.Zero;
+        var min = SharedDecalSystem.GetChunkIndices(localPos - Vector2.One - padding);
+        var max = SharedDecalSystem.GetChunkIndices(localPos + padding);
+        var cardinal = visibleOnly
+            ? (_eye.CurrentEye.Rotation + _transform.GetRenderWorldPositionRotation(gridUid).WorldRotation).GetCardinalDir().ToAngle()
+            : Angle.Zero;
+        for (var x = min.X; x <= max.X; x++)
+        for (var y = min.Y; y <= max.Y; y++)
         {
-            // Decals are drawn as a 1x1 tile with their bottom-left corner at Coordinates.
-            if (localPos.X < decal.Coordinates.X || localPos.X >= decal.Coordinates.X + 1f ||
-                localPos.Y < decal.Coordinates.Y || localPos.Y >= decal.Coordinates.Y + 1f)
+            if (!decalGrid.ChunkCollection.ChunkCollection.TryGetValue(new Vector2i(x, y), out var chunk))
                 continue;
 
-            decals.Add((id, decal));
+            foreach (var (id, decal) in chunk.Decals)
+            {
+                var offset = localPos - decal.Coordinates;
+                if (visibleOnly)
+                {
+                    if (offset.X is < -0.25f or >= 1.25f || offset.Y is < -0.25f or >= 1.25f
+                        || !HitsPaint(decal, offset, cardinal))
+                        continue;
+                }
+                else if (offset.X is < 0 or >= 1 || offset.Y is < 0 or >= 1
+                         || Painter != null && !_protoMan.HasIndex<DecalPrototype>(decal.Id))
+                    continue;
+
+                decals.Add((id, decal));
+            }
         }
 
         return decals.Count > 0;

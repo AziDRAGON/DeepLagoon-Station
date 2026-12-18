@@ -1,0 +1,296 @@
+# А
+- type: decal
+  id: StencilCyrillic01
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilA
+
+# Б
+- type: decal
+  id: StencilCyrillic02
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic02
+
+# В
+- type: decal
+  id: StencilCyrillic03
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilB
+
+# Г
+- type: decal
+  id: StencilCyrillic04
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic04
+
+# Д
+- type: decal
+  id: StencilCyrillic05
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic05
+
+# Е
+- type: decal
+  id: StencilCyrillic06
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilE
+
+# Ё
+- type: decal
+  id: StencilCyrillic07
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic07
+
+# Ж
+- type: decal
+  id: StencilCyrillic08
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic08
+
+# З
+- type: decal
+  id: StencilCyrillic09
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic09
+
+# И
+- type: decal
+  id: StencilCyrillic10
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic10
+
+# Й
+- type: decal
+  id: StencilCyrillic11
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic11
+
+# К
+- type: decal
+  id: StencilCyrillic12
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilK
+
+# Л
+- type: decal
+  id: StencilCyrillic13
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic13
+
+# М
+- type: decal
+  id: StencilCyrillic14
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilM
+
+# Н
+- type: decal
+  id: StencilCyrillic15
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilH
+
+# О
+- type: decal
+  id: StencilCyrillic16
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilO
+
+# П
+- type: decal
+  id: StencilCyrillic17
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic17
+
+# Р
+- type: decal
+  id: StencilCyrillic18
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilP
+
+# С
+- type: decal
+  id: StencilCyrillic19
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilC
+
+# Т
+- type: decal
+  id: StencilCyrillic20
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilT
+
+# У
+- type: decal
+  id: StencilCyrillic21
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic21
+
+# Ф
+- type: decal
+  id: StencilCyrillic22
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic22
+
+# Х
+- type: decal
+  id: StencilCyrillic23
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil.rsi
+    state: stencilX
+
+# Ц
+- type: decal
+  id: StencilCyrillic24
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic24
+
+# Ч
+- type: decal
+  id: StencilCyrillic25
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic25
+
+# Ш
+- type: decal
+  id: StencilCyrillic26
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic26
+
+# Щ
+- type: decal
+  id: StencilCyrillic27
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic27
+
+# Ъ
+- type: decal
+  id: StencilCyrillic28
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic28
+
+# Ы
+- type: decal
+  id: StencilCyrillic29
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic29
+
+# Ь
+- type: decal
+  id: StencilCyrillic30
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic30
+
+# Э
+- type: decal
+  id: StencilCyrillic31
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic31
+
+# Ю
+- type: decal
+  id: StencilCyrillic32
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic32
+
+# Я
+- type: decal
+  id: StencilCyrillic33
+  tags: ["station", "markings"]
+  defaultCustomColor: true
+  sprite:
+    sprite: Decals/stencil_cyrillic.rsi
+    state: cyrillic33

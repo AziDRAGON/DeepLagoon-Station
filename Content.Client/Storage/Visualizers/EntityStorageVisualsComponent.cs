@@ -1,9 +1,16 @@
+using Robust.Client.Graphics;
+
 namespace Content.Client.Storage.Visualizers;
 
 [RegisterComponent]
 [Access(typeof(EntityStorageVisualizerSystem))]
 public sealed partial class EntityStorageVisualsComponent : Component
 {
+    // Null RSI means the layer inherits the sprite's sheet. Preserve that distinction on reset.
+    internal bool PaintLayersCaptured;
+    internal RSI? OriginalBaseRsi;
+    internal RSI? OriginalDoorRsi;
+
     /// <summary>
     /// The RSI state used for the base layer of the storage entity sprite while the storage is closed.
     /// </summary>

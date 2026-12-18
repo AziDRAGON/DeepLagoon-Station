@@ -1,42 +1,135 @@
-<DefaultWindow xmlns="https://spacestation14.io"
-               MinSize="500 300"
-               SetSize="500 500"
+<DefaultWindow xmlns:decals="clr-namespace:Content.Client.Decals.UI"
+               xmlns="https://spacestation14.io"
+               xmlns:adaptive="clr-namespace:Content.Client.UserInterface.Controls"
+               HeaderClass="PainterHeader" TitleClass="PainterTitle"
+               SetSize="670 520"
                Title="{Loc 'spray-painter-window-title'}">
-    <BoxContainer Orientation="Vertical">
-        <Label Name="ModeLabel" />
-        <Label Text="{Loc 'spray-painter-mode-hint'}" />
-        <Button Name="DecalPickerButton" Visible="False" Text="{Loc 'spray-painter-decal-settings'}" />
-        <Label Name="DecalChoice" Visible="False" />
-        <BoxContainer Orientation="Horizontal"
-                  HorizontalExpand="True"
-                  VerticalExpand="True"
-                  SeparationOverride="4"
-                  MinWidth="450">
-        <BoxContainer Name="StylePanel" Orientation="Vertical"
-                      HorizontalExpand="True"
-                      VerticalExpand="True"
-                      SeparationOverride="4"
-                      MinWidth="200">
-            <Label Name="SelectedSpriteLabel"
-                   Text="{Loc 'spray-painter-selected-style'}">
-            </Label>
-            <ItemList Name="SpriteList"
-                      SizeFlagsStretchRatio="8"
-                      VerticalExpand="True"/>
-        </BoxContainer>
-        <BoxContainer Name="PalettePanel" Orientation="Vertical"
-                      HorizontalExpand="True"
-                      VerticalExpand="True"
-                      SeparationOverride="4"
-                      MinWidth="200">
-            <Label Name="SelectedColorLabel"
-                   Text="{Loc 'spray-painter-selected-color'}"/>
-            <ItemList Name="ColorList"
-                      SizeFlagsStretchRatio="8"
-                      VerticalExpand="True"/>
-        </BoxContainer>
-        </BoxContainer>
-        <Label Text="{Loc 'spray-painter-custom-color'}" />
-        <ColorSelectorSliders Name="CustomColor" IsAlphaVisible="True" />
+    <BoxContainer Orientation="Vertical" SeparationOverride="6">
+        <ScrollContainer Name="HeaderScroll" VScrollEnabled="False" ReturnMeasure="True">
+            <BoxContainer Orientation="Vertical" SeparationOverride="6">
+                <PanelContainer Name="FavoritesBar" MinWidth="646" StyleClasses="PainterTools" SetHeight="32">
+                    <BoxContainer SeparationOverride="6">
+                        <Label Text="{Loc 'decal-window-favorites'}" StyleClasses="PainterCaption" ToolTip="{Loc 'spray-painter-rename-hint'}" />
+                        <Button Name="EarlierColors" StyleClasses="PainterTab" Text="‹" SetWidth="30" Visible="False" />
+                        <PanelContainer SetWidth="284">
+                            <BoxContainer Name="Swatches" SeparationOverride="4" HorizontalAlignment="Left" />
+                            <Label Name="NoMatches" Text="{Loc 'spray-painter-no-favorites'}" Align="Center" FontColorOverride="#BAD0DD" Visible="False" />
+                        </PanelContainer>
+                        <Button Name="LaterColors" StyleClasses="PainterTab" Text="›" SetWidth="30" Visible="False" />
+                        <BoxContainer Name="FavoriteHeader" HorizontalExpand="True" VerticalAlignment="Center">
+                            <LineEdit Name="FavoriteSearch" HorizontalExpand="True" PlaceHolder="{Loc 'spray-painter-find-color'}" />
+                            <Button Name="ClearColors" Text="×" SetWidth="30" Visible="False" />
+                        </BoxContainer>
+                        <BoxContainer Name="RenameRow" HorizontalExpand="True" VerticalAlignment="Center" Visible="False">
+                            <LineEdit Name="FavoriteName" HorizontalExpand="True" PlaceHolder="{Loc 'spray-painter-name'}" />
+                            <Button Name="SaveName" Text="{Loc 'spray-painter-save-name'}" />
+                        </BoxContainer>
+                    </BoxContainer>
+                </PanelContainer>
+                <BoxContainer SeparationOverride="10">
+                    <BoxContainer HorizontalExpand="True" SeparationOverride="3">
+                        <Button Name="DecalsTab" StyleClasses="PainterTab" Text="{Loc 'spray-painter-mode-decals'}" ToggleMode="True" HorizontalExpand="True" />
+                        <Button Name="AirlocksTab" StyleClasses="PainterTab" Text="{Loc 'spray-painter-mode-airlocks'}" ToggleMode="True" HorizontalExpand="True" />
+                        <Button Name="PipesTab" StyleClasses="PainterTab" Text="{Loc 'spray-painter-mode-pipes'}" ToggleMode="True" HorizontalExpand="True" />
+                        <Button Name="CratesTab" StyleClasses="PainterTab" Text="{Loc 'spray-painter-mode-crates'}" ToggleMode="True" HorizontalExpand="True" />
+                        <Button Name="LockersTab" StyleClasses="PainterTab" Text="{Loc 'spray-painter-mode-lockers'}" ToggleMode="True" HorizontalExpand="True" />
+                    </BoxContainer>
+                    <Button Name="Eraser" StyleClasses="PainterTab" Text="{Loc 'spray-painter-erase-off'}"
+                            ToolTip="{Loc 'spray-painter-erase-hint'}" ToggleMode="True" SetWidth="120" />
+                </BoxContainer>
+            </BoxContainer>
+        </ScrollContainer>
+        <Label Name="SampleStatus" Visible="False" ClipText="True" />
+        <ScrollContainer Name="WindowScroll" VerticalExpand="True">
+            <BoxContainer Name="WindowBody" MinSize="646 280" SeparationOverride="6">
+                <PanelContainer StyleClasses="PainterPane" HorizontalExpand="True">
+                    <BoxContainer Name="DecalPanel" Visible="False" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="4">
+                        <BoxContainer SeparationOverride="8">
+                            <PanelContainer StyleClasses="PainterPreview" SetSize="36 36" ToolTip="{Loc 'spray-painter-selected-decal'}">
+                                <TextureRect Name="Preview" Stretch="Scale" />
+                            </PanelContainer>
+                            <Label Name="DecalName" HorizontalExpand="True" ClipText="True" StyleClasses="LabelHeading" FontColorOverride="#91DEFC" />
+                            <Label Name="CatalogCount" FontColorOverride="#77E1D2" />
+                        </BoxContainer>
+                        <BoxContainer>
+                            <LineEdit Name="Search" PlaceHolder="{Loc 'spray-painter-search'}" HorizontalExpand="True" />
+                            <Button Name="Stencils" StyleClasses="PainterTab" Text="{Loc 'spray-painter-stencils'}" ToggleMode="True" />
+                        </BoxContainer>
+                        <ScrollContainer Name="Catalog" VerticalExpand="True" HScrollEnabled="False" MinHeight="90">
+                            <adaptive:AdaptiveGridContainer Name="Grid" HSeparationOverride="3" VSeparationOverride="4"
+                                           HorizontalAlignment="Center" VerticalAlignment="Top" />
+                        </ScrollContainer>
+                        <Label Name="Empty" Text="{Loc 'spray-painter-empty'}" Visible="False" />
+                        <PanelContainer StyleClasses="PainterTools">
+                            <BoxContainer Orientation="Vertical" SeparationOverride="2">
+                                <BoxContainer Name="RotationRow" SeparationOverride="2">
+                                    <Label Text="{Loc 'decal-placer-window-rotation'}" StyleClasses="PainterCaption" MinWidth="76" />
+                                    <Button Name="TurnMinus" Text="−90°" StyleClasses="PainterPick" SetWidth="56" />
+                                    <Button Name="TurnPlus" Text="+90°" StyleClasses="PainterPick" SetWidth="56" />
+                                </BoxContainer>
+                                <BoxContainer SeparationOverride="2">
+                                    <Label Text="{Loc 'spray-painter-layer'}" ToolTip="{Loc 'spray-painter-layer-hint'}"
+                                           StyleClasses="PainterCaption" MinWidth="76" />
+                                    <SpinBox Name="Depth" ToolTip="{Loc 'spray-painter-layer-hint'}" HorizontalExpand="True" />
+                                </BoxContainer>
+                            </BoxContainer>
+                        </PanelContainer>
+                    </BoxContainer>
+                    <BoxContainer Name="StandardPanel" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="5">
+                        <BoxContainer Name="StylePanel" Orientation="Vertical" VerticalExpand="True">
+                            <BoxContainer Name="StorageFilters" Visible="False" SeparationOverride="14" Margin="4 5">
+                                <adaptive:MonotoneCheckBox Name="SecureStyles" Text="{Loc 'spray-painter-filter-secure'}" />
+                                <adaptive:MonotoneCheckBox Name="WallStyles" Text="{Loc 'spray-painter-filter-wall'}" />
+                            </BoxContainer>
+                            <Label Name="AirlockStyleLabel" StyleClasses="LabelHeading" FontColorOverride="#91DEFC" Text="{Loc 'spray-painter-selected-style'}" />
+                            <ItemList Name="SpriteList" StyleClasses="PainterList" VerticalExpand="True" />
+                        </BoxContainer>
+                        <Label Name="ColorLabel" StyleClasses="LabelHeading" FontColorOverride="#91DEFC" Text="{Loc 'spray-painter-selected-color'}" />
+                        <ItemList Name="ColorList" StyleClasses="PainterList" VerticalExpand="True" />
+                        <Label Name="DockingHint" FontColorOverride="#BAD0DD" Visible="False" Text="{Loc 'spray-painter-docking-hint'}" ClipText="True"
+                               ToolTip="{Loc 'spray-painter-docking-hint'}" />
+                        <Label Name="CrateHint" FontColorOverride="#BAD0DD" Visible="False" Text="{Loc 'spray-painter-crate-hint'}" ClipText="True"
+                               ToolTip="{Loc 'spray-painter-crate-hint'}" />
+                        <Label Name="LockerHint" FontColorOverride="#BAD0DD" Visible="False" Text="{Loc 'spray-painter-locker-hint'}" ClipText="True"
+                               ToolTip="{Loc 'spray-painter-locker-hint'}" />
+                    </BoxContainer>
+                </PanelContainer>
+                <PanelContainer StyleClasses="PainterPane" SetWidth="310">
+                    <BoxContainer Orientation="Vertical" SeparationOverride="5">
+                        <Button Name="Eyedropper" StyleClasses="PainterPick" Text="{Loc 'decal-placer-window-eyedropper'}"
+                                ToolTip="{Loc 'spray-painter-sample-hint'}">
+                            <TextureRect Name="PickerIcon" TexturePath="/Textures/Interface/eyedropper.svg.png" Stretch="Scale"
+                                         SetSize="18 18" HorizontalAlignment="Left" VerticalAlignment="Center" MouseFilter="Ignore" />
+                        </Button>
+                        <BoxContainer>
+                            <Button Name="ShowPalette" StyleClasses="PainterTab" Text="{Loc 'decal-placer-window-palette'}" ToggleMode="True" HorizontalExpand="True" />
+                            <Button Name="Favorite" StyleClasses="PainterTab" ToolTip="{Loc 'decal-placer-window-favorite-tooltip'}" HorizontalExpand="True" />
+                        </BoxContainer>
+                        <BoxContainer Name="QuickColors" SeparationOverride="2" SetHeight="22" />
+                        <ScrollContainer VerticalExpand="True" HScrollEnabled="False">
+                            <BoxContainer Orientation="Vertical" SeparationOverride="5">
+                                <BoxContainer Name="Settings" Orientation="Vertical">
+                                    <BoxContainer Name="DecalSettings" Orientation="Vertical" SeparationOverride="4">
+                                        <ColorSelectorSliders Name="DecalColor" IsAlphaVisible="True" />
+                                        <CheckBox Name="EnableColor" Text="{Loc 'decal-placer-window-use-color'}" />
+                                        <CheckBox Name="EnableSnap" Text="{Loc 'decal-placer-window-enable-snap'}" />
+                                        <CheckBox Name="EnableAuto" Text="{Loc 'decal-placer-window-enable-auto'}" />
+                                        <CheckBox Name="Cleanable" Text="{Loc 'decal-placer-window-enable-cleanable'}" Pressed="True" Disabled="True" />
+                                    </BoxContainer>
+                                    <BoxContainer Name="StandardSettings" Orientation="Vertical">
+                                        <BoxContainer SeparationOverride="10">
+                                            <Label Text="{Loc 'spray-painter-custom-color'}" StyleClasses="LabelHeading" FontColorOverride="#91DEFC" />
+                                            <PanelContainer Name="ColorSample" HorizontalExpand="True" SetHeight="16" VerticalAlignment="Center" MouseFilter="Ignore" />
+                                        </BoxContainer>
+                                        <ColorSelectorSliders Name="CustomColor" IsAlphaVisible="True" />
+                                    </BoxContainer>
+                                </BoxContainer>
+                                <decals:PaletteColorList Name="Colors" MinHeight="120" VerticalExpand="True" Visible="False" />
+                            </BoxContainer>
+                        </ScrollContainer>
+                    </BoxContainer>
+                </PanelContainer>
+            </BoxContainer>
+        </ScrollContainer>
     </BoxContainer>
 </DefaultWindow>

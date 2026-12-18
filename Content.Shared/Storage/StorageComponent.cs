@@ -281,7 +281,10 @@ namespace Content.Shared.Storage
         Open,
         HasContents,
         StorageUsed,
-        Capacity
+        Capacity,
+        CratePaint,
+        CrateStyle,
+        LockerStyle,
     }
 
     [Serializable, NetSerializable]
