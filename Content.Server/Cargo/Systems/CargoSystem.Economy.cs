@@ -42,7 +42,7 @@ public sealed partial class CargoSystem
         public required EntityUid Console, Escrow;
         public required EntityUid[] Roots, Entities;
         public required Dictionary<EntityUid, EntityCoordinates> Positions;
-        public required EntityCoordinates RewardCoordinates;
+        public required EntityCoordinates RewardCoordinates, MapRewardCoordinates;
         public Dictionary<EntityUid, BaseContainer> OriginalContainers = new();
         public required EntityUid Grid;
         public required NetUserId User;
@@ -50,6 +50,7 @@ public sealed partial class CargoSystem
         public required EconomyProcurement Request;
         public required ProcurementSale Observation;
         public required (EntityUid Station, string Bounty)[] Bounties;
+        public List<MechDelivery>? Deliveries;
         public required Dictionary<SectorBankAccount, double> Taxes;
         public string Currency = "Credit";
         public int ForeignPayout;
@@ -127,7 +128,14 @@ public sealed partial class CargoSystem
                 return Empty();
 
             var offer = CalculatePalletOffer(console, component, actor, grid, session.UserId.UserId, account.Finance, out var error);
-            return offer?.Message(Guid.Empty) ?? Empty(error);
+            if (offer == null) return Empty(error);
+            // Only a complete, standalone mech shipment gets a confirmation on appraisal.
+            if (offer.Deliveries is not { Count: 1 } || offer.Roots.Count != 2 || offer.Payment <= 0)
+                return offer.Message(Guid.Empty);
+
+            var quote = StoreSaleQuote((console, session.UserId.UserId), offer,
+                offer.Fingerprint(component.CashType.Id, actor, slot));
+            return quote == null ? Empty("busy") : offer.Message(quote.Id);
         }
         catch (Exception e)
         {
@@ -136,8 +144,17 @@ public sealed partial class CargoSystem
         }
     }
 
+    private SaleQuote? StoreSaleQuote((EntityUid Console, Guid User) key, PalletOffer offer, string fingerprint)
+    {
+        if (_saleQuotes.Count >= 128 && !_saleQuotes.ContainsKey(key)) return null;
+        var quote = new SaleQuote(Guid.NewGuid(), fingerprint, offer.PaidCost, offer.Payment, offer.Payment - offer.Normal,
+            _timing.RealTime + TimeSpan.FromSeconds(30));
+        _saleQuotes[key] = quote;
+        return quote;
+    }
+
     private sealed record PalletOffer(HashSet<EntityUid> Roots, ProcurementSale Observation,
-        List<(EntityUid, string)> Bounties, Dictionary<SectorBankAccount, double> Taxes,
+        List<(EntityUid, string)> Bounties, List<MechDelivery>? Deliveries, Dictionary<SectorBankAccount, double> Taxes,
         Dictionary<string, FixedPoint2>? Injections, ProtoId<CompanyPrototype>? Company,
         Dictionary<string, long> Costs, int Gross, long Principal, long CreditBonus, long FundedBonus,
         long GuaranteedPayout, long NewPayout, long PaidCost, long Payment, long Normal, bool GuaranteedOnly)
@@ -145,14 +162,17 @@ public sealed partial class CargoSystem
         public CargoPalletSaleQuote Message(Guid token)
             => new(token, Payment, Normal, Payment - Normal, Roots.Count, GuaranteedOnly);
 
-        public string Fingerprint(string currency)
+        public string Fingerprint(string currency, EntityUid actor, int slot)
             => string.Join(";", Roots.OrderBy(r => r.Id).Select(r => r.Id)) +
+               (Deliveries == null ? "" : $"/{actor.Id}/{slot}/{Payment}/{Normal}/" +
+                   string.Join(";", Deliveries.Select(d => d.Order.Instance).OrderBy(id => id))) +
                $"/{Gross}/{Principal}/{CreditBonus}/{FundedBonus}/{GuaranteedPayout}/{currency}/" +
-               string.Join(";", Observation.Items.OrderBy(i => i.Entity).Select(i => $"{i.Entity}:{i.Parent}:{i.OwnPayout}")) + "/" +
+               string.Join(";", Observation.Items.OrderBy(i => i.Entity).Select(i =>
+                   Deliveries == null ? $"{i.Entity}:{i.Parent}:{i.OwnPayout}" : $"{i.Entity}:{i.Parent}:{i.OwnPayout}:{i.Quantity}")) + "/" +
                string.Join(";", Costs.OrderBy(p => p.Key).Select(p => $"{p.Key}:{p.Value}"));
     }
 
-    // Both the read-only appraisal and the final sale use the same inventory selection and rounding.
+    // Appraisal and final sale use the same inventory selection and rounding.
     private PalletOffer? CalculatePalletOffer(EntityUid console, CargoPalletConsoleComponent component, EntityUid actor,
         EntityUid grid, Guid user, EconomyFinance finance, out string error)
     {
@@ -161,7 +181,7 @@ public sealed partial class CargoSystem
         var quotes = new List<ProcurementRoot>();
         var values = new Dictionary<int, ProcurementValuation>();
         GetPalletGoods((console, component), grid, out var roots, out var price, out var unmodified,
-            out var black, out var frontier, out var nfsd, out var medical, out var injections, out var company, quotes, values);
+            out var black, out var frontier, out var nfsd, out var medical, out var injections, out var company, out var deliveries, quotes, values);
         if (roots.Count == 0 || !double.IsFinite(price + unmodified)) return null;
         if (price + unmodified > int.MaxValue) { error = "manifest-too-large"; return null; }
         var gross = (int)Math.Clamp(price + unmodified, 0, int.MaxValue);
@@ -169,19 +189,30 @@ public sealed partial class CargoSystem
         if (observation is not { ManifestComplete: true }) { error = "manifest-too-large"; return null; }
         var bountyLocks = new List<(EntityUid, string)>();
         long creditBonus = 0, fundedBonus = 0;
+        void AddReward(CargoBountyData order, CargoBountyPrototype prototype)
+        {
+            if (order.FundedReward < 0 && !IsCreditReward(prototype)) return;
+            var reward = EffectiveBountyReward(order, prototype);
+            creditBonus += reward;
+            if (order.FundedReward >= 0) fundedBonus += Math.Min(reward, order.FundedReward);
+        }
+
+        if (deliveries != null)
+        {
+            foreach (var delivery in deliveries)
+            {
+                bountyLocks.Add((delivery.Station, delivery.Order.Id));
+                AddReward(delivery.Order, _protoMan.Index(delivery.Order.Bounty));
+            }
+        }
         foreach (var root in roots)
-            if (TryGetBountyLabel(root, out _, out var label) && label.AssociatedStationId is { } station &&
+            if (!HasComp<Content.Shared.Mech.Components.MechComponent>(root) && TryGetBountyLabel(root, out _, out var label) && label.AssociatedStationId is { } station &&
                 TryGetBountyFromId(station, label.Id, out var bounty) && _protoMan.TryIndex(bounty.Value.Bounty, out var proto) && IsBountyComplete(root, proto))
             {
                 var key = (station, label.Id);
                 if (_economyBounties.Contains(key) || bountyLocks.Contains(key)) { error = "busy"; return null; }
                 bountyLocks.Add(key);
-                if (bounty.Value.FundedReward >= 0 || IsCreditReward(proto))
-                {
-                    var reward = EffectiveBountyReward(bounty.Value, proto);
-                    creditBonus += reward;
-                    if (bounty.Value.FundedReward >= 0) fundedBonus += Math.Min(reward, bounty.Value.FundedReward);
-                }
+                AddReward(bounty.Value, proto);
             }
         var taxes = new Dictionary<SectorBankAccount, double>
         { [SectorBankAccount.BlackMarket] = black, [SectorBankAccount.Frontier] = frontier,
@@ -209,7 +240,7 @@ public sealed partial class CargoSystem
             // Reprice only the selected leaf items, without moving them or their containing crates.
             quotes.Clear(); values.Clear();
             GetPalletGoods((console, component), grid, out roots, out price, out unmodified,
-                out black, out frontier, out nfsd, out medical, out injections, out company, quotes, values,
+                out black, out frontier, out nfsd, out medical, out injections, out company, out deliveries, quotes, values,
                 selectedRoots: guaranteedItems, include: IsGuaranteedPalletLoot);
             gross = checked((int)(price + unmodified));
             if (roots.Count == 0 || gross <= 0) return null;
@@ -228,7 +259,7 @@ public sealed partial class CargoSystem
             : (long)decimal.Floor(gross * factor);
         var normal = totalCost == 0 ? quotedPayment : Math.Min(quotedPayment,
             principal + fundedBonus + guaranteedPayout + (long)decimal.Floor(newPayout * funding.FullCost / totalCost));
-        return new(roots, observation, bountyLocks, taxes, injections, company, costs, gross, principal,
+        return new(roots, observation, bountyLocks, deliveries, taxes, injections, company, costs, gross, principal,
             creditBonus, fundedBonus, guaranteedPayout, newPayout, paidCost, quotedPayment, normal, retainedGoods);
     }
 
@@ -246,7 +277,8 @@ public sealed partial class CargoSystem
             payment = true;
             var account = await _economyDb.ReadEconomyAccountAsync(session.UserId.UserId, slot);
             if (!Exists(console) || session.AttachedEntity != actor || !_uiSystem.IsUiOpen(console, CargoPalletConsoleUiKey.Sale, actor) ||
-                !_bank.IsCharacter(session, slot) || !_economyInteraction.InRangeUnobstructed(actor, console) || Transform(console).GridUid is not { } grid)
+                !_bank.IsCharacter(session, slot) || !_economyInteraction.InRangeUnobstructed(actor, console) ||
+                Transform(console) is not { GridUid: { } grid, MapUid: { } map } consoleTransform)
                 return;
             var offer = CalculatePalletOffer(console, component, actor, grid, session.UserId.UserId, account.Finance, out var error);
             if (offer == null)
@@ -256,17 +288,15 @@ public sealed partial class CargoSystem
                 return;
             }
 
-            var fingerprint = offer.Fingerprint(component.CashType.Id);
+            var fingerprint = offer.Fingerprint(component.CashType.Id, actor, slot);
             var quoteKey = (console, session.UserId.UserId);
             if (!_saleQuotes.TryGetValue(quoteKey, out var quote) || quote.Id != confirmation ||
                 quote.Fingerprint != fingerprint || quote.Until < _timing.RealTime || offer.PaidCost < quote.Funding)
             {
-                if (_saleQuotes.Count >= 128 && !_saleQuotes.ContainsKey(quoteKey)) { EconomyStatus(console, "busy"); return; }
-                quote = new(Guid.NewGuid(), fingerprint, offer.PaidCost, offer.Payment, offer.Payment - offer.Normal,
-                    _timing.RealTime + TimeSpan.FromSeconds(30));
-                _saleQuotes[quoteKey] = quote;
+                var replacement = StoreSaleQuote(quoteKey, offer, fingerprint);
+                if (replacement == null) { EconomyStatus(console, "busy"); return; }
                 _uiSystem.ServerSendUiMessage(console, CargoPalletConsoleUiKey.Sale,
-                    offer.Message(quote.Id), actor);
+                    offer.Message(replacement.Id), actor);
                 return;
             }
             var roots = offer.Roots;
@@ -321,9 +351,10 @@ public sealed partial class CargoSystem
                     Round = EntityManager.System<Content.Server.GameTicking.GameTicker>().RoundId };
             var job = new NpcSale { Console = console, Grid = grid, Escrow = escrow, User = session.UserId, Slot = slot,
                 Roots = roots.ToArray(), Entities = entities.ToArray(), Positions = positions, OriginalContainers = originalContainers,
-                RewardCoordinates = Transform(console).Coordinates,
+                RewardCoordinates = consoleTransform.Coordinates,
+                MapRewardCoordinates = _transformSystem.WithEntityId(consoleTransform.Coordinates, map),
                 Request = request, Observation = observation,
-                Bounties = offer.Bounties.ToArray(), Taxes = taxes, Currency = component.CashType.Id,
+                Bounties = offer.Bounties.ToArray(), Deliveries = offer.Deliveries, Taxes = taxes, Currency = component.CashType.Id,
                 ForeignPayout = (int)foreignPayout,
                 CashBonus = component.CashType != "Credit" ? (int)creditPayout : 0,
                 Injections = injections, Company = offer.Company };
@@ -359,6 +390,66 @@ public sealed partial class CargoSystem
     private static int EffectiveBountyReward(Content.Shared.Cargo.CargoBountyData data, CargoBountyPrototype prototype)
         => Content.Shared._DeepLagoon.Voyages.VoyageOrderStories.Reward(data, prototype);
 
+    private bool IsSaleLocationValid(EntityCoordinates point)
+    {
+        if (!point.IsValid(EntityManager) || Transform(point.EntityId).MapID == MapId.Nullspace)
+            return false;
+
+        // A queued outer crate or grid will also delete its still-live contents.
+        for (var uid = point.EntityId; uid.IsValid(); uid = Transform(uid).ParentUid)
+            if (TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid))
+                return false;
+        return true;
+    }
+
+    // The console and its grid can disappear while the database commits the sale.
+    private bool TryGetPayoutCoordinates(NpcSale job, out EntityCoordinates position)
+    {
+        if (Exists(job.Console))
+        {
+            position = Transform(job.Console).Coordinates;
+            if (IsSaleLocationValid(position))
+                return true;
+        }
+
+        position = job.RewardCoordinates;
+        if (IsSaleLocationValid(position))
+            return true;
+
+        position = job.MapRewardCoordinates;
+        return IsSaleLocationValid(position);
+    }
+
+    private void ReturnEconomySale(NpcSale job, string status)
+    {
+        if (!TryGetPayoutCoordinates(job, out var fallback))
+            return;
+
+        foreach (var root in job.Roots.Where(Exists))
+        {
+            if (!IsSaleLocationValid(job.Positions[root]))
+            {
+                job.OriginalContainers.Remove(root);
+                job.Positions[root] = fallback;
+            }
+
+            RestoreProcurementRoot(root, job.Positions, job.OriginalContainers);
+        }
+        FinishEconomySale(job, status);
+    }
+
+    private async Task WaitForSaleGridDeletion(EntityUid grid)
+    {
+        // Map coordinates can still snap to a queued grid until the deletion queue drains.
+        // Resume outside the timer loop even if confirmation arrived before timers this tick.
+        while (EntityManager.IsQueuedForDeletion(grid) && Exists(grid))
+        {
+            var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Robust.Shared.Timing.Timer.Spawn(0, () => next.SetResult());
+            await next.Task;
+        }
+    }
+
     private async Task CompleteEconomySale(NpcSale job)
     {
         if (job.Busy) return;
@@ -367,15 +458,19 @@ public sealed partial class CargoSystem
         {
             var economy = EntityManager.System<SectorEconomySystem>();
             var result = await _economyDb.PayProcurementAsync(job.Request, economy.Policy, SectorEconomySystem.UtcNow);
+            if (EntityManager.IsQueuedForDeletion(job.Grid))
+                await WaitForSaleGridDeletion(job.Grid);
             if (!result.Accepted)
             {
-                foreach (var root in job.Roots.Where(Exists))
-                {
-                    RestoreProcurementRoot(root, job.Positions, job.OriginalContainers);
-                }
-                FinishEconomySale(job, result.Reason == "sale_quote_changed" ? "sale-quote-changed" : "procurement-exhausted");
+                ReturnEconomySale(job, result.Reason == "sale_quote_changed" ? "sale-quote-changed" : "procurement-exhausted");
                 return;
             }
+
+            var rewardCoordinates = default(EntityCoordinates);
+            if ((!job.Notified || !job.ForeignIssued && job.ForeignPayout > 0 || !job.CashBonusIssued && job.CashBonus > 0) &&
+                !TryGetPayoutCoordinates(job, out rewardCoordinates))
+                return;
+
             var oldObservation = _procurementPallet;
             var oldCredit = _economyCreditMode;
             _procurementPallet = job.Observation.Id;
@@ -384,8 +479,7 @@ public sealed partial class CargoSystem
             {
                 if (!job.Notified)
                 {
-                    var rewardCoordinates = Exists(job.Console) ? Transform(job.Console).Coordinates : job.RewardCoordinates;
-                    NotifyEntitiesSold(job.Roots.Where(Exists).ToHashSet(), job.Grid, rewardCoordinates);
+                    NotifyEntitiesSold(job.Roots.Where(Exists).ToHashSet(), job.Grid, rewardCoordinates, job.Deliveries);
                     job.Notified = true;
                 }
             }
@@ -402,15 +496,15 @@ public sealed partial class CargoSystem
                     SectorBankAccount.Nfsd => LedgerEntryType.TSFMCPenalties, SectorBankAccount.Medical => LedgerEntryType.MedicalPenalties,
                     _ => LedgerEntryType.BlackMarketPenalties });
             }
-            if (!job.ForeignIssued && job.ForeignPayout > 0 && Exists(job.Console))
+            if (!job.ForeignIssued && job.ForeignPayout > 0)
             {
+                _stack.Spawn(job.ForeignPayout, _protoMan.Index<StackPrototype>(job.Currency), rewardCoordinates);
                 job.ForeignIssued = true;
-                _stack.Spawn(job.ForeignPayout, _protoMan.Index<StackPrototype>(job.Currency), Transform(job.Console).Coordinates);
             }
-            if (!job.CashBonusIssued && job.CashBonus > 0 && Exists(job.Console))
+            if (!job.CashBonusIssued && job.CashBonus > 0)
             {
+                _stack.Spawn(job.CashBonus, _protoMan.Index<StackPrototype>("Credit"), rewardCoordinates);
                 job.CashBonusIssued = true;
-                _stack.Spawn(job.CashBonus, _protoMan.Index<StackPrototype>("Credit"), Transform(job.Console).Coordinates);
             }
             if (!job.Injected && job.Company != null && job.Injections != null)
             { job.Injected = true; _currencyInjection.InjectCurrency(job.Company.Value, job.Injections); }
@@ -420,11 +514,9 @@ public sealed partial class CargoSystem
         }
         catch (InvalidOperationException e) when (e.Message == "character_missing")
         {
-            foreach (var root in job.Roots.Where(Exists))
-            {
-                RestoreProcurementRoot(root, job.Positions, job.OriginalContainers);
-            }
-            FinishEconomySale(job, "character-missing");
+            if (EntityManager.IsQueuedForDeletion(job.Grid))
+                await WaitForSaleGridDeletion(job.Grid);
+            ReturnEconomySale(job, "character-missing");
         }
         catch (Exception e)
         {
