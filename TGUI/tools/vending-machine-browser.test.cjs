@@ -19,7 +19,7 @@ const items = Array.from({ length: 144 }, (_, index) => ({
   name: names[index % names.length] + (index >= names.length ? ` №${index}` : ''),
   description: `Описание товара «${names[index % names.length]}». Цена и наличие приходят из текущего автомата.`,
   code: `${String.fromCharCode(65 + Math.floor(index / 3) % 26)}${index % 3 + 1}`,
-  price: 20 + index, priceText: `${20 + index} $`,
+  price: 20 + index, priceText: `${20 + index} $`, currency: 'spesso',
 }));
 items.push({ ...items[0], key: '2:FoodSnack0', type: 2, name: 'Контрабандные чипсы', code: 'ZZ1' });
 const stock = items.map((item, index) => ({ key: item.key, available: index !== 7, unlimited: index === 8, amount: index === 8 ? '4294967295' : index === 7 ? '0' : '12' }));
@@ -70,11 +70,11 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
     await page.goto(`http://127.0.0.1:${server.address().port}/interface.html`);
     await page.waitForFunction(() => window.__tguiAppBooted__);
     let presentation = 0;
-    const publish = (dynamic, catalogue = items) => page.evaluate(({ dynamic, catalogue, labels, presentation }) => window.update(JSON.stringify({ type: 'update', payload: {
+    const publish = (dynamic, catalogue = items, reopen = true) => page.evaluate(({ dynamic, catalogue, labels, presentation }) => window.update(JSON.stringify({ type: 'update', payload: {
       replaceData: true, replaceStaticData: true, resetPartialData: true,
       config: { interface: 'VendingMachine', title: dynamic.title, presentation, status: 2, window: { key: 'deeplagoon', fancy: false } },
       static_data: { items: catalogue, labels }, data: dynamic,
-    } })), { dynamic, catalogue, labels, presentation: ++presentation });
+    } })), { dynamic, catalogue, labels, presentation: reopen ? ++presentation : presentation });
     const update = data => page.evaluate(data => window.update(JSON.stringify({ type: 'update', payload: { data } })), data);
     await publish(initial);
     await page.waitForFunction(() => window.__sent.some(message => message.type === 'health/presented' && message.payload.presentation === 1));
@@ -167,6 +167,10 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
     await page.getByRole('button', { name: 'Получить · 21 $', exact: true }).click();
     const vend = await page.evaluate(() => window.__sent.filter(message => message.type === 'act/vend').at(-1));
     assert.deepEqual({ id: vend.payload.id, type: vend.payload.type }, { id: 'FoodSnack1', type: 0 });
+    assert.equal(vend.payload.presentation, presentation);
+    assert.equal(vend.payload.price, 21);
+    assert.equal(vend.payload.currency, 'spesso');
+    assert(Number.isInteger(vend.payload._sequence));
     await page.locator('.VendingMachine__toolbar input').fill('фисташк');
     await buttons.first().waitFor();
     assert.equal(await page.locator('.VendingMachine h2').textContent(), 'Боритос', 'Search must not automatically select another product');
@@ -289,7 +293,7 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
     await page.locator('.VendingMachine__toolbar input').fill('ZZ1');
     await page.waitForFunction(() => document.querySelectorAll('.VendingMachine__product').length === 1);
     await buttons.first().click();
-    await publish(initial, items.slice(0,12));
+    await publish(initial, items.slice(0,12), false);
     await page.getByText('Товары не найдены', { exact:true }).waitFor();
     assert.equal(await page.locator('.VendingMachine__buy').count(),0, 'Removing contraband cannot leave a stale buy button');
     await publish({ ...initial, stock:[] },[]);
@@ -300,6 +304,47 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
       message.type === 'health/presented' && message.payload.presentation === id), presentation);
     await page.waitForFunction(() => document.querySelector('.VendingMachine__wear').style.backgroundImage.includes('data:image/svg+xml'));
     assert.notEqual(await page.locator('.VendingMachine__wear').evaluate(element=>element.style.backgroundImage),wearBeforeHover);
+    // Warm resume replaces the dynamic snapshot, keeping the already delivered catalogue.
+    await buttons.first().click();
+    await page.locator('.VendingMachine__toolbar input').fill('ZZ1');
+    await page.evaluate(({ presentation, initial }) => window.update(JSON.stringify({ type: 'update', payload: {
+      replaceData: true, resetPartialData: true, config: { interface: 'VendingMachine', presentation },
+      data: { ...initial, balanceText: '902 $' },
+    } })), { presentation: ++presentation, initial });
+    await page.waitForFunction(id => window.__sent.some(message =>
+      message.type === 'health/presented' && message.payload.presentation === id), presentation);
+    assert.equal(await page.locator('.VendingMachine__toolbar input').inputValue(), '');
+    assert.equal(await page.locator('.VendingMachine__buy').count(), 0);
+    assert.equal(await page.locator('.VendingMachine__balance').textContent(), '902 $');
+    assert.equal(await page.locator('.VendingMachine__count').textContent(), '145 / 145');
+    await buttons.first().click();
+    await page.locator('.VendingMachine__buy').click();
+    assert.equal(await page.evaluate(() => window.__sent.filter(m => m.type === 'act/vend').at(-1).payload.presentation), presentation);
+    const inlined = items.slice(0, 9).map((item, index) => ({ ...item, layers: [{ url: images[index], color: '#ffffff' }] }));
+    await page.reload();
+    await page.waitForFunction(() => window.__tguiAppBooted__);
+    await publish(initial, inlined);
+    await page.waitForFunction(id => window.__sent.some(message =>
+      message.type === 'health/presented' && message.payload.presentation === id), presentation);
+    await buttons.first().locator('img').first().waitFor();
+    assert.equal(await page.evaluate(() => window.__sent.filter(m => m.type === 'act/icons').length), 0);
+    // An estimate must not enable a purchase. The authoritative quote may have the same value.
+    await publish(initial, [{ ...inlined[0], pricePending: true }]);
+    await page.waitForFunction(() => document.querySelector('.VendingMachine__count').textContent === '1 / 1');
+    await buttons.first().click();
+    const buy = page.locator('.VendingMachine__buy');
+    await buy.waitFor();
+    assert(await buy.isDisabled());
+    await buy.evaluate(button => button.click());
+    await publish(initial, [inlined[0]], false);
+    await buy.click();
+    const purchases = await page.evaluate(() => window.__sent.filter(m => m.type === 'act/vend'));
+    assert.equal(purchases.length, 1);
+    assert.equal(purchases[0].payload.price, inlined[0].price);
+    assert.equal(purchases[0].payload.presentation, presentation);
+    await publish(initial, [{ ...inlined[0], price: 0, priceText: labels.free }], false);
+    await page.waitForFunction(label => document.querySelector('.VendingMachine__buy')?.textContent.includes(label), labels.free);
+    assert(await buy.isEnabled());
     assert.deepEqual(errors,[]);
     report.checks = ['glass brand screen with local lamp matrix and no redundant labels','upright products without tilt','click-only selection and persistent cell lighting','hover and focus never change selection','stable wear and new pattern per window','physical cabinet frame','hover tooltip','explicit purchase and inventory type','fuzzy search preserves clicked selection','unlimited and empty stock','power and dispensing state','incremental payment updates','hidden stock removal','metal texture and red buy button','no JS errors'];
     console.log(JSON.stringify(report));

@@ -42,10 +42,7 @@ namespace Content.Client.VendingMachines
             base.Open();
 
             if (OpenTgui())
-            {
-                Update();
                 return;
-            }
 
             // The engine registers one native control per BUI until the BUI closes.
             // Switching presentation must reuse it, including its event subscriptions.

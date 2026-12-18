@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Content.Client._DeepLagoon.WebUI;
+using Content.Client.VendingMachines;
+using Moq;
 using Robust.Client.UserInterface;
 using Robust.Client.WebView;
+using Robust.Shared.GameObjects;
 using Robust.Shared.Timing;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
@@ -32,6 +36,152 @@ public sealed class WebViewWarmLifetimeTests
             Assert.That(view.Disposed, Is.False, "Stock CEF may still query the detached view until OnBeforeClose");
             Assert.That(registry.Active.ContainsKey(view), Is.False);
             Assert.That(registry.Closing.Contains(view), Is.False);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task VendorMinimizePreservesPendingReadyButCloseDiscardsUnreadyDocument()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var vendors = pair.Client.EntMan.System<VendingMachineSystem>();
+            var frame = typeof(GameWebView).GetMethod("FrameUpdate", Private)!;
+            var dispatch = typeof(GameWebView).GetMethod("DispatchIncoming", Private)!;
+            var registry = pair.Client.ResolveDependency<WebViewLifetimeRegistry>();
+            var owner = new EntityUid(42);
+            var stock = new TguiData().Number("stock", 1);
+            var initial = registry.Active.Count;
+            foreach (var minimize in new[] { false, true })
+            {
+                var window = vendors.TakeStorefront(owner, "{}", stock);
+                var web = window.Panel.Web;
+                var incoming = (ConcurrentQueue<string>)typeof(GameWebView).GetField("_incoming", Private)!.GetValue(web)!;
+                var ready = 0;
+                var actions = 0;
+                web.Ready += () => ready++;
+                window.Panel.OnAction += (_, _) => actions++;
+                window.Open();
+                web.Visible = true;
+                frame.Invoke(web, new object[] { new FrameEventArgs(0) });
+                incoming.Enqueue("ready&%7B%7D");
+                incoming.Enqueue("act%2Fvend&%7B%7D");
+                if (minimize)
+                {
+                    window.Visible = false;
+                    dispatch.Invoke(web, null);
+                    Assert.That(ready, Is.Zero);
+                    window.Visible = true;
+                    frame.Invoke(web, new object[] { new FrameEventArgs(0) });
+                    dispatch.Invoke(web, null);
+                    Assert.That(ready, Is.EqualTo(1));
+                    Assert.That(web.IsReady, Is.True);
+                    Assert.That(web.IsPresented, Is.False);
+                    Assert.That(actions, Is.Zero);
+                }
+
+                vendors.ReturnStorefront(window);
+                Assert.That(window.Disposed, Is.EqualTo(!minimize));
+                if (minimize)
+                    registry.Warm.Expire(TimeSpan.MaxValue);
+                Assert.That(registry.Active.Count, Is.EqualTo(initial));
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task SameVendorReusesOneReadyDocumentUntilExpiry()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var registry = pair.Client.ResolveDependency<WebViewLifetimeRegistry>();
+            var vendors = pair.Client.EntMan.System<VendingMachineSystem>();
+            var frame = typeof(GameWebView).GetMethod("FrameUpdate", Private)!;
+            var field = typeof(GameWebView).GetField("_view", Private)!;
+            var initial = registry.Active.Count;
+            var owner = new EntityUid(42);
+            var stock = new TguiData().Number("stock", 1);
+            var window = vendors.TakeStorefront(owner, "{}", stock);
+            var web = window.Panel.Web;
+            window.Open();
+            web.Visible = true;
+            frame.Invoke(web, new object[] { new FrameEventArgs(0) });
+            var browser = (WebViewControl)field.GetValue(web)!;
+            // Headless cannot execute JS. Drive the document acknowledgements explicitly.
+            typeof(GameWebView).GetField("_ready", Private)!.SetValue(web, true);
+            var incoming = (ConcurrentQueue<string>)typeof(GameWebView).GetField("_incoming", Private)!.GetValue(web)!;
+            var dispatch = typeof(GameWebView).GetMethod("DispatchIncoming", Private)!;
+            for (var i = 0; i < 6; i++)
+            {
+                var oldPresentation = web.Presentation;
+                vendors.ReturnStorefront(window);
+                Assert.That(window.IsOpen, Is.False);
+                Assert.That(web.Presentation, Is.GreaterThan(oldPresentation));
+                Assert.That(registry.Warm.ExpiresAt, Is.Not.Null);
+                var next = vendors.TakeStorefront(owner, "{}", new TguiData().Number("stock", 1));
+                Assert.That(next, Is.SameAs(window));
+                next.Open();
+                frame.Invoke(web, new object[] { new FrameEventArgs(0) });
+                incoming.Enqueue("health/presented&{\"presentation\":" + oldPresentation + "}");
+                dispatch.Invoke(web, null);
+                Assert.That(web.IsPresented, Is.False, "A retained document must wait for the new presentation");
+                incoming.Enqueue("health/presented&{\"presentation\":" + web.Presentation + "}");
+                dispatch.Invoke(web, null);
+                Assert.That(web.IsPresented, Is.True);
+                Assert.That(registry.Warm.ExpiresAt, Is.Null);
+                Assert.That(field.GetValue(web), Is.SameAs(browser));
+                Assert.That(registry.Active.Count, Is.EqualTo(initial + 1));
+            }
+
+            var parallel = vendors.TakeStorefront(owner, "{}", stock);
+            Assert.That(parallel, Is.Not.SameAs(window));
+            vendors.ReturnStorefront(parallel);
+            vendors.ReturnStorefront(window);
+            registry.Warm.Expire(registry.Warm.ExpiresAt!.Value);
+            Assert.That(web.IsReady, Is.False);
+            Assert.That(browser.AlwaysActive, Is.False);
+            Assert.That(registry.Active.Count, Is.EqualTo(initial));
+            var fresh = vendors.TakeStorefront(owner, "{}", stock);
+            Assert.That(fresh, Is.Not.SameAs(window));
+            vendors.ReturnStorefront(fresh);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task VendorOwnerCatalogueOrStockChangeDiscardsTheOldTexture()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var vendors = pair.Client.EntMan.System<VendingMachineSystem>();
+            var frame = typeof(GameWebView).GetMethod("FrameUpdate", Private)!;
+            var ready = typeof(GameWebView).GetField("_ready", Private)!;
+            var owner = new EntityUid(42);
+            var stock = new TguiData().Number("stock", 1);
+            foreach (var (nextOwner, nextCatalogue, nextStock) in new[]
+                     {
+                         (new EntityUid(43), "{}", stock),
+                         (owner, "{\"price\":50}", stock),
+                         (owner, "{}", new TguiData().Number("stock", 0)),
+                     })
+            {
+                var first = vendors.TakeStorefront(owner, "{}", stock);
+                first.Open();
+                var web = first.Panel.Web;
+                web.Visible = true;
+                frame.Invoke(web, new object[] { new FrameEventArgs(0) });
+                ready.SetValue(web, true);
+                vendors.ReturnStorefront(first);
+                var next = vendors.TakeStorefront(nextOwner, nextCatalogue, nextStock);
+                Assert.That(next, Is.Not.SameAs(first));
+                Assert.That(next.Panel.Web.IsReady, Is.False);
+                Assert.That(web.IsReady, Is.False);
+                vendors.ReturnStorefront(next);
+            }
         });
         await pair.CleanReturnAsync();
     }
@@ -162,32 +312,44 @@ public sealed class WebViewWarmLifetimeTests
     public async Task SharedIdleTimerClosesDetachedBrowserWithoutOwnerFrames()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        // A pooled client can still have a 30-second wakeup from an earlier lease.
+        // Isolate the schedule, keeping the real engine timer, UI queue and browser registration.
+        var scheduler = new WebViewLifetimeRegistry();
+        var now = WebViewWarmCache.IdleLifetime - TimeSpan.FromMilliseconds(1);
+        var clock = new Mock<IGameTiming>();
+        clock.SetupGet(timing => timing.RealTime).Returns(() => now);
         WebViewControl retained = null;
-        var closed = false;
+        var closes = 0;
         await pair.Client.WaitAssertion(() =>
         {
-            var registry = pair.Client.ResolveDependency<WebViewLifetimeRegistry>();
-            var timing = pair.Client.ResolveDependency<IGameTiming>();
             var ui = pair.Client.ResolveDependency<IUserInterfaceManager>();
             retained = new WebViewControl { AlwaysActive = true };
             WebViewLifetime.Register(retained, () => { });
-            // Exercise the real timer with an almost expired lease, without a 30-second sleep.
-            registry.Warm.Retain(retained, timing.RealTime - WebViewWarmCache.IdleLifetime + TimeSpan.FromMilliseconds(1), () =>
+            scheduler.Warm.Retain(retained, TimeSpan.Zero, () =>
             {
                 WebViewLifetime.Close(retained);
-                closed = true;
+                closes++;
             });
-            registry.ScheduleWarmClose(timing, ui);
+            scheduler.ScheduleWarmClose(clock.Object, ui);
             Assert.That(retained.Parent, Is.Null);
         });
-        await pair.Client.WaitRunTicks(5);
+        // The first wakeup is early on the controlled clock. It must rearm without closing.
+        await pair.Client.WaitRunTicks(2);
         await pair.Client.WaitAssertion(() =>
         {
-            Assert.That(closed, Is.True, "Expiry must not depend on a retained control receiving FrameUpdate");
+            Assert.That(closes, Is.Zero);
+            Assert.That(retained.AlwaysActive, Is.True);
+            Assert.That(scheduler.Warm.ExpiresAt, Is.EqualTo(WebViewWarmCache.IdleLifetime));
+            now = WebViewWarmCache.IdleLifetime;
+        });
+        await pair.Client.WaitRunTicks(3);
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(closes, Is.EqualTo(1), "Expiry must not depend on a retained control receiving FrameUpdate");
             Assert.That(retained.AlwaysActive, Is.False);
             var registry = pair.Client.ResolveDependency<WebViewLifetimeRegistry>();
             Assert.That(registry.Active.ContainsKey(retained), Is.False);
-            Assert.That(registry.Warm.ExpiresAt, Is.Null);
+            Assert.That(scheduler.Warm.ExpiresAt, Is.Null);
         });
         await pair.CleanReturnAsync();
     }

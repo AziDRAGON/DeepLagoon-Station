@@ -9,6 +9,7 @@ using Content.Server.VendingMachines;
 using Content.Server._DeepLagoon.Economy;
 using Content.Shared._Mono.Economy;
 using Content.Shared._Mono.Economy.Components;
+using Content.Shared.Cargo.Components;
 using Content.Shared.Lathe;
 using Content.Shared.Research.Prototypes;
 using Content.Shared.VendingMachines;
@@ -188,7 +189,7 @@ public sealed class VendingDemandTests
     }
 
     [Test]
-    public async Task ActualLatheOutputSellsForTwiceTheUnprintedProduct()
+    public async Task ActualLatheOutputDoublesBasePriceButRespectsMaterialBudget()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
         var map = await pair.CreateTestMap();
@@ -207,7 +208,11 @@ public sealed class VendingDemandTests
             e.System<LatheSystem>().FinishProducing(lathe, component, producing);
             var printed = e.EntityQuery<MetaDataComponent>().Single(meta =>
                 meta.EntityPrototype?.ID == "DLDemandProduct" && meta.Owner != normal).Owner;
-            Assert.That(pricing.GetPrice(printed), Is.EqualTo(originalPrice * 2));
+            // The product modifier still doubles the base price. This test recipe consumes no materials.
+            Assert.That(originalPrice, Is.EqualTo(500));
+            Assert.That(e.GetComponent<StaticPriceComponent>(printed).Price, Is.EqualTo(originalPrice * 2));
+            Assert.That(pricing.GetCraftedUnitLimit(printed), Is.Zero);
+            Assert.That(pricing.GetPrice(printed), Is.Zero);
             e.DeleteEntity(normal);
             e.DeleteEntity(map.MapUid);
         });
