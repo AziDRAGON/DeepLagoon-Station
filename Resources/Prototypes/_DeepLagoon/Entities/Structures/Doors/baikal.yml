@@ -1,0 +1,44 @@
+# Shared access only for the public airlocks on Baikal.
+- type: entity
+  parent: DoorElectronicsUSSP
+  id: DoorElectronicsBaikal
+  suffix: Baikal, Locked
+  components:
+  - type: AccessReader
+    access: [["USSP"], ["Viper"]]
+
+- type: entity
+  parent: AirlockUSSP
+  id: AirlockBaikal
+  suffix: Baikal, Locked
+  components:
+  - type: ContainerFill
+    containers:
+      board: [ DoorElectronicsBaikal ]
+
+- type: entity
+  parent: AirlockUSSPGlass
+  id: AirlockBaikalGlass
+  suffix: Baikal, Locked
+  components:
+  - type: ContainerFill
+    containers:
+      board: [ DoorElectronicsBaikal ]
+
+- type: entity
+  parent: AirlockExternalUSSPLocked
+  id: AirlockExternalBaikalLocked
+  suffix: Baikal, Locked
+  components:
+  - type: ContainerFill
+    containers:
+      board: [ DoorElectronicsBaikal ]
+
+- type: entity
+  parent: AirlockShuttleUSSPOutpostLocked
+  id: AirlockShuttleBaikalLocked
+  suffix: Baikal, Locked
+  components:
+  - type: ContainerFill
+    containers:
+      board: [ DoorElectronicsBaikal ]
