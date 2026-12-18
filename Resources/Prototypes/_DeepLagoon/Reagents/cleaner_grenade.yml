@@ -1,0 +1,7 @@
+- type: reagent
+  parent: SpaceCleaner
+  id: DLCleanerGrenadeFoam
+  name: reagent-name-dl-cleaner-grenade-foam
+  desc: reagent-desc-dl-cleaner-grenade-foam
+  tileReactions:
+    - !type:CleanTileReaction {}
