@@ -99,6 +99,12 @@ public sealed partial class GhostRoleComponent : Component
     public bool ReregisterOnGhost { get; set; } = true;
 
     /// <summary>
+    /// Only offer a living borg chassis with an installed, unoccupied brain.
+    /// </summary>
+    [DataField]
+    public bool RequiresBorgBrain;
+
+    /// <summary>
     /// If set, ghost role is raffled, otherwise it is first-come-first-serve.
     /// </summary>
     [DataField("raffle")]
