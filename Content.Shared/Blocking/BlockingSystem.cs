@@ -59,6 +59,7 @@ public sealed partial class BlockingSystem : SharedBlockingSystem // Mono
 
         SubscribeLocalEvent<BlockingComponent, GetItemActionsEvent>(OnGetActions);
         SubscribeLocalEvent<BlockingComponent, ToggleActionEvent>(OnToggleAction);
+        SubscribeLocalEvent<BlockingComponent, ItemToggleActivateAttemptEvent>(OnActivateAttempt);
         SubscribeLocalEvent<BlockingComponent, ItemToggledEvent>(OnItemToggleAction); // Mono
 
         SubscribeLocalEvent<BlockingComponent, ComponentShutdown>(OnShutdown);
@@ -132,6 +133,16 @@ public sealed partial class BlockingSystem : SharedBlockingSystem // Mono
     {
         if (component.BlockAction && component.BlockingToggleAction is { } action) // Mono
             args.AddAction(ref component.BlockingToggleActionEntity, action.Id);
+    }
+
+    private void OnActivateAttempt(Entity<BlockingComponent> ent, ref ItemToggleActivateAttemptEvent args)
+    {
+        if (ent.Comp.IsClothing || (MetaData(ent).Flags & MetaDataFlags.InContainer) == 0)
+            return;
+
+        // Hands are containers too. Only a held shield may unfold inside one.
+        if (!_handsSystem.IsHolding(Transform(ent).ParentUid, ent, out _))
+            args.Cancelled = true;
     }
 
     // Mono start

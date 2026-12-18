@@ -30,10 +30,10 @@ public sealed partial class NaniteOverlaySystem : EntitySystem
     [Dependency] private EntityLookupSystem _lookup = default!;
 
     private float _updateTimer = 0.0f;
-    private bool _active = false;
 
     private Dictionary<EntityUid, Color> _modifiedEntities = new();
     private List<NetEntity> _entities = new();
+    private readonly HashSet<Entity<RepairableComponent>> _candidates = new();
 
     public override void Initialize()
     {
@@ -53,12 +53,9 @@ public sealed partial class NaniteOverlaySystem : EntitySystem
         if (player == null || !TryComp<NaniteOverlayEyeComponent>(player, out var eye))
         {
             ClearOverlays();
-            _active = false;
             _updateTimer = 0.0f;
             return;
         }
-
-        _active = true;
 
         if (_updateTimer > 0.0f)
         {
@@ -68,25 +65,23 @@ public sealed partial class NaniteOverlaySystem : EntitySystem
 
         _updateTimer = 1.0f;
 
-        // 0. Remove entities that went out of range
+        // Use the same fixture intersections for requests, cleanup and delayed replies.
+        _candidates.Clear();
+        _lookup.GetEntitiesInRange(Transform(player.Value).Coordinates, eye.Range, _candidates, LookupFlags.Uncontained);
+
         List<EntityUid> toRemove = new();
-        foreach (var entity in _modifiedEntities)
+        foreach (var uid in _modifiedEntities.Keys)
         {
-            if ((_transform.GetWorldPosition(Transform(entity.Key)) - _transform.GetWorldPosition(Transform(player.Value))).LengthSquared() > (eye.Range * eye.Range + 1))
-                toRemove.Add(entity.Key);
+            if (!TryGetOverlayDamage(uid, out _))
+                toRemove.Add(uid);
         }
 
-        foreach (var entry in toRemove)
-        {
-            _sprite.SetColor(entry, _modifiedEntities[entry]);
-            _modifiedEntities.Remove(entry);
-        }
+        foreach (var uid in toRemove)
+            RestoreColor(uid);
 
-        // 1. Find entities that have Repairable, Damageable (SpriteComponent too but everything has that)
-        var candidates = _lookup.GetEntitiesInRange<RepairableComponent>(Transform(player.Value).Coordinates, eye.Range, LookupFlags.Uncontained);
         _entities.Clear();
 
-        foreach (var entity in candidates)
+        foreach (var entity in _candidates)
         {
             if (!TerminatingOrDeleted(entity) && TryComp<DamageableComponent>(entity, out var damageable) && damageable.TotalDamage > 0)
             {
@@ -94,50 +89,72 @@ public sealed partial class NaniteOverlaySystem : EntitySystem
             }
         }
 
-        // 2. Ask the server for their damage threshold
         RaiseNetworkEvent(new NaniteOverlayMessage(_entities.ToArray()));
-
-        // 3. Once server replies, draw them by changing the color of the entity based on the threshold
-        // 4. If we lose the overlay eye (tool put away, etc.) change the color of the entities back to what it was previously
     }
 
     public void OnNaniteOverlayMessage(NaniteOverlayMessage message, EntitySessionEventArgs eventArgs)
     {
-        if (message.Responses == null || !_active)
+        if (message.Responses == null || _player.LocalEntity is not { } player ||
+            !TryComp<NaniteOverlayEyeComponent>(player, out var eye))
             return;
 
-        for (int i = 0; i < message.Responses.Length; i++)
+        var position = _transform.GetMapCoordinates(player);
+        for (var i = 0; i < message.Responses.Length; i++)
         {
-            var response = message.Responses[i];
-
-            if (response > 0) // if entity is damaged
-                ShowOverlay(GetEntity(message.Targets[i]), response);
-            else if (response == 0) // entity was repaired and is at full health
+            // The server returns a threshold. Damage and range may have changed in transit.
+            var uid = GetEntity(message.Targets[i]);
+            var threshold = message.Responses[i];
+            if (threshold <= 0 || !TryGetOverlayDamage(uid, out var damage) ||
+                !StillInRange(uid, position, eye.Range) ||
+                !TryComp<SpriteComponent>(uid, out var sprite))
             {
-                var uid = GetEntity(message.Targets[i]);
-                if (!uid.Valid || TerminatingOrDeleted(uid) && _modifiedEntities.ContainsKey(uid))
-                {
-                    _sprite.SetColor(uid, _modifiedEntities[uid]);
-                    _modifiedEntities.Remove(uid);
-                }
+                RestoreColor(uid);
+                continue;
             }
+
+            _modifiedEntities.TryAdd(uid, sprite.Color);
+            var health = 1.0f - (damage / threshold).Float();
+            _sprite.SetColor((uid, sprite), GetColor(health));
         }
     }
 
-    private void ShowOverlay(EntityUid uid, FixedPoint2 threshold)
+    private bool TryGetOverlayDamage(EntityUid uid, out FixedPoint2 damage)
     {
-        if (!uid.Valid || TerminatingOrDeleted(uid))
-            return;
+        damage = default;
+        if (!uid.Valid || TerminatingOrDeleted(uid) || !TryComp<DamageableComponent>(uid, out var damageable) ||
+            damageable.TotalDamage <= 0 || !TryComp<RepairableComponent>(uid, out var repairable) ||
+            !_candidates.Contains((uid, repairable)))
+            return false;
 
-        if(!_modifiedEntities.ContainsKey(uid))
-        {
-            SpriteComponent sc = Comp<SpriteComponent>(uid);
-            _modifiedEntities.Add(uid, sc.Color);
-        }
+        damage = damageable.TotalDamage;
+        return true;
+    }
 
-        DamageableComponent dc = Comp<DamageableComponent>(uid);
-        float health = 1.0f - (dc.TotalDamage / threshold).Float();
-        _sprite.SetColor(uid, GetColor(health));
+    private bool StillInRange(EntityUid uid, MapCoordinates player, int range)
+    {
+        var target = _transform.GetMapCoordinates(uid);
+        if (target.MapId != player.MapId)
+            return false;
+
+        // Reject movement since the query without excluding fixtures that extend into range.
+        var radiusSquared = range * range;
+        if (Vector2.DistanceSquared(target.Position, player.Position) <= radiusSquared)
+            return true;
+
+        var closest = _lookup.GetWorldAABB(uid).ClosestPoint(player.Position);
+        return Vector2.DistanceSquared(closest, player.Position) <= radiusSquared;
+    }
+
+    private void RestoreColor(EntityUid uid)
+    {
+        if (_modifiedEntities.Remove(uid, out var color))
+            RestoreColor(uid, color);
+    }
+
+    private void RestoreColor(EntityUid uid, Color color)
+    {
+        if (!TerminatingOrDeleted(uid) && TryComp<SpriteComponent>(uid, out var sprite))
+            _sprite.SetColor((uid, sprite), color);
     }
 
     private Color GetColor(float health)
@@ -182,11 +199,10 @@ public sealed partial class NaniteOverlaySystem : EntitySystem
 
     private void ClearOverlays()
     {
-        foreach (var ent in _modifiedEntities)
-        {
-            _sprite.SetColor(ent.Key, ent.Value);
-        }
+        foreach (var (uid, color) in _modifiedEntities)
+            RestoreColor(uid, color);
 
         _modifiedEntities.Clear();
+        _candidates.Clear();
     }
 }
