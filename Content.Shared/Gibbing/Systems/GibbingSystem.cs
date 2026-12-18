@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Content.Shared.Gibbing.Components;
 using Content.Shared.Gibbing.Events;
@@ -120,15 +120,14 @@ public sealed partial class GibbingSystem : EntitySystem
             new AttemptEntityContentsGibEvent(gibbable, gibContentsOption, allowedContainers, excludedContainers);
         RaiseLocalEvent(gibbable, ref gibContentsAttempt);
 
-        foreach (var container in _containerSystem.GetAllContainers(gibbable))
+        if (TryComp<ContainerManagerComponent>(gibbable, out var manager))
         {
-            var valid = true;
-            if (allowedContainers != null)
-                valid = allowedContainers.Contains(container.ID);
-            if (excludedContainers != null)
-                valid = valid && !excludedContainers.Contains(container.ID);
-            if (valid)
-                validContainers.Add(container);
+            foreach (var container in _containerSystem.GetAllContainers(gibbable, manager))
+            {
+                if ((allowedContainers == null || allowedContainers.Contains(container.ID)) &&
+                    (excludedContainers == null || !excludedContainers.Contains(container.ID)))
+                    validContainers.Add(container);
+            }
         }
 
         switch (gibContentsOption)

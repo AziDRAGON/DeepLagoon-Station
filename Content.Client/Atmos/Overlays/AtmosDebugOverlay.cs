@@ -64,7 +64,7 @@ public sealed partial class AtmosDebugOverlay : Overlay
 
         foreach (var (grid, msg) in _grids)
         {
-            handle.SetTransform(_transform.GetRenderWorldMatrix(grid.Owner));
+            handle.SetTransform(_transform.GetWorldMatrix(grid.Owner));
             DrawData(msg, handle);
         }
 

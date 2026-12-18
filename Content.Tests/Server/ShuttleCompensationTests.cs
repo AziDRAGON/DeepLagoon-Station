@@ -109,7 +109,7 @@ public sealed class ShuttleCompensationTests
         Assert.That(store.Slots(_owner), Has.Count.EqualTo(1));
         Assert.That((await store.FreeParkingIndexAsync()), Is.Empty);
         Assert.That(store.ShuttleBackups(_owner, []).Single(row => row.Selected).Backup.Id, Is.EqualTo(second.Backup.Id));
-        var redemption = await store.BeginRedeemAsync(_owner, slot!.Value, 3, _shift, TimeSpan.FromSeconds(1), true);
+        var redemption = await store.BeginRedeemAsync(_owner, slot!.Value, 3, _shift, TimeSpan.FromSeconds(1), preserveUpgrades: false);
         Assert.That(redemption.Phase, Is.EqualTo("stored")); Assert.That(redemption.Paid, Is.False);
         Assert.That(store.CompensationSlot(_owner, slot.Value)!.Voucher, Is.True);
         store.CompleteFreeReturn(_owner, slot.Value, second.Ship, _shift, TimeSpan.FromSeconds(1));

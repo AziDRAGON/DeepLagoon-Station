@@ -323,6 +323,19 @@ class EngineCompatibilityTests(unittest.TestCase):
         ]
         self.assertEqual(self.contract["official_engine_version"], gate.check(self.root)["engine_version"])
 
+    def test_protected_network_edits_require_the_reviewed_contents(self):
+        for path in gate.REVIEWED_NETWORK_SOURCES:
+            with self.subTest(path=path):
+                self.assertNotIn(path, gate.REVIEWED_ENGINE_PATHS)
+                self.changed = [path]
+                source = self.engine / path
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("changed after review")
+                with self.assertRaisesRegex(gate.CompatibilityError, "Unreviewed"):
+                    gate.check(self.root)
+                with self.assertRaisesRegex(gate.CompatibilityError, "Unreviewed"):
+                    gate.check(self.root, development_engine=self.engine)
+
     def test_protected_sources_cannot_be_changed(self):
         for path in ("Robust.Client/Entry.cs", "Robust.Shared/Network/NetManager.ServerAuth.cs", "Robust.LoaderApi",
                      "Robust.Shared/Network/NetManager.ClientConnect.cs", "Robust.Shared/Network/Messages/Handshake/MsgLoginStart.cs",

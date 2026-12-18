@@ -35,11 +35,11 @@ public sealed partial class StencilOverlay
             _grids.Clear();
 
             // idk if this is safe to cache in a field and clear sloth help
-            _mapManager.FindGridsIntersecting(mapId, _transform.GetRenderCullingBounds(mapId, worldAABB), ref _grids);
+            _mapManager.FindGridsIntersecting(mapId, worldAABB, ref _grids);
 
             foreach (var grid in _grids)
             {
-                var matrix = _transform.GetRenderWorldMatrix(grid.Owner);
+                var matrix = _transform.GetWorldMatrix(grid.Owner);
                 var matty =  Matrix3x2.Multiply(matrix, invMatrix);
                 worldHandle.SetTransform(matty);
                 _entManager.TryGetComponent(grid.Owner, out RoofComponent? roofComp);

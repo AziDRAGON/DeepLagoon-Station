@@ -5,6 +5,7 @@ Authentication, wire contracts, loader and version sources stay official.
 Reviewed implementation fixes include UDP backpressure, PVS acknowledgements and physics.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,29 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+# Changes to these files must be reviewed byte-for-byte, never by path alone.
+# 299.1.0: handshake packet ownership and failed-send handling, plus server
+# pacing of bulk creation states. Login decisions and wire layouts stay official.
+REVIEWED_NETWORK_SOURCES = {
+    "Robust.Shared/Network/Messages/MsgState.cs":
+        "7d68cccdb07f01c1fa5d5a9191a3086ba94c82e8dc6d49f8b175e20faff492b9",
+    "Robust.Shared/Network/NetManager.ClientConnect.cs":
+        "06ec6b56c353a42f33e538e6f607b9781ebd1919748326b4664efbcf9c44b6d5",
+    "Robust.Shared/Network/NetManager.ServerAuth.cs":
+        "8e1d8550aef43bc42184cb6f9f4dc1f079557173ab6c97b6afa1ffb2c693baf8",
+}
+
+
+def _reviewed_network_source(engine: Path, path: str) -> bool:
+    expected = REVIEWED_NETWORK_SOURCES.get(path)
+    if expected is None:
+        return False
+    source = engine / path
+    if not source.is_file() or source.is_symlink():
+        return False
+    return hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == expected
+
+
 REVIEWED_ENGINE_PATHS = frozenset({
     # Fork documentation/ownership; no executable build inputs are exempted.
     ".github/CODEOWNERS",
@@ -60,6 +84,9 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Lidgren.Network/Lidgren.Network",
     "Robust.Shared/CVars.cs",
     "Robust.Shared/Network/NetManager.cs",
+    # Bounded server queues, async approval ownership and per-channel encryption accounting.
+    "Robust.Shared/Network/NetManager.Send.cs",
+    "Robust.Shared/Network/NetManager.NetChannel.cs",
     # Bounded server-only relay admission rules; no wire or authentication changes.
     "Robust.Shared/Network/NetManager.RelayConnectionLimits.cs",
     "Robust.Shared.Tests/Networking/RelayConnectionLimitsTest.cs",
@@ -128,6 +155,7 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Robust.Shared.Tests/Physics/B2DynamicTree_Test.cs",
     # Test-only transport-pressure injection; not part of shipped client/server modules.
     "Robust.UnitTesting/RobustIntegrationTest.NetManager.cs",
+    "Robust.UnitTesting/Pool/TestPair.Recycle.cs",
     # Return temporary lone-island collections to their existing pools.
     "Robust.Shared/Physics/Systems/SharedPhysicsSystem.Island.cs",
     "Robust.Shared.IntegrationTests/Physics/IslandAllocationTests.cs",
@@ -327,6 +355,12 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
     "Robust.Shared.IntegrationTests/GameState/PvsSendWorkersTests.cs",
     "Robust.Shared/GameObjects/EntityEventBus.Broadcast.cs",
     "Robust.Shared/GameObjects/EventBusExt.cs",
+    # 299.1.0 regressions and server-side paired grid queries with stable traversal order.
+    "Robust.Shared.IntegrationTests/GameObjects/EntityEventBusTests.Move.cs",
+    "Robust.Shared.IntegrationTests/Physics/Fixtures_Test.cs",
+    "Robust.Shared.IntegrationTests/Physics/AwakeBodyLifecycleTests.cs",
+    "Robust.Shared/Physics/Systems/SharedBroadphaseSystem.GridContacts.cs",
+    "Robust.Shared.IntegrationTests/Physics/MovedGridContactsTests.cs",
     # Opt-in physics timing and standalone profiling fixtures.
     "Robust.Shared.IntegrationTests/Physics/FixtureMoveProfileTests.cs",
     "Robust.Shared/Physics/Systems/SharedPhysicsSystem.ContactDiagnostics.cs",
@@ -342,10 +376,6 @@ REVIEWED_DEVELOPMENT_ENGINE_PATHS = frozenset({
     # Local MoveEvent dispatch and regression tests. Transform state and event schema are unchanged.
     "Robust.Shared/GameObjects/Components/Transform/TransformComponent.cs",
     "Robust.Shared/GameObjects/Systems/SharedTransformSystem.cs",
-    "Robust.Shared.IntegrationTests/GameObjects/EntityEventBusTests.Move.cs",
-    "Robust.Shared.IntegrationTests/Physics/Fixtures_Test.cs",
-    # Regression coverage for physics removal between initialization and startup.
-    "Robust.Shared.IntegrationTests/Physics/AwakeBodyLifecycleTests.cs",
     # Independent row-major grid tile snapshots, same tile fields and wire ordering.
     "Robust.Shared/Map/MapChunk.cs",
     "Robust.Shared/GameObjects/Systems/SharedMapSystem.Grid.cs",
@@ -494,7 +524,7 @@ def check(root: Path = ROOT, *, allow_stock: bool = False, development_engine: P
         if _git(engine, "submodule", "foreach", "--quiet", "--recursive", "git status --porcelain --untracked-files=all"):
             raise CompatibilityError("Development engine dependencies must remain clean")
         reviewed = reviewed | REVIEWED_DEVELOPMENT_ENGINE_PATHS
-    unexpected = changed - reviewed
+    unexpected = {path for path in changed - reviewed if not _reviewed_network_source(engine, path)}
     if unexpected:
         raise CompatibilityError("Unreviewed engine changes relative to the official client baseline: " +
                                  ", ".join(sorted(unexpected)))

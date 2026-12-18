@@ -65,7 +65,7 @@ public sealed partial class DecalPlacementOverlay : Overlay
             return;
         }
 
-        var worldMatrix = _transform.GetRenderWorldMatrix(gridUid);
+        var worldMatrix = _transform.GetWorldMatrix(gridUid);
         // Pick the same local tile as the placement command, then draw it at the rendered grid pose.
         var invMatrix = _transform.GetInvWorldMatrix(gridUid);
 
@@ -100,7 +100,7 @@ public sealed partial class DecalPlacementOverlay : Overlay
             return;
 
         var handle = args.WorldHandle;
-        handle.SetTransform(_transform.GetRenderWorldMatrix(gridUid));
+        handle.SetTransform(_transform.GetWorldMatrix(gridUid));
 
         var localPos = Vector2.Transform(mousePos.Position, _transform.GetInvWorldMatrix(gridUid));
         var origin = localPos.Floored();

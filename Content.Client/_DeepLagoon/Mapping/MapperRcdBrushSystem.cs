@@ -51,7 +51,7 @@ public sealed partial class MapperRcdBrushSystem : EntitySystem
     [Dependency] private IEyeManager _eye = default!;
     [Dependency] private IClyde _clyde = default!;
     [Dependency] private IGameTiming _timing = default!;
-    [Dependency] private IPlacementManager _placement = default!;
+    [Dependency] private PlacementSystem _placement = default!;
     [Dependency] private IPrototypeManager _protos = default!;
     [Dependency] private IOverlayManager _overlays = default!;
     [Dependency] private InputSystem _inputSystem = default!;

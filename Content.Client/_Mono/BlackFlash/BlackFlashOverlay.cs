@@ -55,13 +55,13 @@ public sealed partial class BlackFlashOverlay : Overlay
                 _shaders[uid] = shader;
             }
 
-            var world = _transform.GetRenderWorldPosition(uid);
+            var world = _transform.GetWorldPosition(uid);
             var local = viewport.WorldToLocal(world);
             local.Y = viewport.Size.Y - local.Y;
 
             shader.SetParameter("renderScale", viewport.RenderScale);
             shader.SetParameter("positionInput", local);
-            var facing = _transform.GetRenderWorldRotation(uid) + (viewport.Eye?.Rotation ?? Angle.Zero);
+            var facing = _transform.GetWorldRotation(uid) + (viewport.Eye?.Rotation ?? Angle.Zero);
             shader.SetParameter("angle", (float)facing.Theta);
             shader.SetParameter("life", life);
             shader.SetParameter("scale", comp.Scale);
