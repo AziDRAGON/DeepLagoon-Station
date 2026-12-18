@@ -206,6 +206,8 @@ public sealed partial class MagnetPickupSystem : EntitySystem
             var finalCoords = xform.Coordinates;
             var moverCoords = _transform.GetMoverCoordinates(uid, xform);
 
+            // Many loose stacks can belong to the same protected deck. Forget it after this scan.
+            EntityUid? rejectedGrid = null;
             foreach (var near in _lookup.GetEntitiesInRange(
                          uid, comp.Range,
                          LookupFlags.Dynamic | LookupFlags.Sundries))
@@ -222,6 +224,14 @@ public sealed partial class MagnetPickupSystem : EntitySystem
 
                 if (_whitelistSystem.IsWhitelistFail(storage.Whitelist, near))
                     continue;
+
+                var nearXform = Transform(near);
+                if (comp.RestrictToMiningAndOwnGrid && nearXform.GridUid is { } grid &&
+                    (grid == rejectedGrid || !_materialStorage.CanMagnetCollect(xform, nearXform, includeDebris: true)))
+                {
+                    rejectedGrid = grid;
+                    continue;
+                }
 
                 // DeepLagoon: send ore directly to the linked silo.
                 if (silo is { } targetSilo && IsTransferableOre(near))
@@ -251,7 +261,6 @@ public sealed partial class MagnetPickupSystem : EntitySystem
 
                 count++;
 
-                var nearXform = Transform(near);
                 var nearMap = _transform.GetMapCoordinates(
                     near, xform: nearXform);
 

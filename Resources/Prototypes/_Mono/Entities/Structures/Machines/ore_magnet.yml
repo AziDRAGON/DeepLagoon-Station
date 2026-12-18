@@ -5,6 +5,7 @@
   description: Uses a powerful magnet to suck in ore. Has an internal storage.
   components:
   - type: MagnetPickup
+    restrictToMiningAndOwnGrid: true
     magnetEnabled: false
     magnetCanBeEnabled: false
     range: 30

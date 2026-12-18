@@ -19,6 +19,7 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private EntityLookupSystem _lookup = default!;
     [Dependency] private SharedMaterialReclaimerSystem _storage = default!;
+    [Dependency] private SharedMaterialStorageSystem _materials = default!;
 
     // Adapted from Lua-Frontier/Monolith-DS@a185868c2.
     [Dependency] private INetManager _net = default!;
@@ -136,6 +137,9 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
                     continue;
 
                 if (!_physicsQuery.TryGetComponent(near, out var physics) || physics.BodyStatus != BodyStatus.OnGround)
+                    continue;
+
+                if (comp.RestrictToMiningAndOwnGrid && !_materials.CanMagnetCollect(xform, Transform(near)))
                     continue;
 
                 if (!_storage.TryStartProcessItem(uid, near, storage))
