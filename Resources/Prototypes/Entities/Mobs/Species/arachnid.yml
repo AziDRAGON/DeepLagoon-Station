@@ -74,6 +74,9 @@
   - type: EmoteOnDamage
     emotes: [PainCry]
     emoteChance: 0.2
+    emoteCooldown: 7
+    minimumDamage: 15
+    ignoredDamageTypes: [Bloodloss]
     criticalEmote: CriticalWhimper
   - type: TypingIndicator
     proto: spider

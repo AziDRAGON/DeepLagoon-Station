@@ -3,6 +3,7 @@ namespace Content.Server.Chat.Systems;
 using Content.Shared.Chat; // Einstein Engines - Languages
 using Content.Shared.Chat.Prototypes;
 using Content.Shared.Damage;
+using Content.Shared.FixedPoint;
 using Content.Shared.Mobs;
 using Content.Shared.Speech.Muting;
 using Robust.Shared.Prototypes;
@@ -44,6 +45,19 @@ public sealed partial class EmoteOnDamageSystem : EntitySystem
 
         if (emoteOnDamage.Emotes.Count == 0)
             return;
+
+        if (emoteOnDamage.MinimumDamage > 0 || emoteOnDamage.IgnoredDamageTypes != null)
+        {
+            var damage = FixedPoint2.Zero;
+            foreach (var (type, amount) in args.DamageDelta!.DamageDict)
+            {
+                if (amount > 0 && emoteOnDamage.IgnoredDamageTypes?.Contains(type) != true)
+                    damage += amount;
+            }
+
+            if (damage == 0 || damage < emoteOnDamage.MinimumDamage)
+                return;
+        }
 
         if (!_random.Prob(emoteOnDamage.EmoteChance))
             return;
