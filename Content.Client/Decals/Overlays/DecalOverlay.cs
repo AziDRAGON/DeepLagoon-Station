@@ -57,7 +57,7 @@ namespace Content.Client.Decals.Overlays
             var eyeAngle = args.Viewport.Eye?.Rotation ?? Angle.Zero;
 
             // Tiles use the grid's rendered pose; decals and their culling must use it too.
-            var (worldPos, worldRot) = xformSystem.GetRenderWorldPositionRotation((owner, xform));
+            var (worldPos, worldRot) = xformSystem.GetWorldPositionRotation(xform);
             var worldMatrix = Matrix3Helpers.CreateTransform(worldPos, worldRot);
             var inverseWorldMatrix = Matrix3Helpers.CreateInverseTransform(worldPos, worldRot);
             var gridAABB = inverseWorldMatrix.TransformBox(args.WorldBounds.Enlarged(1f));

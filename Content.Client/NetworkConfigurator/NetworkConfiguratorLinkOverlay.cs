@@ -69,7 +69,7 @@ public sealed partial class NetworkConfiguratorLinkOverlay : Overlay
                     continue;
                 }
 
-                args.WorldHandle.DrawLine(_transformSystem.GetRenderWorldPosition((sourceTransform.Owner, sourceTransform)), _transformSystem.GetRenderWorldPosition((linkTransform.Owner, linkTransform)), Colors[uid]);
+                args.WorldHandle.DrawLine(_transformSystem.GetWorldPosition(sourceTransform), _transformSystem.GetWorldPosition(linkTransform), Colors[uid]);
             }
         }
     }

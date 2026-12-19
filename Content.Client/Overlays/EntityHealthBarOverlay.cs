@@ -78,7 +78,7 @@ public sealed class EntityHealthBarOverlay : Overlay
             // we use the status icon component bounds if specified otherwise use sprite
             var bounds = _entManager.GetComponentOrNull<StatusIconComponent>(uid)?.Bounds ?? spriteComponent.Bounds;
             // Match the sprite's interpolated pose rather than its simulation tick position.
-            var worldPos = _transform.GetRenderWorldPosition((uid, xform));
+            var worldPos = _transform.GetWorldPosition(xform);
 
             if (!bounds.Translated(worldPos).Intersects(args.WorldAABB))
                 continue;

@@ -108,7 +108,7 @@ public sealed partial class PersonalShieldOverlay : Overlay
 
             handle.UseShader(shader);
 
-            var worldPos = _transform.GetRenderWorldPosition((xform.Owner, xform));
+            var worldPos = _transform.GetWorldPosition(xform);
             handle.SetTransform(Matrix3x2.Multiply(counterRot, Matrix3Helpers.CreateTranslation(worldPos)));
             handle.DrawTextureRect(Texture.White, Box2.CenteredAround(Vector2.Zero, size));
         }

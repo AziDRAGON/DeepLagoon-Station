@@ -162,14 +162,14 @@ public sealed partial class EyeLerpingSystem : EntitySystem
         {
             var rotation = mover.RelativeRotation;
             if (mover.RelativeEntity is { } relativeEntity && TryComp(relativeEntity, out TransformComponent? relativeXform))
-                rotation += _transform.GetRenderWorldRotation((relativeEntity, relativeXform));
+                rotation += _transform.GetWorldRotation(relativeXform);
             return -rotation;
         }
 
         // if not tied to a mover then lock it to map / grid
         var relative = xform.GridUid ?? xform.MapUid;
         if (relative != null)
-            return -_transform.GetRenderWorldRotation(relative.Value);
+            return -_transform.GetWorldRotation(relative.Value);
 
         return Angle.Zero;
     }
@@ -206,7 +206,7 @@ public sealed partial class EyeLerpingSystem : EntitySystem
                 TryComp<TransformComponent>(pilot.Mech, out var mechTransform))
             {
                 // Mob sprites face south at zero rotation. Put that direction at screen north.
-                var heading = Angle.FromDegrees(180) - _transform.GetRenderWorldRotation((pilot.Mech, mechTransform));
+                var heading = Angle.FromDegrees(180) - _transform.GetWorldRotation(mechTransform);
                 _eye.SetRotation(entity, SmoothRotation(eye.Rotation, heading, flight.CameraRotationSpeed, frameTime), eye);
                 lerpInfo.ReturningFromMechCamera = true;
                 continue;

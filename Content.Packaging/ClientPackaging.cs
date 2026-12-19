@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO.Compression;
 using Robust.Packaging;
 using Robust.Packaging.AssetProcessing;
@@ -67,7 +67,8 @@ public static class ClientPackaging
         };
         dropSvgPass.AddDependency(graph.Input).AddBefore(graph.PresetPasses);
 
-        AssetGraph.CalculateGraph([pass, dropSvgPass, ..graph.AllPasses], logger);
+        var dropDraft = ReleaseResources.DropDraftLocale(graph.Input, graph.PresetPasses);
+        AssetGraph.CalculateGraph([pass, dropSvgPass, dropDraft, ..graph.AllPasses], logger);
 
         var inputPass = graph.Input;
         inputPass.InjectFileFromDisk("engine-compatibility.json", EngineCompatibility.MetadataPath);

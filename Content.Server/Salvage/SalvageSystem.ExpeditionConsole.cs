@@ -17,7 +17,6 @@ using Content.Server.Shuttles.Components;
 using Content.Shared.Access.Systems;
 using Content.Server._NF.Shuttles.Components;
 using Content.Shared.Hands.EntitySystems;
-using Content.Shared.Maps;
 
 namespace Content.Server.Salvage;
 
@@ -175,7 +174,9 @@ public sealed partial class SalvageSystem
             var bounds = xform.WorldMatrix.TransformBox(gridComp.LocalAABB).Enlarged(ShuttleFTLRange);
             var bodyQuery = GetEntityQuery<PhysicsComponent>();
 
-            foreach (var other in _mapManager.FindGridsIntersecting(xform.MapID, bounds))
+            var intersecting = new List<Entity<MapGridComponent>>();
+            _mapManager.FindGridsIntersecting(xform.MapID, bounds, ref intersecting);
+            foreach (var other in intersecting)
             {
                 if (other.Owner == grid ||
                     !bodyQuery.TryGetComponent(other.Owner, out var body) ||

@@ -157,6 +157,7 @@ public static class ServerPackaging
     {
         var graph = new RobustServerAssetGraph();
         var passes = graph.AllPasses.ToList();
+        passes.Add(ReleaseResources.DropDraftLocale(graph.InputResources, graph.PresetPassesResources));
 
         pass.Dependencies.Add(new AssetPassDependency(graph.Output.Name));
         passes.Add(pass);

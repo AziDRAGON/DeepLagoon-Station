@@ -40,7 +40,7 @@ public sealed partial class DeltaTab : Control
         Control.AddOption(new PredictionOption(this, _cfg));
         Control.AddOptionSlider(CVars.NetPredictTickBias, PredictionTicksSlider, 0, 8);
         AddMillisecondsSlider(CVars.NetPredictLagBias, PredictionLagSlider, 100);
-        AddMillisecondsSlider(CVars.NetInterpCorrectionHalfLife, PredictionSmoothingSlider, 300);
+        Control.AddOptionCheckBox(CVars.NetInterp, InterpolateStatesCheckBox);
 
         Control.AddOptionCheckBox(CCVars.LightBloomEnabled, LightBloomCheckBox);
         Control.AddOptionSlider(CCVars.LightBloomIntensity, LightBloomIntensitySlider,
@@ -97,6 +97,5 @@ public sealed partial class DeltaTab : Control
     {
         PredictionTicksSlider.Slider.Disabled = !enabled;
         PredictionLagSlider.Slider.Disabled = !enabled;
-        PredictionSmoothingSlider.Slider.Disabled = !enabled;
     }
 }

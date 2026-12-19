@@ -65,7 +65,7 @@ public sealed class CharacterBankIntegrationTests
                 pair.Server.ResolveDependency<IAdminManager>().PromoteHost(sender);
                 var spawned = stacks.Spawn(60, component.CashType, map.GridCoords);
                 entities.EventBus.RaiseEvent(EventSource.Local,
-                    new PlacementEntityEvent(spawned, map.GridCoords, PlacementEventAction.Create, sender.UserId));
+                    new PlacementEntityEvent([new(spawned, map.GridCoords)], PlacementEventAction.Create, sender.UserId));
                 var split = stacks.Split(spawned, 30, map.GridCoords)!.Value;
                 Assert.That(stacks.TryAdd(split, cash), Is.True);
                 Assert.That(stacks.GetCount(cash), Is.EqualTo(130));

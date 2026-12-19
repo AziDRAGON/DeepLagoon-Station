@@ -22,7 +22,7 @@ public sealed class AdminCashProvenanceTests : InteractionTest
             Server.ResolveDependency<IAdminManager>().PromoteHost(ServerSession);
             cash = SpawnCash(100);
             SEntMan.EventBus.RaiseEvent(EventSource.Local,
-                new PlacementEntityEvent(cash, SEntMan.GetCoordinates(TargetCoords),
+                new PlacementEntityEvent([new(cash, SEntMan.GetCoordinates(TargetCoords))],
                     PlacementEventAction.Create, ServerSession.UserId));
             var component = SEntMan.GetComponent<AdminCashProvenanceComponent>(cash);
             component.Portions[0].Units = 30;

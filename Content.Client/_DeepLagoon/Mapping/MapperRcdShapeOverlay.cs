@@ -33,7 +33,7 @@ public sealed partial class MapperRcdShapeOverlay : Overlay
             return;
 
         var handle = args.WorldHandle;
-        handle.SetTransform(_transform.GetRenderWorldMatrix(grid));
+        handle.SetTransform(_transform.GetWorldMatrix(grid));
 
         foreach (var cell in cells)
         {

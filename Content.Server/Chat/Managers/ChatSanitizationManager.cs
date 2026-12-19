@@ -12,7 +12,7 @@ namespace Content.Server.Chat.Managers;
 /// </summary>
 public sealed partial class ChatSanitizationManager : IChatSanitizationManager
 {
-    private static readonly (Regex regex, string emoteKey)[] ShorthandToEmote =
+    private static readonly (Regex regex, string emoteKey, string literal, bool hasLetters)[] ShorthandToEmote =
     [
         Entry(":)", "chatsan-smiles"),
         Entry(":]", "chatsan-smiles"),
@@ -125,8 +125,14 @@ public sealed partial class ChatSanitizationManager : IChatSanitizationManager
         // -1 is just a canary for nothing found yet
         var lastEmoteIndex = -1;
 
-        foreach (var (r, emoteKey) in ShorthandToEmote)
+        var ascii = System.Text.Ascii.IsValid(sanitized);
+        foreach (var (r, emoteKey, literal, hasLetters) in ShorthandToEmote)
         {
+            // Skip impossible literals before invoking the regex. For non-ASCII text let
+            // the original case-insensitive patterns handle culture-specific letter folds.
+            if ((ascii || !hasLetters) && !sanitized.Contains(literal, StringComparison.OrdinalIgnoreCase))
+                continue;
+
             // We're using sanitized as the original message until the end so that we can make sure the indices of
             // the emotes are accurate.
             var lastMatch = r.Match(sanitized);
@@ -147,7 +153,7 @@ public sealed partial class ChatSanitizationManager : IChatSanitizationManager
         return emote is not null;
     }
 
-    private static (Regex regex, string emoteKey) Entry(string shorthand, string emoteKey)
+    private static (Regex regex, string emoteKey, string literal, bool hasLetters) Entry(string shorthand, string emoteKey)
     {
         // We have to escape it because shorthands like ":)" or "-_-" would break the regex otherwise.
         var escaped = Regex.Escape(shorthand);
@@ -157,10 +163,12 @@ public sealed partial class ChatSanitizationManager : IChatSanitizationManager
         //   Delete the word and the whitespace before
         // - If it is at the start of the string and is followed by punctuation, whitespace, or the end of the line
         //   Delete the word and the punctuation if it exists.
+        // The first IC message tries every shorthand, including ones it doesn't contain.
+        // Compiling a separate dynamic method for each pattern stalls that simulation tick.
         var pattern = new Regex(
             $@"\s{escaped}(?=\p{{P}}|\s|$)|^{escaped}(?:\p{{P}}|(?=\s|$))",
-            RegexOptions.RightToLeft | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+            RegexOptions.RightToLeft | RegexOptions.IgnoreCase);
 
-        return (pattern, emoteKey);
+        return (pattern, emoteKey, shorthand, System.Linq.Enumerable.Any(shorthand, char.IsLetter));
     }
 }

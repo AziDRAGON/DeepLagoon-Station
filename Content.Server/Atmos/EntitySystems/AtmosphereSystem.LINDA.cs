@@ -1,3 +1,4 @@
+using System.Numerics;
 using Content.Server.Atmos.Components;
 using Content.Shared.Atmos;
 using Content.Shared.Atmos.Components;
@@ -24,14 +25,7 @@ namespace Content.Server.Atmos.EntitySystems
                 Archive(tile, fireCount);
 
             tile.CurrentCycle = fireCount;
-            var adjacentTileLength = 0;
-
-            for (var i = 0; i < Atmospherics.Directions; i++)
-            {
-                var direction = (AtmosDirection) (1 << i);
-                if(tile.AdjacentBits.IsFlagSet(direction))
-                    adjacentTileLength++;
-            }
+            var adjacentTileLength = BitOperations.PopCount((uint) (tile.AdjacentBits & AtmosDirection.All));
 
             for(var i = 0; i < Atmospherics.Directions; i++)
             {
@@ -80,10 +74,11 @@ namespace Content.Server.Atmos.EntitySystems
 
                 if (shouldShareAir)
                 {
-                    var difference = Share(tile, enemyTile, adjacentTileLength);
+                    var calculatePressure = !MonstermosEqualization;
+                    var difference = Share(tile, enemyTile, adjacentTileLength, calculatePressure);
 
                     // Monstermos already handles this, so let's not handle it ourselves.
-                    if (!MonstermosEqualization)
+                    if (calculatePressure)
                     {
                         if (difference >= 0)
                         {
@@ -197,6 +192,9 @@ namespace Content.Server.Atmos.EntitySystems
         ///     Shares gas between two tiles. Part of LINDA.
         /// </summary>
         public float Share(TileAtmosphere tileReceiver, TileAtmosphere tileSharer, int atmosAdjacentTurfs)
+            => Share(tileReceiver, tileSharer, atmosAdjacentTurfs, calculatePressure: true);
+
+        private float Share(TileAtmosphere tileReceiver, TileAtmosphere tileSharer, int atmosAdjacentTurfs, bool calculatePressure)
         {
             if (tileReceiver.Air is not {} receiver || tileSharer.Air is not {} sharer ||
                     tileReceiver.AirArchived == null || tileSharer.AirArchived == null)
@@ -272,8 +270,8 @@ namespace Content.Server.Atmos.EntitySystems
                 }
             }
 
-            if (!(temperatureDelta > Atmospherics.MinimumTemperatureToMove) &&
-                !(MathF.Abs(movedMoles) > Atmospherics.MinimumMolesDeltaToMove)) return 0f;
+            if (!calculatePressure || (!(temperatureDelta > Atmospherics.MinimumTemperatureToMove) &&
+                !(MathF.Abs(movedMoles) > Atmospherics.MinimumMolesDeltaToMove))) return 0f;
             var moles = receiver.TotalMoles;
             var theirMoles = sharer.TotalMoles;
 

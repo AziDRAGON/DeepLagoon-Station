@@ -93,7 +93,7 @@
 - type: emote
   id: Growl
   category: Vocal
-  name: Growl
+  name: chat-emote-name-growl
   icon: Interface/Actions/scream.png
   available: false
   sound:
@@ -104,7 +104,7 @@
   blacklist:
     components:
     - BorgChassis
-  chatMessages: [growls.]
+  chatMessages: [chat-emote-msg-growl]
   chatTriggers:
     - growl
     - growls

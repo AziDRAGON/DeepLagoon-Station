@@ -175,7 +175,7 @@ public sealed partial class GasTileDangerousTemperatureOverlay : Overlay
             () =>
             {
                 grids.Clear();
-                _mapManager.FindGridsIntersecting(mapId, _xformSys.GetRenderCullingBounds(mapId, worldAABB), ref grids);
+                _mapManager.FindGridsIntersecting(mapId, worldAABB, ref grids);
 
                 foreach (var grid in grids)
                 {
@@ -184,12 +184,12 @@ public sealed partial class GasTileDangerousTemperatureOverlay : Overlay
 
                     var gridTileSizeVec = grid.Comp.TileSizeVector;
                     var gridTileCenterVec = grid.Comp.TileSizeHalfVector;
-                    var gridEntToWorld = _xformSys.GetRenderWorldMatrix(grid.Owner);
+                    var gridEntToWorld = _xformSys.GetWorldMatrix(grid.Owner);
                     var gridEntToViewportLocal = gridEntToWorld * worldToViewportLocal;
 
                     drawHandle.SetTransform(gridEntToViewportLocal);
 
-                    var worldToGridLocal = _xformSys.GetInvRenderWorldMatrix(grid.Owner);
+                    var worldToGridLocal = _xformSys.GetInvWorldMatrix(grid.Owner);
                     var floatBounds = worldToGridLocal.TransformBox(worldBounds).Enlarged(grid.Comp.TileSize);
 
                     var localBounds = new Box2i(

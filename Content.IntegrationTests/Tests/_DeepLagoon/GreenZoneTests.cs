@@ -121,7 +121,7 @@ public sealed class GreenZoneTests
           - type: BluespaceErrorRule
             extendIfPopulated: false
             groups:
-              dungeon: !type:DungeonSpawnGroup
+              dungeon: !type:BluespaceDungeonSpawnGroup
                 minimumDistance: 1000
                 maximumDistance: 2000
                 protos: [GreenZoneTestDungeon]

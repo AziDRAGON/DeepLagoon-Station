@@ -153823,10 +153823,6 @@ entities:
     - type: Transform
       parent: 1
       pos: -23.372017,35.60746
-    - type: SpecialRespawn
-      stationMap:
-      - invalid
-      - 1
     - type: MovedByPressure
       enabled: False
     - type: Godmode

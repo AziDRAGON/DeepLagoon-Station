@@ -1,3 +1,4 @@
+using Content.Client.Rendering;
 using System.Linq;
 using System.Numerics;
 using Content.Client.Animations;
@@ -188,8 +189,7 @@ public sealed partial class GunSystem : SharedGunSystem
 
         // Сбрасываем интерполяцию отображения
         // у всего лазера и его дочерних частей.
-        EntityManager.System<TransformSystem>()
-            .SnapRenderTransform(root, recursive: true);
+        EntityManager.CancelVisualInterpolation(root);
     }
 
     private void SpawnHitscanPart(
@@ -328,7 +328,7 @@ public sealed partial class GunSystem : SharedGunSystem
         // uses the eye; take the aim offset in that same frame, then apply it
         // to the actor's simulation position for the networked shot.
         var simulatedShooter = TransformSystem.GetMapCoordinates(entity);
-        var renderedShooter = _renderTransform.GetRenderMapCoordinates((entity, Transform(entity)));
+        var renderedShooter = _renderTransform.GetMapCoordinates(Transform(entity));
         var eyePosition = _eyeManager.CurrentEye.Position;
         var aimOrigin = renderedShooter;
 

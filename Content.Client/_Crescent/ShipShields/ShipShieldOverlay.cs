@@ -49,7 +49,7 @@ public sealed class ShipShieldOverlay : Overlay
                     continue;
 
                 var surface = GetSurface(uid, chain);
-                var matrix = _transform.GetRenderWorldMatrix((xform.Owner, xform));
+                var matrix = _transform.GetWorldMatrix(xform);
                 if (!args.WorldAABB.Intersects(matrix.TransformBox(surface.Mesh.Bounds)))
                     continue;
 

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Content.Server.Atmos.EntitySystems;
 using Content.Server.Atmos.Piping.Components;
 using Content.Server.Atmos.Serialization;
@@ -93,7 +92,7 @@ namespace Content.Server.Atmos.Components
         /// Queue of entities that need to have damage applied to them.
         /// </summary>
         [ViewVariables]
-        public readonly ConcurrentQueue<AtmosphereSystem.DeltaPressureDamageResult> DeltaPressureDamageResults = new();
+        public readonly Queue<AtmosphereSystem.DeltaPressureDamageResult> DeltaPressureDamageResults = new();
 
         [ViewVariables]
         public readonly HashSet<IPipeNet> PipeNets = new();

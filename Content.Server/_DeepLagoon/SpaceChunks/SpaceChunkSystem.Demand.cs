@@ -46,6 +46,7 @@ public sealed partial class SpaceChunkSystem
 
     private readonly Dictionary<(EntityUid Map, int X, int StripY), DemandStrip> _demandStrips = new();
     private readonly Dictionary<(EntityUid Map, Vector2i Cell), HashSet<Guid>> _partialDemandCells = new();
+    private readonly Dictionary<EntityUid, Box2> _directDemandCoverage = new();
 
     private void CollectDemand()
     {
@@ -146,6 +147,7 @@ public sealed partial class SpaceChunkSystem
         {
             _demandStrips.Clear();
             _partialDemandCells.Clear();
+            _directDemandCoverage.Clear();
         }
     }
 
@@ -153,9 +155,7 @@ public sealed partial class SpaceChunkSystem
     {
         if (ScanRegionsDirectly(area, out var min, out var max))
         {
-            foreach (var (id, region) in _cold)
-                if (region.Map == map && region.Bounds.Intersects(area))
-                    RequestRegion(id);
+            RequestDirectArea(map, area);
             return;
         }
 
@@ -172,6 +172,26 @@ public sealed partial class SpaceChunkSystem
                 RequestDemandStrip(map, area, x, stripY, mask);
             }
         }
+    }
+
+    private void RequestDirectArea(EntityUid map, Box2 area)
+    {
+        ref var covered = ref CollectionsMarshal.GetValueRefOrAddDefault(_directDemandCoverage, map, out var hasCoverage);
+        if (hasCoverage && covered.Contains(area))
+            return;
+
+        foreach (var (id, region) in _cold)
+        {
+            if (region.Map == map && region.Bounds.Intersects(area) &&
+                (!hasCoverage || !region.Bounds.Intersects(covered)))
+                RequestRegion(id);
+        }
+
+        // A bounding box can stand for both areas only if they fill the whole box.
+        // Requests are retained for the whole demand pass, so a covered region is already queued.
+        var aligned = (covered.Left == area.Left && covered.Right == area.Right) ||
+                      (covered.Bottom == area.Bottom && covered.Top == area.Top);
+        covered = hasCoverage && aligned && covered.Intersects(area) ? Box2.Union(covered, area) : area;
     }
 
     private void RequestDemandStrip(EntityUid map, Box2 area, int x, int stripY, ulong mask)
