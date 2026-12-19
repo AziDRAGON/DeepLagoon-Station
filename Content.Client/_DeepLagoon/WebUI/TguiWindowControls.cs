@@ -19,6 +19,7 @@ public sealed class TguiWindowControls
     private readonly Button _maximize;
     private RestoreButton? _restore;
     private bool _maximized;
+    internal event Action? SizeRestored;
     private Vector2 _savedPosition, _savedSize, _savedMin, _savedMax;
     private bool _savedResizable;
     private string _title = "TGUI";
@@ -145,14 +146,19 @@ public sealed class TguiWindowControls
             Update();
         }
         else
-        {
-            _maximized = false;
-            _maximize.Text = "□"; _maximize.ToolTip = "Развернуть на весь экран";
-            _window.MinSize = _savedMin; _window.MaxSize = _savedMax; _window.Resizable = _savedResizable;
-            _window.SetSize = _savedSize;
-            LayoutContainer.SetPosition(_window, _savedPosition);
-        }
+            RestoreSize();
         FocusDocument();
+    }
+
+    internal void RestoreSize()
+    {
+        if (!_maximized) return;
+        _maximized = false;
+        _maximize.Text = "□"; _maximize.ToolTip = "Развернуть на весь экран";
+        _window.MinSize = _savedMin; _window.MaxSize = _savedMax; _window.Resizable = _savedResizable;
+        _window.SetSize = _savedSize;
+        LayoutContainer.SetPosition(_window, _savedPosition);
+        SizeRestored?.Invoke();
     }
 
     private void FocusDocument()

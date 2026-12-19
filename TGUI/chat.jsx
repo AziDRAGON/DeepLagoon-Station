@@ -14,6 +14,7 @@ import { ChatPanel, ChatSearchBar, ChatTabs, chatMiddleware, chatReducer } from 
 import { chatRenderer } from 'tgui-panel/chat/renderer';
 import { selectChat } from 'tgui-panel/chat/selectors';
 import { settingsMiddleware, settingsReducer, SettingsPanel, useSettings } from 'tgui-panel/settings';
+import { flushSaveToServer } from 'tgui-panel/serverState';
 import { EmoteBar, emoteReducer } from './EmoteBar';
 
 window.__tguiAppBooted__ = false;
@@ -27,8 +28,31 @@ const Panel = () => {
   const chat = useSelector(selectChat);
   const lobby = useSelector(state=>state.lobby);
   const resize = useRef(null);
-  const [settingsHeight,setSettingsHeight] = useState(settings.settingsHeight || 260);
-  useEffect(()=>{const height=Number(settings.settingsHeight);if(Number.isFinite(height)&&height>=100)setSettingsHeight(height);},[settings.settingsHeight]);
+  const [dragHeight, setDragHeight] = useState(null);
+  useEffect(() => {
+    // The grip can unmount before it receives pointerup or lostpointercapture.
+    if (settings.visible) return;
+    resize.current = null;
+    setDragHeight(null);
+  }, [settings.visible]);
+  const preferred = settings.settingsHeight;
+  const settingsHeight = dragHeight ?? (Number.isFinite(preferred) && preferred >= 100 ? preferred : 260);
+  const clampHeight = height => Math.max(100, Math.min(window.innerHeight - 110, height));
+  const saveHeight = height => {
+    if (height === preferred) return;
+    settings.update({ settingsHeight: height });
+    flushSaveToServer(store);
+  };
+  const finishResize = event => {
+    const drag = resize.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    resize.current = null;
+    setDragHeight(null);
+    if (event.type === 'pointerup' && drag.y !== event.clientY) {
+      const height = clampHeight(drag.height + event.clientY - drag.y);
+      if (height !== drag.height) saveHeight(height);
+    }
+  };
   const [searchOpen, setSearchOpen] = useState(false);
   return (
     <Pane className={lobby.externalStatus ? 'LobbyChat' : undefined}
@@ -46,11 +70,28 @@ const Panel = () => {
         {searchOpen && <Stack.Item><ChatSearchBar /></Stack.Item>}
         {settings.visible && <Stack.Item shrink={0}><div className="ChatSettingsResize" style={{height:settingsHeight}}>
           <div className="ChatSettingsResize__contents"><SettingsPanel /></div>
-          <div className="ChatSettingsResize__grip" role="separator" aria-label="Высота настроек" aria-orientation="horizontal" tabIndex={0}
-            onPointerDown={e=>{resize.current={y:e.clientY,height:settingsHeight};e.currentTarget.setPointerCapture(e.pointerId);}}
-            onPointerMove={e=>{if(resize.current)setSettingsHeight(Math.max(100,Math.min(window.innerHeight-110,resize.current.height+e.clientY-resize.current.y)));}}
-            onPointerUp={()=>{resize.current=null;settings.update({settingsHeight});}} onPointerCancel={()=>{resize.current=null;}}
-            onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const height=Math.max(100,Math.min(window.innerHeight-110,settingsHeight+(e.key==='ArrowDown'?20:-20)));setSettingsHeight(height);settings.update({settingsHeight:height});}}} />
+          <div className="ChatSettingsResize__bar">
+            <div className="ChatSettingsResize__grip" role="separator" aria-label="Высота настроек" aria-orientation="horizontal" tabIndex={0}
+              title="Потяните, чтобы изменить высоту"
+              onPointerDown={event => {
+                if (event.button !== 0 || resize.current) return;
+                resize.current = { id: event.pointerId, y: event.clientY, height: event.currentTarget.closest('.ChatSettingsResize').offsetHeight };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={event => {
+                const drag = resize.current;
+                if (drag?.id === event.pointerId) setDragHeight(clampHeight(drag.height + event.clientY - drag.y));
+              }}
+              onPointerUp={finishResize} onPointerCancel={finishResize} onLostPointerCapture={finishResize}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                const height = event.currentTarget.closest('.ChatSettingsResize').offsetHeight;
+                settings.update({ settingsHeight: clampHeight(height + (event.key === 'ArrowDown' ? 20 : -20)) });
+              }} />
+            <button type="button" className="ChatSettingsResize__reset" title="Вернуть исходную высоту настроек"
+              aria-label="Вернуть исходную высоту настроек" onClick={() => saveHeight(260)}>↺</button>
+          </div>
         </div></Stack.Item>}
         <Stack.Item><EmoteBar /></Stack.Item>
         <Stack.Item grow><Section fill fitted position="relative">
