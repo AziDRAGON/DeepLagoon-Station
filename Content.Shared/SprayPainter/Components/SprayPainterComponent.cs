@@ -17,6 +17,21 @@ public sealed partial class SprayPainterComponent : Component
     public Color PipeColor = Color.White;
 
     [DataField, AutoNetworkedField]
+    public Color CrateColor = Color.White;
+
+    [DataField, AutoNetworkedField]
+    public CratePaintStyle CrateStyle;
+
+    [DataField, AutoNetworkedField]
+    public Color LockerColor = Color.White;
+
+    [DataField, AutoNetworkedField]
+    public LockerPaintStyle LockerStyle;
+
+    [AutoNetworkedField]
+    public bool Erasing;
+
+    [DataField, AutoNetworkedField]
     public Color DecalColor = Color.White;
 
     [DataField, AutoNetworkedField]
@@ -35,6 +50,8 @@ public sealed partial class SprayPainterComponent : Component
     {
         SprayPainterMode.Airlocks => AirlockColor,
         SprayPainterMode.Pipes => PipeColor,
+        SprayPainterMode.Crates => CrateColor,
+        SprayPainterMode.Lockers => LockerColor,
         _ => DecalColor,
     };
 

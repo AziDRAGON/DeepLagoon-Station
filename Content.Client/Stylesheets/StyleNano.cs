@@ -1806,6 +1806,67 @@ namespace Content.Client.Stylesheets
                         new StyleProperty(TextureButton.StylePropertyTexture, resCache.GetTexture("/Textures/Interface/Bwoink/un_pinned.png"))
                     }),
 
+                // Spray painter. Keep the tab geometry fixed when its state changes.
+                Element<PanelContainer>().Class("PainterHeader")
+                    .Prop(PanelContainer.StylePropertyPanel, new StyleBoxFlat(Color.FromHex("#173947"))
+                    {
+                        BorderColor = Color.FromHex("#55D5C4"),
+                        BorderThickness = new Thickness(5, 0, 0, 1),
+                        ContentMarginBottomOverride = 0,
+                        ContentMarginRightOverride = 4,
+                    }),
+                Element<Label>().Class("PainterTitle")
+                    .Prop(Label.StylePropertyFontColor, Color.FromHex("#DCFFF9")),
+                Element<PanelContainer>().Class("PainterTools")
+                    .Prop(PanelContainer.StylePropertyPanel, new StyleBoxFlat(Color.FromHex("#192F3D"))
+                    {
+                        BorderColor = Color.FromHex("#3F9F9D"),
+                        BorderThickness = new Thickness(2, 0, 0, 0),
+                        ContentMarginLeftOverride = 6,
+                        ContentMarginRightOverride = 4,
+                    }),
+                Element<Label>().Class("PainterCaption")
+                    .Prop(Label.StylePropertyFont, robotoMonoBold12)
+                    .Prop(Label.StylePropertyFontColor, Color.FromHex("#84E4D6")),
+                Element<ContainerButton>().Class("PainterTab").Pseudo(ContainerButton.StylePseudoClassNormal)
+                    .Prop(Control.StylePropertyModulateSelf, Color.FromHex("#273D4B")),
+                Element<ContainerButton>().Class("PainterTab").Pseudo(ContainerButton.StylePseudoClassHover)
+                    .Prop(Control.StylePropertyModulateSelf, Color.FromHex("#365B70")),
+                Element<ContainerButton>().Class("PainterTab").Pseudo(ContainerButton.StylePseudoClassPressed)
+                    .Prop(Control.StylePropertyModulateSelf, Color.FromHex("#126987")),
+                Element<ContainerButton>().Class("PainterPick").Pseudo(ContainerButton.StylePseudoClassNormal)
+                    .Prop(Control.StylePropertyModulateSelf, Color.FromHex("#126660")),
+                Element<ContainerButton>().Class("PainterPick").Pseudo(ContainerButton.StylePseudoClassHover)
+                    .Prop(Control.StylePropertyModulateSelf, Color.FromHex("#187F77")),
+                Element<PanelContainer>().Class("PainterPreview")
+                    .Prop(PanelContainer.StylePropertyPanel, new StyleBoxFlat(Color.FromHex("#082231"))
+                    {
+                        BorderColor = Color.FromHex("#48BEB7"),
+                        BorderThickness = new Thickness(2),
+                    }),
+                Element<PanelContainer>().Class("PainterPane")
+                    .Prop(PanelContainer.StylePropertyPanel, new StyleBoxFlat(Color.FromHex("#111E27"))
+                    {
+                        BorderColor = Color.FromHex("#395364"),
+                        BorderThickness = new Thickness(1),
+                        ContentMarginLeftOverride = 5,
+                        ContentMarginRightOverride = 5,
+                        ContentMarginTopOverride = 2,
+                        ContentMarginBottomOverride = 2,
+                    }),
+                Element<ItemList>().Class("PainterList")
+                    .Prop(ItemList.StylePropertyBackground, new StyleBoxFlat(Color.FromHex("#0D171F")))
+                    .Prop(ItemList.StylePropertyItemBackground, itemListItemBackgroundTransparent)
+                    .Prop(ItemList.StylePropertySelectedItemBackground, new StyleBoxFlat(Color.FromHex("#20566E"))
+                    {
+                        BorderColor = Color.FromHex("#77D9FF"),
+                        BorderThickness = new Thickness(3, 0, 0, 0),
+                        ContentMarginLeftOverride = 4,
+                        ContentMarginRightOverride = 4,
+                        ContentMarginTopOverride = 2,
+                        ContentMarginBottomOverride = 2,
+                    }),
+
                 // Plant analyzer. Only style lists belonging to this instrument.
                 Element<PanelContainer>().Class("AnalyzerHeader")
                     .Prop(PanelContainer.StylePropertyPanel, AnalyzerPanel("#223F45", "#5A8989")),

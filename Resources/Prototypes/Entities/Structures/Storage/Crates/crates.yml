@@ -645,6 +645,7 @@
     sprite: Structures/Storage/Crates/trashcart_jani.rsi
     layers:
     - state: base
+      map: ["enum.StorageVisualLayers.Base"]
     - state: closed
       map: ["enum.StorageVisualLayers.Door"]
     - state: welded

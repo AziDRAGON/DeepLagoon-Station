@@ -11,7 +11,6 @@ using Robust.Client.UserInterface.XAML;
 using Robust.Client.Utility;
 using Robust.Shared.Prototypes;
 using static Robust.Client.UserInterface.Controls.BaseButton;
-using Robust.Shared.Map;
 
 namespace Content.Client.Decals.UI;
 
@@ -43,34 +42,7 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
     private int _zIndex;
 
     private bool _auto;
-    private Action<Decal, bool>? _painterSettings;
-    private Action<Decal, EntityCoordinates>? _painterPlacement;
-    private Action<EntityCoordinates>? _painterRemoval;
     private bool _listening;
-
-    public void ConfigureForPainter(Decal selected, bool snap, Action<Decal, bool> settings,
-        Action<Decal, EntityCoordinates> placement, Action<EntityCoordinates> removal)
-    {
-        _selected = selected.Id;
-        _color = selected.Color ?? Color.White;
-        _useColor = true;
-        _snap = snap;
-        _rotation = (float) selected.Angle.Degrees;
-        _zIndex = selected.ZIndex;
-        _cleanable = true;
-        EnableColor.Pressed = true;
-        EnableSnap.Pressed = snap;
-        EnableCleanable.Pressed = true;
-        EnableCleanable.Disabled = true;
-        ColorPicker.Color = _color;
-        RotationSpinBox.Value = _rotation;
-        ZIndexSpinBox.Value = _zIndex;
-        _painterSettings = settings;
-        _painterPlacement = placement;
-        _painterRemoval = removal;
-        Title = Loc.GetString("spray-painter-decal-settings");
-        UpdateDecalPlacementInfo();
-    }
 
     public DecalPlacerWindow()
     {
@@ -217,7 +189,7 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
         _zIndex = decal.ZIndex;
         ZIndexSpinBox.Value = _zIndex;
 
-        _cleanable = _painterSettings != null || decal.Cleanable;
+        _cleanable = decal.Cleanable;
         EnableCleanable.Pressed = _cleanable;
 
         UpdateDecalPlacementInfo();
@@ -232,9 +204,7 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
             return;
 
         var color = _useColor ? _color : Color.White;
-        var cleanable = _painterSettings != null || _cleanable;
-        _decalPlacementSystem.UpdateDecalInfo(_selected, color, _rotation, _snap, _zIndex, cleanable);
-        _painterSettings?.Invoke(new Decal(default, _selected, color, Angle.FromDegrees(_rotation), _zIndex, true), _snap);
+        _decalPlacementSystem.UpdateDecalInfo(_selected, color, _rotation, _snap, _zIndex, _cleanable);
     }
 
     private void RefreshList()
@@ -302,10 +272,9 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
 
         if (_auto)
         {
-            EnableCleanable.Pressed = decal.DefaultCleanable;
             EnableColor.Pressed = decal.DefaultCustomColor;
             EnableSnap.Pressed = decal.DefaultSnap;
-            _cleanable = _painterSettings != null || decal.DefaultCleanable;
+            _cleanable = decal.DefaultCleanable;
             EnableCleanable.Pressed = _cleanable;
             _useColor = decal.DefaultCustomColor;
             _snap = decal.DefaultSnap;
@@ -314,12 +283,12 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
         RefreshList();
     }
 
-    public void Populate(IEnumerable<DecalPrototype> prototypes, bool includeHidden = false)
+    public void Populate(IEnumerable<DecalPrototype> prototypes)
     {
         _decals = new SortedDictionary<string, Texture>();
         foreach (var decalPrototype in prototypes)
         {
-            if (includeHidden || decalPrototype.ShowMenu)
+            if (decalPrototype.ShowMenu)
                 _decals.Add(decalPrototype.ID, decalPrototype.Sprite.Frame0());
         }
 
@@ -336,8 +305,6 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
             _placement.FavoritesChanged += UpdateFavoriteStar;
             _listening = true;
         }
-        if (_painterPlacement != null)
-            _decalPlacementSystem.SetItemPlacement(this, _painterPlacement, _painterRemoval);
         _decalPlacementSystem.SetActive(true, this);
     }
 
@@ -345,7 +312,6 @@ public sealed partial class DecalPlacerWindow : DefaultWindow
     {
         base.Close();
         _decalPlacementSystem.SetActive(false, this);
-        _decalPlacementSystem.ClearItemPlacement(this);
         _placement.EyedropperColorPicked -= OnEyedropperColorPicked;
         _placement.DecalCopied -= OnDecalCopied;
         _placement.FavoritesChanged -= UpdateFavoriteStar;

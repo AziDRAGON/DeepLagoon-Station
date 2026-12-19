@@ -14,6 +14,8 @@ public interface IDecalPlacementManager
 
     IReadOnlyList<(Vector2 Offset, Decal Decal)> Stamp { get; }
 
+    event Action? EyedropperChanged;
+
     event Action<Color>? EyedropperColorPicked;
 
     event Action<Decal>? DecalCopied;
@@ -37,6 +39,9 @@ public interface IDecalPlacementManager
     bool Contains(Color color);
 
     bool Toggle(Color color);
+
+    string? GetName(Color color);
+    void Rename(Color color, string name);
 }
 
 public sealed partial class DecalPlacementManager : IDecalPlacementManager
@@ -49,12 +54,14 @@ public sealed partial class DecalPlacementManager : IDecalPlacementManager
     private bool _stamping;
 
     private readonly List<Color> _colors = new();
+    private readonly Dictionary<string, string> _names = new();
     private bool _loaded;
 
     public bool EyedropperActive => _eyedropper;
     public bool Stamping => _stamping && _stamp.Count > 0;
     public IReadOnlyList<(Vector2 Offset, Decal Decal)> Stamp => _stamp;
 
+    public event Action? EyedropperChanged;
     public event Action<Color>? EyedropperColorPicked;
     public event Action<Decal>? DecalCopied;
     public event Action? FavoritesChanged;
@@ -62,13 +69,17 @@ public sealed partial class DecalPlacementManager : IDecalPlacementManager
     public void SetActive(bool active)
     {
         _active = active;
-        _eyedropper = false;
+        SetEyedropper(false);
         ClearStamp();
     }
 
     public void SetEyedropper(bool active)
     {
+        if (_eyedropper == (active && _active))
+            return;
+
         _eyedropper = active && _active;
+        EyedropperChanged?.Invoke();
 
         if (_eyedropper)
             ClearStamp();
@@ -76,7 +87,7 @@ public sealed partial class DecalPlacementManager : IDecalPlacementManager
 
     public void BeginStamp(IReadOnlyList<(Vector2 Offset, Decal Decal)> stamp)
     {
-        _eyedropper = false;
+        SetEyedropper(false);
         _stamp.Clear();
         _stamp.AddRange(stamp);
         _stamping = _stamp.Count > 0;
@@ -118,12 +129,32 @@ public sealed partial class DecalPlacementManager : IDecalPlacementManager
         return true;
     }
 
+    public string? GetName(Color color)
+    {
+        EnsureLoaded();
+        return _names.GetValueOrDefault(color.ToHex());
+    }
+
+    public void Rename(Color color, string name)
+    {
+        if (!Contains(color))
+            return;
+
+        name = name.Replace(';', ',').Trim();
+        if (name.Length == 0)
+            _names.Remove(color.ToHex());
+        else
+            _names[color.ToHex()] = name.Length <= 40 ? name : name[..40];
+        Save();
+    }
+
     private bool Remove(Color color)
     {
         var index = _colors.FindIndex(c => SameColor(c, color));
         if (index < 0)
             return false;
 
+        _names.Remove(color.ToHex());
         _colors.RemoveAt(index);
         Save();
         return true;
@@ -139,6 +170,13 @@ public sealed partial class DecalPlacementManager : IDecalPlacementManager
 
         _loaded = true;
         _colors.Clear();
+        // Old profiles keep their original, ordered list of RGBA values.
+        foreach (var entry in _cfg.GetCVar(EXCVars.DecalFavoriteNames).Split(';'))
+        {
+            if (entry.Split('=', 2) is [var hex, var name])
+                _names[hex] = name;
+        }
+
         var raw = _cfg.GetCVar(EXCVars.DecalFavoriteColors);
         foreach (var token in raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -150,6 +188,7 @@ public sealed partial class DecalPlacementManager : IDecalPlacementManager
     private void Save()
     {
         _cfg.SetCVar(EXCVars.DecalFavoriteColors, string.Join(';', _colors.Select(c => c.ToHex())));
+        _cfg.SetCVar(EXCVars.DecalFavoriteNames, string.Join(';', _names.Select(p => $"{p.Key}={p.Value}")));
         _cfg.SaveToFile();
         FavoritesChanged?.Invoke();
     }
