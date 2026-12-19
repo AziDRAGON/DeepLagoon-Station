@@ -188,6 +188,7 @@
     node: medsecHud
   - type: Tag
     tags:
+    - HudMedicalSecurity
     - PetWearable
 
 - type: entity
