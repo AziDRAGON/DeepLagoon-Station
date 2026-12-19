@@ -85,7 +85,7 @@ public sealed class PrivateLoadoutTests
             await pair.RunTicksSync(5);
         }
 
-        HumanoidProfileEditor? openEditor = null;
+        HumanoidProfileEditor openEditor = null;
 
         async Task CheckClient(bool granted)
         {
@@ -183,6 +183,22 @@ public sealed class PrivateLoadoutTests
         });
         Assert.That(await db.GetPrivateLoadouts(user, default), Is.Empty);
         Assert.That((await db.GetPrivateLoadoutDetails(Item, 0)).History.Length, Is.EqualTo(4));
+
+        // Disconnect while a grant is active. The old system must release access
+        // before the client tears it down and resets its preferences.
+        await Change(user, true, 4);
+        PersonalLoadoutSystem previous = null;
+        await pair.Client.WaitAssertion(() =>
+        {
+            previous = pair.Client.EntMan.System<PersonalLoadoutSystem>();
+            Assert.That(previous.PrivateItems(user), Does.Contain(Item));
+        });
+        await pair.Disconnect();
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(previous.PrivateItems(user), Is.Empty);
+            Assert.That(pair.Client.ResolveDependency<IClientPreferencesManager>().Preferences, Is.Null);
+        });
         await pair.CleanReturnAsync();
     }
 }

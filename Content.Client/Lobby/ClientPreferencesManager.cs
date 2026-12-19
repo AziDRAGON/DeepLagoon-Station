@@ -53,6 +53,12 @@ namespace Content.Client.Lobby
                     OnChatPanelSaved?.Invoke(msg.Success);
             });
 
+            // Initialize is raised after the entity systems have already shut down.
+            _baseClient.PlayerLeaveServer += (_, _) =>
+            {
+                if (_accessUser is { } user)
+                    _entities.System<PersonalLoadoutSystem>().ForgetAccess(user);
+            };
             _baseClient.RunLevelChanged += BaseClientOnRunLevelChanged;
         }
 
@@ -74,8 +80,6 @@ namespace Content.Client.Lobby
         {
             if (e.NewLevel == ClientRunLevel.Initialize)
             {
-                if (_accessUser is { } user)
-                    _entities.System<PersonalLoadoutSystem>().ForgetAccess(user);
                 _accessUser = null;
                 Settings = default!;
                 Preferences = default!;

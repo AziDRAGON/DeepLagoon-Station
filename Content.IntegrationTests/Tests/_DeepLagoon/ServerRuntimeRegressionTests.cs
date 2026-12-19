@@ -38,6 +38,29 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture]
 public sealed class ServerRuntimeRegressionTests
 {
+    [TestCase("MobRogueSiliconCatcher", "Bola", 1)]
+    [TestCase("WeaponTurretSyndicateDisposable", "Cartridge9x19mmFMJ", 50)]
+    [TestCase("WeaponTurretXeno", "BulletAcid", 500)]
+    public async Task NpcGunIssuesOneRoundPerShot(string prototype, string round, int capacity)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var gun = entities.SpawnEntity(prototype, map.GridCoords);
+            var take = new TakeAmmoEvent(1, new(), map.GridCoords, gun, willBeFired: true);
+            entities.EventBus.RaiseLocalEvent(gun, take);
+            Assert.That(take.Ammo, Has.Count.EqualTo(1));
+            Assert.That(entities.GetComponent<MetaDataComponent>(take.Ammo[0].Entity!.Value).EntityPrototype!.ID,
+                Is.EqualTo(round));
+            var remaining = new GetAmmoCountEvent();
+            entities.EventBus.RaiseLocalEvent(gun, ref remaining);
+            Assert.That((remaining.Count, remaining.Capacity), Is.EqualTo((capacity - 1, capacity)));
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task NetworkStatesPreserveLiveReferencesAndOmitDeletedReferences()
     {
