@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Content.Server._Mono.Projectiles.TargetSeeking;
 
 /// <summary>
@@ -33,6 +35,11 @@ public sealed partial class TargetSeekingComponent : Component
     /// </summary>
     [DataField]
     public EntityUid? CurrentTarget;
+
+    // Null means no hull point was selected. The local origin is a valid point
+    // and can move around the grid's center of mass.
+    [DataField]
+    public Vector2? TrackingOffset;
 
     /// <summary>
     /// Should tracked entities know that they are being tracked?

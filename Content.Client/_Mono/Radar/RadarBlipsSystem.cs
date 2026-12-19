@@ -143,10 +143,17 @@ public sealed partial class RadarBlipsSystem : EntitySystem
             var start = GetNetCoordinates(new EntityCoordinates(coord.EntityId, position));
             NetCoordinates End(double angle, float range) => GetNetCoordinates(new EntityCoordinates(coord.EntityId,
                 position + new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle)) * range));
-            var direction = blip.Rotation.Theta - Math.PI * .5;
-            state.DrawMissiles.Add(new(missile.Uid, start, End(direction, missile.Range / 2), Color.FromHex("#00AACC")));
+            // A seeker can turn before its velocity changes. Keep the cone on the
+            // seeker and draw the velocity line along the contact's map motion.
+            if (blip.Vel.LengthSquared() > 0f)
+            {
+                var tip = position + Vector2.Normalize(blip.Vel) * (missile.Range / 2);
+                var end = GetNetCoordinates(new EntityCoordinates(coord.EntityId, tip));
+                state.DrawMissiles.Add(new(missile.Uid, start, end, Color.FromHex("#00AACC")));
+            }
             if (missile.ScanArc > 0)
             {
+                var direction = blip.Rotation.Theta - Math.PI * .5;
                 state.DrawMissiles.Add(new(missile.Uid, start, End(direction - missile.ScanArc.Theta * .5, missile.Range), Color.FromHex("#FF0040")));
                 state.DrawMissiles.Add(new(missile.Uid, start, End(direction + missile.ScanArc.Theta * .5, missile.Range), Color.FromHex("#FF0040")));
             }

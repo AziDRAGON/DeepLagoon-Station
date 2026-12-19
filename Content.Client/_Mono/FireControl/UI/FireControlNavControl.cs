@@ -44,6 +44,7 @@ public class FireControlNavControl : ShuttleNavControl
     // Add a limit to how often we update the cursor position to prevent network spam
     private float _lastCursorUpdateTime = 0f;
     private const float CursorUpdateInterval = 0.1f; // 10 updates per second
+    private EntityUid? _pendingCursorConsole;
 
     public FireControlNavControl() : base(64f, 512f, 512f)
     {
@@ -51,6 +52,7 @@ public class FireControlNavControl : ShuttleNavControl
         _blips = EntManager.System<RadarBlipsSystem>();
         _physics = EntManager.System<SharedPhysicsSystem>();
         _transform = EntManager.System<SharedTransformSystem>();
+        OnMouseExited += _ => _pendingCursorConsole = null;
     }
 
     protected override void MouseMove(GUIMouseMoveEventArgs args)
@@ -59,6 +61,22 @@ public class FireControlNavControl : ShuttleNavControl
         if (_isMouseInside)
             // Continuously update the cursor position for guided missiles
             TryUpdateCursorPosition(_lastMousePos);
+    }
+
+    protected override void FrameUpdate(FrameEventArgs args)
+    {
+        base.FrameUpdate(args);
+        if (_pendingCursorConsole is not { } console)
+            return;
+
+        // Never replay aim as a fire request, even if the button changed between frames.
+        if (_isMouseDown || !_isMouseInside || console != _consoleEntity)
+        {
+            _pendingCursorConsole = null;
+            return;
+        }
+
+        TryUpdateCursorPosition(_lastMousePos);
     }
 
     protected override void Draw(DrawingHandleScreen handle)
@@ -157,6 +175,9 @@ public class FireControlNavControl : ShuttleNavControl
 
     protected override void KeyBindDown(GUIBoundKeyEventArgs args)
     {
+        if (args.Function == EngineKeyFunctions.UIClick)
+            _pendingCursorConsole = null;
+
         _weaponClick = false;
         if (args.Function == EngineKeyFunctions.UIClick && !IsSignatureGroupAt(args.RelativePosition) &&
             TrySelectWeapon(args.RelativePosition))
@@ -219,8 +240,12 @@ public class FireControlNavControl : ShuttleNavControl
     {
         var currentTime = IoCManager.Resolve<IGameTiming>().CurTime.TotalSeconds;
         if (currentTime - _lastCursorUpdateTime < CursorUpdateInterval)
+        {
+            _pendingCursorConsole = _isMouseDown ? null : _consoleEntity;
             return;
+        }
 
+        _pendingCursorConsole = null;
         _lastCursorUpdateTime = (float)currentTime;
 
         var coords = GetMouseEntityCoordinates(relativePosition);
