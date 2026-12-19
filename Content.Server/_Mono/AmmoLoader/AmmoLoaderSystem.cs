@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server._Lua.AmmoLoader;
 using Content.Server.DeviceLinking.Systems;
 using Content.Server.Weapons.Ranged.Systems;
 using Content.Shared._Lua.AmmoLoader;
@@ -197,12 +198,9 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
 
         ammoCount = artilleryAmmo.Count;
         ammoCapacity = artilleryAmmo.Capacity;
-        if (artilleryAmmo.Container.ContainedEntities.Count > 0)
-        { loadedAmmoPrototype = MetaData(artilleryAmmo.Container.ContainedEntities[0]).EntityPrototype?.ID; }
-        else if (artilleryAmmo.Proto != null && ammoCount > 0)
-        {
-            loadedAmmoPrototype = artilleryAmmo.Proto;
-        }
+        // The gun chooses which end fires first and resolves unspawned rounds.
+        if (ammoCount > 0 && _gun.TryNextShootPrototype((gunUid.Owner, gunUid.Comp), out var next))
+            loadedAmmoPrototype = next.ID;
 
         return true;
     }
@@ -224,7 +222,7 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
         if (!IsTurretLinked(loader, artillery))
             return false;
 
-        if (!TryGetTurretAmmoState(artillery, out _, out _, out _, out var canModifyAmmo) || !canModifyAmmo)
+        if (!TryGetTurretAmmoState(artillery, out var nextRound, out _, out _, out var canModifyAmmo) || !canModifyAmmo)
         {
             if (user != null)
                 _popup.PopupEntity(Loc.GetString("ammo-loader-turret-locked"), loader, user.Value);
@@ -253,8 +251,15 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
             if (user != null) _popup.PopupEntity(Loc.GetString("ammo-loader-incompatible-ammo"), loader, user.Value);
             return false;
         }
-        if (!TryPrepareTurretForLoad(loader, artillery, ammoEntity.Value, user)) return false;
-        if (TryTransferSingleAmmo(loader, artillery, ammoEntity.Value)) return true;
+        if (!TryPrepareTurretForLoad(loader, artillery, ammoEntity.Value, nextRound, user, out var previous))
+            return false;
+
+        if (TryTransferSingleAmmo(loader, artillery, ammoEntity.Value))
+            return true;
+
+        if (previous is { } batch)
+            RestoreRounds(loader, batch);
+
         if (user != null) _popup.PopupEntity(Loc.GetString("ammo-loader-load-failed"), loader, user.Value);
 
         return false;
@@ -284,7 +289,7 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
             return false;
         }
 
-        if (!TryUnloadTurretAmmoToLoader(loader, artillery, user))
+        if (!TryUnloadTurretAmmoToLoader(loader, artillery, user, out _))
         {
             if (user != null)
                 _popup.PopupEntity(Loc.GetString("ammo-loader-unload-failed"), loader, user.Value);
@@ -295,12 +300,19 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
         return true;
     }
 
+    private readonly record struct UnloadedRounds(
+        Entity<BallisticAmmoProviderComponent> Gun,
+        List<(EntityUid? Entity, IShootable Shootable)> Rounds);
+
     private bool TryPrepareTurretForLoad(
         Entity<AmmoLoaderComponent> loader,
         EntityUid artillery,
         EntityUid incomingAmmo,
-        EntityUid? user)
+        EntProtoId? nextRound,
+        EntityUid? user,
+        out UnloadedRounds? previous)
     {
+        previous = null;
         if (!_gun.TryGetGun(artillery, out var gunUid))
             return false;
 
@@ -318,28 +330,24 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
         if (TryComp<BallisticAmmoProviderComponent>(incomingAmmo, out _))
         {
             if (artilleryAmmo.Count >= artilleryAmmo.Capacity)
-                return TryUnloadTurretAmmoToLoader(loader, artillery, user);
+                return TryUnloadTurretAmmoToLoader(loader, artillery, user, out previous);
 
             return true;
         }
 
-        var incomingProto = MetaData(incomingAmmo).EntityPrototype?.ID;
-        if (incomingProto != null &&
-            artilleryAmmo.Container.ContainedEntities.Count > 0 &&
-            MetaData(artilleryAmmo.Container.ContainedEntities[0]).EntityPrototype?.ID == incomingProto &&
-            artilleryAmmo.Count < artilleryAmmo.Capacity)
-        {
-            return true;
-        }
+        if (nextRound is { } next && MetaData(incomingAmmo).EntityPrototype?.ID == next.Id)
+            return artilleryAmmo.Count < artilleryAmmo.Capacity;
 
-        return TryUnloadTurretAmmoToLoader(loader, artillery, user);
+        return TryUnloadTurretAmmoToLoader(loader, artillery, user, out previous);
     }
 
     private bool TryUnloadTurretAmmoToLoader(
         Entity<AmmoLoaderComponent> loader,
         EntityUid artillery,
-        EntityUid? user)
+        EntityUid? user,
+        out UnloadedRounds? previous)
     {
+        previous = null;
         if (!_gun.TryGetGun(artillery, out var gunUid))
             return false;
 
@@ -352,46 +360,63 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
             if (magazineSlot?.Item == null)
                 return false;
 
-            if (!_slots.TryEject(gunUid, "gun_magazine", null, out var magazine, excludeUserAudio: true) ||
-                magazine == null)
-                return false;
-
-            if (!TryInsertIntoLoader(loader, magazine.Value, user))
-            {
-                if (!_slots.TryInsert(gunUid, magazineSlot, magazine.Value, null, excludeUserAudio: true))
-                    Del(magazine.Value);
-
-                return false;
-            }
-
-            return true;
+            return TryMoveMagazine(loader, gunUid, magazineSlot, null, user);
         }
 
         if (!TryComp<BallisticAmmoProviderComponent>(gunUid, out var artilleryAmmo))
             return false;
         var shots = artilleryAmmo.InfiniteUnspawned ? artilleryAmmo.Container.ContainedEntities.Count : artilleryAmmo.Count;
-        if (shots <= 0) return false;
+        if (shots <= 0)
+            return false;
+
+        // TakeAmmo removes the whole batch. Reserve room for every round before touching the gun.
+        if (shots > loader.Comp.MaxCapacity - AmmoLoaderCapacity.GetStoredAmmoUnitCount(EntityManager, loader.Comp))
+        {
+            if (user != null)
+                _popup.PopupEntity(Loc.GetString("ammo-loader-insert-fail"), loader, user.Value);
+
+            return false;
+        }
+
         var taken = new List<(EntityUid? Entity, IShootable Shootable)>(shots);
         var takeEv = new TakeAmmoEvent(shots, taken, Transform(gunUid).Coordinates, user);
         RaiseLocalEvent(gunUid, takeEv);
 
-        var unloaded = false;
+        var batch = new UnloadedRounds((gunUid.Owner, artilleryAmmo), taken);
         foreach (var (ent, _) in taken)
         {
-            if (ent == null)
+            if (ent is { } round && _containers.Insert(round, loader.Comp.Container))
                 continue;
 
-            if (!TryInsertIntoLoader(loader, ent.Value, user))
-            {
-                _containers.Insert(ent.Value, artilleryAmmo.Container);
-                _gun.AddBallisticAmmo((gunUid, artilleryAmmo), ent.Value);
-                return unloaded;
-            }
-
-            unloaded = true;
+            RestoreRounds(loader, batch);
+            return false;
         }
 
-        return unloaded;
+        // Keep the original entities until the replacement has actually entered the gun.
+        previous = batch;
+        return taken.Count > 0;
+    }
+
+    private void RestoreRounds(Entity<AmmoLoaderComponent> loader, UnloadedRounds batch)
+    {
+        var (gun, rounds) = batch;
+        if (!gun.Comp.FireInLoadOrder)
+            rounds.Reverse();
+
+        foreach (var (item, _) in rounds)
+        {
+            if (item is not { } ammo)
+                continue;
+
+            if (_containers.Insert(ammo, gun.Comp.Container))
+                _gun.AddBallisticAmmo((gun.Owner, gun.Comp), ammo);
+            else if (!loader.Comp.Container.Contains(ammo))
+                _containers.InsertOrDrop(ammo, loader.Comp.Container);
+        }
+
+        _gun.UpdateBallisticAppearance(gun, gun.Comp);
+        // Loader removal events fire before the gun registers the returned rounds.
+        EntityManager.System<AmmoLoaderUiSystem>().UpdateUi(loader);
     }
 
     private bool TryInsertIntoLoader(Entity<AmmoLoaderComponent> loader, EntityUid item, EntityUid? user)
@@ -441,26 +466,43 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
         _transform.DropNextTo(item, loader);
     }
 
-    private bool TryEjectMagazineToLoader(
+    private bool TryMoveMagazine(
         Entity<AmmoLoaderComponent> loader,
         EntityUid gunUid,
-        ItemSlot magazineSlot,
+        ItemSlot slot,
+        EntityUid? replacement,
         EntityUid? user)
     {
-        if (!magazineSlot.HasItem)
-            return true;
-
-        if (!_slots.TryEject(gunUid, "gun_magazine", null, out var ejectedMag, excludeUserAudio: true) ||
-            ejectedMag == null)
+        var old = slot.Item;
+        if (old != null && (!_slots.TryEject(gunUid, slot, null, out _, excludeUserAudio: true) || slot.HasItem))
             return false;
 
-        if (TryInsertIntoLoader(loader, ejectedMag.Value, user))
+        // Let the slot take the replacement from storage only if it accepts it.
+        if (replacement is { } incoming &&
+            (!_slots.TryInsert(gunUid, slot, incoming, null, excludeUserAudio: true) || slot.Item != incoming))
+        {
+            if (old is { } original)
+                RestoreMagazine(loader, gunUid, slot, original);
+            return false;
+        }
+
+        if (old is not { } magazine || TryInsertIntoLoader(loader, magazine, user))
             return true;
 
-        if (!_slots.TryInsert(gunUid, magazineSlot, ejectedMag.Value, null, excludeUserAudio: true))
-            Del(ejectedMag.Value);
+        if (replacement is { } inserted &&
+            _slots.TryEject(gunUid, slot, null, out _, excludeUserAudio: true) && !slot.HasItem)
+            _containers.InsertOrDrop(inserted, loader.Comp.Container);
 
+        RestoreMagazine(loader, gunUid, slot, magazine);
         return false;
+    }
+
+    private void RestoreMagazine(Entity<AmmoLoaderComponent> loader, EntityUid gunUid, ItemSlot slot, EntityUid magazine)
+    {
+        if (!_slots.TryInsert(gunUid, slot, magazine, null, excludeUserAudio: true) || slot.Item != magazine)
+            _containers.InsertOrDrop(magazine, loader.Comp.Container);
+
+        EntityManager.System<AmmoLoaderUiSystem>().UpdateUi(loader);
     }
 
     private bool IsAmmoCompatible(Entity<AmmoLoaderComponent> loader, EntityUid artillery, EntityUid ammoEntity)
@@ -534,7 +576,7 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
         if (loader.Comp.Container.ContainedEntities.Count == 0)
             return false;
 
-        var successCount = 0;
+        var transferred = false;
 
         EjectEmptyContainers(loader);
 
@@ -547,12 +589,14 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
                 continue;
 
             if (TryTransferSingleAmmo(loader, artillery, ammoEntity))
-            {
-                successCount++;
-            }
+                transferred = true;
         }
 
-        return successCount > 0;
+        // Storage removal is published before the turret registers the round or magazine.
+        if (transferred)
+            EntityManager.System<AmmoLoaderUiSystem>().UpdateUi(loader);
+
+        return transferred;
     }
 
     private bool TryTransferSingleAmmo(Entity<AmmoLoaderComponent> loader, EntityUid artillery, EntityUid ammoEntity)
@@ -560,39 +604,18 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
         if (!_gun.TryGetGun(artillery, out var gunUid))
             return false;
 
-        if (TryComp<MagazineAmmoProviderComponent>(gunUid, out _))
-        {
-            if (TryComp<BallisticAmmoProviderComponent>(ammoEntity, out _))
-            {
-                _containers.Remove(ammoEntity, loader.Comp.Container);
-
-                if (TryComp<ItemSlotsComponent>(gunUid, out var itemSlots))
-                {
-                    var magazineSlot = itemSlots.Slots.GetValueOrDefault("gun_magazine");
-                    if (magazineSlot != null)
-                    {
-                        if (!TryEjectMagazineToLoader(loader, gunUid, magazineSlot, null))
-                        {
-                            _containers.Insert(ammoEntity, loader.Comp.Container);
-                            return false;
-                        }
-
-                        if (_slots.TryInsert(gunUid, magazineSlot, ammoEntity, null, excludeUserAudio: true))
-                            return true;
-                    }
-                }
-
-                _containers.Insert(ammoEntity, loader.Comp.Container);
-                return false;
-            }
-        }
+        if (HasComp<MagazineAmmoProviderComponent>(gunUid) && HasComp<BallisticAmmoProviderComponent>(ammoEntity))
+            return TryComp<ItemSlotsComponent>(gunUid, out var itemSlots) &&
+                   itemSlots.Slots.GetValueOrDefault("gun_magazine") is { } slot &&
+                   TryMoveMagazine(loader, gunUid, slot, ammoEntity, null);
 
         if (!TryComp<BallisticAmmoProviderComponent>(gunUid, out var artilleryAmmo))
             return false;
 
         if (TryComp<BallisticAmmoProviderComponent>(ammoEntity, out var magazineAmmoProvider))
         {
-            _containers.Remove(ammoEntity, loader.Comp.Container);
+            if (!_containers.Remove(ammoEntity, loader.Comp.Container))
+                return false;
 
             var transferred = 0;
             while (artilleryAmmo.Count < artilleryAmmo.Capacity && magazineAmmoProvider.Count > 0)
@@ -604,14 +627,17 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
                 if (taken.Count == 0 || taken[0].Entity is not { } bullet)
                     break;
 
-                if (_whitelistSystem.IsWhitelistFailOrNull(artilleryAmmo.Whitelist, bullet))
+                if (_whitelistSystem.IsWhitelistFailOrNull(artilleryAmmo.Whitelist, bullet) ||
+                    !_containers.Insert(bullet, artilleryAmmo.Container))
                 {
-                    _containers.Insert(bullet, magazineAmmoProvider.Container);
-                    _gun.AddBallisticAmmo((ammoEntity, magazineAmmoProvider), bullet);
+                    if (_containers.InsertOrDrop(bullet, magazineAmmoProvider.Container))
+                    {
+                        _gun.AddBallisticAmmo((ammoEntity, magazineAmmoProvider), bullet);
+                        _gun.UpdateBallisticAppearance(ammoEntity, magazineAmmoProvider);
+                    }
                     break;
                 }
 
-                _containers.Insert(bullet, artilleryAmmo.Container);
                 _gun.AddBallisticAmmo((gunUid, artilleryAmmo), bullet);
                 transferred++;
             }
@@ -625,8 +651,9 @@ public sealed partial class AmmoLoaderSystem : EntitySystem
 
         if (HasComp<AmmoComponent>(ammoEntity) || HasComp<CartridgeAmmoComponent>(ammoEntity))
         {
-            _containers.Remove(ammoEntity, loader.Comp.Container);
-            _containers.Insert(ammoEntity, artilleryAmmo.Container);
+            if (!_containers.Insert(ammoEntity, artilleryAmmo.Container))
+                return false;
+
             _gun.AddBallisticAmmo((gunUid, artilleryAmmo), ammoEntity);
             return true;
         }
