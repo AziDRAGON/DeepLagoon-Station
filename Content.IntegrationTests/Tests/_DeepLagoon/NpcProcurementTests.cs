@@ -10,6 +10,7 @@ using Content.Server.Database;
 using Content.Server.Preferences.Managers;
 using Content.Server.Stack;
 using Content.Shared.Cargo;
+using Content.Shared.Cargo.Events;
 using Content.Shared._Mono.Traits.Physical;
 using Content.Shared.Stacks;
 using NUnit.Framework;
@@ -25,6 +26,23 @@ public sealed class NpcProcurementTests
     { tasks.BlockWaitOnTask(task); return task.GetAwaiter().GetResult(); }
     private static bool Busy(CargoSystem system, EntityUid console)
         => ((IEnumerable)typeof(CargoSystem).GetField("_economyConsoles", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(system)!).Cast<EntityUid>().Contains(console);
+
+    private static async Task ConfirmSale(Pair.TestPair pair, CargoSystem cargo, EntityUid console, EntityUid body,
+        bool allowNoQuote = false)
+    {
+        await pair.Server.WaitAssertion(() =>
+        {
+            var pending = (IDictionary)typeof(CargoSystem).GetField("_saleQuotes", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(cargo)!;
+            if (allowNoQuote && pending.Count == 0)
+                return;
+            var quote = pending.Values.Cast<object>().Single();
+            var id = (Guid)quote.GetType().GetProperty("Id")!.GetValue(quote)!;
+            Assert.That(id, Is.Not.EqualTo(Guid.Empty));
+            pair.Server.EntMan.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage(id) { Actor = body });
+        });
+        await PoolManager.WaitUntil(pair.Server, () => !Busy(cargo, console));
+    }
 
     [Test]
     public async Task FiftyUraniumSheetsCanBeSoldAtTheLowRateWithOneActivePlayersHalfHourFunding()
@@ -65,10 +83,10 @@ public sealed class NpcProcurementTests
             var start = SectorEconomySystem.UtcNow + 1000;
             for (var minute = 0; minute <= 30; minute++)
                 Complete(tasks, database.SampleSectorEconomyAsync(epoch, start + minute * 60000L, 1, economy.Policy, []));
-            typeof(CargoSystem).GetMethod("BeginEconomySale", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(cargo, [console, e.GetComponent<CargoPalletConsoleComponent>(console), body]);
+            e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage { Actor = body });
         });
         await PoolManager.WaitUntil(server, () => !Busy(cargo, console));
+        await ConfirmSale(pair, cargo, console, body);
         await server.WaitAssertion(() =>
         {
             Assert.That(e.EntityExists(material), Is.False);
@@ -82,7 +100,7 @@ public sealed class NpcProcurementTests
     }
 
     [Test]
-    public async Task ExistingPalletReturnsUnaffordableGoodsAndAlwaysPaysCashWithoutCreditingTheBank()
+    public async Task PalletKeepsUnconfirmedGoodsAndPaysConfirmedSalesInCashWithoutCreditingTheBank()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
         var server = pair.Server;
@@ -123,8 +141,7 @@ public sealed class NpcProcurementTests
             var start = SectorEconomySystem.UtcNow + 1000;
             for (var minute = 0; minute <= 60; minute++)
                 Complete(tasks, database.SampleSectorEconomyAsync(epoch, start + minute * 60000L, 30, economy.Policy, []));
-            typeof(CargoSystem).GetMethod("BeginEconomySale", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(cargo, [console, e.GetComponent<CargoPalletConsoleComponent>(console), body]);
+            e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage { Actor = body });
         });
         await PoolManager.WaitUntil(server, () => !Busy(cargo, console));
         await server.WaitAssertion(() =>
@@ -135,10 +152,10 @@ public sealed class NpcProcurementTests
             var after = Complete(tasks, database.ReadEconomyAccountAsync(player.UserId.UserId, slot));
             Assert.That(after.Bank, Is.EqualTo(before.Bank)); Assert.That(after.Finance.Spent, Is.Zero);
             e.System<StackSystem>().SetCount(material, 3);
-            typeof(CargoSystem).GetMethod("BeginEconomySale", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(cargo, [console, e.GetComponent<CargoPalletConsoleComponent>(console), body]);
+            e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage { Actor = body });
         });
         await PoolManager.WaitUntil(server, () => !Busy(cargo, console));
+        await ConfirmSale(pair, cargo, console, body);
         await server.WaitAssertion(() =>
         {
             Assert.That(e.EntityExists(material), Is.False);
@@ -151,10 +168,10 @@ public sealed class NpcProcurementTests
             e.EnsureComponent<IronmanComponent>(body);
             material = e.SpawnEntity("SheetPlasteel", map.GridCoords);
             e.System<StackSystem>().SetCount(material, 3);
-            typeof(CargoSystem).GetMethod("BeginEconomySale", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(cargo, [console, e.GetComponent<CargoPalletConsoleComponent>(console), body]);
+            e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage { Actor = body });
         });
         await PoolManager.WaitUntil(server, () => !Busy(cargo, console));
+        await ConfirmSale(pair, cargo, console, body);
         await server.WaitAssertion(() =>
         {
             Assert.That(e.EntityExists(material), Is.False);
@@ -167,10 +184,10 @@ public sealed class NpcProcurementTests
             previousCash = cash;
             before = after;
             // A repeated click with only the cash left on the pallet cannot mint another payment.
-            typeof(CargoSystem).GetMethod("BeginEconomySale", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .Invoke(cargo, [console, e.GetComponent<CargoPalletConsoleComponent>(console), body]);
+            e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage { Actor = body });
         });
         await PoolManager.WaitUntil(server, () => !Busy(cargo, console));
+        await ConfirmSale(pair, cargo, console, body, allowNoQuote: true);
         await server.WaitAssertion(() =>
         {
             var after = Complete(tasks, database.ReadEconomyAccountAsync(player.UserId.UserId, slot));

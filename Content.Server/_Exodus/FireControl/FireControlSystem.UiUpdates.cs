@@ -34,6 +34,8 @@ public sealed partial class FireControlSystem
 
         SubscribeLocalEvent<FireControllableComponent, AnchorStateChangedEvent>(OnControllableAnchorChanged);
         SubscribeLocalEvent<FireControllableComponent, ComponentStartup>(OnControllableStartup);
+        SubscribeLocalEvent<FireControllableComponent, MapInitEvent>((uid, _, _) =>
+            EnsureComp<Content.Shared._Mono.ShipGuns.ShipGunNoRecoilComponent>(uid));
         SubscribeLocalEvent<FireControllableComponent, EntityRenamedEvent>(OnControllableRenamed);
         SubscribeLocalEvent<FireControllableComponent, GunShotEvent>(OnControllableGunShot);
         SubscribeLocalEvent<FireControllableComponent, GunCycledEvent>(OnControllableGunCycled);
@@ -93,7 +95,6 @@ public sealed partial class FireControlSystem
 
     private void OnControllableStartup(Entity<FireControllableComponent> ent, ref ComponentStartup args)
     {
-        EnsureComp<Content.Shared._Mono.ShipGuns.ShipGunNoRecoilComponent>(ent);
         if (Transform(ent).Anchored && _power.IsPowered(ent) && TryRegister(ent, ent.Comp))
             QueueServerUiUpdate(ent.Comp.ControllingServer);
     }

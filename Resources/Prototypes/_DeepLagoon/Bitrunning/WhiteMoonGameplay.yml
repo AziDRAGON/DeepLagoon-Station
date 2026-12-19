@@ -15661,6 +15661,9 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: ContainerContainer
+    containers:
+      bitrun-kinetic-modkits: !type:Container {}
   - type: Gun
     fireRate: 2.5
     damageModifier: 1
@@ -15719,6 +15722,9 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: ContainerContainer
+    containers:
+      bitrun-kinetic-modkits: !type:Container {}
   - type: Gun
     fireRate: 2.5
     damageModifier: 1
