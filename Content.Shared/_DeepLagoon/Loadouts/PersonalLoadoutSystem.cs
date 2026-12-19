@@ -30,6 +30,11 @@ public sealed partial class PersonalLoadoutSystem : EntitySystem
     public bool CanUse(LoadoutPrototype prototype, HumanoidCharacterProfile profile, string job, ICommonSession? session, out string reason)
     {
         reason = string.Empty;
+        if (!HasAccess(prototype, session))
+        {
+            reason = Loc.GetString("dl-loadout-private");
+            return false;
+        }
         if (!HasCompatibleSlots(profile, prototype))
         {
             reason = Loc.GetString("dl-loadout-incompatible-species-slots");

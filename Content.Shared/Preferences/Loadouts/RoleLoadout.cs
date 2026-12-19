@@ -165,6 +165,9 @@ public sealed partial class RoleLoadout : IEquatable<RoleLoadout>
                 continue;
             }
 
+            // Remove revoked choices before applying the group limit so they cannot crowd out valid items.
+            groupLoadouts.RemoveAll(choice => protoManager.TryIndex(choice.Prototype, out var item) &&
+                item.PersonalPrivate && (Role.Id != PersonalLoadoutSystem.Role || !personalLoadouts.HasAccess(item, session)));
             var loadouts = groupLoadouts[..Math.Min(groupLoadouts.Count, groupProto.MaxLimit)];
 
             // Validate first
@@ -433,7 +436,13 @@ public sealed partial class RoleLoadout : IEquatable<RoleLoadout>
             return false;
         }
 
-        if (!collection.Resolve<IEntityManager>().System<PersonalLoadoutSystem>().HasCompatibleSlots(profile, loadoutProto))
+        var personal = collection.Resolve<IEntityManager>().System<PersonalLoadoutSystem>();
+        if (loadoutProto.PersonalPrivate && (Role.Id != PersonalLoadoutSystem.Role || !personal.HasAccess(loadoutProto, session)))
+        {
+            reason = FormattedMessage.FromUnformatted(Loc.GetString("dl-loadout-private"));
+            return false;
+        }
+        if (!personal.HasCompatibleSlots(profile, loadoutProto))
         {
             reason = FormattedMessage.FromUnformatted(Loc.GetString("dl-loadout-incompatible-species-slots"));
             return false;
@@ -478,7 +487,8 @@ public sealed partial class RoleLoadout : IEquatable<RoleLoadout>
             return true;
         }
 
-        if (!protoManager.HasIndex(Role))
+        if (!protoManager.HasIndex(Role) || loadoutProto.PersonalPrivate && (Role.Id != PersonalLoadoutSystem.Role ||
+            !collection.Resolve<IEntityManager>().System<PersonalLoadoutSystem>().HasAccess(loadoutProto, session)))
         {
             return true;
         }

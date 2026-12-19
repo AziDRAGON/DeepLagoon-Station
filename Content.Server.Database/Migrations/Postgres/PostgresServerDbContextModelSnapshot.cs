@@ -1077,6 +1077,52 @@ namespace Content.Server.Database.Migrations.Postgres
                     b.ToTable("preference", (string)null);
                 });
 
+            modelBuilder.Entity("Content.Server.Database.PrivateLoadoutChange", b =>
+                {
+                    b.Property<string>("Item")
+                        .HasColumnType("text")
+                        .HasColumnName("item");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("account");
+
+                    b.Property<long>("ChangedAt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<bool>("Granted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("granted");
+
+                    b.Property<string>("OperatorName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("operator_name");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Item", "Revision")
+                        .HasName("PK_private_loadout_changes");
+
+                    b.HasIndex("UserId", "Item", "Revision")
+                        .HasDatabaseName("IX_private_loadout_changes_user_id_item_revision");
+
+                    b.ToTable("private_loadout_changes", (string)null);
+                });
+
             modelBuilder.Entity("Content.Server.Database.Profile", b =>
                 {
                     b.Property<string>("ArousalPreferencesJson")

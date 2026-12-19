@@ -13,6 +13,7 @@ dl-loadout-heirloom = Family heirloom
 dl-loadout-customize-save = Apply customization
 dl-loadout-heirloom-examine = This is a cherished family heirloom.
 dl-loadout-requirement = Requirement: { $requirement }
+dl-loadout-private = You do not have access to this private item.
 dl-loadout-disabled = Personal loadouts are disabled by the server.
 dl-loadout-paint = Paint
 dl-loadout-paint-tooltip = Enable item tinting. Turn off to restore the original color.

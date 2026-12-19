@@ -13,6 +13,7 @@ dl-loadout-heirloom = Семейная реликвия
 dl-loadout-customize-save = Применить настройки
 dl-loadout-heirloom-examine = Это дорогая владельцу семейная реликвия.
 dl-loadout-requirement = Требование: { $requirement }
+dl-loadout-private = Нет доступа к личному предмету.
 dl-loadout-disabled = Личное снаряжение отключено сервером.
 dl-loadout-paint = Покрасить
 dl-loadout-paint-tooltip = Включить покраску предмета. Выключите, чтобы вернуть исходный цвет.
