@@ -302,8 +302,9 @@ public sealed partial class GunSystem : SharedGunSystem
             gun.ProjectileSpeedModified > 0f && mapDirection.LengthSquared() > 0.000001f)
         {
             var desired = Vector2.Normalize(mapDirection);
-            var guided = HasComp<TargetGuidedComponent>(uid) ||
-                         TryComp<TargetSeekingComponent>(uid, out var seeker) && seeker.DetectionRange > 0f && seeker.ScanArc > 0f;
+            var seeking = TryComp<TargetSeekingComponent>(uid, out var seeker) &&
+                          seeker.DetectionRange > 0f && seeker.ScanArc > 0f;
+            var guided = HasComp<TargetGuidedComponent>(uid) || seeking;
             Vector2 inheritedVelocity;
             if (guided && TryComp<PhysicsComponent>(uid, out var body))
             {
@@ -326,12 +327,16 @@ public sealed partial class GunSystem : SharedGunSystem
             var speed = gun.ProjectileSpeedModified;
             var lateralSpeedSquared = lateral.LengthSquared();
 
-            // A solution at the current muzzle speed exists only if the
-            // transverse ship speed is smaller than the projectile speed.
+            // The one-time launch impulse contributes to the available speed. It is
+            // still applied by TargetSeekingSystem, not by the gun.
+            var launchSpeed = seeking && seeker is { Launched: false, LaunchSpeed: > 0f } ? seeker.LaunchSpeed : 0f;
+            speed += launchSpeed;
+
+            // Compensation requires a positive forward component at the muzzle.
             if (lateralSpeedSquared < speed * speed)
             {
                 var forward = MathF.Sqrt(speed * speed - lateralSpeedSquared);
-                if (forward + Vector2.Dot(inheritedVelocity, desired) > 0f)
+                if (forward + Vector2.Dot(inheritedVelocity, desired) > launchSpeed)
                 {
                     var compensated = desired * forward - lateral;
                     // ShootProjectile also sets world rotation from mapDirection. Guidance

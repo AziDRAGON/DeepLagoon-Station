@@ -527,6 +527,13 @@ public sealed partial class FireControlSystem : EntitySystem
         if (!CanFire(weapon, comp, noServer))
             return false;
 
+        // A new console request would replace ShootCoordinates while the gun is still
+        // emitting the previous operator's burst. Keep that burst on its original cursor.
+        if (firingConsole is { } requester && comp.GuidedBurst && comp.BurstFireSource is { } owner &&
+            owner != new ConsoleFireSource(requester, user) &&
+            _gunQuery.TryComp(weapon, out var firingGun) && firingGun.BurstActivated)
+            return false;
+
         // Get weapon and target positions
         var weaponXform = Transform(weapon);
         var weaponCoords = _xform.GetMapCoordinates(weaponXform);
@@ -597,6 +604,7 @@ public sealed partial class FireControlSystem : EntitySystem
         component.ConsoleRequestId = 0;
         component.ConsoleFireCoordinates = null;
         component.BurstFireSource = null;
+        component.GuidedBurst = false;
     }
     // Exodus-end
 

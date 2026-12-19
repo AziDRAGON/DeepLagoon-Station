@@ -35,6 +35,7 @@ public sealed partial class FireControllableComponent : Component
     /// Console and operator that fired the first round of the current burst.
     /// </summary>
     internal ConsoleFireSource? BurstFireSource;
+    internal bool GuidedBurst;
     // Exodus-end
 
     /// <summary>

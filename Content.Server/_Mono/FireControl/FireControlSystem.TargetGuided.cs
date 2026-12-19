@@ -72,9 +72,14 @@ public sealed partial class FireControlSystem
                 && TryComp<FireControlServerComponent>(controllingServer, out var server)
                 && server.Consoles.Contains(source.Console))
             {
-                if (!shot.BurstContinuation || fireControllable.BurstFireSource == source)
+                // The magazine can change mid-burst. Follow the latest valid console
+                // request until the first cursor-guided round commits its operator.
+                if (!shot.BurstContinuation ||
+                    fireControllable.BurstFireSource is { } previous && (!fireControllable.GuidedBurst || previous == source))
                     controllingSource = source;
 
+                if (!shot.BurstContinuation || !component.BurstActivated)
+                    fireControllable.GuidedBurst = false;
                 fireControllable.BurstFireSource = component.BurstActivated ? controllingSource : null;
             }
             else if (fireControllable.ActiveFireSource != null)
@@ -110,6 +115,9 @@ public sealed partial class FireControlSystem
             guidedComp.FireSource = controllingSource;
             if (controllingSource is { } owner)
             {
+                // Plain bursts keep their normal retargeting behavior.
+                if (component.BurstActivated && fireControllable != null)
+                    fireControllable.GuidedBurst = true;
                 _activeMissiles.Add(projectileUid);
                 if (_consoleMousePositions.TryGetValue(owner, out var latest))
                     guidedComp.TargetPosition = latest;

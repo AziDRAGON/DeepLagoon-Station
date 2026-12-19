@@ -118,6 +118,10 @@ public sealed partial class TargetSeekingSystem : EntitySystem
             // Target hit successfully
         }
 
+        // Crossing another deck is not an impact. Stop a hull lock on an actual hit there.
+        if (component.TrackingOffset != null && Transform(uid).GridUid != null)
+            component.SeekingDisabled = true;
+
         // Reset the target since we've hit something
         SetSeekerTarget((uid, component), null);
     }
@@ -143,10 +147,29 @@ public sealed partial class TargetSeekingSystem : EntitySystem
         var shooterGridUid = shooterTransform.GridUid;
         var currentGridUid = args.Transform.GridUid;
 
+        // A locked ship projectile may pass over a third grid on its way to the hull.
+        if (seekerEntity.Comp.TrackingOffset != null && currentGridUid != seekerEntity.Comp.CurrentTarget)
+            return;
+
         // If we've entered a different grid than the shooter's grid, disable seeking
         if (currentGridUid != shooterGridUid &&
             !(seekerEntity.Comp.SeekMechs && HasComp<MechComponent>(seekerEntity.Comp.CurrentTarget)))
             seekerEntity.Comp.SeekingDisabled = true;
+    }
+
+    // Direct and predictive tracking aim the nose along the desired course. Use the
+    // existing thrust budget to correct drift first, then accelerate along that course.
+    // AdvancedPredictive already computes a thrust direction from relative velocity.
+    private static Vector2 SteerShipRound(Vector2 velocity, Vector2 forward, float impulse)
+    {
+        var along = Vector2.Dot(velocity, forward);
+        var lateral = velocity - forward * along;
+        var lateralSquared = lateral.LengthSquared();
+        var remaining = impulse * impulse - lateralSquared;
+        if (remaining < 0f)
+            return velocity - lateral * (impulse / MathF.Sqrt(lateralSquared));
+
+        return forward * (along + MathF.Sqrt(remaining));
     }
 
     public override void Update(float frameTime)
@@ -167,10 +190,24 @@ public sealed partial class TargetSeekingSystem : EntitySystem
                 }
 
                 var forward = _transform.GetWorldRotation(xform).ToWorldVec();
-                _physics.SetLinearVelocity(uid, body.LinearVelocity + forward * acceleration, body: body);
-                var speed = body.LinearVelocity.Length();
+                // The gun compensates in map space. On a moving deck, limiting relative
+                // velocity would add part of the ship's sideways motion back into the shot.
+                var parentVelocity = Vector2.Zero;
+                if (xform.GridUid != null && seekingComp.DetectionRange > 0f && seekingComp.ScanArc > 0f &&
+                    _projectileQuery.TryGetComponent(uid, out var projectile) && HasComp<ShipGunTypeComponent>(projectile.Weapon))
+                    parentVelocity = _physics.GetMapLinearVelocity(uid, body, xform) - body.LinearVelocity;
+
+                var velocity = body.LinearVelocity + parentVelocity;
+                if (!seekingComp.SeekingDisabled && seekingComp.TrackingOffset != null &&
+                    seekingComp.TrackingAlgorithm is TrackingMethod.Direct or TrackingMethod.Predictive)
+                    velocity = SteerShipRound(velocity, forward, acceleration);
+                else
+                    velocity += forward * acceleration;
+
+                var speed = velocity.Length();
                 if (speed > seekingComp.MaxSpeed)
-                    _physics.SetLinearVelocity(uid, body.LinearVelocity * (seekingComp.MaxSpeed / speed), body: body);
+                    velocity *= seekingComp.MaxSpeed / speed;
+                _physics.SetLinearVelocity(uid, velocity - parentVelocity, body: body);
             }
 
             // Skip seeking behavior if disabled (e.g., after entering an enemy grid)
