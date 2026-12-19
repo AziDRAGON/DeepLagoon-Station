@@ -275,6 +275,19 @@
   id: AFInterceptor
   parent: BaseAFInterceptor
   components:
+  - type: Mech
+    infantrySpaceControl: true
+  - type: MechRadar
+  - type: CanMoveInAir
+  - type: MovementAlwaysTouching
+
+- type: entity
+  abstract: true
+  id: BaseAFInterceptorFlight
+  parent: AFInterceptor
+  components:
+  - type: Mech
+    infantrySpaceControl: false
   - type: MechSpaceFlight
     maxSpeed: 78
     forwardAcceleration: 43
@@ -293,8 +306,6 @@
     bodyType: Dynamic
     fixedRotation: false
     angularDamping: 0
-  - type: CanMoveInAir
-  - type: MovementAlwaysTouching
 
 - type: entity
   id: AFInterceptorBattery
@@ -309,7 +320,7 @@
 #TSF Broadsword
 - type: entity
   id: AFInterceptorTSF
-  parent: AFInterceptor
+  parent: BaseAFInterceptorFlight
   name: TSF AF-28 "Broadsword"
   description: One of the first purpose built Armored Frames, made to engage light targets and other Armored Frames.
   components:
@@ -326,7 +337,7 @@
 #PDV Broadsword
 - type: entity
   id: AFInterceptorPDV
-  parent: AFInterceptor
+  parent: BaseAFInterceptorFlight
   name: PDV AF-28 "Broadsword"
   description: One of the first purpose built Armored Frames, made to engage light targets and other Armored Frames.
   components:
@@ -344,7 +355,7 @@
 
 - type: entity
   id: AFInterceptorM
-  parent: [MediumMechMount, AFInterceptor]
+  parent: [MediumMechMount, BaseAFInterceptorFlight]
   name: AF-28-M "Halberd"
   description: A modification of the Broadsword, the Halberd sacrifices light weapon mounts and speed for more armor and medium weapon mounts..
   components:
@@ -430,6 +441,7 @@
   description: Newest mech on the market, the Armored Strike Frame is built to tackle ship-sized foes with it's oversized weapon mounts. Slow as a pig however, it tacks on generous armor plating to survive it's runs.
   components:
   - type: MechCargo
+  - type: MechRadar
   - type: MechUpgrades
   - type: ItemSlots
     slots:

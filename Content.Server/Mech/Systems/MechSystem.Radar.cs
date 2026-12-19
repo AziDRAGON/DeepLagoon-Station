@@ -34,7 +34,7 @@ public sealed partial class MechSystem
     private static readonly EntProtoId BazookaRocket = "280mmRocket";
     private readonly HashSet<Entity<ActorComponent>> _droneOccupants = new();
 
-    private void OnMechRadarFire(EntityUid uid, MechSpaceFlightComponent flight, MechRadarFireMessage args)
+    private void OnMechRadarFire(EntityUid uid, MechRadarComponent scanner, MechRadarFireMessage args)
     {
         var pilot = args.Actor;
         if (!Equals(args.UiKey, RadarConsoleUiKey.Key) ||
@@ -46,7 +46,7 @@ public sealed partial class MechSystem
             GetNetEntity(selected) != args.Equipment || !mech.EquipmentContainer.Contains(selected) ||
             !HasComp<GunComponent>(selected) ||
             !_radarGuns.TryGetGun(uid, out var gun) || gun.Comp.NextFire > _mechTiming.CurTime ||
-            flight.NextRadarFireAttempt > _mechTiming.CurTime)
+            scanner.NextRadarFireAttempt > _mechTiming.CurTime)
             return;
 
         var transform = Transform(uid);
@@ -66,7 +66,7 @@ public sealed partial class MechSystem
             coordinates = _impactTransform.ToCoordinates(target);
         }
         var aim = target.Position - origin.Position;
-        var maxRange = Math.Clamp(flight.RadarFireRange, 0f, SharedInteractionSystem.MaxRaycastRange);
+        var maxRange = Math.Clamp(scanner.RadarFireRange, 0f, SharedInteractionSystem.MaxRaycastRange);
         var distanceSquared = aim.LengthSquared();
         if (!float.IsFinite(distanceSquared) || distanceSquared <= 0.01f || maxRange <= 0f)
             return;
@@ -77,13 +77,13 @@ public sealed partial class MechSystem
             target = new MapCoordinates(origin.Position + Vector2.Normalize(aim) * (maxRange - 0.001f), origin.MapId);
 
         var forward = _impactTransform.GetWorldRotation(transform).RotateVec(-Vector2.UnitY);
-        if (flight.RadarFireArc < 360f &&
+        if (scanner.RadarFireArc < 360f &&
             Vector2.Dot(forward, aim / MathF.Sqrt(distanceSquared)) <
-            MathF.Cos(Math.Clamp(flight.RadarFireArc, 0f, 360f) * MathF.PI / 360f))
+            MathF.Cos(Math.Clamp(scanner.RadarFireArc, 0f, 360f) * MathF.PI / 360f))
             return;
 
         // The gun checks ammunition after its shot-attempt handlers can draw power from the chassis.
-        flight.NextRadarFireAttempt = _mechTiming.CurTime + TimeSpan.FromSeconds(0.1);
+        scanner.NextRadarFireAttempt = _mechTiming.CurTime + TimeSpan.FromSeconds(0.1);
         if (!_radarInteraction.InRangeUnobstructed(origin, target, maxRange, predicate: hit => hit == uid))
             return;
 
