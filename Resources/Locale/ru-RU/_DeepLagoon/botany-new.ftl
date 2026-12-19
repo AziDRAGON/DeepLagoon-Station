@@ -42,8 +42,8 @@ botany-ui-warnings-none = Предупреждений нет.
 botany-ui-unit-cycles = циклов
 
 mutation-plant-description-kudzu = Растение необычно [color=crimson]тонкое и быстро растёт[/color].
-mutation-plant-description-ligneous = Стебель одревеснел; для сбора нужен острый инструмент.
-mutation-plant-description-scream = Растение выглядит встревоженным.
+mutation-plant-description-ligneous = Для сбора нужен топорик или пила по металлу.
+mutation-plant-description-scream = Выглядит встревоженным.
 mutation-plant-description-unviable = Растение [color=crimson]увядает и выглядит больным[/color].
 mutation-plant-description-seedless = Урожай [color=crimson]не содержит семян[/color].
 mutation-plant-description-sampled = С этого растения уже взяли образец.
@@ -57,8 +57,8 @@ mutation-plant-noun-sampled = следы среза
 plant-component-plant-success-popup = Вы сажаете {$seedNoun} растения «{$seedName}».
 plant-component-already-seeded-popup = В {$name} уже что-то посажено!
 plant-component-something-already-growing-message = Здесь растёт [color=limegreen]{$seedName}[/color].
-plant-component-dead-plant-matter-message = Растение полно [color=crimson]мёртвых тканей[/color].
-plant-component-ligneous-cant-harvest-message = Стебель слишком твёрдый для сбора голыми руками.
+plant-component-dead-plant-matter-message = Растение [color=crimson]погибло[/color].
+plant-component-ligneous-cant-harvest-message = Стебель слишком твёрдый. Возьмите топорик или пилу по металлу.
 plant-component-improper-heat-warning = Растению не подходит [color=orange]температура[/color].
 plant-component-improper-pressure-warning = Растению не подходит [color=lightblue]давление[/color].
 plant-component-missing-gas-warning = Растению не подходит [color=skyblue]газовый состав[/color].

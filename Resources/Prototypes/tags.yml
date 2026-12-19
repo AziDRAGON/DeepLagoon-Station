@@ -162,6 +162,9 @@
   id: BotanyHoe
 
 - type: Tag
+  id: BotanyScythe
+
+- type: Tag
   id: BotanyShovel
 
 - type: Tag
@@ -630,6 +633,9 @@
 
 - type: Tag
   id: HudMedical
+
+- type: Tag
+  id: HudMedicalSecurity
 
 - type: Tag
   id: HudSecurity
