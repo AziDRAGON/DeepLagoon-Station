@@ -19,7 +19,9 @@ using Robust.Shared.Prototypes;
 using Robust.Shared.Serialization.Manager;
 using Robust.Shared.Utility;
 using Content.Shared.Chat.Prototypes;
+using Content.Shared.Humanoid;
 using Content.Shared.Speech;
+using Content.Server.Speech.Components;
 
 namespace Content.Server.Traits;
 
@@ -314,27 +316,77 @@ public sealed partial class TraitAddEmotes : TraitFunction
     [DataField, AlwaysPushInheritance]
     public List<ProtoId<EmotePrototype>> Emotes { get; private set; } = new();
 
+    /// <summary>
+    ///     Optional sound collections for the granted emotes, keyed by actor sex.
+    ///     Trait sounds override the actor's regular native voice set for the same emote,
+    ///     but not specialized voice sets that define their own fallback sound.
+    /// </summary>
+    [DataField, AlwaysPushInheritance]
+    public Dictionary<Sex, ProtoId<EmoteSoundsPrototype>>? Sounds { get; private set; }
+
     public override void OnPlayerSpawn(
         EntityUid uid,
         IComponentFactory factory,
         IEntityManager entityManager,
         ISerializationManager serializationManager)
     {
-        if (!entityManager.TryGetComponent<SpeechComponent>(uid, out var speech))
+        if (entityManager.TryGetComponent<SpeechComponent>(uid, out var speech))
+        {
+            var changed = false;
+
+            foreach (var emote in Emotes)
+            {
+                if (speech.AllowedEmotes.Contains(emote))
+                    continue;
+
+                speech.AllowedEmotes.Add(emote);
+                changed = true;
+            }
+
+            if (changed)
+                entityManager.Dirty(uid, speech);
+        }
+
+        AddEmoteSounds(uid, entityManager);
+    }
+
+    private void AddEmoteSounds(EntityUid uid, IEntityManager entityManager)
+    {
+        if (Sounds == null)
             return;
 
-        var changed = false;
+        var sex = entityManager.TryGetComponent<HumanoidAppearanceComponent>(uid, out var appearance)
+            ? appearance.Sex
+            : Sex.Unsexed;
+
+        // Fall back to the unsexed collection when the character's sex has no dedicated one.
+        if (!Sounds.TryGetValue(sex, out var soundsId) && !Sounds.TryGetValue(Sex.Unsexed, out soundsId))
+            return;
+
+        var prototypeManager = IoCManager.Resolve<IPrototypeManager>();
+        if (!prototypeManager.TryIndex(soundsId, out var soundsProto))
+            return;
+
+        var hasAnySounds = false;
+        foreach (var emote in Emotes)
+        {
+            if (soundsProto.Sounds.ContainsKey(emote))
+            {
+                hasAnySounds = true;
+                break;
+            }
+        }
+
+        if (!hasAnySounds)
+            return;
+
+        entityManager.EnsureComponent<TraitEmoteSoundsComponent>(uid, out var traitSounds);
 
         foreach (var emote in Emotes)
         {
-            if (speech.AllowedEmotes.Contains(emote))
-                continue;
-
-            speech.AllowedEmotes.Add(emote);
-            changed = true;
+            // Keep the first registered trait binding for emotes granted by several traits.
+            if (soundsProto.Sounds.ContainsKey(emote))
+                traitSounds.Sounds.TryAdd(emote, soundsId);
         }
-
-        if (changed)
-            entityManager.Dirty(uid, speech);
     }
 }

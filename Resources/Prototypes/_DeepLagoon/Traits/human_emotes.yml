@@ -1,0 +1,22 @@
+- type: trait
+  id: HumanEmotes
+  name: trait-human-emotes-name
+  description: trait-human-emotes-desc
+  category: Quirks
+  points: 0
+  cost: 0
+  slots: 0
+  functions:
+  - !type:TraitAddEmotes
+    emotes:
+    - Belch
+  - !type:TraitModifyComponent
+    components:
+    - components:
+      - type: Vocal
+        sounds:
+          Male: MaleHuman
+          Female: FemaleHuman
+          Unsexed: MaleHuman
+      fields:
+      - sounds
