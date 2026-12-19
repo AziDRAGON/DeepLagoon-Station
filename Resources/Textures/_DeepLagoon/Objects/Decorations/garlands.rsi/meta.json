@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "license": "CC-BY-SA-3.0",
+  "copyright": "TG Station SS13 derivative projects. MOLOT-BlueMoon-Station contributors: modular_bluemoon/icons/obj/holidays/new_year/decorations.dmi (garland, garland_on). Citadel contributors, FestiveMap 2021 by keronshb: modular_citadel/code/modules/festive/festive_objects.dmi (y_fairylights). Converted from DMI to RSI. https://github.com/iamasay/MOLOT-BlueMoon-Station/tree/e1b994d073514db0d716a342fee533668eea1eb4",
+  "size": {
+    "x": 32,
+    "y": 32
+  },
+  "states": [
+    {
+      "name": "off"
+    },
+    {
+      "name": "on",
+      "delays": [
+        [
+          1.2,
+          1.2,
+          1.2,
+          1.2
+        ]
+      ]
+    },
+    {
+      "name": "yellow"
+    }
+  ]
+}

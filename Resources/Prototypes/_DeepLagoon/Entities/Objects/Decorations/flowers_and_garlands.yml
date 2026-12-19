@@ -1,0 +1,133 @@
+- type: entity
+  id: DLBaseBouquet
+  parent: BaseItem
+  abstract: true
+  components:
+  - type: Sprite
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+  - type: Item
+    size: Normal
+
+- type: entity
+  id: DLBouquetMixed
+  parent: DLBaseBouquet
+  name: mixed bouquet
+  description: Sunflowers, lilies and geraniums tied with a red ribbon.
+  components:
+  - type: Sprite
+    state: mixed
+  - type: Construction
+    graph: DLBouquets
+    node: mixed
+
+- type: entity
+  id: DLBouquetSunflower
+  parent: DLBaseBouquet
+  name: sunflower bouquet
+  description: A handful of summer tied with a blue ribbon.
+  components:
+  - type: Sprite
+    state: sunflower
+  - type: Construction
+    graph: DLBouquets
+    node: sunflower
+
+- type: entity
+  id: DLBouquetPoppy
+  parent: DLBaseBouquet
+  name: poppy bouquet
+  description: A lush bouquet of scarlet poppies in white wrapping.
+  components:
+  - type: Sprite
+    state: poppy
+  - type: Item
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+    heldPrefix: poppy
+  - type: Construction
+    graph: DLBouquets
+    node: poppy
+
+- type: entity
+  id: DLBouquetRose
+  parent: DLBaseBouquet
+  name: rose bouquet
+  description: A small bouquet of red roses. Mind the thorns.
+  components:
+  - type: Sprite
+    state: rose
+  - type: Item
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+    heldPrefix: rose
+  - type: Construction
+    graph: DLBouquets
+    node: rose
+
+- type: entity
+  id: DLBaseGarland
+  parent: BaseItem
+  abstract: true
+  components:
+  - type: Sprite
+    sprite: _DeepLagoon/Objects/Decorations/garlands.rsi
+    drawdepth: WallMountedItems
+  - type: WallMount
+    arc: 360
+  - type: WallAttachment
+  - type: NoDeconstruct
+  - type: DLGarland
+  - type: Appearance
+  - type: ItemToggle
+    activated: true
+  - type: ItemTogglePointLight
+  - type: PointLight
+    enabled: true
+    energy: 1
+    radius: 4
+
+- type: entity
+  id: DLGarlandMulticolor
+  parent: DLBaseGarland
+  name: multicolored holiday lights
+  description: A curtain of blinking lights. Use it on a wall to hang it up.
+  components:
+  - type: Sprite
+    layers:
+    - state: "on"
+      map: [lights]
+      shader: unshaded
+  - type: GenericVisualizer
+    visuals:
+      enum.ToggleableVisuals.Enabled:
+        lights:
+          True: { state: "on", shader: unshaded }
+          False: { state: "off", shader: shaded }
+  - type: DLGarland
+    lightColors: ["#ff0000", "#6111ff", "#ffa500", "#44faff"]
+  - type: Construction
+    graph: DLGarlands
+    node: multicolor
+
+- type: entity
+  id: DLGarlandYellow
+  parent: DLBaseGarland
+  name: yellow holiday lights
+  description: A string of warm yellow lights. Use it on a wall to hang it up.
+  components:
+  - type: Sprite
+    layers:
+    - state: "yellow"
+      map: [lights]
+      shader: unshaded
+  - type: GenericVisualizer
+    visuals:
+      enum.ToggleableVisuals.Enabled:
+        lights:
+          True: { color: "#ffffff", shader: unshaded }
+          False: { color: "#666666", shader: shaded }
+  - type: PointLight
+    color: "#ffeeab"
+    radius: 3
+    energy: 1.6
+  - type: Construction
+    graph: DLGarlands
+    node: yellow
