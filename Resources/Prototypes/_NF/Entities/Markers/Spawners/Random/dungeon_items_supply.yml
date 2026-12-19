@@ -130,6 +130,41 @@
     - ClothingOuterHardsuitMaximPrototype
     rareChance: 0.05
 
+# CM13 clothing & armor
+- type: entity
+  name: random CM13 clothing & armor
+  id: SpawnDungeonLootClothesCM13
+  parent: MarkerBasePlaceFree
+  suffix: "Dungeon, CM13"
+  components:
+  - type: Sprite
+    layers:
+      - state: green
+        scale: 0.7, 0.7
+      - sprite: _DeepLagoon/Clothing/CM13/Head/helmet.rsi
+        state: icon
+      - sprite: _NF/Markers/general.rsi
+        state: questionmark
+        color: red
+  - type: RandomSpawner
+    prototypes:
+    - DLClothingHeadHelmet
+    - DLClothingHeadHeavy
+    - DLClothingHeadCommandoAlt
+    - DLClothingOuterArmoredVest
+    - DLClothingOuterBulletproofVest
+    - DLClothingOuterRiot
+    - DLClothingOuterM3Eod
+    - DLClothingOuterM3B12
+    - DLClothingOuterM3G4
+    chance: 1
+    offset: 0.0
+    rarePrototypes:
+    - DLClothingHeadHelmet
+    - DLClothingHeadHeavy
+    - DLClothingHeadCommandoAlt
+    rareChance: 0.05
+
 # Lockers
 - type: entity
   name: random locker
