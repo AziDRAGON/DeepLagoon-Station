@@ -73,6 +73,10 @@ public sealed partial class ModModuleComponent : Component
     [DataField]
     public Dictionary<ProtoId<DamageTypePrototype>, float> DamageCoefficients = new();
 
+    /// <summary>Applies to the whole bullet impact, including mixed and rubber rounds.</summary>
+    [DataField]
+    public float? BulletDamageCoefficient;
+
     public EntityUid? Host;
     public EntityUid? PinnedAction;
     public EntityUid? DeployedTool;

@@ -12,7 +12,6 @@ using Content.Shared.Actions;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Clothing.EntitySystems;
-using Content.Shared.Damage;
 using Content.Shared.Examine;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
@@ -51,7 +50,7 @@ public sealed partial class ModSystem : EntitySystem
     {
         SubscribeLocalEvent<ModControlComponent, ComponentInit>(OnControlComponentInit);
         SubscribeLocalEvent<ModControlComponent, MapInitEvent>(OnControlMapInit);
-        SubscribeLocalEvent<ModControlComponent, InventoryRelayedEvent<DamageModifyEvent>>(OnDamageModify);
+        InitializeArmor();
         SubscribeLocalEvent<ModControlComponent, InteractUsingEvent>(OnInstall, before: [typeof(StorageSystem)]);
         SubscribeLocalEvent<ModControlComponent, ActivateInWorldEvent>(OnActivateStorage);
         SubscribeLocalEvent<ModControlComponent, GetVerbsEvent<ActivationVerb>>(OnStorageVerbs);
