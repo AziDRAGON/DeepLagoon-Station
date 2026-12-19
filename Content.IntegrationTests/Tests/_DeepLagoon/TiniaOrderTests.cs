@@ -76,7 +76,7 @@ public sealed class TiniaOrderTests
             Assert.That(bank.Balance, Is.EqualTo(balance - 2 * order.Price));
             Assert.That(empty.Balance, Is.EqualTo(otherBalance));
         });
-        await server.WaitRunTicks(32 * server.Timing.TickRate);
+        await pair.RunTicksSync(32 * server.Timing.TickRate);
         await server.WaitAssertion(() =>
         {
             Assert.That(e.EntityQuery<StationCargoOrderDatabaseComponent>().Sum(db => db.Orders.Count), Is.Zero);
