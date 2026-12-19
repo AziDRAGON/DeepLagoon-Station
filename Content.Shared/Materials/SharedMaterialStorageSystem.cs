@@ -30,6 +30,15 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
     /// </summary>
     private const int DefaultSheetVolume = 100;
 
+    // A range lookup spans all nearby grids, including docked ships. Only automatic
+    // pickup is restricted; loose items in space have no grid.
+    internal bool CanMagnetCollect(TransformComponent magnet, TransformComponent item, bool includeDebris = false)
+    {
+        return item.GridUid is not { } grid || grid == magnet.GridUid || IsMiningGrid(grid, includeDebris);
+    }
+
+    protected virtual bool IsMiningGrid(EntityUid grid, bool includeDebris) => false;
+
     /// <inheritdoc/>
     public override void Initialize()
     {

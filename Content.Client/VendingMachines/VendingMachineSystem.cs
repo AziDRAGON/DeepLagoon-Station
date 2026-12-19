@@ -1,3 +1,5 @@
+using Content.Client._DeepLagoon.VendingMachines;
+using Content.Client._DeepLagoon.WebUI;
 using Content.Shared._Mono.Economy.Components;
 using Content.Shared.VendingMachines;
 using Robust.Client.Animations;
@@ -11,6 +13,43 @@ public sealed partial class VendingMachineSystem : SharedVendingMachineSystem
     [Dependency] private AnimationPlayerSystem _animationPlayer = default!;
     [Dependency] private SharedAppearanceSystem _appearanceSystem = default!;
     [Dependency] private SharedUserInterfaceSystem _uiSystem = default!;
+
+    // Only the client's existing one-document cache keeps a closed storefront alive.
+    private WeakReference<VendingMachineTguiWindow>? _storefront;
+
+    public VendingMachineTguiWindow TakeStorefront(EntityUid owner, string catalogue, TguiData stock)
+    {
+        var previous = _storefront;
+        _storefront = null;
+        if (previous != null && previous.TryGetTarget(out var window) &&
+            !window.Disposed && !window.IsOpen && window.Panel.Web.IsReady && !window.Panel.UsingNative)
+        {
+            // CEF can retain the last texture even after the page acknowledges new data.
+            if (window.Vendor == owner && window.Catalogue == catalogue && stock.PatchFrom(window.Stock) == null)
+            {
+                window.Visible = true;
+                return window;
+            }
+
+            window.Panel.Web.PauseBrowser();
+        }
+
+        return new VendingMachineTguiWindow(owner, catalogue, stock);
+    }
+
+    public void ReturnStorefront(VendingMachineTguiWindow window)
+    {
+        window.Close();
+        if (window.Panel.Web.IsReady && !window.Panel.UsingNative)
+        {
+            _storefront = new WeakReference<VendingMachineTguiWindow>(window);
+            return;
+        }
+
+#pragma warning disable CS0618
+        if (!window.Disposed) window.Dispose();
+#pragma warning restore CS0618
+    }
 
     public override void Initialize()
     {

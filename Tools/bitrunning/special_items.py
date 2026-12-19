@@ -153,7 +153,7 @@ def special_item(g, path):
         return entity('BaseItem', [{'type': 'ItemToggle'}, {'type': 'ItemToggleMeleeWeapon',
             'activatedDamage': {'types': {'Blunt': 10}}, 'deactivatedDamage': {'types': {'Blunt': 0}}},
             {'type': 'MeleeWeapon', 'damage': {'types': {'Blunt': 0}}},
-            {'type': 'BitrunTelescopicBaton'}])
+            {'type': 'ItemToggleBlockInStorage'}, {'type': 'BitrunTelescopicBaton'}])
     if path == '/obj/item/melee/chainofcommand':
         return entity('BaseItem', [{'type': 'MeleeWeapon', 'damage': {'types': {'Blunt': 10}}}, {'type': 'BitrunCommandWhip'}])
     if path == '/obj/item/melee/skateboard/hoverboard':

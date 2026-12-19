@@ -60,6 +60,7 @@
       output: null
   - type: TechnologyDatabase
   - type: MaterialStorageMagnetPickup # Frontier
+    restrictToMiningAndOwnGrid: true
     range: 1.50 # Mono
   # <Mono>
   - type: DeviceNetwork

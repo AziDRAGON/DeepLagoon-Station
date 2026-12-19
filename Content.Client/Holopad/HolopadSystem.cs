@@ -118,12 +118,16 @@ public sealed partial class HolopadSystem : SharedHolopadSystem
         hologramSprite.DirectionOverride = Direction.South;
         hologramSprite.EnableDirectionOverride = true;
 
-        // Remove shading from all layers (except displacement maps)
-        var layerCount = hologramSprite.AllLayers.Count();
+        // Keep stencil helpers invisible and preserve UV maps on fitted layers.
+        var layerCount = hologramSprite.LayerData.Count;
         for (int i = 0; i < layerCount; i++)
         {
-            if (hologramSprite.TryGetLayer(i, out var layer) && layer.ShaderPrototype != "DisplacedStencilDraw")
-                hologramSprite.LayerSetShader(i, "unshaded");
+            if (hologramSprite.LayerData[i].ShaderPrototype?.Id is "StencilClear" or "StencilMask" or
+                "StencilDraw" or "DisplacedStencilDraw" or
+                "DeepLagoonClothingBodyFit" or "DeepLagoonHairOcclusionUnshaded")
+                continue;
+
+            hologramSprite.LayerSetShader(i, "unshaded");
         }
 
         UpdateHologramShader(hologram, hologramSprite, holopadhologram);

@@ -14,6 +14,11 @@ public sealed partial class DashActionComponent : Component
 
     [ViewVariables(VVAccess.ReadOnly)]
     public EntityUid? ActionUid;
+
+    [DataField]
+    public bool PreserveMomentum;
+
+    public bool Dashing;
 }
 
 public sealed partial class DashActionEvent : WorldTargetActionEvent

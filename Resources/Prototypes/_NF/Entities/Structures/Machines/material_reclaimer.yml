@@ -111,6 +111,7 @@
   - type: ApcPowerReceiver
     powerLoad: 500 # Allows us to not use the 1000 baseline
   - type: MaterialReclaimerMagnetPickup
+    restrictToMiningAndOwnGrid: true
     idleScanDelay: 1.5
     range: 0.50 # 0.3<0.50
     magnetEnabled: true

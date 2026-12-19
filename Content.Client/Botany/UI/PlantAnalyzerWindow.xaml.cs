@@ -29,6 +29,7 @@ public sealed partial class PlantAnalyzerWindow : BotanyWindow
     private static readonly Color Unchanged = Color.FromHex("#899EAA");
     private readonly BotanyMetricControl[] _metrics;
     private bool _compact;
+    private (NetEntity Target, string? Variety) _lastSpecimen;
 
     public PlantAnalyzerWindow()
     {
@@ -59,6 +60,15 @@ public sealed partial class PlantAnalyzerWindow : BotanyWindow
 
     public void Update(BotanyAnalyzerState state)
     {
+        // Keep the reader's place during growth ticks, but start a new specimen at the first hint.
+        var specimen = (state.Target, state.Name);
+        if (_lastSpecimen != specimen)
+        {
+            MutationScroll.VScroll = 0;
+            WarningScroll.VScroll = 0;
+            _lastSpecimen = specimen;
+        }
+
         PlantSprite.SetEntity(state.Target);
         var available = state.Traits.HasValue;
         UpdateSpecimen(state);
@@ -83,6 +93,14 @@ public sealed partial class PlantAnalyzerWindow : BotanyWindow
             : [];
         UpdateTextList(Mutations, levels.Concat(candidates).Concat(state.Mutations.Select(Loc.GetString)),
             available ? "botany-analyzer-no-mutations" : "botany-analyzer-unavailable");
+
+        // In short windows, yield unused reagent space to hints before scrolling the entire window.
+        const int reagentRowHeight = 28;
+        const int hintLineHeight = 25;
+        ChemicalScroll.MinHeight = Math.Min(106, Chemicals.ChildCount * reagentRowHeight);
+        var wrapAllowance = Chemicals.ChildCount < 5 ? 1 : 0;
+        MutationScroll.MinHeight = Math.Clamp(Mutations.ChildCount + wrapAllowance, 2, 5) * hintLineHeight;
+
         UpdateTextList(Warnings, state.Warnings.Select(warning => warning.Localize()),
             available ? "botany-ui-warnings-none" : "botany-analyzer-unavailable");
     }
@@ -214,7 +232,10 @@ public sealed partial class PlantAnalyzerWindow : BotanyWindow
     private void UpdateTextList(Control container, IEnumerable<string> lines, string emptyLoc)
     {
         container.RemoveAllChildren();
-        foreach (var line in lines.SelectMany(x => x.Split('\n')).Where(x => !string.IsNullOrEmpty(x)))
+        if (container == Mutations)
+            lines = lines.SelectMany(x => x.Split('\n'));
+
+        foreach (var line in lines.Where(x => !string.IsNullOrEmpty(x)))
         {
             var label = new RichTextLabel();
             var marker = container == Warnings ? "[color=#EBC48C]◆[/color] " : "[bullet/]";

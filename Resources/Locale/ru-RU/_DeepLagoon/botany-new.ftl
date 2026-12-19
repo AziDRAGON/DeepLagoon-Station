@@ -45,7 +45,7 @@ mutation-plant-description-kudzu = Растение необычно [color=crim
 mutation-plant-description-ligneous = Для сбора нужен топорик или пила по металлу.
 mutation-plant-description-scream = Выглядит встревоженным.
 mutation-plant-description-unviable = Растение [color=crimson]увядает и выглядит больным[/color].
-mutation-plant-description-seedless = Урожай [color=crimson]не содержит семян[/color].
+mutation-plant-description-seedless = Урожай [color=crimson]без семян[/color].
 mutation-plant-description-sampled = С этого растения уже взяли образец.
 mutation-plant-noun-kudzu = рост кудзу
 mutation-plant-noun-ligneous = одревеснение
@@ -54,17 +54,20 @@ mutation-plant-noun-unviable = нежизнеспособность
 mutation-plant-noun-seedless = отсутствие семян
 mutation-plant-noun-sampled = следы среза
 
+plant-component-something-already-growing-low-health-message = Растение [color=crimson]{ $healthState }[/color].
+plant-component-plant-old-adjective = стареет и вянет
+plant-component-plant-unhealthy-adjective = нездорово
 plant-component-plant-success-popup = Вы сажаете {$seedNoun} растения «{$seedName}».
 plant-component-already-seeded-popup = В {$name} уже что-то посажено!
 plant-component-something-already-growing-message = Здесь растёт [color=limegreen]{$seedName}[/color].
 plant-component-dead-plant-matter-message = Растение [color=crimson]погибло[/color].
 plant-component-ligneous-cant-harvest-message = Стебель слишком твёрдый. Возьмите топорик или пилу по металлу.
 plant-component-improper-heat-warning = Растению не подходит [color=orange]температура[/color].
-plant-component-improper-pressure-warning = Растению не подходит [color=lightblue]давление[/color].
-plant-component-missing-gas-warning = Растению не подходит [color=skyblue]газовый состав[/color].
-plant-component-toxins-high-warning = Уровень [color=mediumpurple]токсинов[/color] опасен для растения.
-plant-component-weeds-high-warning = Уровень [color=lightgreen]сорняков[/color] опасен для растения.
-plant-component-pests-high-warning = Уровень [color=gray]вредителей[/color] опасен для растения.
+plant-component-improper-pressure-warning = [color=lightblue]Давление[/color] вне нормы.
+plant-component-missing-gas-warning = Не хватило [color=skyblue]газа[/color].
+plant-component-toxins-high-warning = Избыток [color=mediumpurple]токсинов[/color].
+plant-component-weeds-high-warning = Избыток [color=lightgreen]сорняков[/color].
+plant-component-pests-high-warning = Избыток [color=gray]вредителей[/color].
 
 tray-component-nothing-planted-message = Здесь ничего не посажено.
 tray-component-water-level-message = Вода: [color=cyan]{$waterLevel}[/color]
@@ -134,7 +137,7 @@ botany-analyzer-short-life = Срок жизни
 botany-analyzer-short-production = Плодоношение
 botany-analyzer-unavailable = Данные недоступны
 botany-analyzer-sample = Состав образца
-botany-analyzer-candidate = Возможная мутация — { $plant }.
+botany-analyzer-candidate = Возможна мутация — { $plant }.
 botany-analyzer-no-mutations = Мутаций нет.
 botany-analyzer-profile = Характеристики сорта
 botany-analyzer-variety = Сорт: { $variety }
@@ -148,9 +151,12 @@ botany-analyzer-light = Свет
 botany-analyzer-unused = Не учитывается
 botany-analyzer-limit = Не выше { $limit }
 botany-analyzer-consumption = { $amount } ед. за цикл
-botany-analyzer-low-water = В лотке мало воды.
-botany-analyzer-low-nutrients = В лотке мало питания.
-botany-analyzer-weeds = [color=#EBC48C][bold]Сорняки[/bold][/color] вредят растению при уровне выше { $limit }.
+plant-component-improper-heat-warning-cycle = Было [color=orange]{ $reading } { $sign } { $limit } К[/color]
+plant-component-improper-pressure-warning-cycle = Было [color=lightblue]{ $reading } { $sign } { $limit } кПа[/color]
+botany-analyzer-warning-cycle = Температура, давление и состав воздуха — по последнему циклу роста на клетке лотка.
+botany-analyzer-low-water = Мало воды.
+botany-analyzer-low-nutrients = Мало питания.
+botany-analyzer-weeds = [color=#EBC48C][bold]Сорняки[/bold][/color] > { $limit } — урон.
 botany-analyzer-cycles = { $count ->
     [one] { $count } цикл
     [few] { $count } цикла

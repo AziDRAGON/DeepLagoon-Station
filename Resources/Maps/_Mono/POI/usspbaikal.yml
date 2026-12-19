@@ -5286,7 +5286,7 @@ entities:
     - type: Transform
       pos: 21.5,28.5
       parent: 1
-- proto: AirlockExternalUSSPLocked
+- proto: AirlockExternalBaikalLocked
   entities:
   - uid: 76
     components:
@@ -5942,7 +5942,7 @@ entities:
     - type: Transform
       pos: 23.5,25.5
       parent: 1
-- proto: AirlockShuttleUSSPOutpostLocked
+- proto: AirlockShuttleBaikalLocked
   entities:
   - uid: 191
     components:
@@ -6014,7 +6014,7 @@ entities:
       rot: 3.141592653589793 rad
       pos: 96.5,91.5
       parent: 1
-- proto: AirlockUSSP
+- proto: AirlockBaikal
   entities:
   - uid: 202
     components:
@@ -6075,7 +6075,7 @@ entities:
     - type: Transform
       pos: 85.5,66.5
       parent: 1
-- proto: AirlockUSSPGlass
+- proto: AirlockBaikalGlass
   entities:
   - uid: 213
     components:
@@ -32882,6 +32882,8 @@ entities:
   entities:
   - uid: 4871
     components:
+    - type: FaxMachine
+      name: Станция СССП «Байкал»
     - type: Transform
       pos: 76.5,73.5
       parent: 1
@@ -32889,6 +32891,8 @@ entities:
   entities:
   - uid: 4872
     components:
+    - type: FaxMachine
+      name: Комиссар станции СССП «Байкал»
     - type: Transform
       pos: 82.5,66.5
       parent: 1
@@ -47611,6 +47615,8 @@ entities:
   entities:
   - uid: 6898
     components:
+    - type: Label
+      currentLabel: holopad-ussp-baikal-commissar
     - type: Transform
       pos: 84.5,67.5
       parent: 1
@@ -47618,6 +47624,8 @@ entities:
   entities:
   - uid: 6899
     components:
+    - type: Label
+      currentLabel: holopad-ussp-baikal-station
     - type: Transform
       pos: 75.5,72.5
       parent: 1

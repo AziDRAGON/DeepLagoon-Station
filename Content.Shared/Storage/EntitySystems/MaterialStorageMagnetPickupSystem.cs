@@ -142,6 +142,9 @@ public sealed partial class MaterialStorageMagnetPickupSystem : EntitySystem
                 if (!_physicsQuery.TryGetComponent(near, out var physics) || physics.BodyStatus != BodyStatus.OnGround)
                     continue;
 
+                if (comp.RestrictToMiningAndOwnGrid && !_storage.CanMagnetCollect(xform, Transform(near)))
+                    continue;
+
                 if (!_storage.TryInsertMaterialEntity(uid, near, uid, storage, material))
                     continue;
 

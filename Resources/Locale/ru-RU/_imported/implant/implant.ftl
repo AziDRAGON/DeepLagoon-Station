@@ -32,20 +32,6 @@ implanter-label-draw = [color=red]{ $implantName }[/color]
 
 scramble-implant-activated-popup = Ваша внешность преображается и меняется!
 
-deathrattle-implant-dead-message =
-    Зафиксирована смерть { $user }{ $specie ->
-        [null] { "" }
-       *[default] { " " }({ $specie })
-    }, местоположение { $grid ->
-        [null] { "" }
-       *[default] { $grid }{ " " }
-    }{ $position }.
-
-deathrattle-implant-critical-message =
-    Жизненные показатели { $user }{ $specie ->
-        [null] { "" }
-       *[default] { " " }({ $specie })
-    } критические, требуется немедленная помощь на { $grid ->
-        [null] { "" }
-       *[default] { $grid }{ " " }
-    }{ $position }.
+deathrattle-implant-dead-message = { $user }{ $specie } — зафиксирована смерть. Местоположение { $grid } { $position }.
+deathrattle-implant-revive-message = { $user }{ $specie } — реанимация прошла успешно, состояние критическое. Местоположение { $grid } { $position }.
+deathrattle-implant-critical-message = { $user }{ $specie } — состояние критическое, требуется немедленная помощь. Местоположение { $grid } { $position }.

@@ -28,6 +28,7 @@ public abstract partial class SharedItemSystem : EntitySystem
         SubscribeLocalEvent<ItemComponent, ExaminedEvent>(OnExamine);
 
         SubscribeLocalEvent<ItemToggleSizeComponent, ItemToggledEvent>(OnItemToggle);
+        SubscribeLocalEvent<ItemToggleBlockInStorageComponent, ItemToggleActivateAttemptEvent>(OnActivateAttempt);
     }
 
     private void OnItemAutoState(EntityUid uid, ItemComponent component, ref AfterAutoHandleStateEvent args)
@@ -216,6 +217,13 @@ public abstract partial class SharedItemSystem : EntitySystem
         }
 
         return adjustedShapes;
+    }
+
+    private void OnActivateAttempt(Entity<ItemToggleBlockInStorageComponent> ent, ref ItemToggleActivateAttemptEvent args)
+    {
+        if ((MetaData(ent).Flags & MetaDataFlags.InContainer) != 0 &&
+            !_handsSystem.IsHolding(Transform(ent).ParentUid, ent, out _))
+            args.Cancelled = true;
     }
 
     /// <summary>

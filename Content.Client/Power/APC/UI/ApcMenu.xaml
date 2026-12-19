@@ -41,12 +41,12 @@
                             </PanelContainer.PanelOverride>
                         <BoxContainer Orientation="Horizontal" HorizontalAlignment="Center">
                             <Button Name="BreakerButton"
-                                    Text="{Loc 'apc-menu-breaker-button'}"
+                                    Disabled="True"
                                     StyleClasses="ButtonSquare"
-                                    HorizontalExpand="False"
+                                    TextAlign="Center"
                                     HorizontalAlignment="Center"
-                                    Margin="2 2 2 2"
-                                    SetWidth="75"/>
+                                    Margin="2"
+                                    SetSize="75 34"/>
                         </BoxContainer>
                         </PanelContainer>
                         </BoxContainer>
@@ -67,11 +67,8 @@
                             <PanelContainer.PanelOverride>
                                 <graphics:StyleBoxFlat BorderThickness="3" BorderColor="#303030" BackgroundColor="#0d0d0d"/>
                             </PanelContainer.PanelOverride>
-                        <Label Name="ExternalPowerStateLabel" Text="{Loc 'apc-menu-power-state-good'}" HorizontalAlignment="Center"
-                               VerticalExpand="True"
-                               HorizontalExpand="True"
-                               SetWidth="75"
-                               Margin="7 0 3 0"/>
+                        <Label Name="ExternalPowerStateLabel" Text="{Loc 'apc-menu-power-state-good'}"
+                               Align="Center" VAlign="Center"/>
                         </PanelContainer>
                         </BoxContainer>
                     </BoxContainer>

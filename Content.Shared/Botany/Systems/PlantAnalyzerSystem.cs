@@ -304,7 +304,7 @@ public sealed partial class PlantAnalyzerSystem : EntitySystem
                 state.MutationLevels.Add(new(table.Id, level));
 
             state.Warnings.AddRange(_plant.GetPlantHealthWarnings((target, plant)));
-            state.Warnings.AddRange(_plant.GetPlantWarnings((target, holder)));
+            state.Warnings.AddRange(_plant.GetPlantWarnings((target, holder), includeReadings: true));
             if (_plant.TryGetTray((target, plant), out var tray))
             {
                 multiplier = tray.Comp.TrayConsumptionMultiplier;

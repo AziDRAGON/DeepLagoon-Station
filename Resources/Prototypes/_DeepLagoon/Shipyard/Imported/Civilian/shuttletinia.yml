@@ -34,6 +34,7 @@
         mapNameTemplate: "Тиния {1}"
         nameGenerator: !type:NanotrasenNameGenerator
           prefixCreator: '14'
+      - type: StationCargoOrderDatabase
       - type: StationJobs
         availableJobs:
           Contractor: [ 0, 0 ]

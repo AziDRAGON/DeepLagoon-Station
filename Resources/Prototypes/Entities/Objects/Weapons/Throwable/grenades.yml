@@ -447,7 +447,7 @@
     smokePrototype: Foam
     solution:
       reagents:
-      - ReagentId: SpaceCleaner
+      - ReagentId: DLCleanerGrenadeFoam
         Quantity: 30
   - type: Tag
     tags:

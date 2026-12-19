@@ -32,6 +32,7 @@
   - type: Item
     size: Small
     sprite: Objects/Tools/welder.rsi
+  - type: ItemToggleBlockInStorage
   - type: ItemToggle
     predictable: false
     soundActivate:

@@ -436,6 +436,7 @@ type BackendState<TData> = {
     title: string,
     status: number,
     interface: string,
+    presentation?: number,
     refreshing: boolean,
     window: {
       key: string,

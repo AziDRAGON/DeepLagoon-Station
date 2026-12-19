@@ -5,6 +5,7 @@
   components:
   - type: WeaponCaseInsertable # Frontier
   - type: EnergySword
+  - type: ItemToggleBlockInStorage
   - type: ItemToggle
     soundActivate:
       path: /Audio/Weapons/ebladeon.ogg

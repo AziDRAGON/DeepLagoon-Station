@@ -72,14 +72,37 @@ public readonly record struct AnalyzerGrowth(float Health, int Age, int Stage, i
 public readonly record struct AnalyzerMutationLevel(string Table, float Level);
 
 [Serializable, NetSerializable]
-public readonly record struct AnalyzerWarning(string Key, string? HealthState = null, float? WeedLimit = null)
+public readonly record struct AnalyzerViolation(float Reading, float Limit);
+
+[Serializable, NetSerializable]
+public readonly record struct AnalyzerWarning(string Key, string? HealthState = null, float? WeedLimit = null,
+    AnalyzerViolation? Violation = null)
 {
-    public string Localize() => (HealthState, WeedLimit) switch
+    public string Localize()
     {
-        ({ } health, _) => Loc.GetString(Key, ("healthState", Loc.GetString(health))),
-        (_, { } limit) => Loc.GetString(Key, ("limit", $"{limit:0.##}")),
-        _ => Loc.GetString(Key),
-    };
+        if (Violation is { } sample)
+        {
+            var culture = IoCManager.Resolve<ILocalizationManager>().DefaultCulture;
+            var reading = sample.Reading.ToString("0.##", culture);
+            var limit = sample.Limit.ToString("0.##", culture);
+            // Do not turn a small but real violation into "121 > 121".
+            if (reading == limit)
+            {
+                reading = sample.Reading.ToString("R", culture);
+                limit = sample.Limit.ToString("R", culture);
+            }
+
+            return Loc.GetString($"{Key}-cycle", ("reading", reading),
+                ("sign", sample.Reading < sample.Limit ? "<" : ">"), ("limit", limit));
+        }
+
+        return (HealthState, WeedLimit) switch
+        {
+            ({ } health, _) => Loc.GetString(Key, ("healthState", Loc.GetString(health))),
+            (_, { } limit) => Loc.GetString(Key, ("limit", $"{limit:0.##}")),
+            _ => Loc.GetString(Key),
+        };
+    }
 }
 
 [Serializable, NetSerializable]

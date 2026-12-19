@@ -21,6 +21,8 @@ const interfaceModules = import.meta.glob(
     '!./interfaces/ArtStudio.jsx',
     '!./interfaces/ArtStudioColorPalette.jsx',
     '!./interfaces/useArtDraft.js',
+    // These are parts of a single vending window, not independently routed interfaces.
+    '!./interfaces/VendingMachine/{BrandDisplay,CabinetWear,ProductShelves}.tsx',
     // Jest test files must never be bundled: a top-level describe() would
     // crash the whole bundle at boot.
     '!./interfaces/**/*.{test,spec}.{js,jsx,tsx}',

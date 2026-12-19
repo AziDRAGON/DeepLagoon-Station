@@ -69,4 +69,5 @@
   - type: StaticPrice
     price: 1500
   - type: MaterialStorageMagnetPickup # Mono
+    restrictToMiningAndOwnGrid: true
     range: 2

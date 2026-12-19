@@ -98,6 +98,7 @@ public sealed partial class TguiPanel : Control
     private string? _data = "{}";
     private string SnapshotJson => _data ??= _incrementalData!.ToString();
     private bool _staticDataChanged;
+    private bool _documentHasStaticData;
     private string _title = "DeepLagoon";
     private string? _staticData;
     private TguiData? _incrementalData;
@@ -128,7 +129,7 @@ public sealed partial class TguiPanel : Control
         Web.Sending += (type, payload) =>
         {
             if (_usingNative && _native != null) { _native.Receive(type, payload); return; }
-            if (type != "update") return;
+            if (type != "update" || Web.ReuseDocument && _nativeFallback != null) return;
             if (_nativeUpdates.Count >= 8) _nativeUpdates.Dequeue();
             _nativeUpdates.Enqueue(payload);
         };
@@ -144,7 +145,7 @@ public sealed partial class TguiPanel : Control
         Web.Ready += Publish;
         // A hidden document may outlive the bounded outgoing queue. Replay the
         // latest snapshot on resume so dropped deltas cannot leave stale fields.
-        Web.Resumed += Publish;
+        Web.Resumed += () => PublishSnapshot(Web.ReuseDocument && _documentHasStaticData);
         Web.Message += (type, payload) =>
         {
             if (type == "act/__style-blocked")
@@ -186,6 +187,7 @@ public sealed partial class TguiPanel : Control
         if (_staticData == dataJson) return;
         _staticData = dataJson;
         _staticDataChanged = true;
+        _documentHasStaticData = false;
     }
 
     /// <summary>Retain the latest fields for native fallback or replay. Join them only on a full publication.</summary>
@@ -202,10 +204,11 @@ public sealed partial class TguiPanel : Control
             if (_interface != interfaceName) Web.InvalidatePresentation();
             _interface = interfaceName;
             _title = title;
-            Publish();
+            // A resumed document will receive the complete latest snapshot once from Web.Resumed.
+            if (!Web.ResumePending) Publish();
             return;
         }
-        if (!Web.IsReady) return;
+        if (!Web.IsReady || Web.ResumePending) return;
         if (data.PatchFrom(previous) is { } patch)
             Web.Send("update", patch);
     }
@@ -390,17 +393,23 @@ public sealed partial class TguiPanel : Control
         if (!VisibleInTree) { EndWindowDrag(); ClearConsoleKeys(); }
     }
 
-    private void Publish()
+    private void Publish() => PublishSnapshot(false);
+
+    private void PublishSnapshot(bool retainStatic)
     {
         if (_interface.Length == 0 || !Web.IsReady) return;
         var data = SnapshotJson.Trim();
         if (data.Length < 2 || data[0] != '{' || data[^1] != '}') data = "{}";
-        Web.Send("update", "{\"replaceData\":true," + (_staticData == null ? "" : "\"replaceStaticData\":true,\"resetPartialData\":true,\"static_data\":" + _staticData + ",") +
+        // A retained document already owns the same catalogue. Always replace dynamic fields.
+        var catalogue = _staticData == null ? "" : retainStatic ? "\"resetPartialData\":true," :
+            "\"replaceStaticData\":true,\"resetPartialData\":true,\"static_data\":" + _staticData + ",";
+        Web.Send("update", "{\"replaceData\":true," + catalogue +
             "\"config\":{\"interface\":" + GameWebView.Quote(_interface) +
             ",\"presentation\":" + Web.Presentation +
             ",\"title\":" + GameWebView.Quote(_title) +
             ",\"status\":2,\"window\":{\"key\":\"deeplagoon\",\"fancy\":false}},\"data\":" + data[..^1] +
             (data.AsSpan(1, data.Length - 2).IsWhiteSpace() ? "" : ",") + "\"chatAppearance\":" + _chatAppearance + "}}");
+        _documentHasStaticData = Web.ReuseDocument && Web.VisibleInTree && _staticData != null;
     }
 
     internal static string ChatAppearance(string chatState)
