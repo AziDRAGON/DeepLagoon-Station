@@ -6,6 +6,9 @@ using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Events;
 using Content.Shared.Botany.Items.Components;
 using Content.Shared.Botany.Systems;
+using Content.Shared.Botany.Traits.Components;
+using Content.Shared.Tools.Components;
+using Content.Shared.Tools.Systems;
 using Content.Shared.Interaction;
 using Content.IntegrationTests.Tests.Interaction;
 using Robust.Shared.GameObjects;
@@ -17,6 +20,46 @@ namespace Content.IntegrationTests.Tests.Botany;
 [TestFixture]
 public sealed class PlantHarvestTests
 {
+    [Test]
+    public async Task TrayHarvestPreservesShovelInteraction()
+    {
+        await using var pair = await PoolManager.GetServerClient();
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var user = entities.SpawnEntity("MobHuman", map.GridCoords);
+            var tray = entities.SpawnEntity("hydroponicsTray", map.GridCoords);
+            var plant = entities.SpawnEntity("TomatoPlants", map.GridCoords);
+            entities.System<PlantTraySystem>().PlantingPlantInTray(tray, plant);
+            entities.AddComponent<PlantTraitLigneousComponent>(plant);
+            var holder = entities.GetComponent<PlantHolderComponent>(plant);
+            holder.ReadyForHarvest = true;
+
+            var shovel = entities.SpawnEntity("NFShovel", map.GridCoords);
+            var tools = entities.System<SharedToolSystem>();
+            var modes = entities.GetComponent<MultipleToolComponent>(shovel).Entries;
+            for (var i = 0; i < modes.Length && !tools.HasQuality(shovel, "Sawing"); i++)
+                tools.CycleMultipleTool(shovel);
+            Assert.That(tools.HasQuality(shovel, "Sawing"), Is.True);
+
+            var interaction = entities.System<SharedInteractionSystem>();
+            var hatchet = entities.SpawnEntity("HydroponicsToolHatchet", map.GridCoords);
+            interaction.InteractUsing(user, hatchet, tray, map.GridCoords);
+            interaction.InteractUsing(user, hatchet, tray, map.GridCoords);
+            Assert.That(entities.EntityQuery<ProduceComponent>().Count(), Is.EqualTo(2));
+            Assert.That(entities.IsQueuedForDeletion(plant), Is.False);
+            Assert.That(holder.ReadyForHarvest, Is.False);
+
+            holder.ReadyForHarvest = true;
+            interaction.InteractUsing(user, shovel, tray, map.GridCoords);
+            Assert.That(entities.IsQueuedForDeletion(plant), Is.True);
+            interaction.InteractUsing(user, hatchet, tray, map.GridCoords);
+            Assert.That(entities.EntityQuery<ProduceComponent>().Count(), Is.EqualTo(2));
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [TestCase("AmbrosiaVulgarisPlants")]
     [TestCase("AmbrosiaDeusPlants")]
     public async Task AmbrosiaHarvestContainsDesoxyephedrine(string prototype)
@@ -123,6 +166,48 @@ public sealed class PlantHarvestInteractionTests : InteractionTest
             Assert.That(CEntMan.EntityQuery<ProduceComponent>().Count(), Is.EqualTo(2));
             var sprite = CEntMan.GetComponent<SpriteComponent>(CTarget.Value);
             Assert.That(sprite[sprite.LayerMapGet(PlantLayers.Plant)].RsiState.Name, Is.EqualTo("stage-6"));
+        });
+    }
+
+    [TestCase("HydroponicsToolScythe", false, true)]
+    [TestCase("HydroponicsToolScythe", true, false)]
+    [TestCase("HydroponicsToolHatchet", true, true)]
+    [TestCase(null, true, false)]
+    [TestCase("KitchenKnife", true, false)]
+    [TestCase("Saw", true, true)]
+    public async Task HarvestWithTool(string tool, bool woody, bool canHarvest)
+    {
+        await SpawnTarget("TomatoPlants");
+        await Server.WaitPost(() =>
+        {
+            var plant = STarget!.Value;
+            var tray = SEntMan.SpawnEntity("hydroponicsTray", SEntMan.GetCoordinates(TargetCoords));
+            SEntMan.System<PlantTraySystem>().PlantingPlantInTray(tray, plant);
+            if (woody)
+                SEntMan.AddComponent<PlantTraitLigneousComponent>(plant);
+
+            var holder = SEntMan.GetComponent<PlantHolderComponent>(plant);
+            holder.Age = 20;
+            holder.ReadyForHarvest = true;
+            holder.NextUpdate = TimeSpan.MaxValue;
+            SEntMan.Dirty(plant, holder);
+        });
+        if (tool != null)
+            await PlaceInHands(tool);
+        await RunTicks(5);
+        await PressKey(EngineKeyFunctions.Use);
+        await RunTicks(5);
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(SEntMan.GetComponent<PlantHolderComponent>(STarget!.Value).ReadyForHarvest, Is.EqualTo(!canHarvest));
+            Assert.That(SEntMan.EntityQuery<ProduceComponent>().Count(), Is.EqualTo(canHarvest ? 2 : 0));
+        });
+        await Client.WaitAssertion(() =>
+        {
+            Assert.That(CEntMan.GetComponent<PlantHolderComponent>(CTarget!.Value).ReadyForHarvest, Is.EqualTo(!canHarvest));
+            Assert.That(CEntMan.EntityQuery<ProduceComponent>().Count(), Is.EqualTo(canHarvest ? 2 : 0));
+            var popups = CEntMan.System<Content.Client.Popups.PopupSystem>().CursorLabels;
+            Assert.That(popups.Sum(label => label.Repeats), Is.EqualTo(canHarvest || tool == null ? 1 : 0));
         });
     }
 }

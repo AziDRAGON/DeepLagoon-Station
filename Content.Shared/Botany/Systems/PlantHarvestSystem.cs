@@ -1,10 +1,16 @@
 using Content.Shared.Administration.Logs;
 using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Events;
+using Content.Shared.Botany.Traits.Components;
+using Content.Shared.Botany.Traits.Systems;
+using Content.Shared.Burial.Components;
 using Content.Shared.Database;
 using Content.Shared.Interaction;
 using Content.Shared.Popups;
+using Content.Shared.Tag;
 using JetBrains.Annotations;
+using Robust.Shared.Network;
+using Robust.Shared.Prototypes;
 
 namespace Content.Shared.Botany.Systems;
 
@@ -23,8 +29,15 @@ public sealed partial class PlantHarvestSystem : EntitySystem
         _dataQuery = GetEntityQuery<PlantDataComponent>();
         SubscribeLocalEvent<PlantHolderComponent, PlantGrowEvent>(OnPlantGrow);
         SubscribeLocalEvent<PlantHolderComponent, InteractHandEvent>(OnInteractHand);
+        SubscribeLocalEvent<PlantTrayComponent, InteractUsingEvent>(OnTrayInteractUsing, before: [typeof(PlantHolderSystem)]);
+        SubscribeLocalEvent<PlantHarvestComponent, InteractUsingEvent>(OnPlantInteractUsing, before: [typeof(PlantHolderSystem)]);
     }
 
+    private static readonly ProtoId<TagPrototype> Scythe = "BotanyScythe";
+
+    [Dependency] private INetManager _net = default!;
+    [Dependency] private TagSystem _tags = default!;
+    [Dependency] private PlantTraitLigneousSystem _ligneous = default!;
     [Dependency] private BotanySystem _botany = default!;
     [Dependency] private ISharedAdminLogManager _adminLogger = default!;
     [Dependency] private PlantSystem _plant = default!;
@@ -46,7 +59,8 @@ public sealed partial class PlantHarvestSystem : EntitySystem
         if (ent.Comp.Age < plant.Maturation)
             ent.Comp.LastHarvest = ent.Comp.Age;
 
-        TryAutoHarvest((ent, harvest), ent.Owner);
+        if (harvest.HarvestRepeat == HarvestType.SelfHarvest && ent.Comp.ReadyForHarvest)
+            DoHarvest(ent.AsNullable(), ent.Owner);
 
         // Update whether the plant is ready for harvest.
         var timeLastHarvest = ent.Comp.Age - ent.Comp.LastHarvest;
@@ -75,15 +89,29 @@ public sealed partial class PlantHarvestSystem : EntitySystem
             args.Handled = true;
     }
 
-    private void TryAutoHarvest(Entity<PlantHarvestComponent> ent, EntityUid user)
+    private void OnPlantInteractUsing(Entity<PlantHarvestComponent> ent, ref InteractUsingEvent args)
     {
-        if (ent.Comp.HarvestRepeat != HarvestType.SelfHarvest)
+        if (!args.Handled)
+            TryHarvestWithTool(ent.Owner, args);
+    }
+
+    private void OnTrayInteractUsing(Entity<PlantTrayComponent> ent, ref InteractUsingEvent args)
+    {
+        // Clicking the tray with a shovel uproots the plant, even if the tool can also saw.
+        if (!args.Handled && ent.Comp.PlantEntity is { } plant && !HasComp<ShovelComponent>(args.Used))
+            TryHarvestWithTool(plant, args);
+    }
+
+    private void TryHarvestWithTool(EntityUid plant, InteractUsingEvent args)
+    {
+        if (!_holderQuery.TryComp(plant, out var holder) || !holder.ReadyForHarvest || holder.Dead)
             return;
 
-        if (_dataQuery.TryComp(ent.Owner, out var plantData) && plantData.HarvestLogImpact != null)
-            _adminLogger.Add(LogType.Botany, plantData.HarvestLogImpact.Value, $"Auto-harvested {Loc.GetString(plantData.Name):seed} at Pos:{Transform(ent).Coordinates}.");
-
-        DoHarvest(ent.Owner, user);
+        var canHarvest = TryComp<PlantTraitLigneousComponent>(plant, out var trait)
+            ? _ligneous.CanHarvest(trait, args.Used)
+            : _tags.HasTag(args.Used, Scythe);
+        if (canHarvest && !EntityManager.IsQueuedForDeletion(plant))
+            args.Handled = TryHandleHarvest(plant, args.User, args.Used);
     }
 
     /// <summary>
@@ -100,9 +128,6 @@ public sealed partial class PlantHarvestSystem : EntitySystem
         RaiseLocalEvent(plant, ref ev);
         if (ev.Cancelled)
             return true;
-
-        if (_dataQuery.TryComp(plant, out var plantData) && plantData.HarvestLogImpact != null)
-            _adminLogger.Add(LogType.Botany, plantData.HarvestLogImpact.Value, $"{ToPrettyString(user):player} harvested {Loc.GetString(plantData.Name):seed} at Pos:{Transform(user).Coordinates}.");
 
         DoHarvest(plant, user);
         return true;
@@ -139,8 +164,19 @@ public sealed partial class PlantHarvestSystem : EntitySystem
         ent.Comp.LastHarvest = ent.Comp.Age;
         Dirty(ent);
 
-        var name = Loc.GetString(plantData.Name);
-        _popup.PopupCursor(Loc.GetString("botany-harvest-success-message", ("name", name)), user, PopupType.Medium);
+        if (_net.IsServer)
+        {
+            var name = Loc.GetString(plantData.Name);
+            if (plantData.HarvestLogImpact is { } impact && totalYield > 0)
+            {
+                if (user == ent.Owner)
+                    _adminLogger.Add(LogType.Botany, impact, $"Auto-harvested {name:seed} at Pos:{Transform(ent).Coordinates}.");
+                else
+                    _adminLogger.Add(LogType.Botany, impact, $"{ToPrettyString(user):player} harvested {name:seed} at Pos:{Transform(user).Coordinates}.");
+            }
+
+            _popup.PopupCursor(Loc.GetString("botany-harvest-success-message", ("name", name)), user, PopupType.Medium);
+        }
 
         if (harvest.HarvestRepeat == HarvestType.NoRepeat)
             _plant.RemovePlant(ent.Owner);
