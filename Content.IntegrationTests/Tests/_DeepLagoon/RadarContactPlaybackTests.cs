@@ -179,6 +179,27 @@ public sealed class RadarContactPlaybackTests
             Assert.That(system.GetCurrentBlips(a)[0].Position.X, Is.EqualTo(20).Within(.1));
             Assert.That(system.GetCurrentBlips(b)[0].Position.X, Is.EqualTo(1010).Within(.1), "Two open consoles own independent snapshots.");
             Assert.That(system.GetMissileLines(a)[0].PositionStart.NetEntity, Is.EqualTo(e.GetNetEntity(map)), "Vectors use the map frame, never the projectile as their coordinate parent.");
+            // This contact points south but moves east. The line must follow the sampled velocity.
+            var velocity = system.GetMissileLines(a).Single();
+            Assert.That(velocity.PositionStart.X, Is.EqualTo(20).Within(.1));
+            Assert.That(velocity.PositionEnd.X - velocity.PositionStart.X, Is.EqualTo(50).Within(.001));
+            Assert.That(velocity.PositionEnd.Y, Is.EqualTo(velocity.PositionStart.Y).Within(.001));
+
+            // Heading east, 30 degrees of total scan width, range 100.
+            var stopped = new GiveBlipsEvent(
+                [new()], [new(shell, new(e.GetNetEntity(map), new Vector2(32, 0)), Vector2.Zero, Angle.FromDegrees(90), 0, null)],
+                [new(shell, 100, Angle.FromDegrees(30))], [], e.GetNetEntity(b), e.GetNetEntity(map),
+                sample + TimeSpan.FromSeconds(.05));
+            Assert.That(system.ApplyReport(stopped), Is.True);
+            var sector = system.GetMissileLines(b);
+            Assert.That(sector, Has.Count.EqualTo(2), "A stationary contact has a scan sector but no velocity line.");
+            var rays = sector.Select(line => line.PositionEnd.Position - line.PositionStart.Position)
+                .OrderBy(ray => ray.Y).ToArray();
+            var halfArc = Angle.FromDegrees(15).Theta;
+            Assert.That(rays[0].X, Is.EqualTo(100 * Math.Cos(halfArc)).Within(.001));
+            Assert.That(rays[1].X, Is.EqualTo(100 * Math.Cos(halfArc)).Within(.001));
+            Assert.That(rays[0].Y, Is.EqualTo(-100 * Math.Sin(halfArc)).Within(.001));
+            Assert.That(rays[1].Y, Is.EqualTo(100 * Math.Sin(halfArc)).Within(.001));
             Assert.That(system.ApplyReport(Packet(a, map, sample - TimeSpan.FromSeconds(.1), -5000)), Is.False);
             Assert.That(system.ApplyReport(Packet(a, secondMap, sample + TimeSpan.FromSeconds(.1), -5000)), Is.False);
             Assert.That(system.ApplyReport(Packet(a, map, sample - TimeSpan.FromSeconds(5), -5000)), Is.False);

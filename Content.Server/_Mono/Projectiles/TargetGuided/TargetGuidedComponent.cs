@@ -1,3 +1,4 @@
+using Content.Server._Mono.FireControl;
 using EntityCoordinates = Robust.Shared.Map.EntityCoordinates;
 
 namespace Content.Server._Mono.Projectiles.TargetGuided;
@@ -48,7 +49,9 @@ public sealed partial class TargetGuidedComponent : Component
     /// The console that is controlling this missile via cursor position.
     /// </summary>
     [ViewVariables]
-    public EntityUid? ControllingConsole;
+    public EntityUid? ControllingConsole => FireSource?.Console;
+
+    internal ConsoleFireSource? FireSource;
 
     /// <summary>
     /// Maximum lifetime of the projectile in seconds.

@@ -1,6 +1,8 @@
 using System.Linq;
 using System.Numerics;
 using Content.Server._Mono.FireControl;
+using Content.Server._Mono.Projectiles.TargetGuided;
+using Content.Server._Mono.Projectiles.TargetSeeking;
 using Content.Server.Cargo.Systems;
 using Content.Server.Power.EntitySystems;
 using Content.Server.Weapons.Ranged.Components;
@@ -300,7 +302,26 @@ public sealed partial class GunSystem : SharedGunSystem
             gun.ProjectileSpeedModified > 0f && mapDirection.LengthSquared() > 0.000001f)
         {
             var desired = Vector2.Normalize(mapDirection);
-            var inheritedVelocity = Physics.GetMapLinearVelocity(Transform(uid).Coordinates) + gunVelocity;
+            var guided = HasComp<TargetGuidedComponent>(uid) ||
+                         TryComp<TargetSeekingComponent>(uid, out var seeker) && seeker.DetectionRange > 0f && seeker.ScanArc > 0f;
+            Vector2 inheritedVelocity;
+            if (guided && TryComp<PhysicsComponent>(uid, out var body))
+            {
+                // Entity velocities include the rotating grid's motion at the muzzle.
+                // The projectile already inherits its parent's contribution once.
+                var (mapVelocity, mapSpin) = Physics.GetMapVelocities(uid, body);
+                var parentVelocity = mapVelocity - body.LinearVelocity;
+                inheritedVelocity = Physics.GetMapLinearVelocity(gunUid);
+                gunVelocity = inheritedVelocity - parentVelocity;
+
+                // Reparenting preserves world spin. Start guidance without the shuttle's rotation.
+                if (mapSpin != 0f)
+                    Physics.SetAngularVelocity(uid, body.AngularVelocity - mapSpin, body: body);
+            }
+            else
+            {
+                inheritedVelocity = Physics.GetMapLinearVelocity(Transform(uid).Coordinates) + gunVelocity;
+            }
             var lateral = inheritedVelocity - desired * Vector2.Dot(inheritedVelocity, desired);
             var speed = gun.ProjectileSpeedModified;
             var lateralSpeedSquared = lateral.LengthSquared();
@@ -311,7 +332,15 @@ public sealed partial class GunSystem : SharedGunSystem
             {
                 var forward = MathF.Sqrt(speed * speed - lateralSpeedSquared);
                 if (forward + Vector2.Dot(inheritedVelocity, desired) > 0f)
-                    mapDirection = desired * forward - lateral;
+                {
+                    var compensated = desired * forward - lateral;
+                    // ShootProjectile also sets world rotation from mapDirection. Guidance
+                    // and subsequent acceleration need the original bearing, including spread.
+                    if (guided)
+                        gunVelocity += compensated - desired * speed;
+                    else
+                        mapDirection = compensated;
+                }
             }
         }
 

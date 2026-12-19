@@ -3,7 +3,9 @@ using Content.Shared.Interaction;
 using Content.Shared.Projectiles;
 using Content.Server._Mono.FireControl;
 using Content.Shared._Mono.FireControl;
+using Content.Shared._Mono.Weapons.Ranged.Components;
 using Robust.Server.GameObjects;
+using Robust.Shared.Physics.Components;
 using EntityCoordinates = Robust.Shared.Map.EntityCoordinates;
 
 namespace Content.Server._Mono.Projectiles.TargetGuided;
@@ -88,20 +90,20 @@ public sealed partial class TargetGuidedSystem : EntitySystem
                 GuideToTarget(uid, guidedComp, xform, frameTime);
             }
 
-            // Apply velocity in the appropriate direction
-            if (guidedComp.ControlPermanentlyLost && guidedComp.FixedDirection.HasValue)
-            {
-                // Use the fixed direction when control is permanently lost
-                _physics.SetLinearVelocity(uid, guidedComp.FixedDirection.Value.ToWorldVec() * guidedComp.CurrentSpeed);
+            if (guidedComp.ControlPermanentlyLost && guidedComp.FixedDirection is { } fixedDirection)
+                _transform.SetWorldRotation(xform, fixedDirection);
 
-                // Also set the transform rotation to match the fixed direction to prevent visual stuttering
-                _transform.SetWorldRotation(xform, guidedComp.FixedDirection.Value);
-            }
-            else
+            var velocity = _transform.GetWorldRotation(xform).ToWorldVec() * guidedComp.CurrentSpeed;
+            // Guidance gives a map velocity. SetLinearVelocity takes a velocity relative
+            // to the parent, including while the projectile is still on the firing grid.
+            if (xform.GridUid is { } grid &&
+                TryComp<ProjectileGridPhaseComponent>(uid, out var phase) && phase.SourceGrid == grid &&
+                TryComp<PhysicsComponent>(uid, out var body))
             {
-                // Normal operation - use current rotation
-                _physics.SetLinearVelocity(uid, _transform.GetWorldRotation(xform).ToWorldVec() * guidedComp.CurrentSpeed);
+                velocity -= _physics.GetMapLinearVelocity(uid, body, xform) - body.LinearVelocity;
             }
+
+            _physics.SetLinearVelocity(uid, velocity);
         }
     }
 
@@ -166,7 +168,11 @@ public sealed partial class TargetGuidedSystem : EntitySystem
             return;
 
         // Calculate angle to the target position
-        var angleToTarget = (targetPos.Position - missilePos.Position).ToWorldAngle();
+        var delta = targetPos.Position - missilePos.Position;
+        if (delta == Vector2.Zero)
+            return;
+
+        var angleToTarget = delta.ToWorldAngle();
 
         // Rotate toward that angle at our turn rate
         _rotateToFace.TryRotateTo(

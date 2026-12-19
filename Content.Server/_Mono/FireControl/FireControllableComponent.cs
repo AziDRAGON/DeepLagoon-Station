@@ -1,9 +1,12 @@
 // Copyright Rane (elijahrane@gmail.com) 2025
 // All rights reserved. Relicensed under AGPL with permission
 
+using Robust.Shared.Map;
 using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
 
 namespace Content.Server._Mono.FireControl;
+
+internal readonly record struct ConsoleFireSource(EntityUid Console, EntityUid Operator);
 
 [RegisterComponent]
 public sealed partial class FireControllableComponent : Component
@@ -16,16 +19,22 @@ public sealed partial class FireControllableComponent : Component
 
     // Exodus-begin fire-control cursor optimization
     /// <summary>
-    /// Console responsible for the current short auto-fire request.
+    /// Console and operator responsible for the current short auto-fire request.
     /// </summary>
     [ViewVariables]
-    public EntityUid? ActiveFiringConsole;
+    internal ConsoleFireSource? ActiveFireSource;
+    internal uint ConsoleRequestId;
 
     /// <summary>
-    /// User whose shots belong to the active firing console.
+    /// Aim supplied with the current request. Other firing paths can replace the gun's aim.
     /// </summary>
     [ViewVariables]
-    public EntityUid? ActiveFiringUser;
+    public EntityCoordinates? ConsoleFireCoordinates;
+
+    /// <summary>
+    /// Console and operator that fired the first round of the current burst.
+    /// </summary>
+    internal ConsoleFireSource? BurstFireSource;
     // Exodus-end
 
     /// <summary>
