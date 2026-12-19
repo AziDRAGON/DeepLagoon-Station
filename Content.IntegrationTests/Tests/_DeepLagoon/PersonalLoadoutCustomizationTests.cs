@@ -112,7 +112,7 @@ public sealed class PersonalLoadoutCustomizationTests
     [Test]
     public async Task EntireCataloguePreviewDoesNotStartGameplayEntities()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var entities = pair.Client.ResolveDependency<IEntityManager>();

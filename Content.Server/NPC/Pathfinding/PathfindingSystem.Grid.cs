@@ -21,6 +21,25 @@ public sealed partial class PathfindingSystem
     private static readonly TimeSpan UpdateCooldown = TimeSpan.FromSeconds(0.45);
     private const int NavChunksPerTick = 8;
     private const int NavChunksPerGrid = 4;
+    // The same index identifies a chunk through both passes. A grid's whole batch is
+    // finished before the next grid reuses these buffers. No live PathPoly is pooled.
+    private readonly NavBuffer[] _navBuffers =
+        Enumerable.Range(0, NavChunksPerGrid).Select(_ => new NavBuffer()).ToArray();
+
+    private sealed class NavBuffer
+    {
+        public readonly PathfindingBreadcrumb[,] Points =
+            new PathfindingBreadcrumb[GridPathfindingChunk.Extent, GridPathfindingChunk.Extent];
+        public readonly List<(Box2 Box, PathfindingData Data)>[] Polygons =
+            new List<(Box2 Box, PathfindingData Data)>[ChunkSize * ChunkSize];
+
+        public NavBuffer()
+        {
+            for (var i = 0; i < Polygons.Length; i++)
+                Polygons[i] = new();
+        }
+    }
+
     private static readonly TimeSpan NavTimePerTick = TimeSpan.FromMilliseconds(2);
     private readonly Queue<EntityUid> _dirtyNavGrids = new();
     private readonly HashSet<EntityUid> _queuedNavGrids = new();
@@ -188,7 +207,7 @@ public sealed partial class PathfindingSystem
             var breadcrumbsAt = diagnostic != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             ForNavChunks(dirt.Count, options, i =>
             {
-                BuildBreadcrumbs(dirt[i], (uid, mapGridComp));
+                BuildBreadcrumbs(dirt[i], (uid, mapGridComp), i);
             });
 
             const int Division = 4;
@@ -217,7 +236,7 @@ public sealed partial class PathfindingSystem
                     if (index != it1)
                         return;
 
-                    ClearOldPolys(chunk, uid);
+                    ClearOldPolys(chunk, uid, j);
                 });
             }
 
@@ -539,14 +558,14 @@ public sealed partial class PathfindingSystem
         return new Vector2i((int) Math.Floor(localPos.X / ChunkSize), (int) Math.Floor(localPos.Y / ChunkSize));
     }
 
-    private void BuildBreadcrumbs(GridPathfindingChunk chunk, Entity<MapGridComponent> grid)
+    private void BuildBreadcrumbs(GridPathfindingChunk chunk, Entity<MapGridComponent> grid, int slot)
     {
         // var sw = new Stopwatch(); // Mono - these are unused
         // sw.Start();
-        var points = chunk.Points;
+        var points = _navBuffers[slot].Points;
         var gridOrigin = chunk.Origin * ChunkSize;
         var tileEntities = new ValueList<EntityUid>();
-        var chunkPolys = chunk.BufferPolygons;
+        var chunkPolys = _navBuffers[slot].Polygons;
 
         // A conservative prepass identifies tiles that can contain obstacles.
         // Keep the exact lookup (and its ordering) on those tiles: overlapping
@@ -789,7 +808,7 @@ public sealed partial class PathfindingSystem
             }
         }
 
-        // Log.Debug($"Built breadcrumbs in {sw.Elapsed.TotalMilliseconds}ms");
+        chunk.SavePoints(points);
         SendBreadcrumbs(chunk, grid);
     }
 
@@ -826,10 +845,11 @@ public sealed partial class PathfindingSystem
 
 private void ClearOldPolys(
     GridPathfindingChunk chunk,
-    EntityUid gridUid)
+    EntityUid gridUid,
+    int slot)
 {
     var chunkPolys = chunk.Polygons;
-    var bufferPolygons = chunk.BufferPolygons;
+    var bufferPolygons = _navBuffers[slot].Polygons;
 
     for (var x = 0; x < ChunkSize; x++)
     {

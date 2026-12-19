@@ -78,7 +78,8 @@ public sealed class EntityNetHotPathTests
             var contacts = (List<BlipNetData>)typeof(RadarBlipSystem).GetField("_tempBlipsCache", flags)!.GetValue(radar)!;
             var console = em.SpawnEntity("ComputerRadar", new EntityCoordinates(map.MapUid, Vector2.Zero));
             var config = em.GetComponent<RadarConsoleComponent>(console);
-            object?[] parameters = [console, new List<EntityUid> { console }, config];
+            var observer = em.SpawnEntity("MobObserver", map.GridCoords);
+            object?[] parameters = [console, observer, new List<EntityUid> { console }, config];
             for (var m = 0; m < 13; m++)
             {
                 var targetMap = m == 0 ? map.MapUid : maps.CreateMap();
@@ -135,6 +136,7 @@ public sealed class EntityNetHotPathTests
             var radar = em.System<RadarBlipSystem>();
             var other = maps.CreateMap(out var otherId);
             var console = em.SpawnEntity("ComputerRadar", new EntityCoordinates(map.MapUid, Vector2.Zero));
+            var observer = em.SpawnEntity("MobObserver", map.GridCoords);
             transforms.SetCoordinates(console, new EntityCoordinates(map.MapUid, Vector2.Zero));
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var assemble = typeof(RadarBlipSystem).GetMethod("AssembleBlipsReport", flags)!;
@@ -152,7 +154,7 @@ public sealed class EntityNetHotPathTests
             bool Visible()
             {
                 contacts.Clear();
-                assemble.Invoke(radar, [console, new List<EntityUid> { console }, config]);
+                assemble.Invoke(radar, [console, observer, new List<EntityUid> { console }, config]);
                 return contacts.Any(c => c.Uid == target);
             }
             // Put most contacts on another map to exercise the sparse-map index.
@@ -212,6 +214,7 @@ public sealed class EntityNetHotPathTests
             var transforms = em.System<SharedTransformSystem>();
             var radar = em.System<RadarBlipSystem>();
             var console = em.SpawnEntity("ComputerRadar", map.GridCoords);
+            var observer = em.SpawnEntity("MobObserver", map.GridCoords);
             var contact = em.SpawnEntity("ComputerRadar", map.GridCoords);
             var blip = em.EnsureComponent<RadarBlipComponent>(contact);
             blip.MaxDistance = 10000;
@@ -227,7 +230,7 @@ public sealed class EntityNetHotPathTests
             {
                 transforms.SetLocalPositionRotation(map.Grid.Owner, position, rotation);
                 contacts.Clear();
-                assemble.Invoke(radar, [console, new List<EntityUid> { console }, em.GetComponent<RadarConsoleComponent>(console)]);
+                assemble.Invoke(radar, [console, observer, new List<EntityUid> { console }, em.GetComponent<RadarConsoleComponent>(console)]);
                 var sample = contacts.Single(value => value.Uid == em.GetNetEntity(contact));
                 var actual = transforms.GetWorldPosition(contact);
                 Assert.That(Vector2.Distance(sample.Position.Position, actual), Is.LessThan(.001f));
@@ -249,6 +252,7 @@ public sealed class EntityNetHotPathTests
             var transforms=em.System<SharedTransformSystem>();
             var radar=em.System<RadarBlipSystem>();
             var console=em.SpawnEntity("ComputerRadar",map.GridCoords);
+            var observer=em.SpawnEntity("MobObserver",map.GridCoords);
             var config=em.GetComponent<RadarConsoleComponent>(console);
             var source=em.SpawnEntity(null,new EntityCoordinates(map.MapUid,Vector2.Zero));
             var projectile=em.SpawnEntity("20mmBullet",new EntityCoordinates(map.MapUid,new Vector2(10,20)));
@@ -261,7 +265,7 @@ public sealed class EntityNetHotPathTests
             BlipNetData? Read(List<EntityUid> sources)
             {
                 contacts.Clear();
-                assemble.Invoke(radar,[console,sources,config]);
+                assemble.Invoke(radar,[console,observer,sources,config]);
                 return contacts.Cast<BlipNetData?>().FirstOrDefault(c=>c!.Value.Uid==em.GetNetEntity(projectile));
             }
             Assert.That(Read([source])!.Value.Position.Position,Is.EqualTo(new Vector2(10,20)));

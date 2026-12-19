@@ -95,12 +95,15 @@ public sealed partial class ExpeditionMobSystem : EntitySystem
                 {
                     // Bodyless NPCs also contain action and solution entities. Drop their
                     // physical contents, keeping those internal entities attached for deletion.
-                    foreach (var container in _containers.GetAllContainers(uid))
+                    if (TryComp<ContainerManagerComponent>(uid, out var manager))
                     {
-                        foreach (var child in container.ContainedEntities.ToArray())
+                        foreach (var container in _containers.GetAllContainers(uid, manager))
                         {
-                            if (HasComp<PhysicsComponent>(child))
-                                _transform.DropNextTo(child, (uid, Transform(uid)));
+                            foreach (var child in container.ContainedEntities.ToArray())
+                            {
+                                if (HasComp<PhysicsComponent>(child))
+                                    _transform.DropNextTo(child, (uid, Transform(uid)));
+                            }
                         }
                     }
 

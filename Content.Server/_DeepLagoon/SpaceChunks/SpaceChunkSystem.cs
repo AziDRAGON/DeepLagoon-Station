@@ -280,7 +280,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
             _scan.AddLast(node);
             if (!EligibleRoot(uid, root.Map) || Demanded(root.Map, Bounds(uid))) { root.Idle = _clock.RealTime; continue; }
             if (_clock.RealTime - root.Idle < TimeSpan.FromSeconds(Math.Max(10f, _cfg.GetCVar(SpaceChunkCVars.IdleSeconds)))) continue;
-            var work = _work = new Work(uid, root.Map) { Bounds = Bounds(uid) };
+            var work = _work = new Work(uid, root.Map) { Bounds = Bounds(uid), LooseMaterialsOnly = IsLooseMaterialStack(uid) };
             work.Steps = Capture(work).GetEnumerator(); break;
         }
     }
@@ -350,7 +350,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     {
         if (_cold.Count == 0 || !TryComp<WorldChunkComponent>(chunk, out var world)) return false;
         var area = Box2.CenteredAround(WorldGen.ChunkToWorldCoordsCentered(world.Coordinates), new Vector2(WorldGen.ChunkSize));
-        if (AreaReady(world.Map, area)) return false;
+        if (AreaReady(world.Map, area, allowUnloadedMaterials: false)) return false;
         if (_deferredWorldgen.Add(chunk)) _deferredWorldgenQueue.Enqueue(chunk); return true;
     }
     private void ResumeWorldgen()

@@ -76,10 +76,12 @@ public sealed class AdminProvenanceTests : InteractionTest
             admins.PromoteHost(ServerSession);
             var coords = SEntMan.GetCoordinates(TargetCoords);
             var item = SEntMan.SpawnEntity(null, coords);
+            var other = SEntMan.SpawnEntity(null, coords);
             SEntMan.EventBus.RaiseEvent(EventSource.Local,
-                new PlacementEntityEvent(item, coords, PlacementEventAction.Create, ServerSession.UserId));
+                new PlacementEntityEvent([new(item, coords), new(other, coords)], PlacementEventAction.Create, ServerSession.UserId));
             var provenance = SEntMan.GetComponent<AdminProvenanceComponent>(item);
             Assert.That(provenance.SpawnedBy, Is.EqualTo(ServerSession.UserId));
+            Assert.That(SEntMan.GetComponent<AdminProvenanceComponent>(other).SpawnedBy, Is.EqualTo(ServerSession.UserId));
             var examine = SEntMan.System<ExamineSystem>();
             Assert.That(examine.GetExamineText(item, SPlayer).ToString(), Does.Contain("UTC"));
             Assert.That(examine.GetExamineText(item, SPlayer).ToString(), Does.Contain(ServerSession.Name));
@@ -97,7 +99,7 @@ public sealed class AdminProvenanceTests : InteractionTest
 
             var ordinary = SEntMan.SpawnEntity(null, coords);
             SEntMan.EventBus.RaiseEvent(EventSource.Local,
-                new PlacementEntityEvent(ordinary, coords, PlacementEventAction.Create, ServerSession.UserId));
+                new PlacementEntityEvent([new(ordinary, coords)], PlacementEventAction.Create, ServerSession.UserId));
             Assert.That(SEntMan.HasComponent<AdminProvenanceComponent>(ordinary), Is.False);
         });
     }

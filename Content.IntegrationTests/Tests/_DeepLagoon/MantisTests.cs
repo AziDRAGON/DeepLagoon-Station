@@ -38,21 +38,15 @@ public sealed class MantisTests
                      {
                          "PsiSpectrometer", "PsiSpectrometerConsole", "AntiPsychicKnife",
                          "InsulativeShield", "InsulativeShieldLight", "VeilbreakerGauntlet",
-                         "MantisPDA", "TsfMantisPDA", "MantisIDCard", "TsfMantisIDCard",
+                         "TsfMantisPDA", "TsfMantisIDCard",
                      })
             {
                 Assert.That(prototypes.HasIndex<EntityPrototype>(id), Is.True, $"Missing prototype {id}");
             }
 
-            foreach (var id in new[] { "TsfMantis", "Mantis" })
-                Assert.That(prototypes.HasIndex<JobPrototype>(id), Is.True, $"Missing job {id}");
-
-            foreach (var id in new[] { "JobTsfMantis", "JobMantis" })
-                Assert.That(prototypes.HasIndex<PlayTimeTrackerPrototype>(id), Is.True, $"Missing play time tracker {id}");
-
-            foreach (var id in new[] { "JobIconTsfMantis", "JobIconMantis" })
-                Assert.That(prototypes.HasIndex<JobIconPrototype>(id), Is.True, $"Missing job icon {id}");
-
+            Assert.That(prototypes.HasIndex<JobPrototype>("TsfMantis"), Is.True);
+            Assert.That(prototypes.HasIndex<PlayTimeTrackerPrototype>("JobTsfMantis"), Is.True);
+            Assert.That(prototypes.HasIndex<JobIconPrototype>("JobIconTsfMantis"), Is.True);
             Assert.That(prototypes.HasIndex<AccessLevelPrototype>("Mantis"), Is.True, "Missing Mantis access level");
         });
         await pair.CleanReturnAsync();
@@ -281,38 +275,37 @@ public sealed class MantisTests
     }
 
     [Test]
-    public async Task BothPostingsHaveRoleLoadouts()
+    public async Task TsfMantisHasRoleLoadout()
     {
         await using var pair = await PoolManager.GetServerClient();
         await pair.Server.WaitAssertion(() =>
         {
             var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
 
-            foreach (var (job, role) in new[] { ("Mantis", "JobMantis"), ("TsfMantis", "JobTsfMantis") })
+            const string job = "TsfMantis";
+            const string role = "JobTsfMantis";
+            Assert.That(LoadoutSystem.GetJobPrototype(job), Is.EqualTo(role));
+            Assert.That(prototypes.HasIndex<RoleLoadoutPrototype>(role), Is.True,
+                $"{job} has no role loadout, so it cannot be customised and its kit has nowhere to go");
+
+            var roleProto = prototypes.Index<RoleLoadoutPrototype>(role);
+            Assert.That(roleProto.Groups, Is.Not.Empty, $"{role} has no groups");
+
+            foreach (var groupId in roleProto.Groups)
             {
-                Assert.That(LoadoutSystem.GetJobPrototype(job), Is.EqualTo(role));
-                Assert.That(prototypes.HasIndex<RoleLoadoutPrototype>(role), Is.True,
-                    $"{job} has no role loadout, so it cannot be customised and its kit has nowhere to go");
+                Assert.That(prototypes.HasIndex<LoadoutGroupPrototype>(groupId), Is.True,
+                    $"{role} references missing group {groupId}");
 
-                var roleProto = prototypes.Index<RoleLoadoutPrototype>(role);
-                Assert.That(roleProto.Groups, Is.Not.Empty, $"{role} has no groups");
+                var group = prototypes.Index<LoadoutGroupPrototype>(groupId);
+                Assert.That(group.Loadouts, Is.Not.Empty, $"{groupId} offers nothing");
 
-                foreach (var groupId in roleProto.Groups)
-                {
-                    Assert.That(prototypes.HasIndex<LoadoutGroupPrototype>(groupId), Is.True,
-                        $"{role} references missing group {groupId}");
-
-                    var group = prototypes.Index<LoadoutGroupPrototype>(groupId);
-                    Assert.That(group.Loadouts, Is.Not.Empty, $"{groupId} offers nothing");
-
-                    foreach (var loadoutId in group.Loadouts.Concat(group.Fallbacks))
-                        Assert.That(prototypes.HasIndex<LoadoutPrototype>(loadoutId), Is.True,
-                            $"{groupId} references missing loadout {loadoutId}");
-                }
-
-                Assert.That(roleProto.Groups, Does.Contain("MantisBackpack"),
-                    $"{role} must carry a backpack or its kit is dropped on the floor");
+                foreach (var loadoutId in group.Loadouts.Concat(group.Fallbacks))
+                    Assert.That(prototypes.HasIndex<LoadoutPrototype>(loadoutId), Is.True,
+                        $"{groupId} references missing loadout {loadoutId}");
             }
+
+            Assert.That(roleProto.Groups, Does.Contain("MantisBackpack"),
+                $"{role} must carry a backpack or its kit is dropped on the floor");
         });
         await pair.CleanReturnAsync();
     }

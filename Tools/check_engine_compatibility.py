@@ -5,6 +5,7 @@ Authentication, wire contracts, loader and version sources stay official.
 Reviewed implementation fixes include UDP backpressure, PVS acknowledgements and physics.
 """
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,34 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+# Changes to these files must be reviewed byte-for-byte, never by path alone.
+# 299.1.0: handshake packet ownership and failed-send handling, plus server
+# pacing of bulk creation states. Local input origin and compression timing
+# never enter the packet. Login decisions and wire layouts stay official.
+REVIEWED_NETWORK_SOURCES = {
+    "Robust.Shared/Network/Messages/MsgEntity.cs":
+        "af667314f58be6ed01fb4c0134ba9bc289de13e56f9857a04299a0c865e944e9",
+    "Robust.Shared/Network/Messages/MsgState.cs":
+        "065260fa22cd1d1eb221670da57e31efe49aeaa3b840507dc54a9c16a13d07bd",
+    "Robust.Shared/Network/NetManager.ClientConnect.cs":
+        "06ec6b56c353a42f33e538e6f607b9781ebd1919748326b4664efbcf9c44b6d5",
+    "Robust.Shared/Network/NetManager.ServerAuth.cs":
+        "8e1d8550aef43bc42184cb6f9f4dc1f079557173ab6c97b6afa1ffb2c693baf8",
+}
+
+
+def matches_reviewed_network_source(path: str, content: bytes) -> bool:
+    expected = REVIEWED_NETWORK_SOURCES.get(path)
+    return expected is not None and hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest() == expected
+
+
+def _reviewed_network_source(engine: Path, path: str) -> bool:
+    source = engine / path
+    if path not in REVIEWED_NETWORK_SOURCES or not source.is_file() or source.is_symlink():
+        return False
+    return matches_reviewed_network_source(path, source.read_bytes())
+
+
 REVIEWED_ENGINE_PATHS = frozenset({
     # Fork documentation/ownership; no executable build inputs are exempted.
     ".github/CODEOWNERS",
@@ -53,6 +82,13 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Robust.Shared/Serialization/TypeSerializers/Implementations/EntProtoIdSerializer.cs",
     "Robust.Shared/Toolshed/ReflectionExtensions.cs",
     "Robust.Shared.IntegrationTests/Serialization/SerializationTests/GeneratedDefinitionReadingTests.cs",
+    # Fork CI targets main and checks out the engine under test alongside content.
+    ".github/workflows/build-all-configurations.yml",
+    ".github/workflows/build-test.yml",
+    ".github/workflows/codeql.yml",
+    ".github/workflows/test-content.yml",
+    ".github/workflows/test-template-singleplayer.yml",
+    ".github/workflows/test-template.yml",
     # Reviewed DeepLagoon transport integration and its dependency update workflow.
     ".github/workflows/update-lidgren.yml",
     ".gitmodules",
@@ -60,6 +96,9 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Lidgren.Network/Lidgren.Network",
     "Robust.Shared/CVars.cs",
     "Robust.Shared/Network/NetManager.cs",
+    # Bounded server queues, async approval ownership and per-channel encryption accounting.
+    "Robust.Shared/Network/NetManager.Send.cs",
+    "Robust.Shared/Network/NetManager.NetChannel.cs",
     # Bounded server-only relay admission rules; no wire or authentication changes.
     "Robust.Shared/Network/NetManager.RelayConnectionLimits.cs",
     "Robust.Shared.Tests/Networking/RelayConnectionLimitsTest.cs",
@@ -128,6 +167,7 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Robust.Shared.Tests/Physics/B2DynamicTree_Test.cs",
     # Test-only transport-pressure injection; not part of shipped client/server modules.
     "Robust.UnitTesting/RobustIntegrationTest.NetManager.cs",
+    "Robust.UnitTesting/Pool/TestPair.Recycle.cs",
     # Return temporary lone-island collections to their existing pools.
     "Robust.Shared/Physics/Systems/SharedPhysicsSystem.Island.cs",
     "Robust.Shared.IntegrationTests/Physics/IslandAllocationTests.cs",
@@ -160,6 +200,10 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Robust.Client/Audio/AudioSystem.cs",
     "Robust.UnitTesting/Client/Audio/AudioConcurrencyTest.cs",
     "Robust.Server/ServerTickTiming.Diagnostics.cs",
+    "Robust.Server/ServerTickTiming.Network.cs",
+    "Robust.Server/ServerTickTiming.PvsTransport.cs",
+    "Robust.Shared.IntegrationTests/Networking/PacketDrainBudgetTest.cs",
+    "Robust.Shared.IntegrationTests/Networking/StateSendAdmissionTest.cs",
     "Robust.Server/ServerTickTiming.Performance.cs",
     "Robust.Server/ServerTickTiming.PerformanceOutput.cs",
     "Robust.Server/ServerTickTiming.PvsPerformance.cs",
@@ -280,6 +324,7 @@ REVIEWED_ENGINE_PATHS = frozenset({
     # The preload opt-out is limited to ClydeHeadless with preloading disabled.
     "Robust.Client/ResourceManagement/ResourceCache.Preload.cs",
     "Robust.Shared.IntegrationTests/ContentPack/HeadlessTexturePreloadTests.cs",
+    "Robust.Shared.IntegrationTests/Testing/EngineTestErrorLogFails.cs",
 })
 
 # Reviewed in cb6fed23842de455619a22988da117a571265667: byte-identical PVS
@@ -327,6 +372,12 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
     "Robust.Shared.IntegrationTests/GameState/PvsSendWorkersTests.cs",
     "Robust.Shared/GameObjects/EntityEventBus.Broadcast.cs",
     "Robust.Shared/GameObjects/EventBusExt.cs",
+    # 299.1.0 regressions and server-side paired grid queries with stable traversal order.
+    "Robust.Shared.IntegrationTests/GameObjects/EntityEventBusTests.Move.cs",
+    "Robust.Shared.IntegrationTests/Physics/Fixtures_Test.cs",
+    "Robust.Shared.IntegrationTests/Physics/AwakeBodyLifecycleTests.cs",
+    "Robust.Shared/Physics/Systems/SharedBroadphaseSystem.GridContacts.cs",
+    "Robust.Shared.IntegrationTests/Physics/MovedGridContactsTests.cs",
     # Opt-in physics timing and standalone profiling fixtures.
     "Robust.Shared.IntegrationTests/Physics/FixtureMoveProfileTests.cs",
     "Robust.Shared/Physics/Systems/SharedPhysicsSystem.ContactDiagnostics.cs",
@@ -342,10 +393,6 @@ REVIEWED_DEVELOPMENT_ENGINE_PATHS = frozenset({
     # Local MoveEvent dispatch and regression tests. Transform state and event schema are unchanged.
     "Robust.Shared/GameObjects/Components/Transform/TransformComponent.cs",
     "Robust.Shared/GameObjects/Systems/SharedTransformSystem.cs",
-    "Robust.Shared.IntegrationTests/GameObjects/EntityEventBusTests.Move.cs",
-    "Robust.Shared.IntegrationTests/Physics/Fixtures_Test.cs",
-    # Regression coverage for physics removal between initialization and startup.
-    "Robust.Shared.IntegrationTests/Physics/AwakeBodyLifecycleTests.cs",
     # Independent row-major grid tile snapshots, same tile fields and wire ordering.
     "Robust.Shared/Map/MapChunk.cs",
     "Robust.Shared/GameObjects/Systems/SharedMapSystem.Grid.cs",
@@ -494,7 +541,7 @@ def check(root: Path = ROOT, *, allow_stock: bool = False, development_engine: P
         if _git(engine, "submodule", "foreach", "--quiet", "--recursive", "git status --porcelain --untracked-files=all"):
             raise CompatibilityError("Development engine dependencies must remain clean")
         reviewed = reviewed | REVIEWED_DEVELOPMENT_ENGINE_PATHS
-    unexpected = changed - reviewed
+    unexpected = {path for path in changed - reviewed if not _reviewed_network_source(engine, path)}
     if unexpected:
         raise CompatibilityError("Unreviewed engine changes relative to the official client baseline: " +
                                  ", ".join(sorted(unexpected)))

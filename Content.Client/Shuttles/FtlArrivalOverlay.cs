@@ -63,7 +63,7 @@ public sealed partial class FtlArrivalOverlay : Overlay
             comp.Elapsed += (float) _timing.FrameTime.TotalSeconds;
 
             // Need to manually transform the viewport in terms of the visualizer entity as the grid isn't in position.
-            var (_, _, worldMatrix, invMatrix) = _transforms.GetRenderWorldPositionRotationMatrixWithInv(uid);
+            var (_, _, worldMatrix, invMatrix) = _transforms.GetWorldPositionRotationMatrixWithInv(uid);
             args.WorldHandle.SetTransform(worldMatrix);
             var localAABB = invMatrix.TransformBox(args.WorldBounds);
 

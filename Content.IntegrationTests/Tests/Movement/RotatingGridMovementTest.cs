@@ -1,7 +1,7 @@
 using System.Numerics;
-using System.Reflection;
 using Robust.Client.GameObjects;
 using Robust.Client.GameStates;
+using Robust.Client.Timing;
 using Robust.Shared;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Input;
@@ -21,7 +21,7 @@ public sealed class RotatingGridMovementTest : MovementTest
     [TestCase(0f, 1f)]
     [TestCase(12f, 0f)]
     [TestCase(-12f, 0f)]
-    public async Task ReconciliationResumesOffTheMovingDeck(float speed, float angularSpeed)
+    public async Task PredictedPlayerStaysInDeckSpaceWhileGroundStatusChanges(float speed, float angularSpeed)
     {
         await RunTicks(10);
         await Client.WaitAssertion(() =>
@@ -30,27 +30,35 @@ public sealed class RotatingGridMovementTest : MovementTest
             var player = CEntMan.GetComponent<TransformComponent>(CPlayer);
             var body = CEntMan.GetComponent<PhysicsComponent>(CPlayer);
             var grid = player.ParentUid;
-            EntityUid Target()
+            var transforms = CEntMan.System<TransformSystem>();
+            var timing = Client.ResolveDependency<IClientGameTiming>();
+            var start = player.LocalPosition;
+            var gridTransform = CEntMan.GetComponent<TransformComponent>(grid);
+            var position = gridTransform.LocalPosition;
+            var rotation = gridTransform.LocalRotation;
+            // 299 interpolates in parent space. Exercise the frame itself, including leaving
+            // the ground and landing, instead of querying the removed map correction hook.
+            foreach (var status in new[] { BodyStatus.OnGround, BodyStatus.InAir, BodyStatus.OnGround })
             {
-                var query = new GetPredictionReconciliationTargetEvent(CPlayer);
-                CEntMan.EventBus.RaiseLocalEvent(CPlayer, ref query);
-                return query.Target;
+                physics.SetBodyStatus(CPlayer, body, status);
+                physics.SetAngularVelocity(grid, angularSpeed);
+                physics.SetLinearVelocity(grid, new Vector2(speed, 0));
+                var nextPosition = position + new Vector2(speed * TickPeriod, 0);
+                var nextRotation = rotation + new Angle(angularSpeed * TickPeriod);
+                transforms.Reset();
+                ClientTransformFrames.Apply(CEntMan, timing, grid, (position, rotation), (nextPosition, nextRotation));
+                ClientTransformFrames.AtFraction(timing, 0.5, () => transforms.FrameUpdate(0));
+                Assert.That(Vector2.Distance(gridTransform.LocalPosition, Vector2.Lerp(position, nextPosition, 0.5f)),
+                    Is.LessThan(0.001f));
+                Assert.That(Math.Abs(Angle.ShortestDistance(gridTransform.LocalRotation, Angle.Lerp(rotation, nextRotation, 0.5f)).Theta),
+                    Is.LessThan(0.001));
+                var local = Vector2.Transform(transforms.GetWorldPosition(player), transforms.GetInvWorldMatrix(grid));
+                Assert.That(Vector2.Distance(local, start), Is.LessThan(0.001f));
+                Assert.That(player.ParentUid, Is.EqualTo(grid));
+                Assert.That(body.Predict, Is.True);
+                position = nextPosition;
+                rotation = nextRotation;
             }
-
-            physics.SetAngularVelocity(grid, 0f);
-            physics.SetLinearVelocity(grid, Vector2.Zero);
-            Assert.That(Target(), Is.EqualTo(CPlayer));
-            physics.SetAngularVelocity(grid, angularSpeed);
-            physics.SetLinearVelocity(grid, new Vector2(speed, 0));
-            Assert.That(Target().IsValid(), Is.False);
-            physics.SetBodyStatus(CPlayer, body, BodyStatus.InAir);
-            Assert.That(Target(), Is.EqualTo(CPlayer));
-            physics.SetBodyStatus(CPlayer, body, BodyStatus.OnGround);
-            Assert.That(Target().IsValid(), Is.False);
-            physics.SetAngularVelocity(grid, 0f);
-            physics.SetLinearVelocity(grid, Vector2.Zero);
-            Assert.That(Target(), Is.EqualTo(CPlayer));
-            Assert.That(body.Predict, Is.True);
         });
     }
 
@@ -66,6 +74,7 @@ public sealed class RotatingGridMovementTest : MovementTest
         await Client.WaitAssertion(() =>
         {
             var transforms = CEntMan.System<TransformSystem>();
+            var timing = Client.ResolveDependency<IClientGameTiming>();
             var physics = CEntMan.System<SharedPhysicsSystem>();
             var player = CEntMan.GetComponent<TransformComponent>(CPlayer);
             var grid = player.ParentUid;
@@ -73,42 +82,28 @@ public sealed class RotatingGridMovementTest : MovementTest
             transforms.SetLocalPosition(CPlayer, start);
             physics.SetAngularVelocity(grid, rotation * 30);
             physics.SetLinearVelocity(grid, new Vector2(speed, 0));
-            transforms.ResetRenderTransforms();
-
-            var query = new GetPredictionReconciliationTargetEvent(CPlayer);
-            CEntMan.EventBus.RaiseLocalEvent(CPlayer, ref query);
-            if (query.Target.IsValid())
-            {
-                InvokePrediction("RecordPredictionSample", transforms, CPlayer, CTiming.CurTick, 0u);
-                InvokePrediction("BeginPredictionRollback", transforms, CPlayer, CTiming.CurTick);
-            }
+            transforms.Reset();
 
             var gridTransform = CEntMan.GetComponent<TransformComponent>(grid);
             var translation = speed == 0 ? 0.1f : speed * TickPeriod;
-            transforms.SetLocalPositionRotation(grid, gridTransform.LocalPosition + new Vector2(translation, 0),
-                gridTransform.LocalRotation + new Angle(rotation));
-            transforms.SnapRenderTransform(grid);
-            transforms.SetLocalPosition(CPlayer, start + new Vector2(0.1f, 0));
-            InvokePrediction("CompletePredictionRollback", transforms, CTiming.CurTick);
-            InvokePrediction("FinishPredictionRollback", transforms);
+            var shift = new Vector2(translation, 0);
+            var turn = new Angle(rotation);
+            var current = gridTransform.LocalPosition + shift;
+            var currentAngle = gridTransform.LocalRotation + turn;
+            ClientTransformFrames.Apply(CEntMan, timing, grid, (current, currentAngle), (current + shift, currentAngle + turn));
+            ClientTransformFrames.Apply(CEntMan, timing, CPlayer, (start, player.LocalRotation),
+                (start + new Vector2(0.1f, 0), player.LocalRotation));
+            ClientTransformFrames.AtFraction(timing, 0.5, () => transforms.FrameUpdate(0));
 
-            var deck = transforms.GetRenderWorldTransform(grid);
-            var local = (-deck.Rotation).RotateVec(transforms.GetRenderWorldPosition(CPlayer) - deck.Position);
+            var deck = transforms.GetWorldPositionRotation(grid);
+            var local = (-deck.WorldRotation).RotateVec(transforms.GetWorldPosition(CPlayer) - deck.WorldPosition);
             Assert.That(local.Y, Is.EqualTo(start.Y).Within(0.001f),
                 "A server update must not pull the rendered player sideways across the moving deck.");
-            Assert.That(local.X, Is.InRange(start.X - 0.001f, start.X + 0.101f),
-                "Grid translation must not become a forward/backward player correction.");
+            Assert.That(local.X, Is.EqualTo(start.X + 0.05f).Within(0.001f),
+                "Only the player's interpolated local movement may change the deck coordinate.");
             Assert.That(CEntMan.GetComponent<PhysicsComponent>(CPlayer).Predict, Is.True);
             Assert.That(Client.ResolveDependency<IClientGameStateManager>().IsPredictionEnabled, Is.True);
         });
-    }
-
-    // Drive a packet/replay boundary without depending on wall-clock network latency.
-    // Reflection is confined to the test assembly; production uses the public query event.
-    private static void InvokePrediction(string name, TransformSystem transforms, params object[] args)
-    {
-        typeof(TransformSystem).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(transforms, args);
     }
 
     [TestCase(0f, 0)]
@@ -152,9 +147,9 @@ public sealed class RotatingGridMovementTest : MovementTest
                     $"Prediction must remain on the deck at tick {tick}, not just after reconciliation");
                 var transforms = CEntMan.System<TransformSystem>();
                 transforms.FrameUpdate(TickPeriod);
-                var gridPose = transforms.GetRenderWorldTransform(xform.ParentUid);
-                var renderedLocal = (-gridPose.Rotation).RotateVec(
-                    transforms.GetRenderWorldPosition(CPlayer) - gridPose.Position);
+                var gridPose = transforms.GetWorldPositionRotation(xform.ParentUid);
+                var renderedLocal = (-gridPose.WorldRotation).RotateVec(
+                    transforms.GetWorldPosition(CPlayer) - gridPose.WorldPosition);
                 Assert.That(renderedLocal.Y, Is.EqualTo(start.Y).Within(0.05f),
                     $"Rendered prediction must remain on the deck at tick {tick}");
                 Assert.That(renderedLocal.X, Is.InRange(start.X - 0.05f, 13.05f),

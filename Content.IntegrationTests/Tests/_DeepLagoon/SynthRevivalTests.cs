@@ -31,7 +31,7 @@ public sealed class SynthRevivalTests
             Assert.That(entities.System<SharedVerbSystem>().GetLocalVerbs(synth, user, typeof(AlternativeVerb))
                 .Any(verb => verb.Text == rebootText), Is.False, "Living synths must not offer reboot");
             entities.System<DamageableSystem>().TryChangeDamage(synth,
-                new DamageSpecifier { DamageDict = new() { ["Blunt"] = 165 } }, ignoreResistances: true);
+                new DamageSpecifier { DamageDict = new() { ["Blunt"] = 100 } }, ignoreResistances: true);
             Assert.That(entities.System<MobStateSystem>().IsDead(synth), Is.True);
             var reboot = entities.System<SharedVerbSystem>().GetLocalVerbs(synth, user, typeof(AlternativeVerb))
                 .Single(verb => verb.Text == rebootText);

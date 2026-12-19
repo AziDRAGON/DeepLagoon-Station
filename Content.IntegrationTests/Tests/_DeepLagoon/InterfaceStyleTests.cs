@@ -201,7 +201,7 @@ public sealed class InterfaceStyleTests
             pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(WebUiCVars.InterfaceStyle, 2);
             panel = new TguiPanel(inheritChatAppearance: false);
             panel.OnAction += (action, payload) => actions.Add((action, payload));
-            panel.SetState("ApartmentEditor", new TguiData().Number("revision", 1).Array("layout", Array.Empty<TguiData>())
+            panel.SetState("ApartmentEditor", new TguiData().Number("revision", 1).Number("maxFurniture", 1).Array("layout", Array.Empty<TguiData>())
                 .Array("catalog", new[] { new TguiData().String("id", "Chair").String("name", "Стул").Number("maxCount", 1) }).ToString());
             panel.SwitchToNative();
             actions.Clear();

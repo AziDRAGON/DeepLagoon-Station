@@ -61,7 +61,9 @@ public sealed class SectorExpeditionTests
             for (var x = -3; x < 5; x++) for (var y = -3; y < 5; y++) maps.SetTile(map.Grid, new Vector2i(x, y), tile);
             e.EnsureComponent<ShuttleComponent>(map.Grid); e.EnsureComponent<SalvageExpeditionDataComponent>(map.Grid).Enabled = true;
             e.EnsureComponent<ShipOwnershipComponent>(map.Grid).OwnerUserId = player.UserId;
-            actor = e.SpawnEntity(hasDrive ? "MobHuman" : "MobHumanDummy", map.GridCoords); e.EnsureComponent<MobStateComponent>(actor); e.EnsureComponent<BankAccountComponent>(actor);
+            actor = e.SpawnEntity(hasDrive ? "MobHuman" : "MobHumanDummy", new EntityCoordinates(map.Grid, 0.5f, 1.5f));
+            e.EnsureComponent<MobStateComponent>(actor);
+            e.EnsureComponent<BankAccountComponent>(actor);
             e.EnsureComponent<Content.Shared.Damage.Components.GodmodeComponent>(actor);
             server.PlayerMan.SetAttachedEntity(player, actor);
             before = Complete(tasks, db.ReadEconomyAccountAsync(player.UserId.UserId, prefs.GetPreferences(player.UserId).SelectedCharacterIndex));

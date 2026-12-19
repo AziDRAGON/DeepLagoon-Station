@@ -530,7 +530,7 @@ public sealed partial class DecalPlacementSystem : EntitySystem
         var min = SharedDecalSystem.GetChunkIndices(localPos - Vector2.One - padding);
         var max = SharedDecalSystem.GetChunkIndices(localPos + padding);
         var cardinal = visibleOnly
-            ? (_eye.CurrentEye.Rotation + _transform.GetRenderWorldPositionRotation(gridUid).WorldRotation).GetCardinalDir().ToAngle()
+            ? (_eye.CurrentEye.Rotation + _transform.GetWorldRotation(gridUid)).GetCardinalDir().ToAngle()
             : Angle.Zero;
         for (var x = min.X; x <= max.X; x++)
         for (var y = min.Y; y <= max.Y; y++)

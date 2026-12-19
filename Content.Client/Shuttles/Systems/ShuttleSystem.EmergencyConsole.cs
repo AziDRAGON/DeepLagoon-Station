@@ -77,7 +77,7 @@ public sealed class EmergencyShuttleOverlay : Overlay
         if (Position == null || !_transformQuery.TryGetComponent(StationUid, out var xform))
             return;
 
-        args.WorldHandle.SetTransform(_transformSystem.GetRenderWorldMatrix((xform.Owner, xform)));
+        args.WorldHandle.SetTransform(_transformSystem.GetWorldMatrix(xform));
         args.WorldHandle.DrawRect(Position.Value, Color.Red.WithAlpha(100));
         args.WorldHandle.SetTransform(Matrix3x2.Identity);
     }

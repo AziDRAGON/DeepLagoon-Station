@@ -95,7 +95,7 @@ namespace Content.Client._NF.Emp.Overlays
                             (
                                 _baseShader.Duplicate(),
                                 new EmpShaderInstance(
-                                    _transform.GetRenderMapCoordinates(blastEntity),
+                                    _transform.GetMapCoordinates(blastEntity),
                                     blast.VisualRange,
                                     blast.StartTime,
                                     blast.VisualDuration
@@ -113,7 +113,7 @@ namespace Content.Client._NF.Emp.Overlays
                     BlastQualifies(blastEntity, currentEyeLoc, blast))
                 {
                     var shaderInstance = _blasts[blastEntity];
-                    shaderInstance.instance.CurrentMapCoords = _transform.GetRenderMapCoordinates(blastEntity);
+                    shaderInstance.instance.CurrentMapCoords = _transform.GetMapCoordinates(blastEntity);
                     shaderInstance.instance.Range = blast.VisualRange;
                 }
                 else

@@ -19,7 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: [0, 1, 2, 3]
+        # Fresh-world tests start a separate client and server per case. Keep
+        # those processes isolated and split the work below the runner timeout.
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 
     runs-on: ${{ matrix.os }}
 
@@ -81,7 +83,7 @@ jobs:
       run: docker rm --force exchange-test
 
     - name: Run Content.IntegrationTests
-      run: python Tools/run_integration_tests.py --shard-index ${{ matrix.shard }} --shard-count 4
+      run: python Tools/run_integration_tests.py --shard-index ${{ matrix.shard }} --shard-count 16
 
     - name: Archive NUnit3 test results.
       if: always()

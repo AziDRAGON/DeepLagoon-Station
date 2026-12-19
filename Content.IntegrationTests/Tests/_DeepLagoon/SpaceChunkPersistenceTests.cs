@@ -32,6 +32,7 @@ using Content.Shared.Shuttles.Systems;
 using Content.Shared.Timing;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
+using Robust.Shared.Audio.Components;
 using Robust.Shared.Configuration;
 using Robust.Shared.ContentPack;
 using Robust.Shared.Containers;
@@ -147,6 +148,24 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         return new(pair, resources, previous, directory);
     }
 
+    private static async Task WaitForDamageEffects(Harness pair, EntityUid root)
+    {
+        // Expiring the idle timer immediately after damage can remove a transient sound mid-save.
+        // The real streamer must cancel capture when the transform hierarchy changes.
+        await pair.RunTicksSync(2);
+        await Pump(pair, () =>
+        {
+            var audio = pair.Server.EntMan.EntityQueryEnumerator<AudioComponent, TransformComponent>();
+            while (audio.MoveNext(out _, out _, out var transform))
+            {
+                if (transform.ParentUid == root || transform.GridUid == root)
+                    return false;
+            }
+
+            return true;
+        }, limit: pair.Server.Timing.TickRate * 10);
+    }
+
     private static void ExpireIdle(IEntityManager em)
     {
         var system = em.System<SpaceChunkSystem>();
@@ -159,6 +178,10 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
     private static async Task Pump(Harness pair, Func<bool> condition, int limit = 2000, int pollTicks = 1)
     {
         var complete = false;
+        var workField = typeof(SpaceChunkSystem).GetField("_work", Private)!;
+        var preparationField = workField.FieldType.GetField("Preparation")!;
+        var preparing = false;
+        var tickDuration = TimeSpan.FromSeconds(1d / pair.Server.Timing.TickRate);
         for (var i = 0; i < limit; i += pollTicks)
         {
             await pair.Server.WaitAssertion(() =>
@@ -167,12 +190,20 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
                 typeof(SpaceChunkSystem).GetField("_nextScan", Private)!.SetValue(system, TimeSpan.Zero);
                 typeof(SpaceChunkSystem).GetField("_nextObservers", Private)!.SetValue(system, TimeSpan.Zero);
                 complete = condition();
+                preparing = workField.GetValue(system) is { } active &&
+                    preparationField.GetValue(active) is Task { IsCompleted: false };
             });
             if (complete) return;
             await pair.RunTicksSync(pollTicks);
-            await Task.Delay(1); // Let the real file worker complete; no fake persistence.
+            // A cold serializer compiles on a worker and posts its continuation back to the server.
+            // Keep ticking at the server's cadence while it compiles, even on high-resolution timers.
+            await Task.Delay(preparing ? tickDuration : TimeSpan.FromMilliseconds(1));
         }
-        Assert.Fail("Space streaming did not finish its native pipeline within the bounded fixture.");
+        await pair.Server.WaitAssertion(() =>
+        {
+            var system = pair.Server.EntMan.System<SpaceChunkSystem>();
+            Assert.Fail($"Space streaming did not finish within {limit} ticks. Residents {system.TrackedRoots}, sleeping {system.SleepingRegions}, retiring {system.RetiringEntities}.");
+        });
     }
 
     private static EntityUid Named(IEntityManager em, string name) =>

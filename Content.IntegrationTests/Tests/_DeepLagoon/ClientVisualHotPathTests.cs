@@ -56,7 +56,7 @@ public sealed class ClientVisualHotPathTests
             post.FrameUpdate(1f / 60);
             Check(animation + new Vector2(0, height));
             transforms.SetLocalRotation(uid, Angle.FromDegrees(90));
-            transforms.SnapRenderTransform(uid);
+            transforms.Reset();
             pre.FrameUpdate(1f / 60);
             post.FrameUpdate(1f / 60);
             Check(baseline + new Vector2(height, 0));

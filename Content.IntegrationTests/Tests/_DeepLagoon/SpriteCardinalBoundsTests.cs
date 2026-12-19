@@ -58,7 +58,9 @@ public sealed class SpriteCardinalBoundsTests
     [Test]
     public async Task CardinalSnappingLayersUseSingleDirectionStates()
     {
-        await using var pair = await PoolManager.GetServerClient();
+        // This check reads layers directly on the prototype. Normal headless
+        // clients defer loading them until the component is added to an entity.
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var prototypes = pair.Client.ResolveDependency<IPrototypeManager>();

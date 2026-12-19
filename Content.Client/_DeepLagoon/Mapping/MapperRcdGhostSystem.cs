@@ -16,7 +16,7 @@ namespace Content.Client._DeepLagoon.Mapping;
 public sealed partial class MapperRcdGhostSystem : EntitySystem
 {
     [Dependency] private IPlayerManager _player = default!;
-    [Dependency] private IPlacementManager _placement = default!;
+    [Dependency] private PlacementSystem _placement = default!;
     [Dependency] private IPrototypeManager _protos = default!;
     [Dependency] private MapperRcdSystem _catalog = default!;
 

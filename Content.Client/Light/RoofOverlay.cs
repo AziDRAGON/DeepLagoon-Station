@@ -58,7 +58,7 @@ public sealed partial class RoofOverlay : Overlay
         var target = lightoverlay.GetCachedForViewport(viewport).EnlargedLightTarget;
 
         _grids.Clear();
-        _mapManager.FindGridsIntersecting(args.MapId, _xformSystem.GetRenderCullingBounds(args.MapId, bounds), ref _grids, approx: true, includeMap: true);
+        _mapManager.FindGridsIntersecting(args.MapId, bounds, ref _grids, approx: true, includeMap: true);
         var lightScale = viewport.LightRenderTarget.Size / (Vector2) viewport.Size;
         var scale = viewport.RenderScale / (Vector2.One / lightScale);
 
@@ -73,7 +73,7 @@ public sealed partial class RoofOverlay : Overlay
 
                     if (_entManager.TryGetComponent(grid.Owner, out BitrunAreaLightingComponent? sourceLighting))
                     {
-                        var areaMatrix = _xformSystem.GetRenderWorldMatrix(grid.Owner);
+                        var areaMatrix = _xformSystem.GetWorldMatrix(grid.Owner);
                         worldHandle.SetTransform(Matrix3x2.Multiply(areaMatrix, invMatrix));
                         var tiles = _mapSystem.GetRenderTilesIntersecting(_xformSystem, grid, bounds);
                         while (tiles.MoveNext(out var areaTile))
@@ -90,7 +90,7 @@ public sealed partial class RoofOverlay : Overlay
                     if (!_entManager.TryGetComponent(grid.Owner, out ImplicitRoofComponent? roof))
                         continue;
 
-                    var gridMatrix = _xformSystem.GetRenderWorldMatrix(grid.Owner);
+                    var gridMatrix = _xformSystem.GetWorldMatrix(grid.Owner);
                     var matty = Matrix3x2.Multiply(gridMatrix, invMatrix);
 
                     worldHandle.SetTransform(matty);
@@ -118,7 +118,7 @@ public sealed partial class RoofOverlay : Overlay
                     if (!_entManager.TryGetComponent(grid.Owner, out RoofComponent? roof))
                         continue;
 
-                    var gridMatrix = _xformSystem.GetRenderWorldMatrix(grid.Owner);
+                    var gridMatrix = _xformSystem.GetWorldMatrix(grid.Owner);
                     var matty = Matrix3x2.Multiply(gridMatrix, invMatrix);
 
                     worldHandle.SetTransform(matty);

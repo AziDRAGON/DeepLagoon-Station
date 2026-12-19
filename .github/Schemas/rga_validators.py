@@ -14,7 +14,9 @@ class License(Validator):
         "CC-BY-NC-SA-4.0",
         "CC-BY-ND-4.0",
         "CC0-1.0",
+        "Apache-2.0",
         "MIT",
+        "OFL-1.1",
         "Custom" # implies that the license is described in the copyright field.
         ]
 

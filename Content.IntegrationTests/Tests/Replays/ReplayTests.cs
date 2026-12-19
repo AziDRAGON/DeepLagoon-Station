@@ -1,5 +1,6 @@
 using Content.Server.GameTicking;
 using Content.Shared.CCVar;
+using Content.Shared.GameTicking;
 using Robust.Shared;
 using Robust.Shared.Replays;
 
@@ -38,10 +39,11 @@ public sealed class ReplayTests
         // Restart the round a few times
         var ticker = server.System<GameTicker>();
         await server.WaitPost(() => ticker.RestartRound());
-        await pair.RunTicksSync(25);
+        // Recovery preparation can defer the start in the lobby after a restart.
+        await PoolManager.WaitUntil(server, () => ticker.RunLevel == GameRunLevel.InRound);
         Assert.That(recordMan.IsRecording, Is.True);
         await server.WaitPost(() => ticker.RestartRound());
-        await pair.RunTicksSync(25);
+        await PoolManager.WaitUntil(server, () => ticker.RunLevel == GameRunLevel.InRound);
         Assert.That(recordMan.IsRecording, Is.True);
 
         // Reset cvars
@@ -52,7 +54,7 @@ public sealed class ReplayTests
 
         // Restart the round again to disable the current recording.
         await server.WaitPost(() => ticker.RestartRound());
-        await pair.RunTicksSync(25);
+        await PoolManager.WaitUntil(server, () => ticker.RunLevel == GameRunLevel.InRound);
         Assert.That(recordMan.IsRecording, Is.False);
 
         await pair.CleanReturnAsync();

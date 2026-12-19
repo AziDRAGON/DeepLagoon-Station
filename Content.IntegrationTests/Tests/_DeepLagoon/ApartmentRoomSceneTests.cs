@@ -72,7 +72,7 @@ public sealed class ApartmentRoomSceneTests
     [Test]
     public async Task TerminalShowsItsActualMapAndValidatesAgainstLiveFixtures()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, PreloadClientResources = true });
         var outside = await pair.CreateTestMap();
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         EntityUid body = default, grid = default;
@@ -140,8 +140,9 @@ public sealed class ApartmentRoomSceneTests
             var json = (string) typeof(TguiPanel).GetField("_data", flags)!.GetValue(window.Panel)!;
             var preview = NativeUiData.Parse(json);
             Assert.That(preview.Object("scene").Array("objects").Count(), Is.EqualTo(scene.Objects.Count));
-            Assert.That(preview.Array("catalog").All(item => item.Array("images").Any(image =>
-                image.String("url").StartsWith("data:image/png;base64,"))), Is.True, "Every furniture entry needs an actual game sprite.");
+            var missing = preview.Array("catalog").Where(item => !item.Array("images").Any(image =>
+                image.String("url").StartsWith("data:image/png;base64,"))).Select(item => item.String("id")).ToArray();
+            Assert.That(missing, Is.Empty, "Every furniture entry needs an actual game sprite.");
             var tiles = preview.Object("scene").Array("tiles").ToArray();
             Assert.That(tiles.Length, Is.EqualTo(scene.Tiles.Count));
             Assert.That(tiles.All(tile => tile.String("url").StartsWith("data:image/png;base64,")), Is.True,

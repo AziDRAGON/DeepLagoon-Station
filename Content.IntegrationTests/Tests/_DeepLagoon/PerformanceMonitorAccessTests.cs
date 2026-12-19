@@ -27,7 +27,9 @@ public sealed class PerformanceMonitorAccessTests
         var configuration = server.ResolveDependency<IConfigurationManager>();
         PerformanceMonitorSystem monitor = null!;
         var actualClock = server.ResolveDependency<IGameTiming>();
-        var sampleTime = actualClock.RealTime;
+        // Start on a whole second so the 1.25 s windows remain exact when the
+        // monitor subtracts two TotalSeconds values, regardless of startup time.
+        var sampleTime = TimeSpan.FromMinutes(1);
         var sampleTick = actualClock.CurTick.Value;
         var sampleClock = new Mock<IGameTiming>();
         sampleClock.SetupGet(clock => clock.RealTime).Returns(() => sampleTime);

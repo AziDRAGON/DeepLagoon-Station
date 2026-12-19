@@ -33,8 +33,8 @@ public sealed partial class ExchangeTrailSystem : EntitySystem
                 if (remaining <= TimeSpan.Zero)
                     continue;
 
-                var a = transform.GetRenderWorldPosition((uid, start));
-                var b = transform.GetRenderWorldPosition((trail.Target, target));
+                var a = transform.GetWorldPosition(start);
+                var b = transform.GetWorldPosition(target);
                 var delta = b - a;
                 if (delta.LengthSquared() < 0.001f)
                     continue;

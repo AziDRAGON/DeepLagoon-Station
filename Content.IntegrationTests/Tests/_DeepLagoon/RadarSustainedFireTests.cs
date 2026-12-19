@@ -45,10 +45,27 @@ public sealed class RadarSustainedFireTests
         });
         var netConsole = server.GetNetEntity(console);
         await pair.RunTicksSync(30);
+        var retryDelay = TimeSpan.FromMilliseconds(500);
+        var retryTicks = pair.SecondsToTicks((float) retryDelay.TotalSeconds);
+
+        void PollRadar()
+        {
+            var radar = client.System<RadarBlipsSystem>();
+            var uid = client.GetEntity(netConsole);
+            // The harness advances game ticks faster than the client's wall clock.
+            // Expire only the client timers. The real server still enforces its rate limit.
+            var state = typeof(RadarBlipsSystem).GetMethod("Report", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(radar, [uid, true])!;
+            state.GetType().GetField("NextRequest")!.SetValue(state, TimeSpan.Zero);
+            state.GetType().GetField("Sent")!.SetValue(state, pair.Client.Timing.RealTime - retryDelay);
+            radar.RequestBlips(uid);
+        }
+
         var seenTypes = new HashSet<string>();
         for (var burst = 0; burst < 12; burst++)
         {
             var fired = new Dictionary<NetEntity, string>();
+            // Exercise a UI poll immediately before the guns fire.
+            await pair.Client.WaitAssertion(PollRadar);
             HashSet<EntityUid> before = [];
             await pair.Server.WaitAssertion(() =>
             {
@@ -69,17 +86,12 @@ public sealed class RadarSustainedFireTests
                     fired[server.GetNetEntity(p.Owner)] = server.GetComponent<MetaDataComponent>(p.Owner).EntityPrototype!.ID;
                 Assert.That(fired.Count, Is.GreaterThanOrEqualTo(2), $"Burst {burst}: both mounted guns must actually create projectiles: {string.Join(",", fired.Values)}");
             });
-            await pair.Client.WaitAssertion(() =>
-            {
-                var radar = client.System<RadarBlipsSystem>(); var uid = client.GetEntity(netConsole);
-                // Simulation ticks run faster than wall time in the harness. Permit this next
-                // real poll while retaining production throttling and authorization on the server.
-                var state = typeof(RadarBlipsSystem).GetMethod("Report", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(radar, [uid, true])!;
-                state.GetType().GetField("NextRequest")!.SetValue(state, TimeSpan.Zero);
-                state.GetType().GetField("Awaiting")!.SetValue(state, false);
-                radar.RequestBlips(uid);
-            });
-            await pair.RunTicksSync(30);
+            // Three ticks at 30 Hz fall just short of the server's 100 ms interval.
+            // Model the open client's 500 ms retry even when this poll is dropped.
+            await pair.Client.WaitAssertion(PollRadar);
+            await pair.RunTicksSync(retryTicks);
+            await pair.Client.WaitAssertion(PollRadar);
+            await pair.RunTicksSync(30 - retryTicks);
             await pair.Client.WaitAssertion(() =>
             {
                 var current = client.System<RadarBlipsSystem>().GetCurrentBlips(client.GetEntity(netConsole));

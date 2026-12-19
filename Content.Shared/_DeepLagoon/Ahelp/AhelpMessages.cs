@@ -17,7 +17,7 @@ public static class AhelpLimits
 public enum AhelpStatus : byte { New, Claimed, Closing, Resolved, Rejected, Closed }
 
 [Serializable, NetSerializable]
-public enum AhelpAction : byte { Read, Send, Claim, Resolve, Reject, Close, Attachment, Preview, History, Accept, Release, Escalate, Suspend, Forward, Overview, Reassign }
+public enum AhelpAction : byte { Read, Send, Claim, Resolve, Reject, Close, Attachment, Preview, History, Accept, Release, Escalate, Suspend, Forward, Overview, Reassign, ReviewPay, ReviewClose }
 
 [Serializable, NetSerializable]
 public enum MentorAccess : byte { None, Mentor, Lead }
@@ -25,7 +25,7 @@ public enum MentorAccess : byte { None, Mentor, Lead }
 [Serializable, NetSerializable]
 public sealed record AhelpTicket(Guid Id, long Number, Guid Player, string PlayerName, Guid? Assignee,
     string? AssigneeName, AhelpStatus Status, long Created, bool Unread = false, int RoundNumber = 0, bool Mentor = false,
-    bool Escalated = false, long Assignment = 0, bool Answered = false);
+    bool Escalated = false, long Assignment = 0, bool Answered = false, long ReviewReply = 0);
 
 [Serializable, NetSerializable]
 public sealed record AhelpLine(long Id, Guid Author, string AuthorName, string Text, bool Staff, long At,
@@ -35,7 +35,7 @@ public sealed record AhelpLine(long Id, Guid Author, string AuthorName, string T
 public sealed class AhelpRequest(AhelpAction action, Guid ticket, Guid player = default, Guid operation = default,
     string text = "", bool staff = false, bool sound = true, string file = "", int size = 0,
     long before = 0, long attachment = 0, string round = "", long start = 0, long end = 0, long historyBefore = 0, bool mentor = false,
-    long assignment = 0) : EntityEventArgs
+    long assignment = 0, long reviewReply = 0) : EntityEventArgs
 {
     public readonly AhelpAction Action = action;
     public readonly Guid Ticket = ticket;
@@ -49,6 +49,7 @@ public sealed class AhelpRequest(AhelpAction action, Guid ticket, Guid player = 
     public readonly long Before = before;
     public readonly long Attachment = attachment;
     public readonly long Assignment = assignment;
+    public readonly long ReviewReply = reviewReply;
     public readonly string Round = round;
     public readonly long Start = start;
     public readonly long End = end;

@@ -3,6 +3,7 @@ using Content.Shared.Body.Prototypes;
 using Content.Shared.FixedPoint;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Serialization.TypeSerializers.Implementations.Custom;
+using Robust.Shared.Timing;
 
 namespace Content.Server.Body.Components
 {
@@ -17,6 +18,9 @@ namespace Content.Server.Body.Components
         /// </summary>
         [DataField(customTypeSerializer: typeof(TimeOffsetSerializer))]
         public TimeSpan NextUpdate;
+
+        // Only align an organ attached during creation. Transplants retain their deadline.
+        internal GameTick? InitializedAt;
 
         /// <summary>
         ///     How often to metabolize reagents.

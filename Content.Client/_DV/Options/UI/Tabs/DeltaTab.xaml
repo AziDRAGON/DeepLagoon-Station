@@ -18,8 +18,8 @@
                                  ToolTip="{Loc 'dl-options-prediction-strength-tooltip'}" />
                 <ui:OptionSlider Name="PredictionLagSlider" Title="{Loc 'dl-options-prediction-lag'}"
                                  ToolTip="{Loc 'dl-options-prediction-lag-tooltip'}" />
-                <ui:OptionSlider Name="PredictionSmoothingSlider" Title="{Loc 'dl-options-prediction-smoothing'}"
-                                 ToolTip="{Loc 'dl-options-prediction-smoothing-tooltip'}" />
+                <CheckBox Name="InterpolateStatesCheckBox" Text="{Loc 'dl-options-state-interpolation'}"
+                                 ToolTip="{Loc 'dl-options-state-interpolation-tooltip'}" />
 
                 <Label Text="{Loc 'dl-options-graphics'}" StyleClasses="LabelKeyText" />
                 <CheckBox Name="LightBloomCheckBox" Text="{Loc 'ui-options-light-bloom'}" />

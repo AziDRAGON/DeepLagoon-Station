@@ -311,6 +311,8 @@ public sealed class BiomeStreamingTests
             pair.Server.PlayerMan.SetAttachedEntity(pair.Player!, null);
             entities.DeleteEntity(map);
         });
+        // Let any queued streaming work observe the deleted map before the pair is recycled.
+        await pair.RunTicksSync(2);
         await pair.CleanReturnAsync();
     }
 
@@ -332,7 +334,9 @@ public sealed class BiomeStreamingTests
 
         await pair.RunTicksSync(2);
         await pair.Server.WaitAssertion(() => Assert.That(biome.LoadedMarkers, Is.Empty));
-        await pair.RunTicksSync(100);
+        await WaitForStreaming(pair,
+            () => biome.LoadedMarkers.Count > 0,
+            "The budgeted marker preload did not finish without a viewer.");
         await pair.Server.WaitAssertion(() =>
         {
             Assert.That(biome.LoadedMarkers[Marker], Does.Contain(Vector2i.Zero));

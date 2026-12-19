@@ -38,8 +38,8 @@ public sealed class TetherGunOverlay : Overlay
             if (xform.MapID != gunXform.MapID)
                 continue;
 
-            var worldPos = xformSystem.GetRenderWorldPosition((xform.Owner, xform));
-            var gunWorldPos = xformSystem.GetRenderWorldPosition((gunXform.Owner, gunXform));
+            var worldPos = xformSystem.GetWorldPosition(xform);
+            var gunWorldPos = xformSystem.GetWorldPosition(gunXform);
             var diff = worldPos - gunWorldPos;
             var angle = diff.ToWorldAngle();
             var length = diff.Length() / 2f;

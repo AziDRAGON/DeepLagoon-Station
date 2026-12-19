@@ -89,6 +89,8 @@ public sealed class TabletopChessTest : InteractionTest
         var originalInput = inputField.GetValue(tabletop);
         TabletopWindow window = null;
         ScalingViewport viewport = null;
+        var viewportField = typeof(ScalingViewport).GetField("_viewport", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        IClydeViewport originalViewport = null;
         ScreenCoordinates mouse = default;
         NetEntity pawn = default;
         MapCoordinates destination = default;
@@ -104,6 +106,26 @@ public sealed class TabletopChessTest : InteractionTest
                 Assert.That(eye.Position.MapId, Is.Not.EqualTo(MapId).And.Not.EqualTo(Robust.Shared.Map.MapId.Nullspace));
                 Assert.That(viewport, Is.Not.SameAs(Client.ResolveDependency<IEyeManager>().MainViewport));
                 AssertChessCameraRendersBeforeUi(viewport);
+                // ClydeHeadless returns default from both projection methods. Keep the actual camera,
+                // UI transforms and hit testing, and supply Clyde's pixel projection for this viewport.
+                originalViewport = (IClydeViewport) viewportField.GetValue(viewport)!;
+                var projection = new Mock<IClydeViewport>();
+                projection.SetupProperty(v => v.Eye, eye);
+                var size = viewport.ViewportSize * viewport.CurrentRenderScale;
+                projection.SetupGet(v => v.Size).Returns(size);
+                projection.SetupProperty(v => v.RenderScale, originalViewport.RenderScale);
+                projection.Setup(v => v.WorldToLocal(It.IsAny<Vector2>())).Returns((Vector2 point) =>
+                {
+                    eye.GetViewMatrix(out var view, projection.Object.RenderScale);
+                    return Vector2.Transform(point, view) * new Vector2(1, -1) * EyeManager.PixelsPerMeter + size / 2f;
+                });
+                projection.Setup(v => v.LocalToWorld(It.IsAny<Vector2>())).Returns((Vector2 point) =>
+                {
+                    eye.GetViewMatrixInv(out var inverse, projection.Object.RenderScale);
+                    var local = (point - size / 2f) * new Vector2(1, -1) / EyeManager.PixelsPerMeter;
+                    return new MapCoordinates(Vector2.Transform(local, inverse), eye.Position.MapId);
+                });
+                viewportField.SetValue(viewport, projection.Object);
 
                 var viewBounds = Box2.CenteredAround(eye.Position.Position, (Vector2) viewport.ViewportSize / EyeManager.PixelsPerMeter);
                 var sprites = CEntMan.System<SpriteTreeSystem>().QueryAabb(eye.Position.MapId, viewBounds);
@@ -115,7 +137,9 @@ public sealed class TabletopChessTest : InteractionTest
                 var start = CEntMan.System<SharedTransformSystem>().GetMapCoordinates(pawnUid);
                 destination = start.Offset(Vector2.UnitY);
                 mouse = new ScreenCoordinates(viewport.WorldToScreen(start.Position), viewport.Window!.Id);
-                Assert.That(UiMan.MouseGetControl(mouse), Is.SameAs(viewport));
+                Assert.That(viewport.PixelToMap(mouse.Position).MapId, Is.EqualTo(start.MapId));
+                Assert.That(UiMan.MouseGetControl(mouse), Is.SameAs(viewport),
+                    $"Mouse {mouse}, viewport {viewport.GlobalPixelPosition} {viewport.PixelSize} render {size}, scale {projection.Object.RenderScale}, eye {eye.Position}, pawn {start}, root {UiMan.WindowRoot.PixelSize}");
 
                 // Headless Clyde has no physical mouse. Supply its position while keeping gameplay input routing.
                 inputField.SetValue(tabletop, input.Object);
@@ -146,6 +170,8 @@ public sealed class TabletopChessTest : InteractionTest
             await Client.WaitPost(() =>
             {
                 inputField.SetValue(tabletop, originalInput);
+                if (originalViewport != null)
+                    viewportField.SetValue(viewport, originalViewport);
                 window?.Close();
             });
         }

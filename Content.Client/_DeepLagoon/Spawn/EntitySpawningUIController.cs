@@ -9,6 +9,7 @@ using System.Numerics;
 using Robust.Client.GameObjects;
 using Robust.Client.Placement;
 using Robust.Client.ResourceManagement;
+using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.CustomControls;
 using Robust.Shared;
@@ -23,10 +24,10 @@ using static Robust.Client.UserInterface.Controls.LineEdit;
 
 namespace Content.Client._DeepLagoon.Spawn;
 
-public sealed partial class EntitySpawningUIController : UIController, IOnStateExited<GameplayState>
+public sealed partial class EntitySpawningUIController : UIController, IOnStateExited<GameplayState>, IOnSystemChanged<PlacementSystem>
 {
     [Dependency] private IConfigurationManager _cfg = default!;
-    [Dependency] private IPlacementManager _placement = default!;
+    [UISystemDependency] private readonly PlacementSystem _placement = default!;
     [Dependency] private IPrototypeManager _prototypes = default!;
 
     private EntitySpawnWindow? _window;
@@ -37,9 +38,19 @@ public sealed partial class EntitySpawningUIController : UIController, IOnStateE
     {
         DebugTools.Assert(_init == false);
         _init = true;
+    }
 
-        _placement.DirectionChanged += OnDirectionChanged;
-        _placement.PlacementChanged += ClearSelection;
+    public void OnSystemLoaded(PlacementSystem system)
+    {
+        system.DirectionChanged += OnDirectionChanged;
+        system.PlacementChanged += ClearSelection;
+    }
+
+    public void OnSystemUnloaded(PlacementSystem system)
+    {
+        system.DirectionChanged -= OnDirectionChanged;
+        system.PlacementChanged -= ClearSelection;
+        DisposeWindow();
     }
 
     // The indices of the visible prototypes last time UpdateVisiblePrototypes was ran.
@@ -73,6 +84,9 @@ public sealed partial class EntitySpawningUIController : UIController, IOnStateE
 
     public void ToggleWindow()
     {
+        if (_placement == null)
+            return;
+
         EnsureWindow();
 
         if (_window!.IsOpen)
@@ -107,7 +121,9 @@ public sealed partial class EntitySpawningUIController : UIController, IOnStateE
         BuildEntityList();
     }
 
-    public void OnStateExited(GameplayState state)
+    public void OnStateExited(GameplayState state) => DisposeWindow();
+
+    private void DisposeWindow()
     {
         CloseWindow();
         _window?.Dispose();
@@ -365,7 +381,7 @@ public sealed partial class EntitySpawningUIController : UIController, IOnStateE
         var overrideMode = _placement.AllModeNames[_window.OverrideMenu.SelectedId];
         var newObjInfo = new PlacementInformation
         {
-            PlacementOption = overrideMode != IPlacementManager.DefaultModeName ? overrideMode : item.Prototype.PlacementMode,
+            PlacementOption = overrideMode != PlacementSystem.DefaultModeName ? overrideMode : item.Prototype.PlacementMode,
             EntityType = item.PrototypeID,
             Range = 2,
             IsTile = false

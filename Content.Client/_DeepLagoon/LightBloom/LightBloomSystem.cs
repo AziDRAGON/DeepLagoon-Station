@@ -75,12 +75,12 @@ public sealed partial class LightBloomSystem : EntitySystem
         var bounds = args.WorldAABB.Enlarged(LightBloomGeometry.MaxRadius);
         if (args.Viewport.Eye is { } eye)
             bounds = bounds.Union(Box2.CenteredAround(eye.Position.Position, new Vector2(0.01f)));
-        _occluders.QueryAabb(_blockers, args.MapId, _transform.GetRenderCullingBounds(args.MapId, bounds));
+        _occluders.QueryAabb(_blockers, args.MapId, bounds);
         foreach (var (uid, blocker, xform) in _blockers)
         {
             if (!blocker.Enabled || xform.MapID != args.MapId || !Eligible(uid))
                 continue;
-            _geometry.AddBlocker(blocker.Polygon, _transform.GetRenderWorldMatrix((uid, xform)));
+            _geometry.AddBlocker(blocker.Polygon, _transform.GetWorldMatrix(xform));
         }
     }
 
@@ -93,7 +93,7 @@ public sealed partial class LightBloomSystem : EntitySystem
 
     private Vector2 Position(EntityUid uid, TransformComponent xform, PointLightComponent light, out Angle rotation)
     {
-        var (position, rot) = _transform.GetRenderWorldPositionRotation((uid, xform));
+        var (position, rot) = _transform.GetWorldPositionRotation(xform);
         rotation = rot;
         return position + rot.RotateVec(light.Offset);
     }
@@ -105,7 +105,7 @@ public sealed partial class LightBloomSystem : EntitySystem
         if (eye == null)
             return;
         _entities.Clear();
-        _lookup.GetEntitiesIntersecting(args.MapId, _transform.GetRenderCullingBounds(args.MapId, args.WorldAABB),
+        _lookup.GetEntitiesIntersecting(args.MapId, args.WorldAABB,
             _entities, LookupFlags.Uncontained | LookupFlags.Approximate);
         foreach (var uid in _entities)
         {
@@ -181,7 +181,7 @@ public sealed partial class LightBloomSystem : EntitySystem
         _candidates.Clear();
         _visible.Clear();
         _lights.QueryAabb(_candidates, args.MapId,
-            _transform.GetRenderCullingBounds(args.MapId, args.WorldAABB.Enlarged(LightBloomGeometry.MaxRadius)));
+            args.WorldAABB.Enlarged(LightBloomGeometry.MaxRadius));
         foreach (var (uid, sharedLight, xform) in _candidates)
         {
             if (HasComp<NoLightBloomComponent>(uid) || sharedLight is not PointLightComponent light || !light.Enabled || light.ContainerOccluded ||
