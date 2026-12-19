@@ -68,7 +68,7 @@ public sealed partial class TguiPanel : Control
     public bool CanCloseNative() => _native?.CanClose() ?? true;
 
     /// <summary>Existing windows keep their typed native controls and state owners.</summary>
-    public void SetNativeFallback(Action fallback) => _nativeFallback = fallback;
+    public void SetNativeFallback(Action? fallback) => _nativeFallback = fallback;
 
     public void SwitchToNative()
     {

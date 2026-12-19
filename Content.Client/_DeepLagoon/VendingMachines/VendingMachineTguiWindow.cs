@@ -13,7 +13,6 @@ public sealed class VendingMachineTguiWindow : FancyWindow
     internal TguiData Stock;
     public event Action<float>? Frame;
     public event Action<bool>? SwitchStyle;
-    public event Action? Fallback;
 
     public VendingMachineTguiWindow(EntityUid vendor, string catalogue, TguiData stock)
     {
@@ -24,7 +23,6 @@ public sealed class VendingMachineTguiWindow : FancyWindow
         MinSize = new Vector2(420, 420);
         Panel.Web.ReuseDocument = true;
         Panel.BindStyle(this, "VendingMachine", () => true, next => SwitchStyle?.Invoke(next));
-        Panel.SetNativeFallback(() => Fallback?.Invoke());
         ContentsContainer.AddChild(Panel);
     }
 

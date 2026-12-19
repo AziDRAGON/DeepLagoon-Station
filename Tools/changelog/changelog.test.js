@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const yaml = require('js-yaml');
-const { parseChanges, appendPulls, collectPulls } = require('./changelog');
+const { parseChanges, appendPulls, collectPulls, readGitHub } = require('./changelog');
 const repository = 'DeepLagoon/DeepLagoon-Station';
 const pull = (number, body = ':cl:\n- add: Good change', time = '2026-10-26T10:00:00Z') => ({
     number, body, merged_at: time, updated_at: time, merged: true, user: { login: 'tester' },
@@ -53,4 +53,26 @@ test('backlog cap fails without silently advancing or pruning', async () => {
 test('delivery limits are enforced before generating an undeliverable entry', () => {
     assert.throws(() => parseChanges(':cl:\nadd: ' + 'x'.repeat(1401), 'tester'));
     assert.throws(() => parseChanges(':cl:\n' + 'add: A\n'.repeat(101), 'tester'));
+});
+
+test('transient API failures retry the same page and honor Retry-After', async () => {
+    const delays = [];
+    let attempts = 0;
+    const data = await readGitHub(async () => {
+        attempts++;
+        if (attempts === 1) throw { code: 'ECONNRESET' };
+        if (attempts === 2) throw { response: { status: 429, headers: { 'retry-after': '7' } } };
+        return { data: [pull(1)] };
+    }, ms => delays.push(ms));
+    assert.deepEqual(delays, [2000, 7000]);
+    assert.deepEqual(data, [pull(1)]);
+});
+
+test('permanent errors fail immediately and transient retries are bounded', async () => {
+    for (const [status, limit] of [[403, 1], [404, 1], [503, 3]]) {
+        let attempts = 0;
+        const failure = Object.assign(new Error('API error'), { response: { status } });
+        await assert.rejects(readGitHub(async () => { attempts++; throw failure; }, () => {}), failure);
+        assert.equal(attempts, limit);
+    }
 });

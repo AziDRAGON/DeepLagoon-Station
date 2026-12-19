@@ -22,7 +22,7 @@ on:
       - 'RobustToolbox/**'
   merge_group:
   pull_request:
-    types: [ opened, reopened, synchronize, ready_for_review ]
+    types: [ opened, reopened, synchronize, ready_for_review, closed ]
     branches: [ main, staging, stable ]
     paths:
       - '**.cs'
@@ -41,13 +41,13 @@ on:
       - 'RobustToolbox/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Test Packaging
-    if: github.event.pull_request.draft == false
+    if: github.event.action != 'closed' && github.event.pull_request.draft == false
     runs-on: ubuntu-latest
 
     steps:

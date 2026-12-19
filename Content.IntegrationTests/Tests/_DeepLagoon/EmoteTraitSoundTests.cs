@@ -77,7 +77,7 @@ public sealed class EmoteTraitSoundTests
                     else
                     {
                         var traitSounds = entities.GetComponent<TraitEmoteSoundsComponent>(mob);
-                        Assert.That(traitSounds.Sounds.Keys, Is.EquivalentTo(grants.Emotes),
+                        Assert.That(traitSounds.Sounds[Sex.Male].Keys, Is.EquivalentTo(grants.Emotes),
                             $"{traitId} must map every granted emote to its collection");
                     }
 
@@ -326,7 +326,7 @@ public sealed class EmoteTraitSoundTests
                         _ => "MaleVulpkanin",
                     };
                     var traitSounds = entities.GetComponent<TraitEmoteSoundsComponent>(mob);
-                    Assert.That(traitSounds.Sounds.Values.Select(id => id.Id).Distinct(),
+                    Assert.That(traitSounds.Sounds[sex].Values.Select(id => id.Id).Distinct(),
                         Is.EquivalentTo(new[] { expectedCollection }),
                         $"VulpkaninEmotes must select {expectedCollection} for {sex}");
 
@@ -339,6 +339,13 @@ public sealed class EmoteTraitSoundTests
                             playedFile,
                             $"VulpkaninEmotes {sex}: {emoteId}");
                     }
+
+                    var changed = sex == Sex.Female ? Sex.Male : Sex.Female;
+                    appearanceSystem.SetSex(mob, changed);
+                    var growl = CaptureSingleSound(entities, () =>
+                        chat.TryPlayEmoteSound(mob, vocal.EmoteSounds, "Growl"));
+                    AssertPlaysSpecifier(prototypes, GetTraitSound(prototypes, "VulpkaninEmotes", "Growl", changed),
+                        growl, $"Voice after changing from {sex} to {changed}");
                 }
                 finally
                 {
@@ -363,7 +370,7 @@ public sealed class EmoteTraitSoundTests
                     var speech = entities.GetComponent<SpeechComponent>(mob);
                     var vocal = entities.GetComponent<VocalComponent>(mob);
                     var traitSounds = entities.GetComponent<TraitEmoteSoundsComponent>(mob);
-                    Assert.That(traitSounds.Sounds["Chitter"].Id, Is.EqualTo(expectedCollection));
+                    Assert.That(traitSounds.Sounds[Sex.Male]["Chitter"].Id, Is.EqualTo(expectedCollection));
                     Assert.That(speech.AllowedEmotes.Count(id => id.Id == "Chitter"), Is.EqualTo(1));
 
                     var expected = GetTraitSound(prototypes, firstTrait, "Chitter", Sex.Male);
@@ -386,7 +393,7 @@ public sealed class EmoteTraitSoundTests
                 ApplyTrait(entities, factory, serialization, prototypes, noSpeech, "VulpkaninEmotes");
                 Assert.That(entities.HasComponent<SpeechComponent>(noSpeech), Is.False);
                 var traitSounds = entities.GetComponent<TraitEmoteSoundsComponent>(noSpeech);
-                Assert.That(traitSounds.Sounds.Values.Select(id => id.Id).Distinct(),
+                Assert.That(traitSounds.Sounds[Sex.Unsexed].Values.Select(id => id.Id).Distinct(),
                     Is.EquivalentTo(new[] { "MaleVulpkanin" }));
 
                 var playedFile = CaptureSingleSound(entities, () =>

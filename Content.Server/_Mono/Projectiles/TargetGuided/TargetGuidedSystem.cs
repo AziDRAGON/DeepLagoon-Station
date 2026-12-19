@@ -55,21 +55,9 @@ public sealed partial class TargetGuidedSystem : EntitySystem
             // Update time since cursor has actually moved
             guidedComp.TimeSinceLastCursorMovement += frameTime;
 
-            // Initialize speed if needed
-            if (guidedComp.CurrentSpeed < guidedComp.LaunchSpeed)
-            {
-                guidedComp.CurrentSpeed = guidedComp.LaunchSpeed;
-            }
-
-            // Accelerate up to max speed
-            if (guidedComp.CurrentSpeed < guidedComp.MaxSpeed)
-            {
-                guidedComp.CurrentSpeed += guidedComp.Acceleration * frameTime;
-            }
-            else
-            {
-                guidedComp.CurrentSpeed = guidedComp.MaxSpeed;
-            }
+            // Clamp this tick's velocity, including the last partial step of acceleration.
+            var speed = MathF.Max(guidedComp.CurrentSpeed, guidedComp.LaunchSpeed);
+            guidedComp.CurrentSpeed = MathF.Min(guidedComp.MaxSpeed, speed + guidedComp.Acceleration * frameTime);
 
             // Check if we should stop guiding and just maintain current direction
             bool lostConnection = HasLostConnection(uid, guidedComp);
@@ -116,18 +104,18 @@ public sealed partial class TargetGuidedSystem : EntitySystem
             return;
 
         // If control has been permanently lost, ignore new targeting commands
-        if (component.ControlPermanentlyLost)
+        if (component.ControlPermanentlyLost || !coordinates.IsValid(EntityManager))
             return;
 
         // Store the previous position to check if it's changed
         component.PreviousCursorPosition = component.TargetPosition;
 
         // If the position has changed, reset fallback timers
-        if (component.TargetPosition.HasValue)
+        if (component.TargetPosition is { } previous && previous.IsValid(EntityManager))
         {
             // Convert both coordinates to map positions to compare them
             var currentMapPos = coordinates.ToMap(EntityManager, _transform);
-            var previousMapPos = component.TargetPosition.Value.ToMap(EntityManager, _transform);
+            var previousMapPos = previous.ToMap(EntityManager, _transform);
 
             // Check if they're on the same map and calculate distance
             if (currentMapPos.MapId == previousMapPos.MapId)
@@ -156,11 +144,11 @@ public sealed partial class TargetGuidedSystem : EntitySystem
     /// </summary>
     private void GuideToTarget(EntityUid uid, TargetGuidedComponent guidedComp, TransformComponent xform, float frameTime)
     {
-        if (!guidedComp.TargetPosition.HasValue)
+        if (guidedComp.TargetPosition is not { } target || !target.IsValid(EntityManager))
             return;
 
         // Get the positions in map coordinates
-        var targetPos = guidedComp.TargetPosition.Value.ToMap(EntityManager, _transform);
+        var targetPos = target.ToMap(EntityManager, _transform);
         var missilePos = _transform.ToMapCoordinates(xform.Coordinates);
 
         // Skip if on different maps

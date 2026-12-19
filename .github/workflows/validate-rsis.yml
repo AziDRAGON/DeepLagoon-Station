@@ -5,15 +5,17 @@ on:
     branches: [ main, staging, stable ]
   merge_group:
   pull_request:
+    types: [opened, reopened, synchronize, closed]
     paths:
       - '**.rsi/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   validate_rsis:
+    if: github.event.action != 'closed'
     name: Validate RSIs
     runs-on: ubuntu-latest
     steps:
@@ -21,7 +23,7 @@ jobs:
       - name: Setup Submodule
         run: git submodule update --init
       - name: Set up Python 3.10 # Frontier
-        uses: actions/setup-python@v3 # Frontier
+        uses: actions/setup-python@v5 # Frontier
         with: # Frontier
           python-version: "3.10" # Frontier
       - name: Install Python dependencies

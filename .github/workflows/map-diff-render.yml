@@ -2,7 +2,7 @@ name: Render PR map diff
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+    types: [opened, reopened, synchronize, ready_for_review, edited, closed]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   render:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: github.event.action != 'closed' && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

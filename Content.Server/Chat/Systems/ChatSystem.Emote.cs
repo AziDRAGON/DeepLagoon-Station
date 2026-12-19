@@ -166,7 +166,8 @@ public partial class ChatSystem
 
         if (sound == null &&
             TryComp<TraitEmoteSoundsComponent>(uid, out var traitSounds) &&
-            traitSounds.Sounds.TryGetValue(emoteId, out var traitSoundCollectionId) &&
+            traitSounds.Sounds.TryGetValue(CompOrNull<HumanoidAppearanceComponent>(uid)?.Sex ?? Sex.Unsexed, out var bindings) &&
+            bindings.TryGetValue(emoteId, out var traitSoundCollectionId) &&
             _prototypeManager.TryIndex(traitSoundCollectionId, out var traitSoundCollection) &&
             traitSoundCollection.Sounds.TryGetValue(emoteId, out var traitSound))
         {

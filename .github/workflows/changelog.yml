@@ -1,8 +1,9 @@
 name: PR Changelogs
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
+    paths-ignore:
+      - Resources/Changelog/Monolith.yml
   workflow_dispatch:
     inputs:
       since:
@@ -16,13 +17,11 @@ permissions:
   pull-requests: read
 jobs:
   changelog:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       GITHUB_TOKEN: ${{ secrets.BOT_TOKEN || github.token }}
       CHANGELOG_DIR: Resources/Changelog/Monolith.yml
-      PR_NUMBER: ${{ github.event.pull_request.number }}
       CHANGELOG_SINCE: ${{ inputs.since }}
     steps:
       - uses: actions/checkout@v4

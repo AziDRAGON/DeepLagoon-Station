@@ -14,6 +14,17 @@ def workflow(name):
 
 
 class WorkflowContracts(unittest.TestCase):
+    def test_changelog_reads_merged_backlog_on_main_without_triggering_itself(self):
+        data = workflow("changelog.yml")
+        self.assertEqual({"push", "workflow_dispatch"}, set(data["on"]))
+        push = data["on"]["push"]
+        self.assertEqual(["main"], push["branches"])
+        job = data["jobs"]["changelog"]
+        self.assertEqual([job["env"]["CHANGELOG_DIR"]], push["paths-ignore"])
+        self.assertNotIn("PR_NUMBER", job["env"])
+        self.assertNotIn("github.event.pull_request", job.get("if", ""))
+        self.assertEqual("main", job["steps"][0]["with"]["ref"])
+
     def test_every_workflow_is_an_enabled_valid_mapping(self):
         for path in WORKFLOWS.glob("*.yml"):
             with self.subTest(workflow=path.name):
@@ -21,13 +32,38 @@ class WorkflowContracts(unittest.TestCase):
                 self.assertIsInstance(data, dict)
                 self.assertTrue(data.get("on"), "Commented-out workflows must not remain as empty .yml files")
                 self.assertTrue(data.get("jobs"))
+                self.assertNotIn("pull_request_target", data["on"])
 
-    def test_aggregate_checks_fail_when_their_dependency_fails(self):
+    def test_checks_cancel_superseded_revisions_and_skip_closed_pr_jobs(self):
+        for path in WORKFLOWS.glob("*.yml"):
+            data = workflow(path.name)
+            if "pull_request" not in data["on"] or path.name == "pr-event.yml":
+                continue
+            with self.subTest(workflow=path.name):
+                self.assertIn("closed", data["on"]["pull_request"]["types"])
+                self.assertEqual("true", data["concurrency"]["cancel-in-progress"])
+                # On a merged PR github.ref switches to the base branch. Never cancel its push.
+                group = data["concurrency"]["group"]
+                if path.name == "map-diff-render.yml":
+                    self.assertEqual("map-diff-render-${{ github.event.pull_request.number }}", group)
+                else:
+                    self.assertEqual("${{ github.workflow }}-${{ github.event_name == 'pull_request' && "
+                                     "format('refs/pull/{0}/merge', github.event.number) || github.ref }}", group)
+                for job in data["jobs"].values():
+                    self.assertIn("github.event.action != 'closed'", job["if"])
+
+    def test_aggregate_checks_report_failures_without_blocking_cancellation(self):
         for name in ("build-test-debug.yml", "build-map-renderer.yml", "nf-shipyard-tests.yml"):
             with self.subTest(workflow=name):
                 job = workflow(name)["jobs"]["ci-success"]
-                self.assertEqual("always()", job["if"])
+                self.assertEqual("${{ !cancelled() && github.event.action != 'closed' && needs.build.result != 'skipped' }}",
+                                 job["if"])
                 self.assertEqual('test "${{ needs.build.result }}" = success', job["steps"][0]["run"])
+
+    def test_shipyard_checks_deeplagoon_vessels_and_grids(self):
+        paths = workflow("nf-shipyard-tests.yml")["on"]["pull_request"]["paths"]
+        self.assertIn("Resources/Prototypes/_DeepLagoon/Shipyard/**/*.yml", paths)
+        self.assertIn("Resources/SharedMaps/_DeepLagoon/Shuttles/**/*.yml", paths)
 
     def test_stock_client_tests_do_not_build_the_fork_server(self):
         project = "Content.Client.CompatibilityTests/Content.Client.CompatibilityTests.csproj"
@@ -92,15 +128,40 @@ class WorkflowContracts(unittest.TestCase):
                     if "issues" in data.get("on", {}):
                         self.assertEqual("write", permissions.get("issues"))
 
-    def test_title_workflow_needs_no_repository_secret_or_untrusted_checkout(self):
-        data = workflow("prtitlecase.yml")
-        self.assertEqual("${{ github.token }}", data["env"]["GITHUB_TOKEN"])
-        self.assertEqual("write", data["permissions"]["pull-requests"])
-        for step in data["jobs"]["prtitlecase"]["steps"]:
-            if not step.get("uses", "").startswith("actions/checkout@"):
-                continue
-            self.assertNotIn("ref", step.get("with", {}), "pull_request_target must use trusted base code")
-            self.assertEqual("false", step["with"]["persist-credentials"])
+    def test_issue_triage_only_writes_issues(self):
+        data = workflow("labeler-untriaged.yml")
+        self.assertEqual({"issues": {"types": ["opened"]}}, data["on"])
+        self.assertEqual({"issues": "write"}, data["permissions"])
+        self.assertEqual("github.event.issue.labels[0] == null", data["jobs"]["add_label"]["steps"][0]["if"])
+
+    def test_pr_metadata_event_needs_no_credentials_or_checkout(self):
+        source = workflow("pr-event.yml")
+        self.assertEqual({}, source["permissions"])
+        self.assertEqual("PR ${{ github.event.number }} ${{ github.event.action }}", source["run-name"])
+        self.assertEqual({"opened", "edited", "reopened", "synchronize", "ready_for_review", "review_requested"},
+                         set(source["on"]["pull_request"]["types"]))
+        self.assertFalse(any("uses" in step for step in source["jobs"]["notify"]["steps"]))
+
+    def test_pr_writer_needs_no_repository_secret_or_untrusted_checkout(self):
+        data = workflow("pr-automation.yml")
+        self.assertEqual({"workflow_run", "schedule"}, set(data["on"]))
+        self.assertEqual([workflow("pr-event.yml")["name"]], data["on"]["workflow_run"]["workflows"])
+        self.assertEqual({"contents": "read", "pull-requests": "write"}, data["permissions"])
+        job = data["jobs"]["metadata"]
+        for condition in ("event == 'pull_request'", "conclusion == 'success'", "path == '.github/workflows/pr-event.yml'"):
+            self.assertIn(condition, job["if"])
+        steps = job["steps"]
+        self.assertTrue(steps[0]["uses"].startswith("actions/checkout@"))
+        for step in steps:
+            if step.get("uses", "").startswith("actions/checkout@"):
+                self.assertNotIn("ref", step.get("with", {}))
+                self.assertEqual("false", step["with"]["persist-credentials"])
+            self.assertFalse(step.get("uses", "").startswith("actions/download-artifact@"))
+        title = next(step for step in steps if step.get("name") == "Change title")
+        self.assertEqual("${{ github.token }}", title["env"]["GITHUB_TOKEN"])
+        self.assertEqual("${{ steps.pr.outputs.title }}", title["env"]["PR_NUMBER"])
+        label = next(step for step in steps if step.get("uses", "").startswith("actions/labeler@"))
+        self.assertEqual("${{ steps.pr.outputs.label }}", label["with"]["pr-number"])
 
     def test_full_release_packaging_verifies_the_official_signed_webview(self):
         for name in ("test-packaging.yml", "publish.yml", "publish-testing.yml"):
@@ -156,11 +217,18 @@ class WorkflowContracts(unittest.TestCase):
     def test_ci_shard_matrix_matches_the_runner_and_keeps_unique_reports(self):
         job = workflow("build-test-debug.yml")["jobs"]["build"]
         shards = job["strategy"]["matrix"]["shard"]
+        self.assertEqual(8, len(shards))
+        self.assertEqual("4", job["strategy"]["max-parallel"])
+        builds = [step for step in job["steps"] if step.get("run", "").startswith("dotnet build ")]
+        self.assertEqual(["matrix.shard == 0", "matrix.shard != 0"], [step["if"] for step in builds])
+        self.assertIn("dotnet build --configuration DebugOpt", builds[0]["run"])
+        self.assertIn("dotnet build Content.IntegrationTests/Content.IntegrationTests.csproj", builds[1]["run"])
         self.assertEqual([str(index) for index in range(len(shards))], shards)
         integration = next(step for step in job["steps"] if step.get("name") == "Run Content.IntegrationTests")
         self.assertIn("--shard-index ${{ matrix.shard }}", integration["run"])
         self.assertIn(f"--shard-count {len(shards)}", integration["run"])
         reports = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/upload-artifact@"))
+        self.assertEqual("${{ !cancelled() }}", reports["if"])
         self.assertIn("${{ matrix.shard }}", reports["with"]["name"])
         self.assertEqual("false", job["strategy"]["fail-fast"])
 

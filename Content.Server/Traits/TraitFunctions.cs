@@ -355,38 +355,25 @@ public sealed partial class TraitAddEmotes : TraitFunction
         if (Sounds == null)
             return;
 
-        var sex = entityManager.TryGetComponent<HumanoidAppearanceComponent>(uid, out var appearance)
-            ? appearance.Sex
-            : Sex.Unsexed;
-
-        // Fall back to the unsexed collection when the character's sex has no dedicated one.
-        if (!Sounds.TryGetValue(sex, out var soundsId) && !Sounds.TryGetValue(Sex.Unsexed, out soundsId))
-            return;
-
         var prototypeManager = IoCManager.Resolve<IPrototypeManager>();
-        if (!prototypeManager.TryIndex(soundsId, out var soundsProto))
-            return;
-
-        var hasAnySounds = false;
-        foreach (var emote in Emotes)
+        foreach (var sex in Enum.GetValues<Sex>())
         {
-            if (soundsProto.Sounds.ContainsKey(emote))
+            if (!Sounds.TryGetValue(sex, out var soundsId) && !Sounds.TryGetValue(Sex.Unsexed, out soundsId))
+                continue;
+            if (!prototypeManager.TryIndex(soundsId, out var soundsProto))
+                continue;
+
+            foreach (var emote in Emotes)
             {
-                hasAnySounds = true;
-                break;
+                if (!soundsProto.Sounds.ContainsKey(emote))
+                    continue;
+
+                entityManager.EnsureComponent<TraitEmoteSoundsComponent>(uid, out var traitSounds);
+                if (!traitSounds.Sounds.TryGetValue(sex, out var bindings))
+                    traitSounds.Sounds.Add(sex, bindings = new());
+                // Preserve trait order independently for each voice.
+                bindings.TryAdd(emote, soundsId);
             }
-        }
-
-        if (!hasAnySounds)
-            return;
-
-        entityManager.EnsureComponent<TraitEmoteSoundsComponent>(uid, out var traitSounds);
-
-        foreach (var emote in Emotes)
-        {
-            // Keep the first registered trait binding for emotes granted by several traits.
-            if (soundsProto.Sounds.ContainsKey(emote))
-                traitSounds.Sounds.TryAdd(emote, soundsId);
         }
     }
 }

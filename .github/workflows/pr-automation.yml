@@ -1,0 +1,57 @@
+name: PR automation
+
+on:
+  workflow_run:
+    workflows: [PR metadata event]
+    types: [completed]
+  # GitHub doesn't emit pull_request runs while a PR has merge conflicts.
+  schedule:
+    - cron: '23 * * * *'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  metadata:
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.path == '.github/workflows/pr-event.yml')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      # Coalesce repeated events without dropping an opening or review request on synchronize.
+      group: pr-automation-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.display_title || 'conflicts' }}
+      cancel-in-progress: false
+    steps:
+      # Only use the default branch. Never download or execute PR artifacts.
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - id: pr
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {run} = require('./Tools/pr_automation/metadata.cjs');
+            await run({github, context, core});
+      - uses: actions/labeler@v6
+        if: steps.pr.outputs.label
+        with:
+          pr-number: ${{ steps.pr.outputs.label }}
+      - uses: actions/setup-node@v4
+        if: steps.pr.outputs.title
+        with:
+          node-version: '24'
+      - if: steps.pr.outputs.title
+        working-directory: Tools/prtitlecase
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Change title
+        if: steps.pr.outputs.title
+        working-directory: Tools/prtitlecase
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.title }}
+          PR_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node index.js

@@ -1,12 +1,18 @@
 name: Repository CI contracts
 on:
   pull_request:
+    types: [opened, reopened, synchronize, closed]
   push:
     branches: [main, staging, stable]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4.2.2
@@ -18,4 +24,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test Tools/map_diff/publish.test.cjs
+      - run: node --test Tools/map_diff/publish.test.cjs Tools/pr_automation/*.test.cjs
+      - working-directory: Tools/prtitlecase
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test

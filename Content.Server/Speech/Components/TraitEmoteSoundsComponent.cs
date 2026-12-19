@@ -1,4 +1,5 @@
 using Content.Shared.Chat.Prototypes;
+using Content.Shared.Humanoid;
 using Robust.Shared.Prototypes;
 using Robust.Shared.ViewVariables;
 
@@ -14,8 +15,8 @@ namespace Content.Server.Speech.Components;
 public sealed partial class TraitEmoteSoundsComponent : Component
 {
     /// <summary>
-    ///     Maps an emote prototype to the trait-granted emote sounds collection providing its sound.
+    ///     Resolve the current sex at playback time, including after a DNA change.
     /// </summary>
     [ViewVariables]
-    public Dictionary<ProtoId<EmotePrototype>, ProtoId<EmoteSoundsPrototype>> Sounds = new();
+    public readonly Dictionary<Sex, Dictionary<ProtoId<EmotePrototype>, ProtoId<EmoteSoundsPrototype>>> Sounds = new();
 }
