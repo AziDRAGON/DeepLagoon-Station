@@ -175,11 +175,10 @@ public sealed class ClientSandboxTest
         using var log = new LogManager();
         var handler = new Mock<ILogHandler>();
         log.RootSawmill.AddHandler(handler.Object);
-        var resources = new Mock<IResourceManager>();
-        resources.Setup(r => r.ContentFileRead(It.IsAny<Robust.Shared.Utility.ResPath>()))
-            .Throws<FileNotFoundException>();
         var type = typeof(IModLoader).Assembly.GetType(CheckerTypeName, true)!;
-        var checker = Activator.CreateInstance(type, resources.Object, log.GetSawmill("res.typecheck"))!;
+        var checker = Activator.CreateInstance(type, log.GetSawmill("res.typecheck"))!;
+        type.GetProperty("VerifyIL")!.SetValue(checker, true);
+        type.GetProperty("DisableTypeCheck")!.SetValue(checker, false);
         var module = shared ? typeof(Content.Shared.Preferences.HumanoidCharacterProfile).Assembly : typeof(ChatTabsSettings).Assembly;
         // An isolated build avoids another local build replacing the DLLs under test.
         var moduleDirectory = ModuleDirectory;
