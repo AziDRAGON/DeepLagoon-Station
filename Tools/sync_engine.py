@@ -18,15 +18,30 @@ OFFICIAL_REMOTE = "https://github.com/space-wizards/RobustToolbox.git"
 CANDIDATE_REF = "refs/deeplagoon/engine-sync"
 
 
-def git(root, *args):
+def git_bytes(root, *args):
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     return subprocess.run(
         [compatibility.find_git(), "-c", "safe.directory=" + root.as_posix(),
          "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
          "-C", str(root), *args], env=env, check=True, capture_output=True,
-        text=True, encoding="utf-8", timeout=300,
-    ).stdout.strip()
+        timeout=300,
+    ).stdout
+
+
+def git(root, *args):
+    return git_bytes(root, *args).decode("utf-8").strip()
+
+
+def reviewed_network_blob(engine, candidate, path):
+    # Inspect the incoming commit before checkout. The current working tree can
+    # still contain a previously approved version of a now modified file.
+    if path not in compatibility.REVIEWED_NETWORK_SOURCES:
+        return False
+    entry = git(engine, "ls-tree", candidate, "--", path).split()
+    if entry[:2] != ["100644", "blob"]:
+        return False
+    return compatibility.matches_reviewed_network_source(path, git_bytes(engine, "cat-file", "blob", entry[2]))
 
 
 def candidate_version(engine, commit):
@@ -74,7 +89,8 @@ def prepare(root=compatibility.ROOT):
         "+" + release + ":" + release)
     changed = set(filter(None, git(engine, "diff", "--no-ext-diff", "--no-textconv",
                                  "--name-only", release, candidate, "--").splitlines()))
-    unexpected = changed - compatibility.REVIEWED_ENGINE_PATHS
+    unexpected = {path for path in changed - compatibility.REVIEWED_ENGINE_PATHS
+                  if not reviewed_network_blob(engine, candidate, path)}
     if unexpected:
         raise compatibility.CompatibilityError("Unreviewed engine changes: " + ", ".join(sorted(unexpected)))
     # Check ownership before updating nested dependencies or running candidate build code.

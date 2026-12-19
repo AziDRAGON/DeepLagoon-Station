@@ -32,14 +32,16 @@ REVIEWED_NETWORK_SOURCES = {
 }
 
 
-def _reviewed_network_source(engine: Path, path: str) -> bool:
+def matches_reviewed_network_source(path: str, content: bytes) -> bool:
     expected = REVIEWED_NETWORK_SOURCES.get(path)
-    if expected is None:
-        return False
+    return expected is not None and hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest() == expected
+
+
+def _reviewed_network_source(engine: Path, path: str) -> bool:
     source = engine / path
-    if not source.is_file() or source.is_symlink():
+    if path not in REVIEWED_NETWORK_SOURCES or not source.is_file() or source.is_symlink():
         return False
-    return hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == expected
+    return matches_reviewed_network_source(path, source.read_bytes())
 
 
 REVIEWED_ENGINE_PATHS = frozenset({

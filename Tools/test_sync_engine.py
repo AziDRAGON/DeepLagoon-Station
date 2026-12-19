@@ -1,4 +1,5 @@
 """Exercise sync against real local Git repositories, without network access."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -77,6 +78,19 @@ class EngineSyncTests(unittest.TestCase):
     def test_same_commit_is_noop(self):
         self.assertFalse(sync_engine.prepare(self.root)["changed"])
         self.assertEqual("", self.git(self.root, "status", "--porcelain"))
+
+    def test_network_digest_is_checked_on_the_candidate_before_checkout(self):
+        path = "Robust.Shared/Network/Messages/MsgState.cs"
+        digest = hashlib.sha256(b"reviewed\n").hexdigest()
+        with patch.dict(compatibility.REVIEWED_NETWORK_SOURCES, {path: digest}):
+            approved = self.commit(path, "reviewed\n")
+            self.assertEqual(sync_engine.prepare(self.root)["engine_commit"], approved)
+            self.git(self.root, "add", "RobustToolbox")
+            self.git(self.root, "commit", "-m", "Adopt reviewed fixture")
+            self.commit(path, "reviewed\n\n")
+            with self.assertRaisesRegex(compatibility.CompatibilityError, "Unreviewed"):
+                sync_engine.prepare(self.root)
+            self.assertEqual(approved, self.git(self.engine, "rev-parse", "HEAD"))
 
     def test_shallow_actions_checkout_can_advance(self):
         self.git(self.engine, "fetch", "--depth=1", str(self.fork), self.previous)
