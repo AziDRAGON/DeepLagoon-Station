@@ -235,7 +235,7 @@ public sealed class CharacterCatalogRegressionTests
         var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.PersonalLoadoutsEnabled), Is.True);
             var entities = pair.Client.EntMan;
             var dummy = entities.SpawnEntity("MobHumanDummy", MapCoordinates.Nullspace);
             using var editor = new Content.Client.Lobby.UI.Loadouts.PersonalLoadoutEditor { TguiMode = true };

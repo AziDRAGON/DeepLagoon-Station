@@ -5,6 +5,7 @@ using Content.Shared.Database;
 using Content.Shared.Gravity;
 using Content.Shared.Physics;
 using Content.Shared.Movement.Pulling.Events;
+using Robust.Shared.GameStates;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Events;
@@ -13,6 +14,9 @@ using Robust.Shared.Timing;
 
 namespace Content.Shared.Throwing
 {
+    [ByRefEvent]
+    public readonly record struct ThrownItemStateAppliedEvent;
+
     /// <summary>
     ///     Handles throwing landing and collisions.
     /// </summary>
@@ -31,6 +35,8 @@ namespace Content.Shared.Throwing
         public override void Initialize()
         {
             base.Initialize();
+            SubscribeLocalEvent<ThrownItemComponent, ComponentGetState>(OnGetState);
+            SubscribeLocalEvent<ThrownItemComponent, ComponentHandleState>(OnHandleState);
             SubscribeLocalEvent<ThrownItemComponent, MapInitEvent>(OnMapInit);
             SubscribeLocalEvent<ThrownItemComponent, PhysicsSleepEvent>(OnSleep);
             SubscribeLocalEvent<ThrownItemComponent, StartCollideEvent>(HandleCollision);
@@ -38,6 +44,35 @@ namespace Content.Shared.Throwing
             SubscribeLocalEvent<ThrownItemComponent, ThrownEvent>(ThrowItem);
 
             SubscribeLocalEvent<PullStartedMessage>(HandlePullStarted);
+        }
+
+        private void OnGetState(EntityUid uid, ThrownItemComponent component, ref ComponentGetState args)
+        {
+            // A throw can outlive its source. Preserve server attribution without resolving a deleted entity.
+            args.State = new ThrownItemComponent.ThrownItemComponent_AutoState
+            {
+                Animate = component.Animate,
+                Thrower = TryGetNetEntity(component.Thrower, out var thrower) ? thrower : null,
+                ThrownTime = component.ThrownTime,
+                LandTime = component.LandTime,
+                Landed = component.Landed,
+                PlayLandSound = component.PlayLandSound,
+            };
+        }
+
+        private void OnHandleState(EntityUid uid, ThrownItemComponent component, ref ComponentHandleState args)
+        {
+            if (args.Current is not ThrownItemComponent.ThrownItemComponent_AutoState state)
+                return;
+
+            component.Animate = state.Animate;
+            component.Thrower = EnsureEntity<ThrownItemComponent>(state.Thrower, uid);
+            component.ThrownTime = state.ThrownTime;
+            component.LandTime = state.LandTime;
+            component.Landed = state.Landed;
+            component.PlayLandSound = state.PlayLandSound;
+            var ev = new ThrownItemStateAppliedEvent();
+            EntityManager.EventBus.RaiseComponentEvent(uid, component, ref ev);
         }
 
         private void OnMapInit(EntityUid uid, ThrownItemComponent component, MapInitEvent args)

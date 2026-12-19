@@ -266,7 +266,7 @@ public sealed class PsionicsMoodTests
     [Test]
     public async Task PsionicObjectsAndAllPowerInitializersWork()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, PreloadClientResources = true });
         var map = await pair.CreateTestMap();
         await pair.Server.WaitAssertion(() =>
         {

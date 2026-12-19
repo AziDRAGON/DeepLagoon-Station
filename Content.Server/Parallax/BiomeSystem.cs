@@ -297,8 +297,8 @@ public sealed partial class BiomeSystem : SharedBiomeSystem
             }
 
             var (gridUid, biome, grid, chunk) = request;
-            if (IdleSavedSurface(gridUid)) continue;
-            if (biome.Enabled && biome.Running && !grid.Deleted && !TerminatingOrDeleted(gridUid))
+            // A map can disappear between queue refreshes. Check liveness before reading its transform.
+            if (biome.Enabled && biome.Running && !grid.Deleted && !TerminatingOrDeleted(gridUid) && !IdleSavedSurface(gridUid))
             {
                 var alreadyLoaded = biome.LoadedChunks.Contains(chunk);
                 if (!alreadyLoaded && !PrepareChunkMarkers(biome, chunk))
@@ -334,8 +334,7 @@ public sealed partial class BiomeSystem : SharedBiomeSystem
         for (var i = 0; i < UnloadsPerTick && _unloadRequests.TryDequeue(out var request); i++)
         {
             var (gridUid, biome, grid, chunk) = request;
-            if (IdleSavedSurface(gridUid)) continue;
-            if (biome.Enabled && biome.Running && !grid.Deleted && !TerminatingOrDeleted(gridUid))
+            if (biome.Enabled && biome.Running && !grid.Deleted && !TerminatingOrDeleted(gridUid) && !IdleSavedSurface(gridUid))
             {
                 if (!biome.LoadedChunks.Contains(chunk) || _loadingChunk?.Request == request || _visibleChunks.Contains(request))
                     continue;

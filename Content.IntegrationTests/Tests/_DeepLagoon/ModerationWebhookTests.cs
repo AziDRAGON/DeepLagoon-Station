@@ -173,8 +173,30 @@ public sealed class ModerationWebhookTests
             Assert.That(edited.Expires, Is.Null);
             Assert.That(events.Single(e => e.Type == NoteType.Note && e.Action == "Удалено").Message, Is.EqualTo("edited note"));
             var count = events.Count;
-            Assert.That(async () => await database.AddAdminNote(null, player.UserId,
-                TimeSpan.Zero, "failed write", NoteSeverity.High, true, Guid.NewGuid(), DateTimeOffset.UtcNow, null), Throws.Exception);
+            // This insert deliberately references an absent moderator. Accept only the two EF diagnostics
+            // for that insert, and verify that SQLite rejected it for the intended reason.
+            bool ExpectedConstraintError(string sawmill, Serilog.Events.LogEvent entry)
+            {
+                if (sawmill != "db.ef")
+                    return false;
+                var text = entry.RenderMessage();
+                return text.Contains("INSERT INTO \"admin_notes\"") ||
+                       text.Contains("FOREIGN KEY constraint failed") ||
+                       entry.Exception?.GetBaseException() is Microsoft.Data.Sqlite.SqliteException { SqliteExtendedErrorCode: 787 };
+            }
+            pair.ServerLogHandler.JudgeLog += ExpectedConstraintError;
+            try
+            {
+                var error = Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(async () =>
+                    await database.AddAdminNote(null, player.UserId, TimeSpan.Zero, "failed write",
+                        NoteSeverity.High, true, Guid.NewGuid(), DateTimeOffset.UtcNow, null));
+                Assert.That(error!.GetBaseException(), Is.TypeOf<Microsoft.Data.Sqlite.SqliteException>()
+                    .With.Property(nameof(Microsoft.Data.Sqlite.SqliteException.SqliteExtendedErrorCode)).EqualTo(787));
+            }
+            finally
+            {
+                pair.ServerLogHandler.JudgeLog -= ExpectedConstraintError;
+            }
             Assert.That(events, Has.Count.EqualTo(count), "Failed writes must not generate a notification.");
         }
         finally { database.ModerationChanged -= Observe; }

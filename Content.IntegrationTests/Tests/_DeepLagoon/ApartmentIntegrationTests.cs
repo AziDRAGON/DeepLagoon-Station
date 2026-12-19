@@ -116,7 +116,8 @@ public sealed class ApartmentIntegrationTests
 
             entities.EventBus.RaiseLocalEvent(body,
                 new PlayerSpawnCompleteEvent(body, session, job.ID, true, false, 1,
-                    station, HumanoidCharacterProfile.DefaultWithSpecies()), true);
+                    station, HumanoidCharacterProfile.DefaultWithSpecies()
+                        .WithSpawnPriorityPreference(SpawnPriorityPreference.Apartment)), true);
 
             Assert.That(entities.GetComponent<TransformComponent>(body).Coordinates, Is.EqualTo(original));
             Assert.That(system.TryGetVisit(session.UserId, out _, out _), Is.False);
@@ -155,7 +156,8 @@ public sealed class ApartmentIntegrationTests
 
             void SpawnComplete(bool lateJoin, EntityUid? selectedStation = null) => entities.EventBus.RaiseLocalEvent(body,
                 new PlayerSpawnCompleteEvent(body, session, null, lateJoin, false, 1,
-                    selectedStation ?? station, HumanoidCharacterProfile.DefaultWithSpecies()), true);
+                    selectedStation ?? station, HumanoidCharacterProfile.DefaultWithSpecies()
+                        .WithSpawnPriorityPreference(SpawnPriorityPreference.Apartment)), true);
 
             config.SetCVar(ApartmentCVars.Enabled, false);
             SpawnComplete(true);

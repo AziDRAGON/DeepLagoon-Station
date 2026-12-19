@@ -32,6 +32,7 @@ using Content.Shared.Shuttles.Systems;
 using Content.Shared.Timing;
 using Content.Shared.Stacks;
 using Content.Shared.Storage;
+using Robust.Shared.Audio.Components;
 using Robust.Shared.Configuration;
 using Robust.Shared.ContentPack;
 using Robust.Shared.Containers;
@@ -147,6 +148,24 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         return new(pair, resources, previous, directory);
     }
 
+    private static async Task WaitForDamageEffects(Harness pair, EntityUid root)
+    {
+        // Expiring the idle timer immediately after damage can remove a transient sound mid-save.
+        // The real streamer must cancel capture when the transform hierarchy changes.
+        await pair.RunTicksSync(2);
+        await Pump(pair, () =>
+        {
+            var audio = pair.Server.EntMan.EntityQueryEnumerator<AudioComponent, TransformComponent>();
+            while (audio.MoveNext(out _, out _, out var transform))
+            {
+                if (transform.ParentUid == root || transform.GridUid == root)
+                    return false;
+            }
+
+            return true;
+        }, limit: pair.Server.Timing.TickRate * 10);
+    }
+
     private static void ExpireIdle(IEntityManager em)
     {
         var system = em.System<SpaceChunkSystem>();
@@ -172,7 +191,11 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             await pair.RunTicksSync(pollTicks);
             await Task.Delay(1); // Let the real file worker complete; no fake persistence.
         }
-        Assert.Fail("Space streaming did not finish its native pipeline within the bounded fixture.");
+        await pair.Server.WaitAssertion(() =>
+        {
+            var system = pair.Server.EntMan.System<SpaceChunkSystem>();
+            Assert.Fail($"Space streaming did not finish within {limit} ticks. Residents {system.TrackedRoots}, sleeping {system.SleepingRegions}, retiring {system.RetiringEntities}.");
+        });
     }
 
     private static EntityUid Named(IEntityManager em, string name) =>

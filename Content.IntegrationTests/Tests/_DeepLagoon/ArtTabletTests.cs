@@ -55,6 +55,8 @@ public sealed class ArtTabletTests
         {
             pair.Server.ResolveDependency<IConfigurationManager>().SetCVar(ArtCVars.TabletUrl, "http://localhost/art-tablet/");
             user = entities.SpawnEntity("MobHuman", map.GridCoords);
+            // Keep the artist conscious on the vacuum test grid during long editing sessions.
+            entities.EnsureComponent<Content.Shared.Damage.Components.GodmodeComponent>(user);
             pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), user);
             canvas = entities.SpawnEntity("DLArtCanvas", map.GridCoords);
             brush = entities.SpawnEntity("DLArtBrush", map.GridCoords);

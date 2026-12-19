@@ -217,7 +217,8 @@ namespace Content.Server.GameTicking
 
             _playerGameStatuses[session.UserId] = PlayerGameStatus.JoinedGame;
             _startingEquipmentReviews.Remove(session.UserId);
-            _db.AddRoundPlayers(RoundId, session.UserId);
+            if (RoundId != 0)
+                _db.AddRoundPlayers(RoundId, session.UserId);
 
             if (_adminManager.HasAdminFlag(session, AdminFlags.Admin))
             {
@@ -242,7 +243,8 @@ namespace Content.Server.GameTicking
                 RaiseNetworkEvent(new Content.Shared._DeepLagoon.DiscordLink.DiscordAdmissionRequiredEvent(), session.Channel);
                 return;
             }
-            _db.AddRoundPlayers(RoundId, session.UserId);
+            if (RoundId != 0)
+                _db.AddRoundPlayers(RoundId, session.UserId);
 
             var client = session.Channel;
             RaiseNetworkEvent(new TickerJoinLobbyEvent(), client);

@@ -144,8 +144,9 @@ public sealed class CargoRepairAndAssemblerTests
         await pair.CleanReturnAsync();
     }
 
-    [Test]
-    public async Task ShipRepairTransfersOriginalFromSplitFragmentAndDoesNotDuplicateIt()
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ShipRepairReturnsOnlySplitPartsAndNeverDuplicatesTheOriginal(bool splitGrid)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = false });
         var testMap = await pair.CreateTestMap();
@@ -175,15 +176,15 @@ public sealed class CargoRepairAndAssemblerTests
             var worldClick = xform.WithEntityId(target, testMap.MapUid);
             var toolComp = entities.GetComponent<ShipRepairToolComponent>(tool);
 
-            void Repair() => entities.EventBus.RaiseLocalEvent(tool, new AfterInteractEvent(actor, tool, null, worldClick, true));
-            Repair();
-            Assert.That(toolComp.DoAfters, Is.Empty, "A different grid is not automatically a fragment.");
-
-            var split = new PostGridSplitEvent(main.Owner, fragment.Owner);
-            entities.EventBus.RaiseLocalEvent(main.Owner, ref split, true);
-            Assert.That(entities.GetComponent<ShipRepairFragmentComponent>(fragment).SourceGrids,
-                Does.Contain(entities.GetNetEntity(main)));
-            Repair();
+            Assert.That(entities.HasComponent<ShipRepairFragmentComponent>(fragment), Is.False);
+            if (splitGrid)
+            {
+                var split = new PostGridSplitEvent(main.Owner, fragment.Owner);
+                entities.EventBus.RaiseLocalEvent(main.Owner, ref split, true);
+                Assert.That(entities.GetComponent<ShipRepairFragmentComponent>(fragment).SourceGrids,
+                    Does.Contain(entities.GetNetEntity(main)));
+            }
+            entities.EventBus.RaiseLocalEvent(tool, new AfterInteractEvent(actor, tool, null, worldClick, true));
             Assert.That(toolComp.DoAfters, Has.Count.EqualTo(1));
         });
 
@@ -191,10 +192,11 @@ public sealed class CargoRepairAndAssemblerTests
         await pair.Server.WaitAssertion(() =>
         {
             var entities = pair.Server.EntMan;
-            var wallCount = entities.EntityQuery<TransformComponent, MetaDataComponent>(true)
-                .Count(tuple => tuple.Item1.MapUid == testMap.MapUid && tuple.Item2.EntityPrototype?.ID == "WallSolid");
-            Assert.That(wallCount, Is.EqualTo(1));
-            var restored = entities.GetComponent<TransformComponent>(entities.GetEntity(original));
+            var restored = entities.EntityQuery<TransformComponent, MetaDataComponent>(true)
+                .Single(tuple => tuple.Item1.MapUid == testMap.MapUid && tuple.Item2.EntityPrototype?.ID == "WallSolid").Item1;
+            // Split parts are moved back intact. A replacement for a part on an
+            // unrelated grid must retire the old identity rather than move it.
+            Assert.That(entities.GetNetEntity(restored.Owner) == original, Is.EqualTo(splitGrid));
             Assert.That(restored.GridUid, Is.EqualTo(testMap.Grid.Owner));
             Assert.That(restored.Anchored, Is.True);
         });

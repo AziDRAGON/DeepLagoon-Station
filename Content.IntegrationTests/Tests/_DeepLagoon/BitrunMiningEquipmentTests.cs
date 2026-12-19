@@ -166,7 +166,9 @@ public sealed class BitrunMiningEquipmentTests
         await pair.Server.WaitAssertion(() =>
         {
             var em = pair.Server.EntMan;
-            Assert.That(em.GetComponent<DamageableComponent>(target).TotalDamage.Float(), Is.GreaterThanOrEqualTo(60));
+            // Damage is distributed across body parts in hundredths. Check the
+            // vacuum hit in both directions, including fixed-point rounding.
+            Assert.That(em.GetComponent<DamageableComponent>(target).TotalDamage.Float(), Is.EqualTo(60).Within(0.05f));
             Assert.That(em.Deleted(rock), Is.True, "The adjacent rock receives a propagated field and yields ore.");
             Assert.That(em.AllEntityQueryEnumerator<BitrunResonanceSlowComponent>().MoveNext(out _, out _), Is.True);
             em.EventBus.RaiseLocalEvent(tool, new UseInHandEvent(user));
