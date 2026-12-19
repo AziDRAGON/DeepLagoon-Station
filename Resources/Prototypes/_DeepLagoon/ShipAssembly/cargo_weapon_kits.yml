@@ -4,7 +4,25 @@
   name: M381 Charon
   components:
   - type: ShipAssemblyKit
-    prototype: WeaponTurretCharonReload
+    prototype: DLWeaponTurretCharonCargo
+
+- type: entity
+  # Use the cartridge base without the fixed mount's RequiresGrid.
+  parent: [WeaponTurretCharonBase, BallisticArtilleryBaseCartridge]
+  id: DLWeaponTurretCharonCargo
+  localizationId: ent-WeaponTurretCharonReload
+  suffix: Spinal, T4
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: BallisticAmmoProvider
+    whitelist:
+      tags:
+      - CharonSlug
+    capacity: 1
+    proto: CharonSlugAmmo
+  - type: Anchorable
+    delay: 10
+  - type: Pullable
 
 - type: entity
   parent: BaseShipAssemblyKit
