@@ -1,6 +1,7 @@
 using System.Linq;
 using Content.Shared._DeepLagoon.Loadouts;
 using Content.Shared._DeepLagoon.Modsuits;
+using Content.Shared.Item;
 using Content.Shared.Preferences;
 using Content.Shared.Preferences.Loadouts;
 using Content.Shared.Roles;
@@ -107,7 +108,8 @@ public abstract partial class SharedStationSpawningSystem
             EnsureSurvivalKit(items, profile);
         var skipKit = profile != null && (SurvivalKitRemoved(profile) || !contents.Containers.ContainsKey(""));
         var equipment = EntityManager.System<PersonalLoadoutEquipSystem>();
-        var pending = new List<(EntityUid Item, BackpackItemPlacement? Placement)>();
+        var automatic = new List<EntityUid>();
+        List<(string Key, EntityUid Item, BackpackItemPlacement Placement, ItemStorageLocation? Original)>? edits = null;
         foreach (var item in items)
         {
             if (item.Slot != "back")
@@ -129,42 +131,137 @@ public abstract partial class SharedStationSpawningSystem
                 contents.Items.TryAdd(item.Key, (spawned, null));
                 RegisterStartingContainer(item.Key, spawned, contents, preview);
             }
-            pending.Add((spawned, requested));
+            if (requested is { } position)
+                (edits ??= new()).Add((item.Key!, spawned, position, null));
+            else
+                automatic.Add(spawned);
         }
 
         // Lift all edited box contents before restoring positions so that moving
         // one piece into another piece's old cells also works at round start.
-        if (layout != null)
+        if (layout?.Count > 0)
         {
-            foreach (var (key, item) in contents.Items.ToArray())
+            foreach (var (key, item) in contents.Items)
             {
                 if (item.Origin == null || !layout.TryGetValue(key, out var edited) ||
-                    !contents.Containers.TryGetValue(item.Origin, out var source) || !TryComp<StorageComponent>(source, out var box) ||
-                    !_containers.Remove(item.Entity, box.Container, force: true, destination: Transform(entity).Coordinates))
+                    !contents.Containers.TryGetValue(item.Origin, out var source) || !TryComp<StorageComponent>(source, out var box))
                     continue;
-                pending.Add((item.Entity, edited));
+
+                ItemStorageLocation? original = !edited.Removed && box.StoredItems.TryGetValue(item.Entity, out var slot)
+                    ? slot : null;
+                if (!_containers.Remove(item.Entity, box.Container, force: true, destination: Transform(entity).Coordinates))
+                    continue;
+
+                // The preview catalog reuses this list after packing. Keep the exact
+                // child key before deleting its preview entity, including for saved removals.
+                if (preview && edited.Removed && MetaData(item.Entity).EntityPrototype is { } prototype)
+                    items.Add(new StartingGearStorageItem("back", prototype.ID, null, key));
+                (edits ??= new()).Add((key, item.Entity, edited, original));
             }
         }
 
-        foreach (var (item, placement) in pending.Where(entry => entry.Placement?.Removed == true))
-            Del(item);
-        foreach (var (item, placement) in pending.OrderBy(entry => entry.Placement == null))
+        if (edits != null)
         {
-            if (placement?.Removed == true || !EntityManager.EntityExists(item))
-                continue;
-            if (contents.Containers.TryGetValue(placement?.Container ?? "", out var uid) && TryComp<StorageComponent>(uid, out var storage))
+            // Parents are registered first. A move within a box keeps the item
+            // attached to that box when the player removes it.
+            foreach (var entry in edits)
             {
-                if (placement is { } position && _storage.CanInsert(uid, item, out _, storage, ignoreStacks: true, ignoreLocation: true) &&
-                    _storage.InsertAt((uid, storage), item, new ItemStorageLocation(Angle.FromDegrees(position.Rotation), (position.X, position.Y)),
-                        out _, playSound: false, stackAutomatically: false))
-                    continue;
-                if (placement == null && _storage.Insert(uid, item, out _, storageComp: storage, playSound: false,
-                        stackAutomatically: !preview && layout?.Count is not > 0))
-                    continue;
+                if (entry.Placement.Removed ||
+                    entry.Placement.Container is { } parent && contents.Items[entry.Key].Origin == parent &&
+                    !EntityManager.EntityExists(contents.Containers[parent]))
+                    Del(entry.Item);
             }
+
+            // Reserve all explicit positions before recovering a move whose destination
+            // disappeared. Its old slot may now belong to another item.
+            List<(string Key, EntityUid Item, string? Origin, ItemStorageLocation? Slot)>? displaced = null;
+            foreach (var (key, item, position, original) in edits)
+            {
+                if (position.Removed || !EntityManager.EntityExists(item))
+                    continue;
+
+                var target = position.Container ?? "";
+                if (contents.Containers.TryGetValue(target, out var uid) && TryComp<StorageComponent>(uid, out var storage))
+                {
+                    var location = new ItemStorageLocation(Angle.FromDegrees(position.Rotation), (position.X, position.Y));
+                    if (TryPlace(uid, storage, item, location))
+                        continue;
+
+                    // Re-selecting a loadout can restore a saved position already taken
+                    // by another item. Keep the normal rejection for invalid coordinates.
+                    if (!WithinGrid(storage, item, location))
+                    {
+                        Overflow(item, false);
+                        continue;
+                    }
+                }
+                else if (position.Container == null)
+                {
+                    Overflow(item, false);
+                    continue;
+                }
+
+                (displaced ??= new()).Add((key, item, contents.Items[key].Origin, original));
+            }
+
+            if (displaced != null)
+            {
+                foreach (var (key, item, origin, slot) in displaced)
+                {
+                    var restored = origin != null && contents.Containers.TryGetValue(origin, out var uid) &&
+                        TryComp<StorageComponent>(uid, out var storage) &&
+                        (slot is { } location && TryPlace(uid, storage, item, location) ||
+                            _storage.Insert(uid, item, out _, storageComp: storage, playSound: false, stackAutomatically: false));
+                    if (!restored)
+                        automatic.Add(item);
+                    if (preview)
+                        (contents.RecoveredContainers ??= new())[key] = restored ? origin : null;
+                }
+            }
+        }
+
+        foreach (var item in automatic)
+        {
+            if (!EntityManager.EntityExists(item))
+                continue;
+            if (contents.Containers.TryGetValue("", out var uid) && TryComp<StorageComponent>(uid, out var storage) &&
+                _storage.Insert(uid, item, out _, storageComp: storage, playSound: false, stackAutomatically: !preview && layout?.Count is not > 0))
+                continue;
+            Overflow(item, true);
+        }
+
+        // Only reached after a failed placement. A collision can be on any
+        // cell of the rotated item, even when its anchor cell is free.
+        bool WithinGrid(StorageComponent storage, EntityUid item, ItemStorageLocation location)
+        {
+            if (!storage.Grid.Contains(location.Position) || !TryComp<ItemComponent>(item, out var component))
+                return false;
+
+            var shape = EntityManager.System<SharedItemSystem>().GetAdjustedItemShape((item, component), location);
+            foreach (var box in shape)
+            {
+                for (var y = box.Bottom; y <= box.Top; y++)
+                {
+                    for (var x = box.Left; x <= box.Right; x++)
+                    {
+                        if (!storage.Grid.Contains(x, y))
+                            return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        bool TryPlace(EntityUid uid, StorageComponent storage, EntityUid item, ItemStorageLocation location) =>
+            _storage.CanInsert(uid, item, out _, storage, ignoreStacks: true, ignoreLocation: true) &&
+            _storage.InsertAt((uid, storage), item, location, out _, playSound: false, stackAutomatically: false);
+
+        void Overflow(EntityUid item, bool allowHands)
+        {
             if (preview)
                 _containers.Insert(item, _containers.EnsureContainer<Container>(entity, "loadout-preview-overflow"), force: true);
-            else if (placement == null)
+            else if (allowHands)
                 _handsSystem.TryPickupAnyHand(entity, item, checkActionBlocker: false);
         }
     }
@@ -213,4 +310,23 @@ public sealed class StartingContainerContents
 {
     public readonly Dictionary<string, EntityUid> Containers = new();
     public readonly Dictionary<string, (EntityUid Entity, string? Origin)> Items = new();
+
+    internal Dictionary<string, string?>? RecoveredContainers;
+
+    public bool TryGetPlacement(string key, string? origin, IReadOnlyDictionary<string, BackpackItemPlacement> layout,
+        out BackpackItemPlacement placement)
+    {
+        if (!layout.TryGetValue(key, out placement))
+            return false;
+
+        // Show the actual destination without rewriting the saved move.
+        if (RecoveredContainers != null && RecoveredContainers.TryGetValue(key, out var target))
+        {
+            if (target == origin)
+                return false;
+            placement = placement with { Container = target };
+        }
+
+        return true;
+    }
 }

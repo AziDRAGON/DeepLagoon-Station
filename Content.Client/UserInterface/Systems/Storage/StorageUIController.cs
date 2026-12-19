@@ -374,6 +374,16 @@ public sealed partial class StorageUIController : UIController, IOnSystemChanged
         args.Handle();
     }
 
+    internal void CancelDragIfRemoved(ItemGridPiece piece)
+    {
+        if (!ReferenceEquals(DraggingGhost, piece))
+            return;
+
+        // A detached control will not receive the button release.
+        _menuDragHelper.EndDrag();
+        DraggingRotation = Angle.Zero;
+    }
+
     private bool OnMenuBeginDrag()
     {
         if (_menuDragHelper.Dragged is not { } dragged)

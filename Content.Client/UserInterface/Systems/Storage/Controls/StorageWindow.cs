@@ -438,9 +438,11 @@ public sealed partial class StorageWindow : BaseWindow
         // Remove entities no longer relevant / Update existing ones
         foreach (var (ent, data) in _pieces)
         {
-            if (storageComp.StoredItems.TryGetValue(ent, out var updated))
+            // A reserved location can outlive the item's presence on this client.
+            var order = _contained.IndexOf(ent);
+            if (order >= 0 && storageComp.StoredItems.TryGetValue(ent, out var updated))
             {
-                data.Control.Marked = IsMarked(ent);
+                data.Control.Marked = GetMark(order);
 
                 if (data.Loc.Equals(updated))
                 {
@@ -463,6 +465,7 @@ public sealed partial class StorageWindow : BaseWindow
         foreach (var ent in _toRemove)
         {
             _pieces.Remove(ent, out var data);
+            _storageController.CancelDragIfRemoved(data.Control);
             data.Control.Orphan();
         }
 
@@ -475,12 +478,13 @@ public sealed partial class StorageWindow : BaseWindow
                 continue;
             }
 
-            if (_entity.TryGetComponent<ItemComponent>(ent, out var itemEntComponent))
+            var order = _contained.IndexOf(ent);
+            if (order >= 0 && _entity.TryGetComponent<ItemComponent>(ent, out var itemEntComponent))
             {
                 var gridPiece = new ItemGridPiece((ent, itemEntComponent), loc, _entity)
                 {
                     MinSize = size,
-                    Marked = IsMarked(ent),
+                    Marked = GetMark(order),
                 };
                 gridPiece.OnPiecePressed += OnPiecePressed;
                 gridPiece.OnPieceUnpressed += OnPieceUnpressed;
@@ -492,9 +496,9 @@ public sealed partial class StorageWindow : BaseWindow
         }
     }
 
-    private ItemGridPieceMarks? IsMarked(EntityUid uid)
+    private static ItemGridPieceMarks? GetMark(int order)
     {
-        return _contained.IndexOf(uid) switch
+        return order switch
         {
             0 => ItemGridPieceMarks.First,
             1 => ItemGridPieceMarks.Second,
