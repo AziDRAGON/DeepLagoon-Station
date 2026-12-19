@@ -44,6 +44,7 @@ namespace Content.Server.Chemistry.EntitySystems
         {
             base.Initialize();
 
+            SubscribeLocalEvent<ReagentDispenserComponent, ComponentInit>(OnInit);
             SubscribeLocalEvent<ReagentDispenserComponent, ComponentStartup>(SubscribeUpdateUiState);
             SubscribeLocalEvent<ReagentDispenserComponent, SolutionContainerChangedEvent>(SubscribeUpdateUiState);
             SubscribeLocalEvent<ReagentDispenserComponent, EntInsertedIntoContainerMessage>(OnEntInserted); // Frontier: SubscribeUpdateUiState < OnEntInserted
@@ -60,6 +61,23 @@ namespace Content.Server.Chemistry.EntitySystems
             SubscribeLocalEvent<ReagentDispenserComponent, ReagentDispenserClearContainerSolutionMessage>(OnClearContainerSolutionMessage);
 
             SubscribeLocalEvent<ReagentDispenserComponent, MapInitEvent>(OnMapInit, before: new []{typeof(ItemSlotsSystem)});
+        }
+
+        private void OnInit(EntityUid uid, ReagentDispenserComponent component, ComponentInit args)
+        {
+            // Saved grids keep the containers and slot definitions, but skip MapInit and
+            // do not serialize dynamic ItemSlots registrations. Rebind without restocking.
+            for (var i = 0; i < component.StorageSlots.Count; i++)
+                RegisterStorageSlot(uid, component, i);
+
+            _itemSlotsSystem.AddItemSlot(uid, SharedReagentDispenser.OutputSlotName, component.BeakerSlot);
+        }
+
+        private void RegisterStorageSlot(EntityUid uid, ReagentDispenserComponent component, int index)
+        {
+            var slot = component.StorageSlots[index];
+            slot.Name = $"Storage Slot {index + 1}";
+            _itemSlotsSystem.AddItemSlot(uid, component.StorageSlotIds[index], slot);
         }
 
         private void SubscribeUpdateUiState<T>(Entity<ReagentDispenserComponent> ent, ref T ev)
@@ -272,8 +290,6 @@ namespace Content.Server.Chemistry.EntitySystems
             }
             */ // End Frontier: no need to change slots, already done through RefreshParts
 
-            _itemSlotsSystem.AddItemSlot(uid, SharedReagentDispenser.OutputSlotName, component.BeakerSlot);
-
             // Frontier: spawn slot contents
             if (component.PackPrototypeId is not null
                 && _prototypeManager.TryIndex(component.PackPrototypeId, out ReagentDispenserInventoryPrototype? packPrototype))
@@ -309,12 +325,14 @@ namespace Content.Server.Chemistry.EntitySystems
 
                 component.StorageSlotIds.Add(storageSlotId);
                 component.StorageSlots.Add(storageComponent);
-                component.StorageSlots[i].Name = "Storage Slot " + (i+1);
-                _itemSlotsSystem.AddItemSlot(uid, component.StorageSlotIds[i], component.StorageSlots[i]);
+                RegisterStorageSlot(uid, component, i);
             }
             // Too many?
             for (int i = component.StorageSlots.Count - 1; i >= component.NumSlots; i--)
             {
+                // A redemption can downgrade the matter bin. Shutting down an occupied slot deletes its bottle.
+                if (component.StorageSlots[i].Item is { } bottle)
+                    _containers.TryRemoveFromContainer(bottle, force: true);
                 _itemSlotsSystem.RemoveItemSlot(uid, component.StorageSlots[i]);
                 component.StorageSlotIds.RemoveAt(i);
                 component.StorageSlots.RemoveAt(i);
