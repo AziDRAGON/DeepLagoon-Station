@@ -27,6 +27,10 @@ public sealed partial class MoodComponent : Component
     public readonly Dictionary<string, ulong> EffectVersions = new();
     public ulong NextEffectVersion;
 
+    // Only damage received inside this combat window contributes to adrenaline.
+    public float CombatAdrenalineDamage;
+    public TimeSpan CombatAdrenalineWindowEnd;
+
     /// <summary>
     ///     The formula for the movement speed modifier is SpeedBonusGrowth ^ (MoodLevel - MoodThreshold.Neutral).
     ///     Change this ONLY BY 0.001 AT A TIME.

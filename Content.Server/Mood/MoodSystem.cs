@@ -17,6 +17,7 @@ using Robust.Server.Player;
 using Robust.Shared.Configuration;
 using Content.Shared.CCVar;
 using Robust.Shared.Utility;
+using Robust.Shared.Timing;
 
 namespace Content.Server.Mood;
 
@@ -31,6 +32,10 @@ public sealed partial class MoodSystem : EntitySystem
     [Dependency] private MobThresholdSystem _mobThreshold = default!;
     [Dependency] private MovementSpeedModifierSystem _movementSpeedModifier = default!;
     [Dependency] private PopupSystem _popup = default!;
+    [Dependency] private IGameTiming _timing = default!;
+
+    private const string CombatAdrenaline = "DLCombatAdrenaline";
+    private const string CombatExhaustion = "DLCombatExhaustion";
 
     public override void Initialize()
     {
@@ -61,6 +66,8 @@ public sealed partial class MoodSystem : EntitySystem
             }
             else
             {
+                mood.CombatAdrenalineDamage = 0f;
+                mood.CombatAdrenalineWindowEnd = TimeSpan.Zero;
                 _alerts.ClearAlertCategory(uid, mood.MoodCategory);
                 RemComp<SaturationScaleOverlayComponent>(uid);
                 RemComp<NetMoodComponent>(uid);
@@ -288,6 +295,10 @@ public sealed partial class MoodSystem : EntitySystem
 
         if (args.NewMobState == MobState.Dead && args.OldMobState != MobState.Dead)
         {
+            component.CombatAdrenalineDamage = 0f;
+            component.CombatAdrenalineWindowEnd = TimeSpan.Zero;
+            // Death ends the positive moodlet early and starts its normal cooldown.
+            RemoveTimedOutEffect(uid, CombatAdrenaline);
             var ev = new MoodEffectEvent("Dead");
             RaiseLocalEvent(uid, ev);
         }
@@ -305,17 +316,25 @@ public sealed partial class MoodSystem : EntitySystem
     private void RefreshMood(EntityUid uid, MoodComponent component)
     {
         var amount = 0f;
+        var adrenaline = component.UncategorisedEffects.ContainsKey(CombatAdrenaline)
+            && TryComp<MobStateComponent>(uid, out var state)
+            && state.CurrentState != MobState.Dead;
 
         foreach (var (category, protoId) in component.CategorisedEffects)
         {
             if (!_prototypeManager.TryIndex<MoodEffectPrototype>(protoId, out var prototype))
                 continue;
 
-            amount += component.CategorisedChanges.GetValueOrDefault(category, prototype.MoodChange);
+            var value = component.CategorisedChanges.GetValueOrDefault(category, prototype.MoodChange);
+            if (!adrenaline || value >= 0f)
+                amount += value;
         }
 
         foreach (var (_, value) in component.UncategorisedEffects)
-            amount += value;
+        {
+            if (!adrenaline || value >= 0f)
+                amount += value;
+        }
 
         SetMood(uid, amount, component, refresh: true);
     }
@@ -471,6 +490,47 @@ public sealed partial class MoodSystem : EntitySystem
             }
 
         var ev = new MoodEffectEvent(protoId);
+        RaiseLocalEvent(uid, ev);
+        TrackCombatAdrenaline(uid, component, args);
+    }
+
+    private void TrackCombatAdrenaline(EntityUid uid, MoodComponent component, DamageChangedEvent args)
+    {
+        if (!_config.GetCVar(CCVars.MoodEnabled)
+            || !args.DamageIncreased || args.DamageDelta == null
+            || !TryComp<MobStateComponent>(uid, out var state) || state.CurrentState != MobState.Alive
+            || component.UncategorisedEffects.ContainsKey(CombatAdrenaline)
+            || component.UncategorisedEffects.ContainsKey(CombatExhaustion)
+            || args.OriginFlag is DamageableSystem.DamageOriginFlag.Chemical
+                or DamageableSystem.DamageOriginFlag.Barotrauma
+                or DamageableSystem.DamageOriginFlag.BodyInsurance
+                or DamageableSystem.DamageOriginFlag.BloodFeeding)
+            return;
+
+        var damage = 0f;
+        foreach (var (type, delta) in args.DamageDelta.DamageDict)
+        {
+            if (type is "Blunt" or "Slash" or "Piercing" or "Heat" or "Cold" or "Shock" or "Caustic")
+                damage += MathF.Max(0f, delta.Float());
+        }
+
+        if (damage <= 0f)
+            return;
+
+        var now = _timing.CurTime;
+        if (now >= component.CombatAdrenalineWindowEnd)
+        {
+            component.CombatAdrenalineDamage = 0f;
+            component.CombatAdrenalineWindowEnd = now + TimeSpan.FromSeconds(20);
+        }
+
+        component.CombatAdrenalineDamage += damage;
+        if (component.CombatAdrenalineDamage < 25f)
+            return;
+
+        component.CombatAdrenalineDamage = 0f;
+        component.CombatAdrenalineWindowEnd = TimeSpan.Zero;
+        var ev = new MoodEffectEvent(CombatAdrenaline);
         RaiseLocalEvent(uid, ev);
     }
 }
