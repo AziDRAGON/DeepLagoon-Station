@@ -25266,4 +25266,452 @@ Entries:
     id: 2875
     time: '2026-11-29T13:03:09.000Z'
     url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/103
-GeneratedThrough: '2026-11-30T16:59:34.000Z'
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: >-
+          РСУ теперь требует авторизации посредством ID-карты владельца шаттла. Строительство и
+          демонтаж на чужих шаттлах без привязки невозможны
+    id: 2876
+    time: '2026-12-03T15:02:28.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/102
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Добавлено много видов внешности боргов
+    id: 2877
+    time: '2026-12-03T15:02:49.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/106
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Добавлена возможность перевода персонажа в глубокий сон
+      - type: Add
+        message: Добавлено возвращение в живых ССД и реанимированных персонажей
+      - type: Fix
+        message: Исправлена возможность повторного создания персонажа в течение раунда
+    id: 2878
+    time: '2026-12-03T15:03:06.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/109
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: Теперь маскировочный проектор работает правильно
+    id: 2879
+    time: '2026-12-03T15:03:24.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/107
+  - author: DDLis
+    changes:
+      - type: Add
+        message: >-
+          Добавлена новая черта "Неисправные амортизаторы" для КПБ и синтетиков. Требует черту
+          "Культурист", даёт дополнительное очко навыков и заменяет обычные шаги на тяжёлые
+          механические.
+    id: 2880
+    time: '2026-12-03T15:03:43.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/104
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Больше эффектов при попадании пулей в боргам, КПБ и синтетикам
+      - type: Add
+        message: 3 новых звука, попадание пули по металлу
+    id: 2881
+    time: '2026-12-03T15:04:19.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/98
+  - author: DDLis
+    changes:
+      - type: Add
+        message: >-
+          Переработана система травм. Теперь можно получить переломы, повреждения нервов и органов,
+          внутреннее кровотечение, осколочные ранения, перелом челюсти и повреждение слуха.
+      - type: Add
+        message: >-
+          Добавлены операции для лечения новых травм, хирургическая консоль, исследования и
+          блюспейс-хирургические перчатки.
+      - type: Add
+        message: >-
+          Добавлены пять киберорганов - базовые сердце, печень и лёгкие, а также улучшенные сердце и
+          лёгкие. Их можно изготовить, пересадить и отремонтировать.
+      - type: Add
+        message: >-
+          Медицинский анализатор показывает травмы, тип и целостность установленных органов и
+          реагенты в крови.
+      - type: Fix
+        message: Автодок работает
+    id: 2882
+    time: '2026-12-05T16:58:07.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/112
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: Фикс переломов от химикатов, и не только.
+    id: 2883
+    time: '2026-12-08T05:06:17.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/113
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: Исправлен перелом челюсти при высасывании крови через квирк вампиризма (не только челюсти)
+      - type: Fix
+        message: Исправлено отсутствие операций по замене лёгких у ферокси
+      - type: Fix
+        message: Исправлено отображение целостности конечностей в меданализаторе и меню хирургии
+      - type: Fix
+        message: Исправлено дублирование частей тела при их отрыве
+      - type: Fix
+        message: Исправлена защита отдельных частей тела бронёй
+      - type: Fix
+        message: Маннитол теперь восстанавливает мозг, а окулин глаза
+      - type: Fix
+        message: Исправлен перевод некоторых хирургических действий
+      - type: Add
+        message: Добавлены хирургические швы
+      - type: Add
+        message: Добавлены подсказки о необходимых инструментах для выполнения операций
+      - type: Add
+        message: Добавлено замедление передвижения при незакрытых хирургических разрезах
+      - type: Tweak
+        message: Повышена устойчивость рук, ног, кистей и стоп к отрыву
+      - type: Add
+        message: Добавлен CVar surgery.deeplagoon_enabled для аварийного отключения
+    id: 2884
+    time: '2026-12-08T05:06:34.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/114
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: MOD теперь не гроб для тела [PR
+    id: 2885
+    time: '2026-12-08T15:01:59.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/121
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: Рсу у боргов теперь нормально привязывается
+      - type: Fix
+        message: Стержни у боргов теперь нормально подбираются
+    id: 2886
+    time: '2026-12-08T15:02:20.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/120
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Мехи не кусок мусора [PR](https://github.com/DeepLagoon/DeepLagoon-Station/pull/116)
+    id: 2887
+    time: '2026-12-08T15:03:07.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/116
+  - author: DDLis
+    changes:
+      - type: Tweak
+        message: Другие спрайты скафандров синдиката
+    id: 2888
+    time: '2026-12-08T15:03:43.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/122
+  - author: darneya
+    changes:
+      - type: Add
+        message: Для пусковых установок "Песочница" добавлен крафт ядерной ракеты.
+      - type: Tweak
+        message: 'Количество делящегося урана для крафта субъядерного снаряда увеличено: 2>10'
+    id: 2889
+    time: '2026-12-08T15:32:37.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/119
+  - author: DDLis
+    changes:
+      - type: Tweak
+        message: Арахниды имеют пол
+    id: 2890
+    time: '2026-12-10T18:38:44.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/127
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: Теперь при сне нельзя смотреть сквозь стены
+    id: 2891
+    time: '2026-12-10T18:53:56.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/128
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: >-
+          Исправлено определение режима передвижения мехов при переходе между космосом и
+          поверхностью.
+      - type: Fix
+        message: >-
+          Исправлено получение многочисленных травм после смерти в Битране. Штраф за смерть
+          сохранён.
+      - type: Add
+        message: >-
+          Добавлены индикаторы переломов, внутренних кровотечений, шрапнели и открытых разрезов в
+          хирургическом интерфейсе.
+      - type: Add
+        message: Добавлена система накопленной и кратковременной боли, влияющая на скорость передвижения.
+      - type: Add
+        message: Добавлены визуальные эффекты боли и соответствующие уведомления.
+      - type: Add
+        message: Добавлено состояние болевого шока.
+      - type: Add
+        message: Добавлено головокружение при переломе черепа.
+      - type: Add
+        message: >-
+          Добавлено кровохарканье при внутреннем кровотечении в груди с дополнительной потерей 7%
+          крови в минуту.
+      - type: Add
+        message: 'Добавлены новые обезболивающие препараты: Ибупрофен, Трамадол и Морфин.'
+      - type: Add
+        message: Добавлены медипены с новыми обезболивающими.
+      - type: Add
+        message: Добавлен Органекс, препарат для восстановления повреждённых органов.
+      - type: Add
+        message: Добавлены комплексные операции по восстановлению органов, костей и сосудов на Т2 хирургии.
+      - type: Add
+        message: Добавлена операция притупления болевой чувствительности на Т3 хирургии.
+      - type: Add
+        message: Добавлена плата улучшения автодока на Т4, позволяющая оперировать пациентов в одежде.
+      - type: Tweak
+        message: Усилено замедление при переломах ног в зависимости от количества повреждённых костей.
+      - type: Tweak
+        message: Обезболивающие теперь уменьшают штрафы от боли, переломов и общего урона.
+      - type: Tweak
+        message: Морфин постепенно останавливает внешнее кровотечение.
+      - type: Tweak
+        message: Добавлен Ибупрофен в экстренный медипен.
+      - type: Tweak
+        message: Дезоксиэфедрин и Омнизин теперь обладают обезболивающим эффектом.
+      - type: Tweak
+        message: Ускорено проведение хирургических операций.
+      - type: Tweak
+        message: Скорректированы приоритеты и скорость работы автодока.
+      - type: Tweak
+        message: Перебалансированы вероятности получения переломов и других травм.
+      - type: Remove
+        message: Удалена механика повреждения нервов и соответствующая операция по их восстановлению.
+      - type: Fix
+        message: >-
+          Исправлено распределение урона между мехом и пилотом. Теперь мех принимает урон на себя в
+          первую очередь, защищая пилота.
+    id: 2892
+    time: '2026-12-12T06:10:53.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/129
+  - author: AziDRAGON
+    changes:
+      - type: Tweak
+        message: >-
+          Если магнит ничего не подобрал, следующий поиск начнётся через 3 секунды у переносных
+          генераторов и через 1,5 секунды у переработчиков материалов.
+    id: 2893
+    time: '2026-12-16T17:25:05.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/137
+  - author: AziDRAGON
+    changes:
+      - type: Tweak
+        message: Звук работающего переработчика материалов теперь учитывает настройку громкости окружения.
+    id: 2894
+    time: '2026-12-16T17:28:12.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/139
+  - author: AziDRAGON
+    changes:
+      - type: Tweak
+        message: Снижена нагрузка на сервер при повторной выдаче материалов переработчиками.
+    id: 2895
+    time: '2026-12-16T17:30:16.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/140
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: >-
+          Исправлены показания анализатора растений при сканировании семян, урожая и мутировавших
+          растений. В окне снова видны газы и состав урожая.
+      - type: Tweak
+        message: >-
+          Обновлено оформление анализатора растений и гидропонного лотка. Размер окна лотка теперь
+          можно менять.
+    id: 2896
+    time: '2026-12-16T17:31:52.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/141
+  - author: DDLis
+    changes:
+      - type: Tweak
+        message: Heat у элитки увеличен с 65% -> 80%
+    id: 2897
+    time: '2026-12-16T19:12:55.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/132
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Добавлен энергетический щит для мехов класса S4.
+      - type: Add
+        message: >-
+          Добавлена возможность улучшения энергоэффективности мехов S4 с помощью конденсаторов
+          T1-T4.
+      - type: Add
+        message: Добавлена плата автоматического ремонта для зарядной станции мехов.
+      - type: Add
+        message: Добавлены новые технологии энергетических щитов и автоматизированного обслуживания мехов.
+    id: 2898
+    time: '2026-12-16T19:56:16.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/133
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Добавлена система обслуживания криптоферм.
+      - type: Add
+        message: Добавлен синтетический хладагент.
+      - type: Add
+        message: Добавлены случайные поломки криптоферм.
+      - type: Add
+        message: Добавлена мини-игра перекалибровки в стиле Void.
+      - type: Tweak
+        message: Криптофермы теперь требуют регулярной заправки и обслуживания.
+      - type: Add
+        message: Добавлены серверные настройки для гибкой балансировки криптоферм без перезапуска сервера.
+    id: 2899
+    time: '2026-12-16T19:56:25.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/134
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: После загрузки персонажа с протезами снова отображаются кисти и стопы.
+      - type: Fix
+        message: В редакторе персонажа исправлен ввод заглавной «Л».
+      - type: Fix
+        message: При осмотре деталей видны тир и рейтинг улучшения.
+      - type: Fix
+        message: Исправлены название «Паладина» и описания проектов в фабрикаторе.
+      - type: Fix
+        message: >-
+          После ремонта СРК оборудование сохраняет связь с креплением независимо от порядка
+          восстановления.
+    id: 2900
+    time: '2026-12-16T21:12:11.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/145
+  - author: koshaciyXVIII
+    changes:
+      - type: Add
+        message: Добавлены новые трейты с повадками рас.
+    id: 2901
+    time: '2026-12-19T14:38:31.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/144
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: Исправлены возврат через квартирный гейт, раскладка рюкзака и редактирование аптечки.
+      - type: Fix
+        message: Исправлены рецепт очков бригмедика, сбор урожая и списание материалов из двух хранилищ.
+      - type: Fix
+        message: Исправлены установка купленного «Харона» и загрузка боеприпасов.
+      - type: Fix
+        message: Барные раздатчики снова принимают бутылки после долгой парковки.
+      - type: Tweak
+        message: Обновлены значки эмоций КПБ. Окно ввода TGUI запоминает положение и размер.
+    id: 2902
+    time: '2026-12-19T14:39:52.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/153
+  - author: AziDRAGON
+    changes:
+      - type: Add
+        message: Краскопульт получил буквенные и цифровые трафареты, пипетку и избранные цвета.
+      - type: Add
+        message: Краскопультом можно красить ящики и шкафы.
+    id: 2903
+    time: '2026-12-19T14:40:43.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/150
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: >-
+          Исправлены упреждение корабельных орудий, управление ракетами и отображение движения
+          снарядов на радаре.
+    id: 2904
+    time: '2026-12-19T14:41:32.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/152
+  - author: AziDRAGON
+    changes:
+      - type: Tweak
+        message: Монитор экипажа группирует датчики и показывает наёмников один раз в разделе ЧВК.
+      - type: Tweak
+        message: Магнит сервера РНД выключается через три минуты.
+      - type: Fix
+        message: Исправлен подбор руды рядом с обломками и соседними кораблями.
+      - type: Fix
+        message: Исправлены повторное открытие торговых автоматов и доступность гост-ролей боргов.
+      - type: Fix
+        message: Уточнены предупреждения анализатора растений и оценка содержимого силоса.
+      - type: Fix
+        message: Исправлены заказы на «Тинии», работа снаряжения в хранилищах и звук технического ящика.
+    id: 2905
+    time: '2026-12-19T14:42:23.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/151
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: >-
+          Заказы на мехов принимают полный комплект за одну выплату и блокируют сдачу с человеком
+          внутри.
+      - type: Fix
+        message: Исправлен возврат груза при отказе в оплате.
+    id: 2906
+    time: '2026-12-19T14:43:08.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/149
+  - author: DDLis
+    changes:
+      - type: Add
+        message: Добавлены боевые предупреждения и эффекты попаданий для мехов S4.
+      - type: Tweak
+        message: Обновлены окно масс-сканера меха и указатели целей за краем радара.
+      - type: Tweak
+        message: От TOW теперь можно увернуться манёвром.
+      - type: Tweak
+        message: Базовый «Палаш» использует пехотное управление в космосе.
+    id: 2907
+    time: '2026-12-19T14:44:04.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/147
+  - author: AziDRAGON
+    changes:
+      - type: Add
+        message: >-
+          Лужи крови, масла и других стойких жидкостей начинают высыхать через две минуты. При
+          осмотре видно, сколько осталось ждать.
+    id: 2908
+    time: '2026-12-19T14:44:52.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/142
+  - author: DDLis
+    changes:
+      - type: Add
+        message: 2 новых настроения для боя
+      - type: Tweak
+        message: Изменение рецепта морфина и органекса
+    id: 2909
+    time: '2026-12-19T14:45:38.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/130
+  - author: DDLis
+    changes:
+      - type: Fix
+        message: Исправлена работа защитных модулей МОД-костюмов.
+      - type: Tweak
+        message: >-
+          Термозащитные, баллистические модули и модули ближнего боя теперь предоставляют
+          соответствующие бонусы к защите.
+    id: 2910
+    time: '2026-12-19T14:52:23.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/131
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: >-
+          При вылете с экспедиции больше не погибают присоединившиеся на месте члены экипажа,
+          собранные борги и животные из привезённых кубиков.
+    id: 2911
+    time: '2026-12-19T14:52:56.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/146
+  - author: AziDRAGON
+    changes:
+      - type: Fix
+        message: >-
+          «Веспера», ASM-19 и 57-мм Smart начинают искать цель вовремя и реже упускают её на краю
+          сектора.
+    id: 2912
+    time: '2026-12-19T15:19:41.000Z'
+    url: https://github.com/DeepLagoon/DeepLagoon-Station/pull/154
+GeneratedThrough: '2026-12-19T15:19:41.000Z'
