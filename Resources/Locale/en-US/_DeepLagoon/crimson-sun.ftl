@@ -1,0 +1,11 @@
+ent-DLWeaponCrimsonSun = VT-7 HF "Crimson Sun"
+    .desc = A personalized katana the color of the setting sun. Its hilt hums softly.
+ent-DLActionRecallCrimsonSun = Recall blade
+    .desc = Use the bluespace device in the hilt to teleport Crimson Sun into a free hand.
+dl-loadout-group-crimson-sun = Crimson Sun
+dl-crimson-sun-lore = This VT-7 high-frequency blade, originally known as Murasama, was purchased from a collector in the Lua sector for a considerable sum. A bluespace teleporter was later fitted into the hilt to return the katana to its owner.
+dl-crimson-sun-free-hand = Free a hand to recall the blade.
+dl-crimson-sun-held = You are already holding the blade.
+dl-crimson-sun-failed = The blade could not be recalled.
+dl-crimson-sun-recalled = Crimson Sun returns to your hand.
+dl-private-loadout-already-issued = You have already received this item this round.

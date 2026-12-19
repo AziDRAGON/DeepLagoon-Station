@@ -94,6 +94,11 @@ public sealed partial class PersonalLoadoutEquipSystem : EntitySystem
                     targetSlots.Any(slot => unequipped.Contains(slot.Name) && (clothing.Slots & slot.SlotFlags) != 0))
                     continue;
                 var item = Spawn(itemPrototype, Transform(character).Coordinates);
+                if (!preview && prototype.PersonalPrivate && session != null)
+                {
+                    var issued = new PrivateLoadoutIssuedEvent(character, session.UserId, prototype.ID);
+                    RaiseLocalEvent(item, ref issued);
+                }
                 Customize(item, data);
                 if (prototype.PersonalInhand && startingContainers != null && HasComp<StorageComponent>(item))
                 {

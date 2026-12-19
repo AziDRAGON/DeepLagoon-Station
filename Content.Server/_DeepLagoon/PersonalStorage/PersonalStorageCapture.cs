@@ -31,6 +31,7 @@ public sealed class PersonalStorageCapture(IEntityManager entities, IDependencyC
            entities.HasComponent<Content.Server.Salvage.ExpeditionSalvageComponent>(uid) ||
            entities.HasComponent<MapComponent>(uid) || entities.HasComponent<MapGridComponent>(uid) ||
            entities.HasComponent<PersonalStorageTerminalComponent>(uid) ||
+           entities.HasComponent<Content.Server._DeepLagoon.Loadouts.CrimsonSunComponent>(uid) ||
            entities.TryGetComponent<MechComponent>(uid, out var mech) && mech.PilotSlot.ContainedEntity != null;
 
     /// <summary>One edge per step, including wide containers. Audio entities are runtime effects.</summary>
