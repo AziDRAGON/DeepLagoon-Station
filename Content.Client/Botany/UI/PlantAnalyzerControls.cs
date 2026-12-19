@@ -55,17 +55,20 @@ public sealed class AnalyzerPreview : Control
 }
 
 /// <summary>Separate the readings without changing their measured height.</summary>
-public sealed class AnalyzerTraitTable : BoxContainer
+public sealed class AnalyzerTable : BoxContainer
 {
     private static readonly Color Rule = Color.FromHex("#2A3F49");
 
     protected override void Draw(DrawingHandleScreen handle)
     {
         base.Draw(handle);
-        // Skip the section heading and the first row.
-        for (var i = 2; i < ChildCount; i++)
+        for (var i = 1; i < ChildCount; i++)
         {
-            var y = (GetChild(i - 1).PixelRect.Bottom + GetChild(i).PixelRect.Top) / 2;
+            var previous = GetChild(i - 1);
+            if (previous is AnalyzerHeading)
+                continue;
+
+            var y = (previous.PixelRect.Bottom + GetChild(i).PixelRect.Top) / 2;
             handle.DrawLine(new Vector2(0, y), new Vector2(PixelWidth, y), Rule);
         }
     }

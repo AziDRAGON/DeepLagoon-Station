@@ -1,12 +1,15 @@
 using System.Linq;
+using Content.Server.Construction.Components;
 using Content.Server.Ghost.Roles.Components;
 using Content.Server._EinsteinEngines.Language;
 using Content.Server.Speech.Components;
+using Content.Shared.Botany.Components;
 using Content.Shared.EntityEffects;
 using Content.Shared._EinsteinEngines.Language;
 using Content.Shared._EinsteinEngines.Language.Systems;
 using Content.Shared.Mind.Components;
 using Content.Shared.Humanoid;
+using Content.Shared.VendingMachines;
 using Content.Shared._EinsteinEngines.Language.Components;
 using Content.Shared._EinsteinEngines.Language.Events;
 using Robust.Shared.Prototypes;
@@ -56,6 +59,11 @@ public sealed partial class MakeSentient : EntityEffect
         {
             return;
         }
+
+        // Only block automatic takeovers of the machines. Plants grow as separate entities.
+        if (entityManager.HasComponent<VendingMachineComponent>(uid) ||
+            (entityManager.HasComponent<PlantTrayComponent>(uid) && entityManager.HasComponent<MachineComponent>(uid)))
+            return;
 
         // Delta-V: Do not allow humanoids to become sentient. Intended to stop people from
         // repeatedly cloning themselves and using cognizine on their bodies.

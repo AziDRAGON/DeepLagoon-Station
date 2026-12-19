@@ -1,0 +1,10 @@
+- type: moodEffect
+  id: DLCombatAdrenaline
+  moodChange: 10
+  timeout: 600
+  moodletOnEnd: DLCombatExhaustion
+
+- type: moodEffect
+  id: DLCombatExhaustion
+  moodChange: -10
+  timeout: 180

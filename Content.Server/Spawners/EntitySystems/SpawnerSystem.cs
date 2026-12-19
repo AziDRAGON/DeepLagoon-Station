@@ -49,7 +49,7 @@ public sealed partial class SpawnerSystem : EntitySystem
         for (var i = 0; i < number; i++)
         {
             var entity = _random.Pick(component.Prototypes);
-            SpawnAtPosition(entity, coordinates);
+            EntityManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem>().SpawnChild(uid, entity, coordinates, atPosition: true);
         }
     }
 }

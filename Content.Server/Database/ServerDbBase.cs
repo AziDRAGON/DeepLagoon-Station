@@ -85,7 +85,7 @@ namespace Content.Server.Database
             await db.DbContext.SaveChangesAsync();
         }
 
-        public async Task SaveCharacterSlotAsync(NetUserId userId, ICharacterProfile? profile, int slot)
+        public async Task SaveCharacterSlotAsync(NetUserId userId, ICharacterProfile? profile, int slot, HashSet<string>? restricted = null)
         {
             await using var db = await GetDb();
             await using var transaction = await db.DbContext.Database.BeginTransactionAsync();
@@ -123,6 +123,19 @@ namespace Content.Server.Database
             // save must not overwrite a payment that has already committed.
             var bankBalance = oldProfile?.BankBalance;
             var newProfile = ConvertProfiles(humanoid, slot, oldProfile);
+            // A save queued before a revoke may acquire the account lock after that revoke committed.
+            if (restricted is { Count: > 0 })
+            {
+                restricted.ExceptWith(await CurrentGrants(db.DbContext).Where(x => x.UserId == userId.UserId)
+                    .Select(x => x.Item).ToArrayAsync());
+                foreach (var role in newProfile.Loadouts)
+                foreach (var group in role.Groups)
+                {
+                    foreach (var choice in group.Loadouts.Where(c => restricted.Contains(c.LoadoutName)))
+                        PreserveCustomization(role, choice);
+                    group.Loadouts.RemoveAll(c => restricted.Contains(c.LoadoutName));
+                }
+            }
             if (bankBalance != null) newProfile.BankBalance = bankBalance.Value;
             if (oldProfile == null)
             {

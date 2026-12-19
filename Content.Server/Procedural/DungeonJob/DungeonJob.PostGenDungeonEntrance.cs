@@ -84,7 +84,7 @@ public sealed partial class DungeonJob
 
                     foreach (var ent in EntitySpawnCollection.GetSpawns(_prototype.Index(entrance).Entries, random))
                     {
-                        _entManager.SpawnAtPosition(ent, gridCoords);
+                        _expeditionLoot.SpawnGeneratedAtPosition(ent, gridCoords);
                     }
 
                     // Clear out any biome tiles nearby to avoid blocking it

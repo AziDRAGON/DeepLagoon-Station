@@ -98,6 +98,7 @@
     - machine_board
     - board_slot
   - type: MaterialStorageMagnetPickup # Frontier
+    restrictToMiningAndOwnGrid: true
     range: 0.30 # Frontier
 #  - type: StaticPrice # Frontier
 #    price: 2000

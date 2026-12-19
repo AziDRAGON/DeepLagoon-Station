@@ -175,7 +175,6 @@
     - state: medical_lathe
 
 # Dash
-# This one is kinda broken right now for some reason. I think it's because of gravity refactor.
 
 - type: entity
   parent: BaseAutosurgeonMieyo
@@ -188,6 +187,7 @@
     componentsToUser:
     - type: DashAction
       actionProto: ActionDashMuscleFibersImplant
+      preserveMomentum: true
 
 - type: entity
   parent: BaseNFFlatpack

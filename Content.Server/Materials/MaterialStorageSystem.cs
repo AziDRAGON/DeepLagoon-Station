@@ -7,9 +7,16 @@ using Content.Server.Storage.Components; // Frontier
 using Content.Server.Cargo.Systems; // Frontier
 using Content.Server.Power.Components;
 using Content.Server.Stack;
+using Content.Server.Worldgen.Systems.Debris;
+using Content.Server._DeepLagoon.CrashRecovery;
+using Content.Server._DeepLagoon.ShuttleParking;
+using Content.Server._DeepLagoon.SpaceEnvironment;
+using Content.Server._Mono.GridClaimer;
+using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Construction;
 using Content.Shared.Database;
+using Content.Shared.Station.Components;
 using JetBrains.Annotations;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Map;
@@ -61,6 +68,10 @@ public sealed partial class MaterialStorageSystem : SharedMaterialStorageSystem
 
     // Start Frontier: add value of contents to appraisal price
     private void OnPriceCalculation(EntityUid uid, MaterialStorageComponent component, ref PriceCalculationEvent ev)
+        => ev.Price = AddLocalMaterialValue(component, ev.Price);
+
+    // Keep the existing accumulation order for sale prices. Network clients do not own the silo's stock.
+    internal double AddLocalMaterialValue(MaterialStorageComponent component, double price)
     {
         foreach (var (materialProto, amount) in component.Storage)
         {
@@ -69,8 +80,10 @@ public sealed partial class MaterialStorageSystem : SharedMaterialStorageSystem
                 Log.Error("Failed to index material prototype " + materialProto);
                 continue;
             }
-            ev.Price += material.Price * amount;
+            price += material.Price * amount;
         }
+
+        return price;
     }
     // End Frontier: add value of contents to appraisal price
 
@@ -122,6 +135,21 @@ public sealed partial class MaterialStorageSystem : SharedMaterialStorageSystem
         {
             _stackSystem.TryMergeToContacts(mat);
         }
+    }
+
+    // Natural asteroid grids are marked only on the server.
+    protected override bool IsMiningGrid(EntityUid grid, bool includeDebris)
+    {
+        if (!HasComp<WorldgenAsteroidComponent>(grid) && !HasComp<SpaceChromiteAsteroidComponent>(grid) &&
+            !(includeDebris && (HasComp<WorldgenWreckComponent>(grid) || HasComp<SpaceBlueWreckComponent>(grid) ||
+                               HasComp<SpaceScrapPileComponent>(grid))))
+            return false;
+
+        // A generated grid can later be claimed or incorporated into a station.
+        return !HasComp<StationMemberComponent>(grid) &&
+               !(TryComp<ClaimableGridComponent>(grid, out var claim) && claim.Claimed) &&
+               !HasComp<ShipOwnershipComponent>(grid) && !HasComp<ShuttleDeedComponent>(grid) &&
+               !HasComp<ParkingShuttleComponent>(grid) && !HasComp<RecoveryShipOwnerComponent>(grid);
     }
 
     public override bool TryInsertMaterialEntity(EntityUid user,

@@ -44,6 +44,7 @@ namespace Content.Server.Salvage;
 public sealed class SpawnSalvageMissionJob : Job<bool>
 {
     private readonly IEntityManager _entManager;
+    private readonly Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem _expeditionLoot;
     private readonly IGameTiming _timing;
     private readonly SharedMapSystem _mapManager;
     private readonly IPrototypeManager _prototypeManager;
@@ -97,6 +98,7 @@ public sealed class SpawnSalvageMissionJob : Job<bool>
         CancellationToken cancellation = default) : base(maxTime, cancellation)
     {
         _entManager = entManager;
+        _expeditionLoot = entManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem>();
         _timing = timing;
         _mapManager = mapManager;
         _prototypeManager = protoManager;
@@ -245,7 +247,7 @@ public sealed class SpawnSalvageMissionJob : Job<bool>
             expedition.DispatchDisk = CoordinatesDisk;
             expedition.MissionDuration = mission.Duration;
         }
-        _entManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem>().InitializeBudget(mapUid, expedition.Difficulty);
+        _expeditionLoot.InitializeBudget(mapUid, expedition.Difficulty);
         expedition.Rewards = mission.Rewards.Select(id => new EntProtoId(id)).ToList();
 
         // On Frontier, we cant share our locations it breaks ftl in a bad bad way
@@ -512,7 +514,7 @@ public sealed class SpawnSalvageMissionJob : Job<bool>
                 }
 
                 var spawnPosition = _map.GridTileToLocal(mapUid, grid, spawnTile);
-                var uid = _entManager.SpawnEntity(shaggy, spawnPosition);
+                var uid = _expeditionLoot.SpawnBiomeEntity(shaggy, spawnPosition);
                 _entManager.AddComponent<SalvageStructureComponent>(uid);
                 structureComp.Structures.Add(uid);
                 _entManager.GetComponent<SalvageExpeditionComponent>(mapUid).ObjectivesTotal++;
@@ -536,7 +538,7 @@ public sealed class SpawnSalvageMissionJob : Job<bool>
 
         var faction = _prototypeManager.Index<SalvageFactionPrototype>(mission.Faction);
         var prototype = faction.Configs["Megafauna"];
-        var uid = _entManager.SpawnEntity(prototype, position);
+        var uid = _expeditionLoot.SpawnBiomeEntity(prototype, position);
         // not removing ghost role since its 1 megafauna, expect that you won't be able to cheese it.
         var eliminationComp = _entManager.EnsureComponent<SalvageEliminationExpeditionComponent>(gridUid);
         eliminationComp.Megafauna.Add(uid);
@@ -594,7 +596,7 @@ public sealed class SpawnSalvageMissionJob : Job<bool>
                         var uid = _entManager.CreateEntityUninitialized(entry, spawnPosition);
                         _entManager.RemoveComponent<GhostTakeoverAvailableComponent>(uid);
                         _entManager.RemoveComponent<GhostRoleComponent>(uid);
-                        _entManager.InitializeAndStartEntity(uid);
+                        _expeditionLoot.InitializeGenerated(uid);
 
                         break;
                     }

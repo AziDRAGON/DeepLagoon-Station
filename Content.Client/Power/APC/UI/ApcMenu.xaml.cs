@@ -20,6 +20,9 @@ namespace Content.Client.Power.APC.UI
     {
         public event Action? OnBreaker;
 
+        private bool? _mainBreaker;
+        private bool _hasAccess;
+
         public ApcMenu()
         {
             IoCManager.InjectDependencies(this);
@@ -32,9 +35,15 @@ namespace Content.Client.Power.APC.UI
         {
             var castState = (ApcBoundInterfaceState) state;
 
-            if (!BreakerButton.Disabled)
+            if (_mainBreaker != castState.MainBreaker)
             {
+                _mainBreaker = castState.MainBreaker;
                 BreakerButton.Pressed = castState.MainBreaker;
+                BreakerButton.Text = Loc.GetString(castState.MainBreaker ? "apc-menu-breaker-on" : "apc-menu-breaker-off");
+                BreakerButton.Label.FontColorOverride = castState.MainBreaker
+                    ? Color.FromHex("#B1E8D0")
+                    : Color.FromHex("#DFE3E6");
+                BreakerButton.Disabled = !_hasAccess;
             }
 
             if (PowerLabel != null)
@@ -75,16 +84,9 @@ namespace Content.Client.Power.APC.UI
 
         public void SetAccessEnabled(bool hasAccess)
         {
-            if(hasAccess)
-            {
-                BreakerButton.Disabled = false;
-                BreakerButton.ToolTip = null;
-            }
-            else
-            {
-                BreakerButton.Disabled = true;
-                BreakerButton.ToolTip = Loc.GetString("apc-component-insufficient-access");
-            }
+            _hasAccess = hasAccess;
+            BreakerButton.Disabled = !hasAccess || !_mainBreaker.HasValue;
+            BreakerButton.ToolTip = hasAccess ? null : Loc.GetString("apc-component-insufficient-access");
         }
 
         private void UpdateChargeBarColor(float charge)

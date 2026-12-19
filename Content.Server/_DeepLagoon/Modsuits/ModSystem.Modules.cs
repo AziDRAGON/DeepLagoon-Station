@@ -4,7 +4,6 @@ using Content.Server.Temperature.Systems;
 using Content.Shared.Atmos;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.EntitySystems;
-using Content.Shared.Damage;
 using Content.Shared.Interaction;
 using Content.Shared.Inventory;
 using Content.Shared.Item.ItemToggle;
@@ -14,7 +13,6 @@ using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
 using Content.Shared.Item;
 using System.Linq;
-using Content.Shared.Armor;
 using Robust.Server.GameObjects;
 using Robust.Shared.Containers;
 
@@ -32,23 +30,6 @@ public sealed partial class ModSystem
     [Dependency] private JetpackSystem _jetpack = default!;
     [Dependency] private MovementSpeedModifierSystem _speed = default!;
     [Dependency] private TemperatureSystem _temperature = default!;
-
-    private void OnDamageModify(Entity<ModControlComponent> suit, ref InventoryRelayedEvent<DamageModifyEvent> args)
-    {
-        if (!IsSealed(suit) || args.Args.Tool is {} tool && TryComp<DamageArmorOverrideComponent>(tool, out var bypass) && bypass.IgnoreArmor)
-            return;
-
-        foreach (var uid in suit.Comp.Modules.ContainedEntities)
-        {
-            if (!TryComp<ModModuleComponent>(uid, out var module) || !module.Active ||
-                module.DamageCoefficients.Count == 0)
-                continue;
-
-            var modifiers = new DamageModifierSet { Coefficients = module.DamageCoefficients };
-            args.Args.Damage = DamageSpecifier.ApplyModifierSet(args.Args.Damage,
-                DamageSpecifier.PenetrateArmor(modifiers, args.Args.ArmorPenetration));
-        }
-    }
 
     private void UseModule(Entity<ModControlComponent> suit, Entity<ModModuleComponent> module, EntityUid user)
     {

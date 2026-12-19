@@ -352,6 +352,12 @@ public abstract partial class SharedMoverController : VirtualController
             }
 
             accel = moveSpeedComponent?.WeightlessAcceleration ?? MovementSpeedModifierComponent.DefaultWeightlessAcceleration;
+            if (mech is { InfantrySpaceControl: true } && moveSpeedComponent != null)
+            {
+                // Keep the zero-gravity speed, but steer and stop like a pedestrian.
+                friction = wishDir == Vector2.Zero ? moveSpeedComponent.FrictionNoInput : moveSpeedComponent.Friction;
+                accel = moveSpeedComponent.Acceleration;
+            }
         }
         else
         {

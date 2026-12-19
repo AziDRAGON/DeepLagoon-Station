@@ -39,6 +39,7 @@ public sealed partial class ResizableChatBox : ChatBox
             base.EnteredTree();
 
             _clyde.OnWindowResized += ClydeOnOnWindowResized;
+            if (WebChat is { Visible: true }) ClampAfterDelay();
         }
 
         protected override void ExitedTree()
@@ -216,6 +217,12 @@ public sealed partial class ResizableChatBox : ChatBox
             }
 
             var maxLeft = Parent.Size.X - MinWidth;
+            if (WebChat is { Visible: true })
+            {
+                // Preserve both drag edges even with saved margins from a larger display.
+                maxLeft = Math.Max(0, right - 320);
+                bottom = Math.Clamp(bottom, Math.Min(190, Parent.Height), Parent.Height);
+            }
             if (maxLeft <= MinLeft)
             {
                 // window too narrow, give up and overlap at our max left

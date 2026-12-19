@@ -36,7 +36,11 @@ public sealed partial class ResearchDiskCollectorSystem : EntitySystem
             Text = Loc.GetString(server.Comp.Enabled
                 ? "magnet-pickup-component-disable-verb"
                 : "magnet-pickup-component-enable-verb"),
-            Act = () => server.Comp.Enabled = !server.Comp.Enabled,
+            Act = () =>
+            {
+                server.Comp.Enabled = !server.Comp.Enabled;
+                server.Comp.DisableAt = server.Comp.Enabled ? _timing.CurTime + TimeSpan.FromMinutes(3) : TimeSpan.Zero;
+            },
         });
     }
 
@@ -52,7 +56,17 @@ public sealed partial class ResearchDiskCollectorSystem : EntitySystem
         var servers = EntityQueryEnumerator<ResearchDiskCollectorComponent, ResearchServerComponent, ApcPowerReceiverComponent>();
         while (servers.MoveNext(out var uid, out var collector, out var server, out var power))
         {
-            if (!collector.Enabled || !power.Powered || collector.Range <= 0 || collector.Interval <= TimeSpan.Zero ||
+            if (!collector.Enabled)
+                continue;
+
+            if (now >= collector.DisableAt)
+            {
+                collector.Enabled = false;
+                collector.DisableAt = TimeSpan.Zero;
+                continue;
+            }
+
+            if (!power.Powered || collector.Range <= 0 || collector.Interval <= TimeSpan.Zero ||
                 collector.BatchSize <= 0 || now < collector.NextScan)
             {
                 continue;

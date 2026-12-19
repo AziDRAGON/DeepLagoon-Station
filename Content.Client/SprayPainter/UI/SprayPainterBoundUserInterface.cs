@@ -2,10 +2,7 @@ using Content.Shared.SprayPainter;
 using Content.Shared.SprayPainter.Components;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
-using Content.Client.Decals.UI;
-using Content.Shared.Decals;
-using Robust.Shared.Prototypes;
-using System.Numerics;
+using Robust.Shared.Timing;
 
 namespace Content.Client.SprayPainter.UI;
 
@@ -13,8 +10,8 @@ public sealed class SprayPainterBoundUserInterface : BoundUserInterface
 {
     [ViewVariables]
     private SprayPainterWindow? _window;
-    private DecalPlacerWindow? _decalWindow;
-    private SprayPainterMode _lastMode;
+    private bool _refreshQueued;
+    private GameTick? _modeTick;
 
     public SprayPainterBoundUserInterface(EntityUid owner, Enum uiKey) : base(owner, uiKey)
     {
@@ -24,51 +21,76 @@ public sealed class SprayPainterBoundUserInterface : BoundUserInterface
     {
         base.Open();
 
-        _window = this.CreateWindow<SprayPainterWindow>();
+        _window = this.CreateWindowCenteredLeft<SprayPainterWindow>();
 
-        _window.OnSpritePicked = OnSpritePicked;
+        // Sliders can emit several colors and a mode switch in the same tick.
+        // Predicted UI messages share the sequence numbers used for input ordering.
+        _window.OnModePicked = mode =>
+        {
+            _modeTick = EntMan.CurrentTick;
+            SendPredictedMessage(new SprayPainterModeMessage(mode));
+            // The shared handler has already validated and applied the local choice.
+            UpdateFromComponent();
+        };
+        _window.OnEraserPicked = enabled =>
+        {
+            _modeTick = EntMan.CurrentTick;
+            SendPredictedMessage(new SprayPainterEraserMessage(enabled));
+            UpdateFromComponent();
+        };
+        _window.OnSpritePicked = index => SendPredictedMessage(new SprayPainterSpritePickedMessage(index));
         _window.OnColorPicked = OnColorPicked;
-        _window.OnCustomColorPicked = color => SendMessage(new SprayPainterCustomColorMessage(color));
-        _window.OnDecalPicker = OpenDecalPicker;
-        _window.OnClose += () => _decalWindow?.Close();
+        _window.OnCustomColorPicked = color => SendPredictedMessage(new SprayPainterCustomColorMessage(color));
 
+        _window.OnDecalSettings = (decal, snap) => SendPredictedMessage(new SprayPainterDecalSettingsMessage(decal, snap));
+        _window.OnPlace = (decal, location) =>
+            SendDecalAction(new SprayPainterPlaceDecalMessage(EntMan.GetNetCoordinates(location), decal));
         UpdateFromComponent();
     }
 
-    public void UpdateFromComponent()
+    private void SendDecalAction(BoundUserInterfaceMessage message)
+    {
+        // Only a click in the same tick needs an explicit order relative to the switch.
+        if (_modeTick == EntMan.CurrentTick)
+            SendPredictedMessage(message);
+        else
+            SendMessage(message);
+    }
+
+    public void QueueRefresh()
+    {
+        if (_refreshQueued || _window == null)
+            return;
+
+        // Component state also arrives during rollback. Read it once after the
+        // engine has replayed outstanding inputs, including any later tab clicks.
+        _refreshQueued = true;
+        _window.UserInterfaceManager.DeferAction(() =>
+        {
+            _refreshQueued = false;
+            if (IsOpened && _window.IsOpen)
+                UpdateFromComponent();
+        });
+    }
+
+    private void UpdateFromComponent()
     {
         if (EntMan.TryGetComponent(Owner, out SprayPainterComponent? comp))
         {
-            _window?.Populate(EntMan.System<SprayPainterSystem>().Entries, comp);
-            if (_lastMode != comp.Mode)
-                _decalWindow?.Close();
-            _lastMode = comp.Mode;
+            var painter = EntMan.System<SprayPainterSystem>();
+            var entries = comp.Mode switch
+            {
+                SprayPainterMode.Crates => painter.CrateEntries,
+                SprayPainterMode.Lockers => painter.LockerEntries,
+                _ => painter.Entries,
+            };
+            _window?.Populate(entries, comp);
         }
-    }
-
-    private void OpenDecalPicker()
-    {
-        if (!EntMan.TryGetComponent<SprayPainterComponent>(Owner, out var comp) || comp.Mode != SprayPainterMode.Decals)
-            return;
-        _decalWindow ??= new DecalPlacerWindow();
-        var selected = new Decal(Vector2.Zero, comp.DecalId, comp.DecalColor,
-            Angle.FromDegrees(comp.DecalRotation), comp.DecalZIndex, true);
-        _decalWindow.ConfigureForPainter(selected, comp.DecalSnap,
-            (decal, snap) => SendMessage(new SprayPainterDecalSettingsMessage(decal, snap)),
-            (decal, location) => SendMessage(new SprayPainterPlaceDecalMessage(EntMan.GetNetCoordinates(location), decal)),
-            location => SendMessage(new SprayPainterEraseDecalMessage(EntMan.GetNetCoordinates(location))));
-        _decalWindow.Populate(IoCManager.Resolve<IPrototypeManager>().EnumeratePrototypes<DecalPrototype>(), includeHidden: true);
-        _decalWindow.OpenCentered();
-    }
-
-    private void OnSpritePicked(ItemList.ItemListSelectedEventArgs args)
-    {
-        SendMessage(new SprayPainterSpritePickedMessage(args.ItemIndex));
     }
 
     private void OnColorPicked(ItemList.ItemListSelectedEventArgs args)
     {
         var key = _window?.IndexToColorKey(args.ItemIndex);
-        SendMessage(new SprayPainterColorPickedMessage(key));
+        SendPredictedMessage(new SprayPainterColorPickedMessage(key));
     }
 }

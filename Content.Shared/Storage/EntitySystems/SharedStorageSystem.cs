@@ -920,7 +920,8 @@ public abstract partial class SharedStorageSystem : EntitySystem
         if (args.Container.ID != StorageComponent.ContainerId)
             return;
 
-        if (!entity.Comp.StoredItems.ContainsKey(args.Entity))
+        // Container membership can be replayed independently of the server's grid during state application.
+        if (!Timing.ApplyingState && !entity.Comp.StoredItems.ContainsKey(args.Entity))
         {
             if (!TryGetAvailableGridSpace((entity.Owner, entity.Comp), (args.Entity, null), out var location))
             {
@@ -945,8 +946,12 @@ public abstract partial class SharedStorageSystem : EntitySystem
         if (args.Container.ID != StorageComponent.ContainerId)
             return;
 
-        entity.Comp.StoredItems.Remove(args.Entity);
-        Dirty(entity, entity.Comp);
+        // Leaving visibility temporarily must not erase the item's reserved cells.
+        if (!Timing.ApplyingState)
+        {
+            entity.Comp.StoredItems.Remove(args.Entity);
+            Dirty(entity, entity.Comp);
+        }
 
         UpdateAppearance((entity, entity.Comp, null));
         UpdateUI((entity, entity.Comp));

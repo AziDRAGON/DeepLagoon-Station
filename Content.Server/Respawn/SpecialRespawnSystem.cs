@@ -134,7 +134,8 @@ public sealed partial class SpecialRespawnSystem : SharedSpecialRespawnSystem
     /// <param name="coords">The place where it will be spawned</param>
     private void Respawn(EntityUid oldEntity, string prototype, EntityCoordinates coords)
     {
-        var entity = Spawn(prototype, coords);
+        var origin = EntityManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionMobSystem>().Replacement(oldEntity);
+        var entity = SpawnAttachedTo(prototype, coords, origin);
         _adminLog.Add(LogType.Respawn, LogImpact.High, $"{ToPrettyString(oldEntity)} was deleted and was respawned at {_transform.ToMapCoordinates(coords)} as {ToPrettyString(entity)}");
         _chat.SendAdminAlert($"{MetaData(oldEntity).EntityName} was deleted and was respawned as {ToPrettyString(entity)}");
     }

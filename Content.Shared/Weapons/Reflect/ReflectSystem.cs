@@ -126,6 +126,9 @@ public sealed partial class ReflectSystem : EntitySystem
     }
     private void OnReflectUserCollide(EntityUid uid, ReflectUserComponent component, ref ProjectileReflectAttemptEvent args)
     {
+        if (args.Cancelled)
+            return;
+
         // First, check the projectile's reflective type
         if (!TryComp<ReflectiveComponent>(args.ProjUid, out var reflective))
             return;
@@ -194,9 +197,11 @@ public sealed partial class ReflectSystem : EntitySystem
             args.Cancelled = true;
     }
 
-    private bool TryReflectProjectile(EntityUid user, EntityUid reflector, EntityUid projectile, ProjectileComponent? projectileComp = null, ReflectComponent? reflect = null)
+    public bool TryReflectProjectile(EntityUid user, EntityUid reflector, EntityUid projectile, ProjectileComponent? projectileComp = null, ReflectComponent? reflect = null)
     {
-        if (!Resolve(reflector, ref reflect, false) ||
+        Resolve(projectile, ref projectileComp, false);
+        if (projectileComp != null && projectileComp.ReflectionCount >= projectileComp.MaxReflections ||
+            !Resolve(reflector, ref reflect, false) ||
             !reflect.Innate && !_toggle.IsActivated((reflector, null)) ||
             !TryComp<ReflectiveComponent>(projectile, out var reflective) ||
             (reflect.Reflects & reflective.Reflective) == 0x0 ||
@@ -208,7 +213,8 @@ public sealed partial class ReflectSystem : EntitySystem
 
         var rotation = _random.NextAngle(-reflect.Spread / 2, reflect.Spread / 2).Opposite();
         var existingVelocity = _physics.GetMapLinearVelocity(projectile, component: physics);
-        var relativeVelocity = existingVelocity - _physics.GetMapLinearVelocity(user);
+        // Raycasts temporarily change the velocity for contact. Reflect the actual flight velocity.
+        var relativeVelocity = (projectileComp?.RaycastResetVelocity ?? existingVelocity) - _physics.GetMapLinearVelocity(user);
         var newVelocity = rotation.RotateVec(relativeVelocity);
 
         // Have the velocity in world terms above so need to convert it back to local.
@@ -226,8 +232,10 @@ public sealed partial class ReflectSystem : EntitySystem
             _audio.PlayPvs(reflect.SoundOnReflect, user, AudioHelpers.WithVariation(0.05f, _random));
         }
 
-        if (Resolve(projectile, ref projectileComp, false))
+        if (projectileComp != null)
         {
+            projectileComp.ReflectionCount++;
+            projectileComp.RaycastResetVelocity = null;
             // WD EDIT START
             if (reflect.DamageOnReflectModifier != 0)
             {
@@ -265,7 +273,7 @@ public sealed partial class ReflectSystem : EntitySystem
         }
     }
 
-    private bool TryReflectHitscan(
+    public bool TryReflectHitscan(
         EntityUid user,
         EntityUid reflector,
         EntityUid? shooter,

@@ -19,6 +19,25 @@ public sealed class VendingMachineTguiData(IEntityManager entities)
 
     public void Reset() => _images.Reset();
 
+    private int _lastPresentation;
+    private int _lastSequence = -1;
+
+    public bool AcceptPurchase(TguiActionData data, int presentation, VendingMachineInventoryEntry entry, bool requiresCash)
+    {
+        if (!data.TryInt("presentation", out var shown) || shown != presentation ||
+            !data.TryInt("_sequence", out var sequence) || sequence < 0 ||
+            (shown == _lastPresentation && sequence <= _lastSequence))
+            return false;
+
+        _lastPresentation = shown;
+        _lastSequence = sequence;
+        // An estimated price may be shown before replication, but it cannot authorize a paid purchase.
+        var price = requiresCash || entry.Currency == "LC" ? entry.Price : 0;
+        return entry.Amount > 0 && data.String("id") == entry.ID &&
+               data.TryInt("type", out var type) && type == (int) entry.Type &&
+               data.TryInt("price", out var quoted) && quoted == price && data.String("currency") == entry.Currency;
+    }
+
     public string BuildStatic(IEnumerable<VendingMachineInventoryEntry> inventory, float modifier, bool requiresCash)
     {
         var items = new List<TguiData>();
@@ -27,14 +46,21 @@ public sealed class VendingMachineTguiData(IEntityManager entities)
             if (!_prototypes.TryIndex<EntityPrototype>(entry.ID, out var prototype))
                 continue;
 
-            var price = requiresCash || entry.Currency == "LC"
+            var needsQuote = requiresCash || entry.Currency == "LC";
+            var price = needsQuote
                 ? entry.Price ?? VendingMachinePricing.GetPrice(prototype, modifier, _prototypes, entities) : 0;
             var priceText = entry.Currency == "LC" ? $"{price} LC"
                 : price == 0 ? Loc.GetString("dl-vending-free") : BankSystemExtensions.ToSpesoString(price);
-            items.Add(new TguiData().String("key", Key(entry)).String("id", entry.ID).Number("type", (int) entry.Type)
+            var item = new TguiData().String("key", Key(entry)).String("id", entry.ID).Number("type", (int) entry.Type)
                 .String("name", ItemName(prototype)).String("description", prototype.Description)
                 .Number("price", price).String("priceText", priceText).String("currency", entry.Currency)
-                .String("code", SlotCode(items.Count)));
+                .String("code", SlotCode(items.Count));
+            if (needsQuote && entry.Price == null)
+                item.Bool("pricePending", true);
+            // Only the three initially visible rows travel with the catalogue.
+            if (items.Count < 9)
+                item.Array("layers", _images.Item(entry.ID));
+            items.Add(item);
         }
 
         var labels = new TguiData();

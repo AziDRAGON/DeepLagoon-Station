@@ -828,6 +828,7 @@
   suffix: Ghost role
   components:
     - type: GhostRole
+      requiresBorgBrain: true
       name: ghost-role-information-derelict-cyborg-name
       description: nf-ghost-role-information-derelict-cyborg-description # Frontier
       rules: ghost-role-information-silicon-rules

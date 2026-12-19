@@ -18,6 +18,10 @@ using Robust.Shared.Timing;
 
 namespace Content.Server._DeepLagoon.SpaceEnvironment;
 
+// Mining can release a pile from orbital tracking as soon as loose ore appears.
+[RegisterComponent]
+public sealed partial class SpaceScrapPileComponent : Component;
+
 /// <summary>Bounded physical space junk, sampled near observers and away from inhabited locations.</summary>
 public sealed partial class OrbitalDebrisSystem : EntitySystem
 {
@@ -324,6 +328,8 @@ public sealed partial class OrbitalDebrisSystem : EntitySystem
             EnsureComp<SpaceChromiteAsteroidComponent>(grid);
             EntityManager.System<MetaDataSystem>().SetEntityName(grid, Loc.GetString("space-environment-chromite"));
         }
+        else if (!blue)
+            EnsureComp<SpaceScrapPileComponent>(grid);
         _piles.Add(grid, state);
         _trafficTime = TimeSpan.MinValue;
         return grid;

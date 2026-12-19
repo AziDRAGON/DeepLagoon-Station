@@ -1,4 +1,5 @@
 using Content.Server.Administration.Logs;
+using Content.Server._DeepLagoon.Salvage;
 using Content.Server.Administration.Managers;
 using Content.Server.Administration.UI;
 using Content.Server.Disposal.Tube;
@@ -157,7 +158,8 @@ namespace Content.Server.Administration.Systems
                             var stationUid = _stations.GetOwningStation(args.Target);
 
                             var profile = _ticker.GetPlayerProfile(targetActor.PlayerSession);
-                            var mobUid = _spawning.SpawnPlayerMob(coords.Value, null, profile, stationUid, session: targetActor.PlayerSession); // Frontier: added session
+                            var mobUid = _spawning.SpawnPlayerMob(coords.Value, null, profile, stationUid, session: targetActor.PlayerSession);
+                            EntityManager.System<ExpeditionMobSystem>().Inherit(args.Target, mobUid);
                             var targetMind = _mindSystem.GetMind(args.Target);
 
                             if (targetMind != null)
@@ -185,7 +187,8 @@ namespace Content.Server.Administration.Systems
                             var stationUid = _stations.GetOwningStation(args.Target);
 
                             var profile = _ticker.GetPlayerProfile(targetActor.PlayerSession);
-                            _spawning.SpawnPlayerMob(coords.Value, null, profile, stationUid, session: targetActor.PlayerSession); // Frontier: added session
+                            var clonedMob = _spawning.SpawnPlayerMob(coords.Value, null, profile, stationUid, session: targetActor.PlayerSession);
+                            EntityManager.System<ExpeditionMobSystem>().Inherit(args.Target, clonedMob);
                         },
                         ConfirmationPopup = true,
                         Impact = LogImpact.High,
@@ -208,6 +211,7 @@ namespace Content.Server.Administration.Systems
 
                             var profile = _ticker.GetPlayerProfile(targetActor.PlayerSession);
                             var clonedMob = _spawning.SpawnPlayerMob(coords.Value, null, profile, stationUid, session: targetActor.PlayerSession);
+                            EntityManager.System<ExpeditionMobSystem>().Inherit(args.Target, clonedMob);
 
                             CopyAllItems(args.Target, clonedMob);
                         },

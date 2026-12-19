@@ -1,10 +1,12 @@
 using System.Numerics;
+using Content.Shared._Mono.ShipGuns;
 using Content.Shared.Interaction;
 using Content.Shared.Mech.Components;
 using Content.Shared.Mech.Equipment.Components;
 using Content.Shared.Projectiles;
 using Content.Shared.Weapons.Ranged.Systems;
 using Robust.Server.GameObjects;
+using Robust.Shared.Map.Components;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
@@ -64,7 +66,7 @@ public sealed partial class TargetSeekingSystem : EntitySystem
     /// </summary>
     private void OnChangingSeekingTarget(Entity<TargetSeekingComponent, TransformComponent?> seekerTransformEntity, EntityUid oldTargetUid)
     {
-        if (!Resolve(seekerTransformEntity, ref seekerTransformEntity.Comp2))
+        if (TerminatingOrDeleted(oldTargetUid) || !Resolve(seekerTransformEntity, ref seekerTransformEntity.Comp2))
             return;
 
         // because you shouldn't be calling this outside of SetSeekerTarget and OnTargetSeekingShutdown improperly
@@ -81,7 +83,11 @@ public sealed partial class TargetSeekingSystem : EntitySystem
     // NOTE: In the future, someone could want to change this to separate whether `CurrentTarget` is null with whether the seeker is actually targeting something.
     //       If so, change this to take in whether the seeker should be targeting something, rather than whether the target exists.
     //       Then, you'd be free to set `CurrentTarget` without needing to use this function.. ideally.
-    public void SetSeekerTarget(Entity<TargetSeekingComponent> seekerEntity, EntityUid? targetUid, TransformComponent? seekerTransform = null)
+    public void SetSeekerTarget(
+        Entity<TargetSeekingComponent> seekerEntity,
+        EntityUid? targetUid,
+        TransformComponent? seekerTransform = null,
+        Vector2? trackingOffset = null)
     {
         var (_, seekerComponent) = seekerEntity;
 
@@ -98,6 +104,7 @@ public sealed partial class TargetSeekingSystem : EntitySystem
         }
 
         seekerComponent.CurrentTarget = targetUid;
+        seekerComponent.TrackingOffset = trackingOffset;
     }
 
     /// <summary>
@@ -110,6 +117,10 @@ public sealed partial class TargetSeekingSystem : EntitySystem
         {
             // Target hit successfully
         }
+
+        // Crossing another deck is not an impact. Stop a hull lock on an actual hit there.
+        if (component.TrackingOffset != null && Transform(uid).GridUid != null)
+            component.SeekingDisabled = true;
 
         // Reset the target since we've hit something
         SetSeekerTarget((uid, component), null);
@@ -136,10 +147,29 @@ public sealed partial class TargetSeekingSystem : EntitySystem
         var shooterGridUid = shooterTransform.GridUid;
         var currentGridUid = args.Transform.GridUid;
 
+        // A locked ship projectile may pass over a third grid on its way to the hull.
+        if (seekerEntity.Comp.TrackingOffset != null && currentGridUid != seekerEntity.Comp.CurrentTarget)
+            return;
+
         // If we've entered a different grid than the shooter's grid, disable seeking
         if (currentGridUid != shooterGridUid &&
             !(seekerEntity.Comp.SeekMechs && HasComp<MechComponent>(seekerEntity.Comp.CurrentTarget)))
             seekerEntity.Comp.SeekingDisabled = true;
+    }
+
+    // Direct and predictive tracking aim the nose along the desired course. Use the
+    // existing thrust budget to correct drift first, then accelerate along that course.
+    // AdvancedPredictive already computes a thrust direction from relative velocity.
+    private static Vector2 SteerShipRound(Vector2 velocity, Vector2 forward, float impulse)
+    {
+        var along = Vector2.Dot(velocity, forward);
+        var lateral = velocity - forward * along;
+        var lateralSquared = lateral.LengthSquared();
+        var remaining = impulse * impulse - lateralSquared;
+        if (remaining < 0f)
+            return velocity - lateral * (impulse / MathF.Sqrt(lateralSquared));
+
+        return forward * (along + MathF.Sqrt(remaining));
     }
 
     public override void Update(float frameTime)
@@ -160,17 +190,32 @@ public sealed partial class TargetSeekingSystem : EntitySystem
                 }
 
                 var forward = _transform.GetWorldRotation(xform).ToWorldVec();
-                _physics.SetLinearVelocity(uid, body.LinearVelocity + forward * acceleration, body: body);
-                var speed = body.LinearVelocity.Length();
+                // The gun compensates in map space. On a moving deck, limiting relative
+                // velocity would add part of the ship's sideways motion back into the shot.
+                var parentVelocity = Vector2.Zero;
+                if (xform.GridUid != null && seekingComp.DetectionRange > 0f && seekingComp.ScanArc > 0f &&
+                    _projectileQuery.TryGetComponent(uid, out var projectile) && HasComp<ShipGunTypeComponent>(projectile.Weapon))
+                    parentVelocity = _physics.GetMapLinearVelocity(uid, body, xform) - body.LinearVelocity;
+
+                var velocity = body.LinearVelocity + parentVelocity;
+                if (!seekingComp.SeekingDisabled && seekingComp.TrackingOffset != null &&
+                    seekingComp.TrackingAlgorithm is TrackingMethod.Direct or TrackingMethod.Predictive)
+                    velocity = SteerShipRound(velocity, forward, acceleration);
+                else
+                    velocity += forward * acceleration;
+
+                var speed = velocity.Length();
                 if (speed > seekingComp.MaxSpeed)
-                    _physics.SetLinearVelocity(uid, body.LinearVelocity * (seekingComp.MaxSpeed / speed), body: body);
+                    velocity *= seekingComp.MaxSpeed / speed;
+                _physics.SetLinearVelocity(uid, velocity - parentVelocity, body: body);
             }
 
             // Skip seeking behavior if disabled (e.g., after entering an enemy grid)
             if (seekingComp.SeekingDisabled)
                 continue;
 
-            if (seekingComp.TrackDelay > 0f)
+            // At 30 Hz, three truncated frame times leave just under one TimeSpan tick of a 0.1 s delay.
+            if (seekingComp.TrackDelay > 1f / TimeSpan.TicksPerSecond)
             {
                 seekingComp.TrackDelay -= frameTime;
                 continue;
@@ -184,22 +229,18 @@ public sealed partial class TargetSeekingSystem : EntitySystem
                 seekingComp.NextAcquisition = default;
             }
 
-            if (seekingComp.CurrentTarget.HasValue && !TerminatingOrDeleted(seekingComp.CurrentTarget))
+            if (bazooka && seekingComp.CurrentTarget is { } bazookaTarget && !TerminatingOrDeleted(bazookaTarget))
+                continue;
+
+            if (seekingComp.CurrentTarget is { } target && !TerminatingOrDeleted(target) &&
+                _physicsQuery.TryGetComponent(target, out var targetBody) &&
+                TryComp<TransformComponent>(target, out var targetXform) && targetXform.MapID == xform.MapID)
             {
-                if (bazooka)
-                    continue;
-
-                var target = seekingComp.CurrentTarget.Value;
-                if (!_physicsQuery.TryGetComponent(target, out var targetBody))
-                    continue;
-
-                var targetXform = Transform(target);
-
                 Angle wantAngle = new Angle(0);
                 switch (seekingComp.TrackingAlgorithm)
                 {
                     case TrackingMethod.Direct:
-                        wantAngle = ApplyDirectTracking((uid, xform), (target, targetXform), frameTime); break;
+                        wantAngle = ApplyDirectTracking((uid, xform), (target, targetXform), frameTime, seekingComp.TrackingOffset.GetValueOrDefault()); break;
                     case TrackingMethod.Predictive:
                         wantAngle = ApplyPredictiveTracking((uid, seekingComp, body, xform), (target, targetBody, targetXform), frameTime); break;
                     case TrackingMethod.AdvancedPredictive:
@@ -217,6 +258,10 @@ public sealed partial class TargetSeekingSystem : EntitySystem
             }
             else
             {
+                // A stale lock must not steer across maps or prevent a later acquisition.
+                if (seekingComp.CurrentTarget != null)
+                    SetSeekerTarget((uid, seekingComp), null, xform);
+
                 // Try to acquire a new target
                 if (seekingComp.AcquisitionInterval > 0f)
                 {
@@ -276,8 +321,14 @@ public sealed partial class TargetSeekingSystem : EntitySystem
         }
 
         // Set our new target
-        if (bestTarget.HasValue)
-            SetSeekerTarget((uid, component), bestTarget, transform);
+        if (bestTarget is { } selected)
+        {
+            Vector2? trackingOffset = null;
+            if (HasComp<ShipGunTypeComponent>(projectile?.Weapon) && TryComp<MapGridComponent>(selected, out var grid))
+                trackingOffset = GetShipTrackingOffset(selected, grid);
+
+            SetSeekerTarget((uid, component), selected, transform, trackingOffset);
+        }
 
         void ConsiderShuttle(EntityUid target)
         {
@@ -297,9 +348,65 @@ public sealed partial class TargetSeekingSystem : EntitySystem
                 Math.Abs(Angle.ShortestDistance(rotation, delta.ToWorldAngle()).Degrees) > component.ScanArc / 2)
                 return;
 
+            if (TerminatingOrDeleted(target) || !_physicsQuery.HasComp(target))
+                return;
+
             closestDistance = distance;
             bestTarget = target;
         }
+    }
+
+    private Vector2? GetShipTrackingOffset(EntityUid target, MapGridComponent grid)
+    {
+        // The origin is a corner shared by four tiles. Keep it if it touches the hull.
+        using var origin = _maps.GetLocalTilesIntersecting(target, grid, Box2.CenteredAround(Vector2.Zero, Vector2.One));
+        if (origin.MoveNext())
+            return Vector2.Zero;
+
+        // Choose a central tile once at acquisition, independently of the detecting marker.
+        var center = grid.LocalAABB.Center;
+        using var middle = _maps.GetLocalTilesIntersecting(target, grid, Box2.CenteredAround(center, Vector2.One));
+        if (middle.MoveNext(out var tile))
+            return _maps.TileCenterToVector((target, grid), tile.GridIndices);
+
+        // A hollow hull can surround an empty center. Probe outwards along the
+        // central row and column, with a fixed budget even on very large grids.
+        var start = center.Floored();
+        ReadOnlySpan<Vector2i> directions = [new(-1, 0), new(1, 0), new(0, -1), new(0, 1)];
+        for (var distance = 1; distance <= MapGridComponent.DefaultChunkSize; distance++)
+        {
+            foreach (var direction in directions)
+            {
+                var indices = start + direction * distance;
+                if (_maps.TryGetTile(grid, indices, out var candidate) && !candidate.IsEmpty)
+                    return _maps.TileCenterToVector((target, grid), indices);
+            }
+        }
+
+        // For wider gaps or disconnected fragments take just the first occupied tile.
+        using var occupied = _maps.GetAllTiles(target, grid);
+        return occupied.MoveNext(out var first)
+            ? _maps.TileCenterToVector((target, grid), first.Value.GridIndices)
+            : null;
+    }
+
+    private Vector2 GetTrackingPosition(TransformComponent target, Vector2 offset)
+    {
+        return offset == Vector2.Zero
+            ? _transform.GetWorldPosition(target)
+            : Vector2.Transform(offset, _transform.GetWorldMatrix(target));
+    }
+
+    private Vector2 GetTrackingVelocity(Entity<PhysicsComponent, TransformComponent> target, Vector2? offset)
+    {
+        var body = target.Comp1;
+        var velocity = _physics.GetMapLinearVelocity(target, body, target.Comp2);
+        if (offset is not { } point || body.AngularVelocity == 0f || point == body.LocalCenter)
+            return velocity;
+
+        // Keep parent motion and replace the body's center velocity with the
+        // velocity at the same local point used for tracking.
+        return velocity - body.LinearVelocity + _physics.GetLinearVelocity(target, point, body, target.Comp2);
     }
 
     /// <summary>
@@ -308,24 +415,29 @@ public sealed partial class TargetSeekingSystem : EntitySystem
     public Angle ApplyPredictiveTracking(Entity<TargetSeekingComponent, PhysicsComponent, TransformComponent> ent, Entity<PhysicsComponent, TransformComponent> target, float frameTime)
     {
         // Get current positions
-        var currentTargetPosition = _transform.GetWorldPosition(target.Comp2);
+        var currentTargetPosition = GetTrackingPosition(target.Comp2, ent.Comp1.TrackingOffset.GetValueOrDefault());
         var sourcePosition = _transform.GetWorldPosition(ent.Comp3);
 
         // Calculate current distance
         var toTargetVec = currentTargetPosition - sourcePosition;
         var currentDistance = toTargetVec.Length();
-        if (ent.Comp1.PredictionTimeLimit != null && currentDistance <= 0.001f)
+        if (currentDistance == 0f || ent.Comp1.PredictionTimeLimit != null && currentDistance <= 0.001f)
             return _transform.GetWorldRotation(ent.Comp3);
 
-        var targetVelocity = _physics.GetMapLinearVelocity(target, target.Comp1, target.Comp2);
+        var targetVelocity = GetTrackingVelocity(target, ent.Comp1.TrackingOffset);
         var ourVelocity = _physics.GetMapLinearVelocity(ent, ent.Comp2, ent.Comp3);
         var relVel = ourVelocity - targetVelocity;
 
         // Calculate time to intercept (using closing rate)
-        var closingRate = Vector2.Dot(relVel, toTargetVec) / toTargetVec.Length();
+        var closingRate = Vector2.Dot(relVel, toTargetVec) / currentDistance;
         var timeToIntercept = ent.Comp1.PredictionTimeLimit is { } predictionLimit
             ? MathF.Min(predictionLimit, currentDistance / MathF.Max(closingRate, ent.Comp1.MaxSpeed * 0.5f))
             : MathF.Max(currentDistance / closingRate, 0.1f);
+
+        // A tangential pass can make the prediction infinite, even for a
+        // stationary target. Keep the current rotation until the next sample.
+        if (!float.IsFinite(timeToIntercept))
+            return _transform.GetWorldRotation(ent.Comp3);
 
         // Predict where the target will be when we reach it
         var predictedPosition = currentTargetPosition + (targetVelocity * timeToIntercept);
@@ -347,12 +459,13 @@ public sealed partial class TargetSeekingSystem : EntitySystem
 
         var ownVel = _physics.GetMapLinearVelocity(ent, ent.Comp2, ent.Comp3);
         var ownPos = _transform.GetWorldPosition(ent.Comp3);
-        var targetVel = _physics.GetMapLinearVelocity(target, target.Comp1, target.Comp2);
-        var targetPos = _transform.GetWorldPosition(target.Comp2);
+        var targetVel = GetTrackingVelocity(target, ent.Comp1.TrackingOffset);
+        var targetPos = GetTrackingPosition(target.Comp2, ent.Comp1.TrackingOffset.GetValueOrDefault());
         var relVel = targetVel - ownVel;
         var relPos = targetPos - ownPos;
 
-        return CalculateAdvancedTracking(relPos, relVel, accel);
+        var angle = CalculateAdvancedTracking(relPos, relVel, accel);
+        return double.IsFinite(angle.Theta) ? angle : _transform.GetWorldRotation(ent.Comp3);
     }
 
     public float CalculateAdvancedTrackingTime(Vector2 relPos, Vector2 relVel, float accel)
@@ -390,10 +503,10 @@ public sealed partial class TargetSeekingSystem : EntitySystem
     /// <summary>
     /// Basic tracking that points directly at the current target position.
     /// </summary>
-    public Angle ApplyDirectTracking(Entity<TransformComponent> ent, Entity<TransformComponent> target, float frameTime)
+    public Angle ApplyDirectTracking(Entity<TransformComponent> ent, Entity<TransformComponent> target, float frameTime, Vector2 trackingOffset = default)
     {
         // Get the angle directly toward the target
-        var angleToTarget = (_transform.GetWorldPosition(target.Comp) - _transform.GetWorldPosition(ent.Comp)).ToWorldAngle();
+        var angleToTarget = (GetTrackingPosition(target.Comp, trackingOffset) - _transform.GetWorldPosition(ent.Comp)).ToWorldAngle();
 
         return angleToTarget;
     }

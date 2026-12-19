@@ -1,7 +1,7 @@
 using Content.Shared._Arcane.SiliconStanding;
 using Content.Shared.ActionBlocker;
+using Content.Shared.Light.Components;
 using Content.Shared.Silicons.Borgs.Components;
-using Content.Shared.Toggleable;
 using Robust.Client.GameObjects;
 
 namespace Content.Client._Arcane.SiliconStanding;
@@ -68,8 +68,10 @@ public sealed class SiliconRestingVisualizerSystem : EntitySystem
 
     private void UpdateLightStatusLayer(Entity<SpriteComponent?> spriteEnt, EntityUid uid)
     {
-        var lightStatusVisible = false;
-        _appearance.TryGetData<bool>(uid, ToggleableVisuals.Enabled, out lightStatusVisible);
+        // The chassis itself is toggled on when occupied, even without a headlamp.
+        var lightStatusVisible = HasComp<ItemTogglePointLightComponent>(uid)
+            && TryComp<PointLightComponent>(uid, out var light)
+            && light.Enabled;
 
         if (_sprite.LayerMapTryGet(spriteEnt, BorgVisualLayers.LightStatus, out _, false))
             _sprite.LayerSetVisible(spriteEnt, BorgVisualLayers.LightStatus, lightStatusVisible);

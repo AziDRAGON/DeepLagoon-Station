@@ -77,6 +77,9 @@ botany-analyzer-light = Light
 botany-analyzer-unused = Not required
 botany-analyzer-limit = At most { $limit }
 botany-analyzer-consumption = { $amount } u per cycle
+plant-component-improper-heat-warning-cycle = Last cycle [color=orange]{ $reading } { $sign } { $limit } K[/color]
+plant-component-improper-pressure-warning-cycle = Last cycle [color=lightblue]{ $reading } { $sign } { $limit } kPa[/color]
+botany-analyzer-warning-cycle = Temperature, pressure and gases were checked at the tray during the last growth cycle.
 botany-analyzer-low-water = Low water in the tray.
 botany-analyzer-low-nutrients = Low nutrients in the tray.
 botany-analyzer-weeds = [color=#EBC48C][bold]Weeds[/bold][/color] cause damage above level { $limit }.

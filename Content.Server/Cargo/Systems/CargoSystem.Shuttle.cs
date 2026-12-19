@@ -97,8 +97,11 @@ public sealed partial class CargoSystem
         if (!personal)
         {
             GetPalletGoods(uid, gridUid, out var toSell, out var amount, out var noModAmount,
-                out _, out _, out _, out _, out _, out _);
+                out _, out _, out _, out _, out _, out _, out var deliveries);
             appraisal = (int)(amount + noModAmount);
+            if (deliveries != null)
+                foreach (var delivery in deliveries)
+                    appraisal += delivery.Reward;
             count = toSell.Count;
         }
 
@@ -315,7 +318,7 @@ public sealed partial class CargoSystem
     {
         var quotes = _procurement.Enabled ? new List<ProcurementRoot>() : null;
         var valuations = quotes == null ? null : new Dictionary<int, ProcurementValuation>();
-        GetPalletGoods(consoleUid, gridUid, out var toSell, out amount, out noMultiplierAmount, out blackMarketTaxAmount, out frontierTaxAmount, out nfsdTaxAmount, out medicalTaxAmount, out currencyInjections, out injectionCompany, quotes, valuations); // Frontier: add noMultiplierAmount
+        GetPalletGoods(consoleUid, gridUid, out var toSell, out amount, out noMultiplierAmount, out blackMarketTaxAmount, out frontierTaxAmount, out nfsdTaxAmount, out medicalTaxAmount, out currencyInjections, out injectionCompany, out var deliveries, quotes, valuations); // Frontier: add noMultiplierAmount
         observation = null;
 
         Log.Debug($"Cargo sold {toSell.Count} entities for {amount} (plus {noMultiplierAmount} without mods). (Taxes: Black Market: {blackMarketTaxAmount}, CO: {frontierTaxAmount}, TSFMC: {nfsdTaxAmount}, MD: {medicalTaxAmount})"); // Frontier: add section in parentheses
@@ -326,7 +329,7 @@ public sealed partial class CargoSystem
         observation = quotes == null ? null : _procurement.CapturePallet(consoleUid, gridUid, actor, quotes, valuations!, (int)(amount + noMultiplierAmount), consoleUid.Comp.CashType.Id);
         var previousObservation = _procurementPallet;
         _procurementPallet = observation?.Id;
-        try { NotifyEntitiesSold(toSell, gridUid, Transform(consoleUid).Coordinates); }
+        try { NotifyEntitiesSold(toSell, gridUid, Transform(consoleUid).Coordinates, deliveries); }
         finally { _procurementPallet = previousObservation; }
 
         // Collect all container entities and their contained entities recursively
@@ -444,7 +447,7 @@ public sealed partial class CargoSystem
         }
     }
 
-    private void GetPalletGoods(Entity<CargoPalletConsoleComponent> consoleUid, EntityUid gridUid, out HashSet<EntityUid> toSell, out double amount, out double noMultiplierAmount, out double blackMarketTaxAmount, out double frontierTaxAmount, out double nfsdTaxAmount, out double medicalTaxAmount, out Dictionary<string, FixedPoint2>? currencyInjections, out ProtoId<CompanyPrototype>? injectionCompany, List<ProcurementRoot>? observations = null, Dictionary<int, ProcurementValuation>? valuations = null,
+    private void GetPalletGoods(Entity<CargoPalletConsoleComponent> consoleUid, EntityUid gridUid, out HashSet<EntityUid> toSell, out double amount, out double noMultiplierAmount, out double blackMarketTaxAmount, out double frontierTaxAmount, out double nfsdTaxAmount, out double medicalTaxAmount, out Dictionary<string, FixedPoint2>? currencyInjections, out ProtoId<CompanyPrototype>? injectionCompany, out List<MechDelivery>? deliveries, List<ProcurementRoot>? observations = null, Dictionary<int, ProcurementValuation>? valuations = null,
         IEnumerable<EntityUid>? selectedRoots = null, Func<EntityUid, bool>? include = null)
     {
         amount = 0;
@@ -457,6 +460,8 @@ public sealed partial class CargoSystem
         currencyInjections = null;
         injectionCompany = null;
 
+        deliveries = null;
+        HashSet<EntityUid>? labelledMechs = null;
         var priceObserver = valuations == null ? null : CreatePriceObserver(valuations);
 
         foreach (var ent in selectedRoots ?? PalletCandidates(consoleUid, gridUid))
@@ -479,6 +484,14 @@ public sealed partial class CargoSystem
 
             if (_blacklistQuery.HasComponent(ent))
                 continue;
+
+            // Never liquidate a partial, expired or foreign mech shipment as regular goods.
+            if (HasComp<MechComponent>(ent) && TryGetBountyLabel(ent, out _, out _))
+            {
+                if (Transform(ent).ParentUid == gridUid && !EntityManager.IsQueuedForDeletion(ent))
+                    (labelledMechs ??= new()).Add(ent);
+                continue;
+            }
 
             var station = _station.GetOwningStation(ent);
             var ignoresMultiplier = HasComp<IgnoreMarketModifierComponent>(ent);
@@ -558,6 +571,19 @@ public sealed partial class CargoSystem
             }
             // End Mono
         }
+
+        if (labelledMechs != null && _station.GetOwningStation(consoleUid.Owner) is { } issuer)
+        {
+            foreach (var delivery in MatchMechDeliveries(issuer, labelledMechs))
+            {
+                (deliveries ??= new()).Add(delivery);
+                // Preserve both roots in escrow and the receipt. Only the order pays for them.
+                toSell.Add(delivery.First);
+                toSell.Add(delivery.Second);
+                observations?.Add(new(delivery.First.Id, 0, 0, ProcurementCategory.Unclassified));
+                observations?.Add(new(delivery.Second.Id, 0, 0, ProcurementCategory.Unclassified));
+            }
+        }
     }
 
     private IEnumerable<EntityUid> PalletCandidates(Entity<CargoPalletConsoleComponent> console, EntityUid grid)
@@ -576,7 +602,7 @@ public sealed partial class CargoSystem
             if (valuations.Count < 4096) valuations.TryAdd(entity.Id, new(basePrice, payout));
         };
 
-    private bool CanSell(EntityUid uid, TransformComponent xform, HashSet<EntityUid>? bountyEntities = null)
+    private bool CanSell(EntityUid uid, TransformComponent xform, HashSet<EntityUid>? bountyEntities = null, bool insideMech = false)
     {
         // Controlled entities are never cargo, including projections or dummies without MobState.
         if (HasComp<Robust.Shared.Player.ActorComponent>(uid))
@@ -587,12 +613,22 @@ public sealed partial class CargoSystem
         if (_blacklistQuery.HasComponent(uid) || HasComp<Content.Server.Salvage.ExpeditionSalvageComponent>(uid))
             return false;
 
-        // Frontier: allow selling dead mobs, Mono: and mecha
-        if (_mobQuery.TryComp(uid, out var mob) && mob.CurrentState != MobState.Dead && !TryComp<MechComponent>(uid, out _))
+        if (insideMech && (_mobQuery.HasComponent(uid) ||
+            HasComp<Content.Shared.Body.Components.BodyComponent>(uid) ||
+            HasComp<Content.Shared.Mind.Components.MindContainerComponent>(uid)))
             return false;
-        // End Frontier
 
-        if (IsBountyComplete(uid, out var matchedEntities))
+        if (TryComp<MechComponent>(uid, out var mech))
+        {
+            if (insideMech || xform.ParentUid != xform.GridUid || mech.PilotSlot.ContainedEntity != null ||
+                HasComp<Content.Shared.Mind.Components.MindContainerComponent>(uid))
+                return false;
+            insideMech = true;
+        }
+        else if (_mobQuery.TryComp(uid, out var mob) && mob.CurrentState != MobState.Dead)
+            return false;
+
+        if (!insideMech && IsBountyComplete(uid, out var matchedEntities))
         {
             if (bountyEntities == null)
                 bountyEntities = matchedEntities;
@@ -610,15 +646,15 @@ public sealed partial class CargoSystem
                 return false;
             if (HasComp<Content.Server.Salvage.ExpeditionSalvageComponent>(child))
                 return false;
-            if (bountyEntities?.Contains(child) == true)
+            if (!insideMech && bountyEntities?.Contains(child) == true)
             {
-                // A bounty may permit a mob/mech, but never an attached player hidden inside it.
+                // A bounty may permit a mob, but never an attached player or a nested mech.
                 var pending = new Stack<EntityUid>();
                 pending.Push(child);
                 var checkedEntities = 0;
                 while (pending.TryPop(out var nested))
                 {
-                    if (++checkedEntities > 4096 || HasComp<Robust.Shared.Player.ActorComponent>(nested) ||
+                    if (++checkedEntities > 4096 || HasComp<MechComponent>(nested) || HasComp<Robust.Shared.Player.ActorComponent>(nested) ||
                         HasComp<Content.Server.Salvage.ExpeditionSalvageComponent>(nested)) return false;
                     var nestedChildren = Transform(nested).ChildEnumerator;
                     while (nestedChildren.MoveNext(out var descendant)) pending.Push(descendant);
@@ -626,7 +662,7 @@ public sealed partial class CargoSystem
                 continue;
             }
 
-            if (!CanSell(child, _xformQuery.GetComponent(child), bountyEntities))
+            if (!CanSell(child, _xformQuery.GetComponent(child), bountyEntities, insideMech))
                 return false;
         }
 
@@ -692,7 +728,8 @@ public sealed partial class CargoSystem
             _currencyInjection.InjectCurrency(injectionCompany ?? "PDV", currencyInjections); // the "if null" case should never actually be used here, but my IDE apparently thinks an explicit check of "is this not null" isn't good enough
         // Mono End
         var stackPrototype = _protoMan.Index<StackPrototype>(component.CashType);
-        _stack.Spawn((int)price, stackPrototype, xform.Coordinates);
+        if (price > 0)
+            _stack.Spawn((int)price, stackPrototype, xform.Coordinates);
         _procurement.CommitPallet(observation);
         _audio.PlayPvs(ApproveSound, uid);
         UpdatePalletConsoleInterface((uid, component)); // Frontier: EntityUid<Entity
@@ -702,6 +739,7 @@ public sealed partial class CargoSystem
 
     private void OnRoundRestart(RoundRestartCleanupEvent ev)
     {
+        ClearRoundSales();
         Reset();
         CleanupTradeCrateDestinations(); // Frontier
     }

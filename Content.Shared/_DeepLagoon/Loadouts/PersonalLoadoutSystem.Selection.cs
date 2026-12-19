@@ -147,8 +147,8 @@ public sealed partial class PersonalLoadoutSystem
     public IEnumerable<LoadoutPrototype> Catalogue(HumanoidCharacterProfile profile, string job, ICommonSession? session)
     {
         var selected = GetSelections(profile).Select(choice => choice.Prototype.Id).ToHashSet();
-        return _prototypes.EnumeratePrototypes<LoadoutPrototype>().Where(item => item.PersonalItems.Count > 0)
-            .GroupBy(item => (Items: string.Join("\n", item.PersonalItems), Slot: PersonalSlot(profile, item),
+        return _prototypes.EnumeratePrototypes<LoadoutPrototype>().Where(item => item.PersonalItems.Count > 0 && HasAccess(item, session))
+            .GroupBy(item => (PrivateId: item.PersonalPrivate ? item.ID : null, Items: string.Join("\n", item.PersonalItems), Slot: PersonalSlot(profile, item),
                 item.PersonalCost, item.PersonalExclusive, item.PersonalDonor, item.PersonalDonorTier, item.PersonalHeirloom))
             .Select(group => group.OrderByDescending(item => CanUse(item, profile, job, session, out _))
                 .ThenByDescending(item => selected.Contains(item.ID))

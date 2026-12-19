@@ -27,6 +27,9 @@ public sealed partial class MoodComponent : Component
     public readonly Dictionary<string, ulong> EffectVersions = new();
     public ulong NextEffectVersion;
 
+    public readonly Queue<(TimeSpan Time, FixedPoint2 Damage)> CombatHits = new();
+    public FixedPoint2 CombatAdrenalineDamage;
+
     /// <summary>
     ///     The formula for the movement speed modifier is SpeedBonusGrowth ^ (MoodLevel - MoodThreshold.Neutral).
     ///     Change this ONLY BY 0.001 AT A TIME.

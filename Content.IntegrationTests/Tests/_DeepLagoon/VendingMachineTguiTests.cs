@@ -18,6 +18,56 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class VendingMachineTguiTests
 {
     [Test]
+    public async Task PurchaseRequiresCurrentPresentationQuoteStockAndUniqueSequence()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var catalogue = new VendingMachineTguiData(pair.Client.EntMan);
+            var entry = new VendingMachineInventoryEntry(InventoryType.Regular, "FoodSnackChips", 1) { Price = 21 };
+            bool Accept(int sequence, int presentation = 3, int price = 21, string currency = "spesso", bool paid = true)
+            {
+                var json = JsonSerializer.Serialize(new { _sequence = sequence, presentation, price, currency, id = entry.ID, type = 0 });
+                Assert.That(TguiActionData.TryParse(json, out var data), Is.True);
+                return catalogue.AcceptPurchase(data!, 3, entry, paid);
+            }
+
+            Assert.That(Accept(1, presentation: 2), Is.False);
+            Assert.That(Accept(2, price: 20), Is.False);
+            Assert.That(Accept(3, currency: "LC"), Is.False);
+            Assert.That(Accept(4), Is.True);
+            Assert.That(Accept(4), Is.False);
+            entry.Amount = 0;
+            Assert.That(Accept(5), Is.False);
+            entry.Amount = 1;
+            entry.Price = null;
+            Assert.That(Accept(6), Is.False);
+            bool Pending(bool paid)
+            {
+                using var snapshot = JsonDocument.Parse(catalogue.BuildStatic(new[] { entry }, 1f, paid));
+                var item = snapshot.RootElement.GetProperty("items")[0];
+                return item.TryGetProperty("pricePending", out var pending) && pending.GetBoolean();
+            }
+
+            Assert.That(Pending(true), Is.True);
+            Assert.That(Pending(false), Is.False);
+            Assert.That(Accept(7, price: 0, paid: false), Is.True);
+            entry.Price = 0;
+            Assert.That(Pending(true), Is.False);
+            Assert.That(Accept(8, price: 0), Is.True);
+            entry.Currency = "LC";
+            entry.Price = null;
+            Assert.That(Pending(false), Is.True);
+            entry.Price = 21;
+            Assert.That(Pending(false), Is.False);
+            Assert.That(Accept(9, currency: "LC", paid: false), Is.True);
+            entry.Type = InventoryType.Emagged;
+            Assert.That(Accept(10, currency: "LC"), Is.False);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
     public async Task ChemVendShowsReagentLabelsAndColoredFullJugs()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, PreloadClientResources = true });
@@ -76,6 +126,9 @@ public sealed class VendingMachineTguiTests
             var inventory = itemIds.Select(id => new VendingMachineInventoryEntry(InventoryType.Regular, id, 1)).ToList();
             using var metadata = JsonDocument.Parse(catalogue.BuildStatic(inventory, 1.25f, true));
             Assert.That(metadata.RootElement.GetProperty("items").GetArrayLength(), Is.EqualTo(itemIds.Length));
+            var items = metadata.RootElement.GetProperty("items").EnumerateArray().ToArray();
+            Assert.That(items.Take(9).All(item => item.TryGetProperty("layers", out _)), Is.True);
+            Assert.That(items.Skip(9).Any(item => item.TryGetProperty("layers", out _)), Is.False);
             // Read the complete vending catalogue, including multilayer clothing and packed RSI resources.
             using var icons = JsonDocument.Parse(catalogue.BuildIcons(itemIds.Select(id => id.Id)));
             var images = icons.RootElement.GetProperty("data").GetProperty("iconBatch").GetProperty("icons");

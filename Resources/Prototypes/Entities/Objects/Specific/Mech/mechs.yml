@@ -175,6 +175,10 @@
     layers:
     - map: [ "enum.MechVisualLayers.Base" ]
       state: ripley
+    - map: ["enum.PaperLabelVisuals.Layer"]
+      sprite: Structures/Storage/Crates/labels.rsi
+      state: paper
+      visible: false
   - type: FootstepModifier
     footstepSoundCollection:
       path: /Audio/Mecha/sound_mecha_powerloader_step.ogg
@@ -230,6 +234,10 @@
     layers:
     - map: [ "enum.MechVisualLayers.Base" ]
       state: honker
+    - map: ["enum.PaperLabelVisuals.Layer"]
+      sprite: Structures/Storage/Crates/labels.rsi
+      state: paper
+      visible: false
   - type: FootstepModifier
     footstepSoundCollection:
       collection: FootstepClown

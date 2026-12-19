@@ -74,7 +74,12 @@ public sealed partial class ProjectileSystem : SharedProjectileSystem
         // var deleted = Deleted(target); // Mono: Unused
 
         // Call base implementation to handle damage application and other effects
+        var reflections = component.ReflectionCount;
         var modifiedDamage = base.ProjectileCollide(projectile, target, collisionCoordinates, predicted);
+
+        // A reflection returns no damage, but the projectile is still in flight.
+        if (component.ReflectionCount != reflections)
+            return null;
 
         if (modifiedDamage == null)
         {

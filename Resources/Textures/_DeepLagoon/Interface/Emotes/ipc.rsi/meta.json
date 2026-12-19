@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "license": "CC-BY-SA-3.0",
+  "copyright": "Original IPC emote pixel art created for DeepLagoon Station with OpenAI Codex.",
+  "size": {
+    "x": 32,
+    "y": 32
+  },
+  "states": [
+    {
+      "name": "Whirr"
+    },
+    {
+      "name": "Boop"
+    },
+    {
+      "name": "ExtendedChoke"
+    },
+    {
+      "name": "ExtendedGroan"
+    },
+    {
+      "name": "ExtendedSniff"
+    },
+    {
+      "name": "ExtendedInhale"
+    },
+    {
+      "name": "ExtendedExhale"
+    },
+    {
+      "name": "ExtendedMedic"
+    },
+    {
+      "name": "ExtendedMoan"
+    },
+    {
+      "name": "ExtendedGrumble"
+    },
+    {
+      "name": "ExtendedMumble"
+    },
+    {
+      "name": "ExtendedProtect"
+    }
+  ]
+}

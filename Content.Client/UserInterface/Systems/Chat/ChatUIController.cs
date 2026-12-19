@@ -343,6 +343,27 @@ public sealed partial class ChatUIController : UIController
 
         screen.OnChatResized += StoreChatSize;
 
+        if (screen.ChatBox.WebChat is { Visible: true })
+        {
+            // The split HUD owns its width and does not use the legacy margins.
+            if (screen is SeparatedChatGameScreen)
+            {
+                screen.SetChatSize(default);
+                return;
+            }
+
+            var margins = sizing.Split(',');
+            if (margins.Length != 2 ||
+                !float.TryParse(margins[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var bottom) ||
+                !float.TryParse(margins[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var left) ||
+                !float.IsFinite(bottom) || !float.IsFinite(left) ||
+                bottom is <= 0 or > 32768 || left is >= 0 or < -32768)
+                screen.SetChatSize(new Vector2(235, -475));
+            else
+                screen.SetChatSize(new Vector2(bottom, left));
+            return;
+        }
+
         if (string.IsNullOrEmpty(sizing))
         {
             return;

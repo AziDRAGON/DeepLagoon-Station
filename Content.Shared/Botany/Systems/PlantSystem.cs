@@ -345,16 +345,18 @@ public sealed partial class PlantSystem : EntitySystem
     public string GetPlantWarningsMarkup(Entity<PlantHolderComponent?> ent) =>
         string.Join("\n", GetPlantWarnings(ent).Select(warning => warning.Localize()));
 
-    public IEnumerable<AnalyzerWarning> GetPlantWarnings(Entity<PlantHolderComponent?> ent)
+    public IEnumerable<AnalyzerWarning> GetPlantWarnings(Entity<PlantHolderComponent?> ent, bool includeReadings = false)
     {
         if (!Resolve(ent.Owner, ref ent.Comp, false))
             yield break;
 
         if (ent.Comp.ImproperHeat)
-            yield return new("plant-component-improper-heat-warning");
+            yield return new("plant-component-improper-heat-warning",
+                Violation: includeReadings ? ent.Comp.LastHeatViolation : null);
 
         if (ent.Comp.ImproperPressure)
-            yield return new("plant-component-improper-pressure-warning");
+            yield return new("plant-component-improper-pressure-warning",
+                Violation: includeReadings ? ent.Comp.LastPressureViolation : null);
 
         if (ent.Comp.MissingGas)
             yield return new("plant-component-missing-gas-warning");

@@ -18,6 +18,9 @@
                 <LineEdit Name="SearchLineEdit" HorizontalExpand="True"
                           PlaceHolder="{Loc crew-monitor-filter-line-placeholder}" />
 
+                <CheckBox Name="CollapseUnidentified" Visible="False" Margin="4 4 0 0"
+                          ToolTip="{Loc 'crew-monitoring-unidentified-hint'}" />
+
                 <ScrollContainer Name="SensorScroller"
                                  VerticalExpand="True"
                                  SetWidth="520"

@@ -219,6 +219,12 @@ public sealed class VendingDemandTests
             var printed = e.EntityQuery<MetaDataComponent>().Single(meta =>
                 meta.EntityPrototype?.ID == prototype && meta.Owner != normal).Owner;
             Assert.That(e.GetComponent<StaticPriceComponent>(printed).Price, Is.EqualTo(originalPrice * 2));
+            if (steel == 0)
+            {
+                Assert.That(originalPrice, Is.EqualTo(500));
+                Assert.That(pricing.GetCraftedUnitLimit(printed), Is.Zero);
+            }
+
             Assert.That(pricing.GetPrice(printed), Is.EqualTo(expected));
             e.DeleteEntity(normal);
             e.DeleteEntity(map.MapUid);

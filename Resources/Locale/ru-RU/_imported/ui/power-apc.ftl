@@ -2,20 +2,21 @@
 
 apc-menu-title = ЛКП
 
-apc-menu-breaker-label = Переключатель
+apc-menu-breaker-label = Автомат
 
-apc-menu-breaker-button = Пркл
+apc-menu-breaker-on = ВКЛ
+apc-menu-breaker-off = ВЫКЛ
 
 apc-menu-power-label = Нагрузка
 
-apc-menu-external-label = Внеш питание
+apc-menu-external-label = Внеш. сеть
 
 apc-menu-charge-label = Заряд { $percent }
 
-apc-menu-power-state-good = Хорошее
+apc-menu-power-state-good = Норма
 
-apc-menu-power-state-low = Слабое
+apc-menu-power-state-low = Слабая
 
-apc-menu-power-state-none = Отсутствует
+apc-menu-power-state-none = Нет
 
 apc-menu-flavor-left = Обратитесь к инженеру за помощью.

@@ -1,0 +1,77 @@
+{
+    "version": 1,
+    "license": "CC-BY-SA-4.0",
+    "copyright": "Cyrillic stencil lettering adapted for DeepLagoon Station from the stencil alphabet by Alkheemist (GitHub/Discord), https://github.com/space-wizards/space-station-14/pull/39701. New Cyrillic glyphs under CC BY-SA 4.0.",
+    "size": {
+        "x": 32,
+        "y": 32
+    },
+    "states": [
+        {
+            "name": "cyrillic02"
+        },
+        {
+            "name": "cyrillic04"
+        },
+        {
+            "name": "cyrillic05"
+        },
+        {
+            "name": "cyrillic07"
+        },
+        {
+            "name": "cyrillic08"
+        },
+        {
+            "name": "cyrillic09"
+        },
+        {
+            "name": "cyrillic10"
+        },
+        {
+            "name": "cyrillic11"
+        },
+        {
+            "name": "cyrillic13"
+        },
+        {
+            "name": "cyrillic17"
+        },
+        {
+            "name": "cyrillic21"
+        },
+        {
+            "name": "cyrillic22"
+        },
+        {
+            "name": "cyrillic24"
+        },
+        {
+            "name": "cyrillic25"
+        },
+        {
+            "name": "cyrillic26"
+        },
+        {
+            "name": "cyrillic27"
+        },
+        {
+            "name": "cyrillic28"
+        },
+        {
+            "name": "cyrillic29"
+        },
+        {
+            "name": "cyrillic30"
+        },
+        {
+            "name": "cyrillic31"
+        },
+        {
+            "name": "cyrillic32"
+        },
+        {
+            "name": "cyrillic33"
+        }
+    ]
+}

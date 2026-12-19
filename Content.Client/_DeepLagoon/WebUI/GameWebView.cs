@@ -42,7 +42,11 @@ public sealed class GameWebView : Control
     private bool _warmSuspended;
     private bool _viewportPending;
     private float _viewportScale;
-    private bool CanKeepWarm => _suspendWhenHidden && WebViewCapabilities.NativeLifecycle;
+    // A reusable storefront only needs the public AlwaysActive lifecycle.
+    // Other windows retain the stock module's default close-on-hide behavior.
+    internal bool ReuseDocument { get; set; }
+    internal bool ResumePending => ReuseDocument && _warmSuspended;
+    private bool CanKeepWarm => _suspendWhenHidden && (WebViewCapabilities.NativeLifecycle || ReuseDocument);
     private readonly bool _suspendWhenHidden;
     private readonly bool _captureKeyboard;
     private readonly NativeChatBackground _background;
@@ -56,6 +60,7 @@ public sealed class GameWebView : Control
     }
     public bool BrowserActive => _view?.IsInsideTree == true;
     public bool IsReady => _ready;
+    public bool IsPresented => _ready && VisibleInTree && !_warmSuspended && !AwaitingPresentation;
     private bool AwaitingPresentation => _presentationCover?.Visible == true;
     private float HealthTimeout => !_ready || AwaitingPresentation ? FirstPresentationTimeout : HeartbeatTimeout;
     public event Action<string, string>? Message;
@@ -314,9 +319,11 @@ public sealed class GameWebView : Control
             if (_ready)
             {
                 while (_outgoing.TryDequeue(out var queued)) Dispatch(queued);
+                var resumedPresentation = Presentation;
                 UserInterfaceManager.DeferAction(() =>
                 {
-                    if (!_disposed && VisibleInTree && _ready) Resumed?.Invoke();
+                    if (!_disposed && VisibleInTree && _ready && (!ReuseDocument || Presentation == resumedPresentation))
+                        Resumed?.Invoke();
                 });
             }
         }
@@ -369,6 +376,8 @@ public sealed class GameWebView : Control
 
     private void DispatchIncoming()
     {
+        // A deferred dispatch may run after the window was minimized.
+        if (ResumePending) return;
         for (var i = 0; i < 32 && _incoming.TryDequeue(out var json); i++)
         {
             if (_disposed || _shuttingDown)
@@ -395,6 +404,7 @@ public sealed class GameWebView : Control
                 case "ready":
                     _chunks.Reset();
                     if (_healthFailed) break;
+                    if (_ready && ReuseDocument) InvalidatePresentation();
                     // Vite may reload the document after an HTML/non-component edit.
                     // Keep the native window open and let its owner resend current state.
                     if (!WebViewCapabilities.NativeLifecycle)
@@ -513,6 +523,27 @@ public sealed class GameWebView : Control
         InvalidatePresentation();
         ReleaseTextInput();
         _view?.ReleaseKeyboardFocus();
+        if (ReuseDocument)
+        {
+            _chunks.Reset();
+            _outgoing.Clear();
+            // The page sends ready only once. Keep it across a minimize before first dispatch,
+            // but never carry actions or an acknowledgement into a new presentation.
+            lock (_incoming)
+            {
+                string? ready = null;
+                while (_incoming.TryDequeue(out var message))
+                {
+                    if (message.StartsWith("ready&", StringComparison.Ordinal))
+                        ready = message;
+                }
+                if (ready != null)
+                {
+                    _ready = false;
+                    _incoming.Enqueue(ready);
+                }
+            }
+        }
         _warmSuspended = true;
         WebViewLifetime.KeepWarm(_view!, CloseWarmBrowser);
     }

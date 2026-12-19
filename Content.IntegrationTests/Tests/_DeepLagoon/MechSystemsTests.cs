@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Content.Client.Mech;
 using Content.Server._DeepLagoon.Cleanup;
+using MechSystem = Content.Server.Mech.Systems.MechSystem;
+using FeedbackSystem = Content.Client.Mech.MechCombatFeedbackSystem;
 using Content.Server._Mono.Projectiles.TargetSeeking;
 using Content.Server.Explosion.EntitySystems;
 using Content.Server.Lathe;
@@ -335,6 +338,71 @@ public sealed class MechSystemsTests
             guns.AttemptShoot(other, gun, weapon, target);
             Assert.That(Projectiles(), Is.EqualTo(1));
             Assert.That(battery.CurrentCharge, Is.Zero);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task S4PilotReceivesBatchedCombatFeedbackAndResetsOnExit()
+    {
+        await using var pair = await PoolManager.GetServerClient(
+            new PoolSettings { Destructive = true, Connected = true });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        var events = new List<MechCombatFeedback>();
+        EntityUid mech = default, pilot = default, gun = default;
+        var at = new EntityCoordinates(map.MapUid, 100, 100);
+        await pair.Client.WaitAssertion(() => pair.Client.EntMan.System<FeedbackSystem>().Feedback += events.Add);
+        await pair.Server.WaitAssertion(() =>
+        {
+            mech = em.SpawnEntity("AFFlail", at);
+            pilot = em.SpawnEntity("MobHuman", at);
+            gun = em.SpawnEntity("HeavyMechCannon", at);
+            pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), pilot);
+            PrepareMech(em, mech, pilot, gun, at);
+        });
+        await pair.RunTicksSync(30);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var origin = em.SpawnEntity("MobHuman", at.Offset(Vector2.UnitY * 6));
+            var damage = em.System<DamageableSystem>();
+            var hit = new DamageSpecifier { DamageDict = { ["Blunt"] = 50 } };
+            for (var i = 0; i < 4; i++)
+                damage.TryChangeDamage(mech, hit, true, origin: origin, ignoreGlobalModifiers: true);
+            var other = em.SpawnEntity("AFFlail", at.Offset(-Vector2.UnitX * 8));
+            damage.TryChangeDamage(other, hit, true, origin: origin, ignoreGlobalModifiers: true);
+            FireFromRadar(em, mech, pilot, gun, at.Offset(Vector2.UnitX * 100));
+        });
+        await pair.RunTicksSync(24);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var hit = events.Single(e => e.Cue == MechCombatCue.HullHit);
+            Assert.That(hit.Amount, Is.EqualTo(200));
+            Assert.That(hit.WorldDirection.Y, Is.GreaterThan(0.99f));
+            Assert.That(hit.ScreenDirection.Length(), Is.EqualTo(1).Within(0.001));
+            Assert.That(events.Single(e => e.Cue == MechCombatCue.Shot).Amount, Is.EqualTo(1));
+        });
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(em.System<ItemSlotsSystem>().TryInsert(mech, MechUpgradesComponent.ShieldSlot,
+                em.SpawnEntity("MechShieldGenerator", at), null), Is.True);
+            em.EventBus.RaiseLocalEvent(mech, new MechShieldSetMessage(true) { Actor = pilot, UiKey = MechUiKey.Key });
+            em.System<DamageableSystem>().TryChangeDamage(mech,
+                new DamageSpecifier { DamageDict = { ["Blunt"] = 1800 } }, true,
+                originFlag: DamageableSystem.DamageOriginFlag.Explosion);
+        });
+        await pair.RunTicksSync(24);
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(events.Single(e => e.Cue == MechCombatCue.ShieldHit).Amount, Is.EqualTo(1440).Within(0.1));
+            Assert.That(events.Count(e => e.Cue == MechCombatCue.ShieldCollapse), Is.EqualTo(1));
+        });
+        await pair.Server.WaitAssertion(() => Assert.That(em.System<MechSystem>().TryEject(mech), Is.True));
+        await pair.RunTicksSync(20);
+        await pair.Client.WaitAssertion(() =>
+        {
+            Assert.That(events.Last().Cue, Is.EqualTo(MechCombatCue.Reset));
+            pair.Client.EntMan.System<FeedbackSystem>().Feedback -= events.Add;
         });
         await pair.CleanReturnAsync();
     }
@@ -876,7 +944,7 @@ public sealed class MechSystemsTests
             physics.SetLinearVelocity(mech, Vector2.UnitY * 50f);
 
             var gun = entities.GetComponent<GunComponent>(weapon);
-            var flight = entities.GetComponent<MechSpaceFlightComponent>(mech);
+            var radar = entities.GetComponent<MechRadarComponent>(mech);
             var cursor = new EntityCoordinates(map.MapUid, position);
             Assert.That(ballistics.TryGetAim(mech, (weapon, gun), position, Vector2.Zero, out var lead), Is.True);
             Assert.That(Vector2.Distance(lead, position), Is.GreaterThan(8f));
@@ -898,7 +966,7 @@ public sealed class MechSystemsTests
 
             void CheckShot(EntityCoordinates target, Vector2 expected)
             {
-                flight.NextRadarFireAttempt = default;
+                radar.NextRadarFireAttempt = default;
                 gun.NextFire = default;
                 physics.SetLinearVelocity(mech, Vector2.UnitY * 50f);
                 FireFromRadar(entities, mech, pilot, weapon, target, grid);

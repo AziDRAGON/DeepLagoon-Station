@@ -65,6 +65,9 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 
     private static readonly ProtoId<ReagentPrototype> CopperBlood = "CopperBlood";
 
+    // Appearance keys are boxed by the engine API. Reuse them across solution updates.
+    private static readonly Enum VolumeKey = PuddleVisuals.CurrentVolume;
+    private static readonly Enum ColorKey = PuddleVisuals.SolutionColor;
     private static string[] _standoutReagents = [Blood, Slime, CopperBlood];
 
     // Using local deletion queue instead of the standard queue so that we can easily "undelete" if a puddle
@@ -91,8 +94,16 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         SubscribeLocalEvent<PuddleComponent, SpreadNeighborsEvent>(OnPuddleSpread);
         SubscribeLocalEvent<PuddleComponent, SlipEvent>(OnPuddleSlip);
 
+        SubscribeLocalEvent<PuddleComponent, ComponentStartup>(OnPuddleStartup);
+        SubscribeLocalEvent<PuddleComponent, ComponentShutdown>(OnPuddleShutdown);
+        SubscribeLocalEvent<PuddleComponent, EntityPausedEvent>(OnPuddlePaused);
+        SubscribeLocalEvent<PuddleComponent, EntityUnpausedEvent>(OnPuddleUnpaused);
+        SubscribeLocalEvent<PuddleComponent, MapInitEvent>(OnPuddleMapInit);
         SubscribeLocalEvent<EvaporationComponent, MapInitEvent>(OnEvaporationMapInit);
+        SubscribeLocalEvent<EvaporationComponent, ComponentShutdown>(OnEvaporationShutdown);
 
+        CachePuddleReactions();
+        SubscribeLocalEvent<PrototypesReloadedEventArgs>(OnPrototypesReloaded);
         InitializeTransfers();
     }
 
@@ -271,7 +282,8 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 
         _deletionQueue.Clear();
 
-        TickEvaporation();
+        TickEvaporation(_evaporating);
+        TickEvaporation(_drying);
     }
 
     private void OnSolutionUpdate(Entity<PuddleComponent> entity, ref SolutionContainerChangedEvent args)
@@ -281,39 +293,41 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 
         if (args.Solution.Volume <= 0)
         {
-            _deletionQueue.Add(entity);
+            _drying.Remove(entity);
+            _evaporating.Remove(entity);
+            if (!EntityManager.IsQueuedForDeletion(entity))
+                _deletionQueue.Add(entity);
             return;
         }
 
         _deletionQueue.Remove(entity);
         UpdateSlip((entity, entity.Comp), args.Solution);
-        UpdateSlow(entity, args.Solution);
-        UpdateEvaporation(entity, args.Solution);
-        UpdateAppearance(entity, entity.Comp);
+        var (evaporates, residue, viscosity) = GetPuddleProperties(args.Solution);
+        UpdateSlow(entity, viscosity);
+        UpdateEvaporation(entity, evaporates, residue);
+        UpdateAppearance(entity, args.Solution);
     }
 
-    private void UpdateAppearance(EntityUid uid, PuddleComponent? puddleComponent = null,
-        AppearanceComponent? appearance = null)
+    private void UpdateAppearance(Entity<PuddleComponent> puddle, Solution solution)
     {
-        if (!Resolve(uid, ref puddleComponent, ref appearance, false))
-        {
+        if (!TryComp<AppearanceComponent>(puddle, out var appearance))
             return;
-        }
 
-        var volume = FixedPoint2.Zero;
-        Color color = Color.White;
-
-        if (_solutionContainerSystem.ResolveSolution(uid, puddleComponent.SolutionName, ref puddleComponent.Solution,
-                out var solution))
+        var uid = puddle.Owner;
+        var volume = solution.Volume / puddle.Comp.OverflowVolume;
+        Color color;
+        if (solution.Contents.Count == 1)
         {
-            volume = solution.Volume / puddleComponent.OverflowVolume;
-
-            // Make blood stand out more
-            // Kinda EH
-            // Could potentially do alpha per-solution but future problem.
-
-            color = solution.GetColorWithout(_prototypeManager, _standoutReagents);
-            color = color.WithAlpha(0.7f);
+            // After the water evaporates, a pure spill needs no colour blending.
+            var id = solution.Contents[0].Reagent;
+            var prototype = _prototypeManager.Index<ReagentPrototype>(id.Prototype);
+            color = _standoutReagents.Contains(id.Prototype)
+                ? prototype.SubstanceColor
+                : BloodColorData.GetColor(id, prototype.SubstanceColor).WithAlpha(0.7f);
+        }
+        else
+        {
+            color = solution.GetColorWithout(_prototypeManager, _standoutReagents).WithAlpha(0.7f);
 
             foreach (var standout in _standoutReagents)
             {
@@ -327,8 +341,9 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
             }
         }
 
-        _appearance.SetData(uid, PuddleVisuals.CurrentVolume, volume.Float(), appearance);
-        _appearance.SetData(uid, PuddleVisuals.SolutionColor, color, appearance);
+        _appearance.SetData(uid, VolumeKey, volume.Float(), appearance);
+        if (!_appearance.TryGetData(uid, ColorKey, out Color previous, appearance) || !previous.Equals(color))
+            _appearance.SetData(uid, ColorKey, color, appearance);
     }
 
     private void UpdateSlip(Entity<PuddleComponent> entity, Solution solution)
@@ -419,15 +434,8 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         Dirty(entity, slipComp);
     }
 
-    private void UpdateSlow(EntityUid uid, Solution solution)
+    private void UpdateSlow(EntityUid uid, float maxViscosity)
     {
-        var maxViscosity = 0f;
-        foreach (var (reagent, _) in solution.Contents)
-        {
-            var reagentProto = _prototypeManager.Index<ReagentPrototype>(reagent.Prototype);
-            maxViscosity = Math.Max(maxViscosity, reagentProto.Viscosity);
-        }
-
         if (maxViscosity > 0)
         {
             var comp = EnsureComp<SpeedModifierContactsComponent>(uid);
@@ -678,7 +686,8 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
                 continue;
             }
 
-            if (!puddleQuery.TryGetComponent(ent, out var puddle))
+            // A spill later in the same tick must survive the old puddle's queued deletion.
+            if (!puddleQuery.TryGetComponent(ent, out var puddle) || EntityManager.IsQueuedForDeletion(ent.Value))
                 continue;
 
             if (TryAddSolution(ent.Value, solution, sound, puddleComponent: puddle))
@@ -732,7 +741,7 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 
         while (anc.MoveNext(out var ent))
         {
-            if (!puddleQuery.HasComponent(ent.Value))
+            if (!puddleQuery.HasComponent(ent.Value) || EntityManager.IsQueuedForDeletion(ent.Value))
                 continue;
 
             puddleUid = ent.Value;

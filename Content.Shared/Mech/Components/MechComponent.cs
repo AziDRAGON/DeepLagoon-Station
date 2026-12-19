@@ -50,6 +50,9 @@ public sealed partial class MechComponent : Component
     [DataField, AutoNetworkedField, ViewVariables(VVAccess.ReadWrite)]
     public FixedPoint2 MaxEnergy = 0;
 
+    /// <summary>Use infantry steering and braking with the chassis's space speed in zero gravity.</summary>
+    [DataField] public bool InfantrySpaceControl;
+
     /// <summary>Multiplier for the chassis energy transferred to mounted guns.</summary>
     [DataField]
     public float WeaponEnergyUseMultiplier = 1f;

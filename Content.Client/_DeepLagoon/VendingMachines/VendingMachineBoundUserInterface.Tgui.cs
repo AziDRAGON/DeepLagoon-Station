@@ -35,21 +35,27 @@ public sealed partial class VendingMachineBoundUserInterface
         _title = EntMan.TryGetComponent<MetaDataComponent>(Owner, out var meta)
             ? meta.EntityName : Loc.GetString("vending-machine-nf-fallback-title");
         _tguiData = new VendingMachineTguiData(EntMan);
-        _catalogueKey = "";
         _readyWait = _refreshWait = 0;
-        var window = new VendingMachineTguiWindow { Title = _title };
+        var vendors = EntMan.System<VendingMachineSystem>();
+        _cachedInventory = vendors.GetAllInventory(Owner);
+        RefreshPaymentState();
+        PrepareInventory();
+        _catalogueKey = CatalogueKey();
+        var window = vendors.TakeStorefront(Owner, _tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash), _stockData);
+        window.Title = _title;
         _tguiWindow = window;
         window.OnClose += Close;
         window.Frame += OnTguiFrame;
         window.Panel.OnClose += Close;
         window.Panel.OnAction += OnTguiAction;
         window.Panel.Web.Failed += DeferClassic;
-        window.Panel.BindStyle(window, "VendingMachine", () => true, SwitchInterface);
+        window.SwitchStyle += SwitchInterface;
         window.Panel.SetNativeFallback(DeferClassic);
         if (SavedTguiPositions.TryGetValue(Owner, out var position))
             window.Open(position);
         else
             window.OpenCenteredLeft();
+        PushTguiState(inventoryChanged: false);
         return true;
     }
 
@@ -79,6 +85,15 @@ public sealed partial class VendingMachineBoundUserInterface
         PushTguiState(inventoryChanged: false);
     }
 
+    private void PrepareInventory()
+    {
+        _inventoryKey = string.Join(',', _cachedInventory.Select(entry =>
+            VendingMachineTguiData.Key(entry) + ":" + entry.Price?.ToString(CultureInfo.InvariantCulture) + ":" + entry.Currency));
+        _stockData = new TguiData().Array("stock", VendingMachineTguiData.Stock(_cachedInventory));
+    }
+
+    private string CatalogueKey() => _mod.ToString(CultureInfo.InvariantCulture) + ":" + _requiresCash + ":" + _inventoryKey;
+
     private void PushTguiState(bool inventoryChanged = true)
     {
         if (_tguiWindow == null || _tguiData == null)
@@ -86,16 +101,14 @@ public sealed partial class VendingMachineBoundUserInterface
 
         if (inventoryChanged)
         {
-            _inventoryKey = string.Join(',', _cachedInventory.Select(entry =>
-                VendingMachineTguiData.Key(entry) + ":" + entry.Price?.ToString(CultureInfo.InvariantCulture) + ":" + entry.Currency));
-            _stockData = new TguiData().Array("stock", VendingMachineTguiData.Stock(_cachedInventory));
+            PrepareInventory();
+            _tguiWindow.Stock = _stockData;
         }
-        var key = _mod.ToString(CultureInfo.InvariantCulture) + ":" + _requiresCash + ":" + _inventoryKey;
+        var key = CatalogueKey();
         if (key != _catalogueKey)
         {
             _catalogueKey = key;
-            _tguiWindow.Panel.SetStaticData(_tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash));
-            // SetStaticData resets the incremental baseline, so the next update replays the catalogue too.
+            _tguiWindow.SetCatalogue(_tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash));
         }
 
         var visual = VendingMachineVisualState.Normal;
@@ -118,23 +131,28 @@ public sealed partial class VendingMachineBoundUserInterface
 
     private void OnTguiAction(string action, string payload)
     {
-        if (_tguiWindow == null || !TguiActionData.TryParse(payload, out var data) || data == null)
+        if (_tguiWindow == null || _tguiData == null || !TguiActionData.TryParse(payload, out var data) || data == null)
             return;
 
-        // Re-read the authorized inventory: an emag/contraband switch can invalidate an open catalogue.
-        _cachedInventory = EntMan.System<VendingMachineSystem>().GetAllInventory(Owner);
         if (action == "vend" && data.String("id") is { } id && data.TryInt("type", out var type))
         {
-            var entry = _cachedInventory.FirstOrDefault(entry => entry.ID == id && (int) entry.Type == type && entry.Amount > 0);
-            if (entry == null)
+            var web = _tguiWindow.Panel.Web;
+            if (!_tguiWindow.IsOpen || !web.IsPresented ||
+                !EntMan.TryGetComponent<VendingMachineComponent>(Owner, out var machine))
+                return;
+
+            // A contraband switch or a new price can invalidate an already rendered selection.
+            var entry = EntMan.System<VendingMachineSystem>().GetAllInventory(Owner, machine)
+                .FirstOrDefault(entry => entry.ID == id && (int) entry.Type == type);
+            if (entry == null || !_tguiData.AcceptPurchase(data, web.Presentation, entry, machine.RequiresCash))
                 return;
 
             ReleaseTguiKeyboard();
             SendMessage(new VendingMachineEjectMessage(entry.Type, entry.ID));
         }
-        else if (action == "icons" && _tguiData != null && data.String("ids") is { } ids)
+        else if (action == "icons" && data.String("ids") is { } ids)
         {
-            var allowed = _cachedInventory.Select(entry => entry.ID).ToHashSet();
+            var allowed = EntMan.System<VendingMachineSystem>().GetAllInventory(Owner).Select(entry => entry.ID).ToHashSet();
             var requested = ids.Split(',').Where(allowed.Contains).Distinct().Take(100).ToList();
             if (requested.Count > 0)
                 _tguiWindow.Panel.Web.Send("update", _tguiData.BuildIcons(requested));
@@ -182,13 +200,12 @@ public sealed partial class VendingMachineBoundUserInterface
         window.Panel.OnClose -= Close;
         window.Panel.OnAction -= OnTguiAction;
         window.Panel.Web.Failed -= DeferClassic;
+        window.SwitchStyle -= SwitchInterface;
+        window.Panel.SetNativeFallback(null);
         if (SavedTguiPositions.Count > 256)
             SavedTguiPositions.Clear();
         SavedTguiPositions[Owner] = window.Position;
-        window.Close();
-#pragma warning disable CS0618
-        if (!window.Disposed) window.Dispose();
-#pragma warning restore CS0618
+        EntMan.System<VendingMachineSystem>().ReturnStorefront(window);
     }
 
     private void SwitchInterface(bool tgui)

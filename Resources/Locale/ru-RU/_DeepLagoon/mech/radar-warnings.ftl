@@ -1,0 +1,12 @@
+mech-radar-incoming-lock = РАКЕТА: ЗАХВАТ ЦЕЛИ
+mech-radar-critical-damage = КРИТИЧЕСКИЕ ПОВРЕЖДЕНИЯ
+mech-radar-collision-warning = ОПАСНОЕ СБЛИЖЕНИЕ
+mech-radar-new-contact = НОВЫЕ КОНТАКТЫ +{ $count }
+mech-radar-hull = КОРПУС
+mech-radar-shield = ЩИТ
+mech-radar-shield-active = АКТИВЕН { $percent }%
+mech-radar-shield-recovering = ВОССТАНОВЛЕНИЕ { $percent }%
+mech-radar-shield-broken = ПОВРЕЖДЁН
+mech-radar-shield-no-power = НЕТ ПИТАНИЯ
+mech-radar-shield-off = ВЫКЛЮЧЕН
+mech-radar-shield-missing = НЕ УСТАНОВЛЕН

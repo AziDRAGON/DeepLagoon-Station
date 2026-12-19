@@ -41,13 +41,13 @@ ent-ModModuleRadiationShield = MOD radiation shield module
     .desc = Attenuates radiation while the suit is powered.
 
 ent-ModModuleBallisticArmor = MOD ballistic armor module
-    .desc = Reinforces the suit against piercing damage.
+    .desc = Reduces bullet damage by 5% and has a 7% chance to reflect a bullet.
 
 ent-ModModuleLaserArmor = MOD laser armor module
-    .desc = Reinforces the suit against energy weapon burns.
+    .desc = Reduces heat damage by 10% and has a 7% chance to reflect a laser projectile or an energy hitscan beam.
 
 ent-ModModuleMeleeArmor = MOD melee armor module
-    .desc = Reinforces the suit against blunt and slashing damage.
+    .desc = Reduces blunt and slashing damage by 10% each.
 
 ent-ModModuleFireArmor = MOD heat armor module
     .desc = Reinforces the suit against heat damage.

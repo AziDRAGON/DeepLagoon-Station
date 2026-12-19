@@ -118,6 +118,7 @@ public sealed class ExpeditionLootSystem : EntitySystem
                 Difficulty = expedition.Difficulty,
                 MaximumTier = MaximumTier(expedition.Difficulty),
                 Expedition = map,
+                FaunaSource = source == map,
             };
             return true;
         }
@@ -152,27 +153,30 @@ public sealed class ExpeditionLootSystem : EntitySystem
     public EntityUid SpawnResolvedLoot(EntProtoId id, EntityCoordinates coordinates, ExpeditionLootOriginComponent? origin)
     {
         if (origin == null) return Spawn(id, coordinates);
-        // Keep this common mining/marker path free of a capturing delegate/display-class allocation.
-        var previous = _spawnOrigin;
-        _spawnOrigin = origin;
-        try
-        {
-            return Spawn(ResolvePrototype(id, origin.MaximumTier), coordinates);
-        }
-        finally
-        {
-            _spawnOrigin = previous;
-        }
+        return SpawnWithOrigin(ResolvePrototype(id, origin.MaximumTier), coordinates, origin, false);
     }
 
     private void OnInitialized(Entity<MetaDataComponent> entity)
     {
-        if (_biomeEntity == entity.Owner && IsBiomeScenery(entity))
-            return;
+        ExpeditionLootOriginComponent origin;
+        if (_biomeEntity == entity.Owner)
+        {
+            if (IsBiomeScenery(entity) || Transform(entity).MapUid is not { } map ||
+                !TryComp<SalvageExpeditionComponent>(map, out var expedition))
+                return;
 
-        if (!TryGetOrigin(entity, out var origin))
-            return;
-        BindOrigin(entity, origin);
+            origin = MarkFaunaSource(entity, map, expedition.Difficulty);
+        }
+        else
+        {
+            if (!TryGetOrigin(entity, out origin))
+                return;
+            BindOrigin(entity, origin);
+        }
+
+        if (origin.FaunaSource && HasComp<MobStateComponent>(entity) && !HasComp<ExpeditionMobComponent>(entity))
+            AddComp(entity, new ExpeditionMobComponent { Expedition = origin.Expedition });
+
         if (TryComp(entity, out HTNComponent? npc))
         {
             npc.Blackboard.SetValue(NPCBlackboard.NavClimb, true);
@@ -180,19 +184,76 @@ public sealed class ExpeditionLootSystem : EntitySystem
         }
     }
 
+    private static ExpeditionLootOriginComponent FaunaOrigin(EntityUid map, DifficultyRating difficulty,
+        ExpeditionLootOriginComponent? origin = null)
+    {
+        origin ??= new();
+        origin.Expedition = map;
+        origin.Difficulty = difficulty;
+        origin.MaximumTier = MaximumTier(difficulty);
+        origin.FaunaSource = true;
+        return origin;
+    }
+
+    public ExpeditionLootOriginComponent MarkFaunaSource(EntityUid uid, EntityUid map, DifficultyRating? difficulty = null)
+        => FaunaOrigin(map, difficulty ?? CompOrNull<SalvageExpeditionComponent>(map)?.Difficulty ?? default,
+            EnsureComp<ExpeditionLootOriginComponent>(uid));
+
     public EntityUid SpawnBiomeEntity(EntProtoId prototype, EntityCoordinates coordinates)
     {
         var entity = EntityManager.CreateEntityUninitialized(prototype, coordinates);
+        InitializeGenerated(entity);
+        return entity;
+    }
+
+    public void InitializeGenerated(EntityUid entity)
+    {
         var previous = _biomeEntity;
         _biomeEntity = entity;
         try
         {
             EntityManager.InitializeAndStartEntity(entity);
-            return entity;
         }
         finally
         {
             _biomeEntity = previous;
+        }
+    }
+
+    // Carry provenance across timers and births without changing the prototype, roll or placement.
+    public EntityUid SpawnChild(EntityUid source, string? id, EntityCoordinates coordinates, bool atPosition = false,
+        EntityUid? otherParentMap = null)
+    {
+        if (!TryComp<ExpeditionLootOriginComponent>(source, out var origin) || !origin.FaunaSource)
+        {
+            if (otherParentMap is not { } map)
+                return atPosition ? SpawnAtPosition(id, coordinates) : Spawn(id, coordinates);
+
+            origin = FaunaOrigin(map, CompOrNull<SalvageExpeditionComponent>(map)?.Difficulty ?? default);
+        }
+
+        return SpawnWithOrigin(id, coordinates, origin, atPosition);
+    }
+
+    public EntityUid SpawnGeneratedAtPosition(string? id, EntityCoordinates coordinates)
+    {
+        if (!TryComp<SalvageExpeditionComponent>(coordinates.EntityId, out var expedition))
+            return SpawnAtPosition(id, coordinates);
+
+        return SpawnWithOrigin(id, coordinates, FaunaOrigin(coordinates.EntityId, expedition.Difficulty), true);
+    }
+
+    private EntityUid SpawnWithOrigin(string? id, EntityCoordinates coordinates, ExpeditionLootOriginComponent origin, bool atPosition)
+    {
+        var previous = _spawnOrigin;
+        _spawnOrigin = origin;
+        try
+        {
+            return atPosition ? SpawnAtPosition(id, coordinates) : Spawn(id, coordinates);
+        }
+        finally
+        {
+            _spawnOrigin = previous;
         }
     }
 
@@ -201,7 +262,10 @@ public sealed class ExpeditionLootSystem : EntitySystem
         return !HasComp<MobStateComponent>(uid) && !HasComp<HTNComponent>(uid) && !HasComp<ItemComponent>(uid) &&
                !HasComp<ContainerManagerComponent>(uid) && !HasComp<SpawnItemsOnUseComponent>(uid) &&
                !HasComp<StorageFillComponent>(uid) && !HasComp<ConditionalSpawnerComponent>(uid) &&
-               !HasComp<RandomSpawnerComponent>(uid) &&
+               !HasComp<RandomSpawnerComponent>(uid) && !HasComp<TimedSpawnerComponent>(uid) &&
+               !HasComp<SpawnOnDespawnComponent>(uid) && !HasComp<Content.Server._Mono.Spawning.CountSpawnerComponent>(uid) &&
+               !HasComp<Content.Shared.Ghost.Roles.Components.GhostRoleMobSpawnerComponent>(uid) &&
+               !HasComp<Content.Server.Humanoid.Components.RandomHumanoidSpawnerComponent>(uid) &&
                !HasComp<EntityTableSpawnerComponent>(uid) && !HasComp<VendingMachineComponent>(uid);
     }
 
@@ -211,6 +275,7 @@ public sealed class ExpeditionLootSystem : EntitySystem
         component.Difficulty = origin.Difficulty;
         component.MaximumTier = origin.MaximumTier;
         component.Expedition = origin.Expedition;
+        component.FaunaSource = origin.FaunaSource;
     }
 
     public EntProtoId ResolvePrototype(EntityUid source, EntProtoId id)

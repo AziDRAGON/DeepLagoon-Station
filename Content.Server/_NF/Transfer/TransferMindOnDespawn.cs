@@ -30,7 +30,7 @@ public sealed partial class TransferMindOnDespawnSystem : EntitySystem
 
         ///Spawn new entity on the same place where the animation ends and transfer the mind to the new entity
         var coords = Transform(uid).Coordinates;
-        var dragon = SpawnAtPosition(entityProto.ID, coords);
+        var dragon = EntityManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem>().SpawnChild(uid, entityProto.ID, coords, atPosition: true);
 
         _mindSystem.TransferTo(mindId, dragon, mind: mind);
     }

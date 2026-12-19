@@ -1,4 +1,5 @@
 using Content.Server.Administration.Logs;
+using Content.Server._DeepLagoon.Salvage;
 using Content.Server.Popups;
 using Content.Shared.Database;
 using Content.Shared.IdentityManagement;
@@ -49,6 +50,7 @@ public sealed partial class AnimalHusbandrySystem : EntitySystem
     private void OnMindAdded(EntityUid uid, ReproductiveComponent component, MindAddedMessage args)
     {
         component.Gestating = false;
+        component.OtherParentExpedition = null;
         component.GestationEndTime = null;
     }
 
@@ -126,6 +128,7 @@ public sealed partial class AnimalHusbandrySystem : EntitySystem
 
         component.GestationEndTime = _timing.CurTime + component.GestationDuration;
         component.Gestating = true;
+        component.OtherParentExpedition = CompOrNull<ExpeditionMobComponent>(partner)?.Expedition;
         _adminLog.Add(LogType.Action, $"{ToPrettyString(uid)} (carrier) and {ToPrettyString(partner)} (partner) successfully bred.");
         return true;
     }
@@ -189,7 +192,8 @@ public sealed partial class AnimalHusbandrySystem : EntitySystem
         var spawns = EntitySpawnCollection.GetSpawns(component.Offspring, _random);
         foreach (var spawn in spawns)
         {
-            var offspring = Spawn(spawn, xform.Coordinates.Offset(_random.NextVector2(0.3f)));
+            var offspring = EntityManager.System<ExpeditionLootSystem>().SpawnChild(uid, spawn,
+                xform.Coordinates.Offset(_random.NextVector2(0.3f)), otherParentMap: component.OtherParentExpedition);
             _transform.AttachToGridOrMap(offspring);
             if (component.MakeOffspringInfant)
             {
@@ -204,6 +208,7 @@ public sealed partial class AnimalHusbandrySystem : EntitySystem
         _popup.PopupEntity(Loc.GetString(component.BirthPopup, ("parent", Identity.Entity(uid, EntityManager))), uid);
 
         component.Gestating = false;
+        component.OtherParentExpedition = null;
         component.GestationEndTime = null;
     }
 

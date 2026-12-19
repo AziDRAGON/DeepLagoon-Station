@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Content.Server.Speech.Components;
 using Content.Shared.Chat; // Einstein Engines - Languages
 using System.Collections.Immutable;
 using Content.Shared.Chat.Prototypes;
@@ -146,25 +147,49 @@ public partial class ChatSystem
     /// <returns>True if emote sound was played.</returns>
     public bool TryPlayEmoteSound(EntityUid uid, EmoteSoundsPrototype? proto, string emoteId, AudioParams? audioParams = null)
     {
-        // try to get specific sound for this emote
+        // Sound resolution order:
+        // 1. Specialized voice sets with a fallback sound (zombies, cluwnes, animals):
+        //    their specific sound, then their fallback sound, always take priority over traits.
+        // 2. Trait-provided sounds, which override the entity's regular native voice set
+        //    for the same emote.
+        // 3. The entity's own emote sounds collection (when no trait grants this emote).
+        // 4. The generic sound defined on the emote prototype itself.
         SoundSpecifier? sound = null;
         var explicitSound = false;
-        proto?.Sounds.TryGetValue(emoteId, out sound);
-        if (sound == null)
+        var soundCollection = proto;
+
+        if (proto?.FallbackSound != null)
         {
-            if (_prototypeManager.TryIndex<EmotePrototype>(emoteId, out var emote))
-            {
-                var female = TryComp<HumanoidAppearanceComponent>(uid, out var appearance) && appearance.Sex == Sex.Female;
-                sound = (female ? emote.FemaleSound : emote.MaleSound) ?? emote.Sound;
-                explicitSound = sound != null;
-            }
-            sound ??= proto?.FallbackSound;
-            if (sound == null)
-                return false;
+            proto.Sounds.TryGetValue(emoteId, out sound);
+            sound ??= proto.FallbackSound;
         }
 
+        if (sound == null &&
+            TryComp<TraitEmoteSoundsComponent>(uid, out var traitSounds) &&
+            traitSounds.Sounds.TryGetValue(CompOrNull<HumanoidAppearanceComponent>(uid)?.Sex ?? Sex.Unsexed, out var bindings) &&
+            bindings.TryGetValue(emoteId, out var traitSoundCollectionId) &&
+            _prototypeManager.TryIndex(traitSoundCollectionId, out var traitSoundCollection) &&
+            traitSoundCollection.Sounds.TryGetValue(emoteId, out var traitSound))
+        {
+            sound = traitSound;
+            soundCollection = traitSoundCollection;
+        }
+
+        if (sound == null)
+            proto?.Sounds.TryGetValue(emoteId, out sound);
+
+        if (sound == null && _prototypeManager.TryIndex<EmotePrototype>(emoteId, out var emote))
+        {
+            var female = TryComp<HumanoidAppearanceComponent>(uid, out var appearance) && appearance.Sex == Sex.Female;
+            sound = (female ? emote.FemaleSound : emote.MaleSound) ?? emote.Sound;
+            explicitSound = sound != null;
+        }
+
+        if (sound == null)
+            return false;
+
         // optional override params > general params for all sounds in set > individual sound params
-        var param = audioParams ?? (explicitSound ? sound.Params : proto?.GeneralParams ?? sound.Params);
+        var param = audioParams ?? (explicitSound ? sound.Params : soundCollection?.GeneralParams ?? sound.Params);
         _audio.PlayPvs(sound, uid, param);
         return true;
     }

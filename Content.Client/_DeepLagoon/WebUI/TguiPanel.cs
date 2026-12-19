@@ -68,7 +68,7 @@ public sealed partial class TguiPanel : Control
     public bool CanCloseNative() => _native?.CanClose() ?? true;
 
     /// <summary>Existing windows keep their typed native controls and state owners.</summary>
-    public void SetNativeFallback(Action fallback) => _nativeFallback = fallback;
+    public void SetNativeFallback(Action? fallback) => _nativeFallback = fallback;
 
     public void SwitchToNative()
     {
@@ -98,6 +98,7 @@ public sealed partial class TguiPanel : Control
     private string? _data = "{}";
     private string SnapshotJson => _data ??= _incrementalData!.ToString();
     private bool _staticDataChanged;
+    private bool _documentHasStaticData;
     private string _title = "DeepLagoon";
     private string? _staticData;
     private TguiData? _incrementalData;
@@ -105,6 +106,9 @@ public sealed partial class TguiPanel : Control
     private BaseWindow? _dragWindow;
     private ScreenCoordinates _dragPointer;
     private Vector2 _dragOrigin;
+    private Vector2? _resizeOrigin;
+    internal float ResizeGripSize { get; init; }
+    internal event Action? WindowDragFinished;
     private bool _dragging;
     private string _chatAppearance = "{}";
     private string? _chatSettings;
@@ -125,7 +129,7 @@ public sealed partial class TguiPanel : Control
         Web.Sending += (type, payload) =>
         {
             if (_usingNative && _native != null) { _native.Receive(type, payload); return; }
-            if (type != "update") return;
+            if (type != "update" || Web.ReuseDocument && _nativeFallback != null) return;
             if (_nativeUpdates.Count >= 8) _nativeUpdates.Dequeue();
             _nativeUpdates.Enqueue(payload);
         };
@@ -141,7 +145,7 @@ public sealed partial class TguiPanel : Control
         Web.Ready += Publish;
         // A hidden document may outlive the bounded outgoing queue. Replay the
         // latest snapshot on resume so dropped deltas cannot leave stale fields.
-        Web.Resumed += Publish;
+        Web.Resumed += () => PublishSnapshot(Web.ReuseDocument && _documentHasStaticData);
         Web.Message += (type, payload) =>
         {
             if (type == "act/__style-blocked")
@@ -183,6 +187,7 @@ public sealed partial class TguiPanel : Control
         if (_staticData == dataJson) return;
         _staticData = dataJson;
         _staticDataChanged = true;
+        _documentHasStaticData = false;
     }
 
     /// <summary>Retain the latest fields for native fallback or replay. Join them only on a full publication.</summary>
@@ -199,10 +204,11 @@ public sealed partial class TguiPanel : Control
             if (_interface != interfaceName) Web.InvalidatePresentation();
             _interface = interfaceName;
             _title = title;
-            Publish();
+            // A resumed document will receive the complete latest snapshot once from Web.Resumed.
+            if (!Web.ResumePending) Publish();
             return;
         }
-        if (!Web.IsReady) return;
+        if (!Web.IsReady || Web.ResumePending) return;
         if (data.PatchFrom(previous) is { } patch)
             Web.Send("update", patch);
     }
@@ -251,20 +257,24 @@ public sealed partial class TguiPanel : Control
             FloatingWindow() is not { } window || TguiWindowControls.IsMaximized(window)) return;
         var pointer = _input.MouseScreenPosition;
         // Color wheels, sliders, selections and scrollbars own drags in the body.
-        if (pointer.Position.Y / UIScale - GlobalPosition.Y > 52) return;
+        var local = pointer.Position / UIScale - GlobalPosition;
+        var resize = ResizeGripSize > 0 && window.Resizable &&
+            local.X >= Width - ResizeGripSize && local.Y >= Height - ResizeGripSize;
+        if (!resize && local.Y > 52) return;
         for (var hit = UserInterfaceManager.MouseGetControl(pointer); hit != null; hit = hit.Parent)
         {
             if (hit != this) continue;
-            BeginWindowDrag(window, pointer);
+            BeginWindowDrag(window, pointer, resize);
             break;
         }
     }
 
-    private void BeginWindowDrag(BaseWindow window, ScreenCoordinates pointer)
+    private void BeginWindowDrag(BaseWindow window, ScreenCoordinates pointer, bool resize)
     {
         _dragWindow = window;
         _dragPointer = pointer;
         _dragOrigin = window.Position;
+        _resizeOrigin = resize ? window.SetSize : null;
         _dragging = false;
     }
 
@@ -283,6 +293,12 @@ public sealed partial class TguiPanel : Control
                 if (!window.Disposed && window.Parent != null) window.MoveToFront();
             });
         }
+        if (_resizeOrigin is { } size)
+        {
+            var available = Vector2.Max(window.MinSize, window.Parent.Size - window.Position);
+            window.SetSize = Vector2.Clamp(size + delta, window.MinSize, available);
+            return;
+        }
         LayoutContainer.SetPosition(window, Vector2.Clamp(_dragOrigin + delta,
             Vector2.Zero, Vector2.Max(Vector2.Zero, window.Parent!.Size - window.Size)));
     }
@@ -293,6 +309,9 @@ public sealed partial class TguiPanel : Control
         if (_dragging)
         {
             Web.SetWindowDragging(false);
+            if (window is { Parent: not null } &&
+                (_resizeOrigin is { } size ? window.SetSize != size : window.Position != _dragOrigin))
+                WindowDragFinished?.Invoke();
             // Mouse-up bindings and CEF can change focus after the first-chance
             // handler. Restore both native keyboard/text input and DOM focus
             // after that processing, without stealing it from another window.
@@ -374,17 +393,23 @@ public sealed partial class TguiPanel : Control
         if (!VisibleInTree) { EndWindowDrag(); ClearConsoleKeys(); }
     }
 
-    private void Publish()
+    private void Publish() => PublishSnapshot(false);
+
+    private void PublishSnapshot(bool retainStatic)
     {
         if (_interface.Length == 0 || !Web.IsReady) return;
         var data = SnapshotJson.Trim();
         if (data.Length < 2 || data[0] != '{' || data[^1] != '}') data = "{}";
-        Web.Send("update", "{\"replaceData\":true," + (_staticData == null ? "" : "\"replaceStaticData\":true,\"resetPartialData\":true,\"static_data\":" + _staticData + ",") +
+        // A retained document already owns the same catalogue. Always replace dynamic fields.
+        var catalogue = _staticData == null ? "" : retainStatic ? "\"resetPartialData\":true," :
+            "\"replaceStaticData\":true,\"resetPartialData\":true,\"static_data\":" + _staticData + ",";
+        Web.Send("update", "{\"replaceData\":true," + catalogue +
             "\"config\":{\"interface\":" + GameWebView.Quote(_interface) +
             ",\"presentation\":" + Web.Presentation +
             ",\"title\":" + GameWebView.Quote(_title) +
             ",\"status\":2,\"window\":{\"key\":\"deeplagoon\",\"fancy\":false}},\"data\":" + data[..^1] +
             (data.AsSpan(1, data.Length - 2).IsWhiteSpace() ? "" : ",") + "\"chatAppearance\":" + _chatAppearance + "}}");
+        _documentHasStaticData = Web.ReuseDocument && Web.VisibleInTree && _staticData != null;
     }
 
     internal static string ChatAppearance(string chatState)

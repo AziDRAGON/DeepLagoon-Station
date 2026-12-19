@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server._DeepLagoon.Salvage;
 using Content.Server.Administration.Logs;
 using Content.Server.EUI;
 using Content.Server.Ghost.Roles.Components;
@@ -17,13 +18,16 @@ using Content.Shared.Ghost.Roles;
 using Content.Shared.Mind;
 using Content.Shared.Mind.Components;
 using Content.Shared.Mobs;
+using Content.Shared.Mobs.Systems;
 using Content.Shared.Players;
 using Content.Shared.Roles;
+using Content.Shared.Silicons.Borgs.Components;
 using JetBrains.Annotations;
 using Robust.Server.GameObjects;
 using Robust.Server.Player;
 using Robust.Shared.Configuration;
 using Robust.Shared.Console;
+using Robust.Shared.Containers;
 using Robust.Shared.Enums;
 using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
@@ -50,6 +54,8 @@ public sealed partial class GhostRoleSystem : EntitySystem
     [Dependency] private FollowerSystem _followerSystem = default!;
     [Dependency] private TransformSystem _transform = default!;
     [Dependency] private SharedMindSystem _mindSystem = default!;
+    [Dependency] private MobStateSystem _mobState = default!;
+    [Dependency] private SharedContainerSystem _containers = default!;
     [Dependency] private SharedRoleSystem _roleSystem = default!;
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private PopupSystem _popupSystem = default!;
@@ -85,6 +91,10 @@ public sealed partial class GhostRoleSystem : EntitySystem
         SubscribeLocalEvent<GhostRoleComponent, ComponentShutdown>(OnRoleShutdown);
         SubscribeLocalEvent<GhostRoleComponent, EntityPausedEvent>(OnPaused);
         SubscribeLocalEvent<GhostRoleComponent, EntityUnpausedEvent>(OnUnpaused);
+        SubscribeLocalEvent<GhostRoleComponent, EntInsertedIntoContainerMessage>(OnBrainSlotChanged);
+        SubscribeLocalEvent<GhostRoleComponent, EntRemovedFromContainerMessage>(OnBrainSlotChanged);
+        SubscribeLocalEvent<MindComponent, MindGotAddedEvent>(OnMindGotAdded);
+        SubscribeLocalEvent<BorgBrainComponent, MindRemovedMessage>(OnBrainMindRemoved);
 
         SubscribeLocalEvent<GhostRoleRaffleComponent, ComponentInit>(OnRaffleInit);
         SubscribeLocalEvent<GhostRoleRaffleComponent, ComponentShutdown>(OnRaffleShutdown);
@@ -303,7 +313,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
     {
         if (args.NewStatus == SessionStatus.InGame)
         {
-            var response = new GhostUpdateGhostRoleCountEvent(_ghostRoles.Count);
+            var response = new GhostUpdateGhostRoleCountEvent(GetGhostRoleCount());
             RaiseNetworkEvent(response, args.Session.Channel);
         }
         else
@@ -313,8 +323,62 @@ public sealed partial class GhostRoleSystem : EntitySystem
         }
     }
 
+    private void OnBrainSlotChanged(EntityUid uid, GhostRoleComponent role, ContainerModifiedMessage args)
+    {
+        if (!role.RequiresBorgBrain || !TryComp<BorgChassisComponent>(uid, out var chassis) ||
+            args.Container.ID != chassis.BrainContainerId)
+            return;
+
+        if (args is EntRemovedFromContainerMessage)
+            UnregisterGhostRole((uid, role)); // Also cancel any raffle for the old brain.
+        else
+            RegisterGhostRole((uid, role));
+    }
+
+    private void OnMindGotAdded(EntityUid uid, MindComponent component, MindGotAddedEvent args)
+    {
+        // BorgSystem handles MindAddedMessage first and may already have moved the mind to the chassis.
+        var brain = args.Container.Owner;
+        if (args.Container.Comp.Mind == uid && HasComp<BorgBrainComponent>(brain))
+            UpdateInstalledBrainRole(brain, occupied: true);
+    }
+
+    private void OnBrainMindRemoved(EntityUid uid, BorgBrainComponent component, MindRemovedMessage args)
+    {
+        UpdateInstalledBrainRole(uid, occupied: false);
+    }
+
+    private void UpdateInstalledBrainRole(EntityUid uid, bool occupied)
+    {
+        if (!_containers.TryGetContainingContainer(uid, out var slot) ||
+            !TryComp<GhostRoleComponent>(slot.Owner, out var role) || !role.RequiresBorgBrain ||
+            !TryComp<BorgChassisComponent>(slot.Owner, out var chassis) || slot.ID != chassis.BrainContainerId)
+            return;
+
+        if (occupied)
+            UnregisterGhostRole((slot.Owner, role));
+        else
+            RegisterGhostRole((slot.Owner, role));
+    }
+
+    private bool IsBorgAvailable(EntityUid uid, GhostRoleComponent role)
+    {
+        // The brain may still own its mind while BorgSystem processes insertion.
+        // Read the slot directly as the chassis startup handler may not have run yet.
+        return !role.Taken && !TerminatingOrDeleted(uid) && _mobState.IsAlive(uid) &&
+               TryComp<BorgChassisComponent>(uid, out var chassis) &&
+               _containers.TryGetContainer(uid, chassis.BrainContainerId, out var slot) &&
+               slot is ContainerSlot { ContainedEntity: { } brain } &&
+               !TerminatingOrDeleted(brain) && HasComp<BorgBrainComponent>(brain) &&
+               !(TryComp<MindContainerComponent>(brain, out var brainMind) && brainMind.HasMind) &&
+               !(TryComp<MindContainerComponent>(uid, out var owner) && owner.HasMind);
+    }
+
     public void RegisterGhostRole(Entity<GhostRoleComponent> role)
     {
+        if (role.Comp.RequiresBorgBrain && !IsBorgAvailable(role.Owner, role.Comp))
+            return;
+
         if (_ghostRoles.ContainsValue(role))
             return;
 
@@ -388,7 +452,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
     /// (A raffle will have the same ID as the ghost role it's for.)</param>
     private void JoinRaffle(ICommonSession player, uint identifier)
     {
-        if (!_ghostRoles.TryGetValue(identifier, out var roleEnt))
+        if (!_ghostRoles.TryGetValue(identifier, out var roleEnt) || !CanSpawnHere(roleEnt))
             return;
 
         // Frontier: check for ghost role whitelist if we don't have one.
@@ -559,7 +623,8 @@ public sealed partial class GhostRoleSystem : EntitySystem
     public int GetGhostRoleCount()
     {
         var metaQuery = GetEntityQuery<MetaDataComponent>();
-        return _ghostRoles.Count(pair => metaQuery.GetComponent(pair.Value.Owner).EntityPaused == false);
+        return _ghostRoles.Count(pair =>
+            !metaQuery.GetComponent(pair.Value.Owner).EntityPaused && CanSpawnHere(pair.Value.Owner));
     }
 
     /// <summary>
@@ -575,7 +640,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
 
         foreach (var (id, (uid, role)) in _ghostRoles)
         {
-            if (metaQuery.GetComponent(uid).EntityPaused)
+            if (metaQuery.GetComponent(uid).EntityPaused || !CanSpawnHere(uid))
                 continue;
 
 
@@ -709,10 +774,16 @@ public sealed partial class GhostRoleSystem : EntitySystem
         UnregisterGhostRole(role);
     }
 
+    // A native egg can travel as loot, but its hatchling cannot survive outside the original map.
+    // Recheck on acceptance because the spawner may have moved since the role list was opened.
+    private bool CanSpawnHere(EntityUid uid)
+        => !TryComp<ExpeditionLootOriginComponent>(uid, out var origin) || !origin.FaunaSource ||
+           !HasComp<GhostRoleMobSpawnerComponent>(uid) || Transform(uid).MapUid == origin.Expedition;
+
     private void OnSpawnerTakeRole(EntityUid uid, GhostRoleMobSpawnerComponent component, ref TakeGhostRoleEvent args)
     {
         if (!TryComp(uid, out GhostRoleComponent? ghostRole) ||
-            !CanTakeGhost(uid, ghostRole))
+            !CanTakeGhost(uid, ghostRole) || !CanSpawnHere(uid))
         {
             args.TookRole = false;
             return;
@@ -721,7 +792,7 @@ public sealed partial class GhostRoleSystem : EntitySystem
         if (string.IsNullOrEmpty(component.Prototype))
             throw new NullReferenceException("Prototype string cannot be null or empty!");
 
-        var mob = Spawn(component.Prototype, Transform(uid).Coordinates);
+        var mob = EntityManager.System<ExpeditionLootSystem>().SpawnChild(uid, component.Prototype, Transform(uid).Coordinates);
         _transform.AttachToGridOrMap(mob);
 
         var spawnedEvent = new GhostRoleSpawnerUsedEvent(uid, mob);
@@ -758,7 +829,8 @@ public sealed partial class GhostRoleSystem : EntitySystem
     private void OnTakeoverTakeRole(EntityUid uid, GhostTakeoverAvailableComponent component, ref TakeGhostRoleEvent args)
     {
         if (!TryComp(uid, out GhostRoleComponent? ghostRole) ||
-            !CanTakeGhost(uid, ghostRole))
+            !CanTakeGhost(uid, ghostRole) ||
+            ghostRole.RequiresBorgBrain && !IsBorgAvailable(uid, ghostRole))
         {
             args.TookRole = false;
             return;

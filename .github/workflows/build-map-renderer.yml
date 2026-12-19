@@ -5,16 +5,16 @@ on:
     branches: [ main, staging, stable ]
   merge_group:
   pull_request:
-    types: [ opened, reopened, synchronize, ready_for_review ]
+    types: [ opened, reopened, synchronize, ready_for_review, closed ]
     branches: [ main, staging, stable ]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.event.pull_request.draft == false
+    if: github.event.action != 'closed' && github.event.pull_request.draft == false
     strategy:
       matrix:
         os: [ubuntu-latest]
@@ -53,7 +53,7 @@ jobs:
 
   ci-success:
     name: Build & Test Map Renderer
-    if: always()
+    if: ${{ !cancelled() && github.event.action != 'closed' && needs.build.result != 'skipped' }}
     needs:
       - build
     runs-on: ubuntu-latest

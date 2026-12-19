@@ -4,6 +4,8 @@ using System.Numerics;
 using Content.Client.Botany.UI;
 using Content.Client.Chemistry.UI;
 using Content.IntegrationTests.Tests.Interaction;
+using Content.Server.Atmos.EntitySystems;
+using Content.Shared.Atmos;
 using Content.Shared.Botany;
 using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Items.Components;
@@ -63,6 +65,190 @@ public sealed class PlantAnalyzerTests : InteractionTest
                 loc.DefaultCulture = original;
             }
         });
+    }
+
+    [TestPrototypes]
+    private const string RiceWithGasRequirement = @"
+- type: entity
+  id: AnalyzerTestRice
+  parent: RicePlants
+  components:
+  - type: PlantConsumeExudeGas
+    consumeGasses:
+      Healium: 0.36
+";
+
+    [Test]
+    public async Task RiceAtmosphereWarningsTrackGrowthCycles()
+    {
+        const string heat = "plant-component-improper-heat-warning";
+        const string pressure = "plant-component-improper-pressure-warning";
+        const string gas = "plant-component-missing-gas-warning";
+        var analyzer = await PlaceInHands("PlantAnalyzer", enableToggleable: false);
+        var tray = await SpawnTarget("hydroponicsTray");
+        var air = new GasMixture(Atmospherics.CellVolume);
+        PlantHolderComponent holder = null!;
+        var plant = EntityUid.Invalid;
+        await Server.WaitAssertion(() =>
+        {
+            var atmosphere = SEntMan.System<AtmosphereSystem>();
+            var uid = ToServer(tray);
+            plant = SEntMan.SpawnEntity("AnalyzerTestRice", SEntMan.GetCoordinates(TargetCoords));
+            SEntMan.System<PlantTraySystem>().PlantingPlantInTray(uid, plant);
+            holder = SEntMan.GetComponent<PlantHolderComponent>(plant);
+            holder.NextUpdate = TimeSpan.MaxValue;
+            // Isolate atmospheric damage from the random water and nutrient healing rolls.
+            SEntMan.System<PlantHolderSystem>().AdjustsSkipAging(plant, 30);
+            SEntMan.System<SharedPlantAtmosphericSystem>().AdjustLowHeatTolerance(plant, -10);
+            SEntMan.System<SharedPlantAtmosphericSystem>().AdjustHighHeatTolerance(plant, -10);
+
+            var grid = MapData.Grid.Owner;
+            atmosphere.SetSafeGridAtmosphere(grid);
+            atmosphere.SetInitialTileAtmosphere(grid, [Transform.GetGridTilePositionOrDefault(uid)], air);
+            air = atmosphere.GetContainingMixture(uid, true)!;
+            Assert.That(atmosphere.GetContainingMixture(plant, true), Is.SameAs(air));
+            Assert.That(atmosphere.GetContainingMixture(ToServer(analyzer), true), Is.Not.SameAs(air));
+        });
+
+        await Scan();
+        await Cycle(290.5f, 119.04f, 0.36f);
+        await Check(100);
+        await Cycle(290.5f, 119.04f, 0);
+        await Check(99, gas);
+        await Cycle(295, 122, 0);
+        await Check(94, heat, pressure, gas);
+        await CheckReadings(295, 293, 122, 121);
+
+        // A rescan after the air and tolerances change must still describe the damaging cycle.
+        await Server.WaitPost(() =>
+        {
+            SetAir(290.5f, 119.04f, 0.36f);
+            var atmosphere = SEntMan.System<SharedPlantAtmosphericSystem>();
+            atmosphere.AdjustHighHeatTolerance(plant, 5);
+            atmosphere.AdjustHighPressureTolerance(plant, 5);
+        });
+        await Scan();
+        await CheckReadings(295, 293, 122, 121, toleranceChange: 5);
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(air.GetMoles(Gas.Healium), Is.EqualTo(0.36f));
+            Assert.That(holder.Health, Is.EqualTo(94));
+            var atmosphere = SEntMan.System<SharedPlantAtmosphericSystem>();
+            atmosphere.AdjustHighHeatTolerance(plant, -5);
+            atmosphere.AdjustHighPressureTolerance(plant, -5);
+        });
+        await RunTicks(STiming.TickRate * 15 + 5);
+        await Check(94);
+        await Server.WaitAssertion(() =>
+        {
+            Assert.That(air.GetMoles(Gas.Healium), Is.Zero);
+            Assert.That(holder.LastHeatViolation, Is.Null);
+            Assert.That(holder.LastPressureViolation, Is.Null);
+        });
+
+        // The tolerance hint is always present. The actual weed warning requires exceeding the limit.
+        await Server.WaitPost(() =>
+        {
+            var trays = SEntMan.System<PlantTraySystem>();
+            trays.AdjustWeed(ToServer(tray), -10);
+            trays.AdjustWeed(ToServer(tray), 5);
+        });
+        await Cycle(273, 100, 0.36f);
+        await Check(94);
+        await Server.WaitPost(() => SEntMan.System<PlantTraySystem>().AdjustWeed(ToServer(tray), 1));
+        await Cycle(293, 100, 0.36f);
+        await Check(93, "plant-component-weeds-high-warning");
+
+        await Server.WaitPost(() => SEntMan.System<PlantTraySystem>().AdjustWeed(ToServer(tray), -10));
+        await Cycle(272, 80, 0);
+        await Check(88, heat, pressure, gas);
+        await CheckReadings(272, 273, 80, 81);
+
+        // The same warnings persist for another cycle without rescanning the tray.
+        await Cycle(271, 80, 0);
+        await Check(83, heat, pressure, gas);
+        await CheckReadings(271, 273, 80, 81);
+        await Client.WaitAssertion(() =>
+        {
+            var window = UiMan.WindowRoot.Children.OfType<PlantAnalyzerWindow>().Single();
+            var warnings = window.FindControl<AnalyzerTable>("Warnings");
+            Assert.That(((RichTextLabel) warnings.GetChild(0)).GetMessage(), Does.Contain("271 < 273"));
+        });
+
+        // A collapsed tolerance range includes its exact endpoint. Use the actual mixture
+        // pressure to avoid a rounding difference when converting moles back to kPa.
+        await Server.WaitPost(() =>
+        {
+            SetAir(273, 100, 0);
+            var atmosphere = SEntMan.System<SharedPlantAtmosphericSystem>();
+            atmosphere.AdjustLowPressureTolerance(plant, air.Pressure - 81);
+            atmosphere.AdjustHighPressureTolerance(plant, air.Pressure - 121);
+        });
+        await Cycle(273, 100, 0);
+        await Check(82, gas);
+
+        async Task CheckReadings(float temperature, float heatLimit, float kPa, float pressureLimit,
+            float toleranceChange = 0)
+        {
+            await Client.WaitAssertion(() =>
+            {
+                Assert.That(CUiSys.TryGetUiState<BotanyAnalyzerState>(ToClient(analyzer), PlantAnalyzerUiKey.Key,
+                    out var state), Is.True);
+                Assert.That(state.Conditions.MaxHeat, Is.EqualTo(293 + toleranceChange));
+                Assert.That(state.Conditions.MaxPressure, Is.EqualTo(121 + toleranceChange));
+                Assert.That(state.Warnings.Single(w => w.Key == heat).Violation,
+                    Is.EqualTo(new AnalyzerViolation(temperature, heatLimit)));
+                var violation = state.Warnings.Single(w => w.Key == pressure).Violation;
+                Assert.That(violation?.Reading, Is.EqualTo(kPa).Within(0.001f));
+                Assert.That(violation?.Limit, Is.EqualTo(pressureLimit));
+                Assert.That(state.Warnings.Single(w => w.Key == gas).Violation, Is.Null);
+            });
+        }
+
+        void SetAir(float temperature, float kPa, float healium)
+        {
+            air.Clear();
+            air.Temperature = temperature;
+            air.SetMoles(Gas.Healium, healium);
+            air.SetMoles(Gas.Nitrogen, kPa * air.Volume / (Atmospherics.R * temperature) - healium);
+        }
+
+        async Task Scan()
+        {
+            await Server.WaitAssertion(() =>
+            {
+                var device = ToServer(analyzer);
+                var ev = new AfterInteractEvent(SPlayer, device, ToServer(tray), SEntMan.GetCoordinates(TargetCoords), true);
+                SEntMan.EventBus.RaiseLocalEvent(device, ev);
+                Assert.That(ev.Handled, Is.True);
+            });
+            await RunTicks(36);
+        }
+
+        async Task Cycle(float temperature, float kPa, float healium)
+        {
+            await Server.WaitPost(() =>
+            {
+                SetAir(temperature, kPa, healium);
+                holder.LastCycle = STiming.CurTime - holder.CycleDelay;
+                holder.NextUpdate = STiming.CurTime;
+            });
+            await RunTicks(5);
+        }
+
+        async Task Check(float health, params string[] warnings)
+        {
+            await Client.WaitAssertion(() =>
+            {
+                Assert.That(CUiSys.TryGetUiState<BotanyAnalyzerState>(ToClient(analyzer), PlantAnalyzerUiKey.Key,
+                    out var state), Is.True);
+                Assert.That(state.Growth?.Health, Is.EqualTo(health));
+                Assert.That(state.Conditions.MinHeat, Is.EqualTo(273));
+                Assert.That(state.Conditions.MaxHeat, Is.EqualTo(293));
+                Assert.That(state.Consumed[Gas.Healium], Is.EqualTo(0.36f));
+                Assert.That(state.Warnings.Select(w => w.Key), Is.EqualTo(warnings.Append("botany-analyzer-weeds")));
+            });
+        }
     }
 
     [Test]

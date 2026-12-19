@@ -10,6 +10,10 @@ namespace Content.Shared.Storage.Components; // Frontier: Server<Shared
 [NetworkedComponent, AutoGenerateComponentState] // Frontier
 public sealed partial class MagnetPickupComponent : Component
 {
+    /// <summary>Stationary machines must leave items on other ships and stations alone.</summary>
+    [DataField]
+    public bool RestrictToMiningAndOwnGrid;
+
     [ViewVariables(VVAccess.ReadWrite), DataField("nextScan")]
     [AutoPausedField]
     public TimeSpan NextScan = TimeSpan.Zero;

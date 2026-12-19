@@ -113,7 +113,7 @@ public sealed partial class FireControlSystem : EntitySystem
             return;
         if (args.Selected.Count == 0)
         {
-            TrackConsoleCursor(uid, coordinates);
+            TrackConsoleCursor(new(uid, args.Actor), coordinates);
             return;
         }
 
@@ -141,12 +141,13 @@ public sealed partial class FireControlSystem : EntitySystem
             component.NextLog = _timing.CurTime + component.LogSpacing;
         }
 
-        TrackConsoleCursor(uid, coordinates);
+        TrackConsoleCursor(new(uid, args.Actor), coordinates);
     }
 
     private void OnAim(EntityUid console, FireControlConsoleComponent component, FireControlAimMessage args)
     {
-        if (!_consoleMousePositions.ContainsKey(console) ||
+        var source = new ConsoleFireSource(console, args.Actor);
+        if (!_consoleMousePositions.ContainsKey(source) ||
             !TryComp<FireControlServerComponent>(component.ConnectedServer, out var server) ||
             !server.Consoles.Contains(console))
         {
@@ -158,7 +159,7 @@ public sealed partial class FireControlSystem : EntitySystem
         if (transform.GridUid != null && transform.GridUid == server.ConnectedGrid &&
             position.IsValid(EntityManager) && _transform.ToMapCoordinates(position).MapId == transform.MapID)
         {
-            TrackConsoleCursor(console, position);
+            TrackConsoleCursor(source, position);
         }
     }
 

@@ -30,6 +30,15 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
     /// </summary>
     private const int DefaultSheetVolume = 100;
 
+    // A range lookup spans all nearby grids, including docked ships. Only automatic
+    // pickup is restricted; loose items in space have no grid.
+    internal bool CanMagnetCollect(TransformComponent magnet, TransformComponent item, bool includeDebris = false)
+    {
+        return item.GridUid is not { } grid || grid == magnet.GridUid || IsMiningGrid(grid, includeDebris);
+    }
+
+    protected virtual bool IsMiningGrid(EntityUid grid, bool includeDebris) => false;
+
     /// <inheritdoc/>
     public override void Initialize()
     {
@@ -106,7 +115,10 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
     {
         if (!Resolve(uid, ref component))
             return 0; //you have nothing
-        return GetStoredMaterials((uid, component), localOnly).GetValueOrDefault(material, 0);
+        if (localOnly)
+            return component.Storage.GetValueOrDefault(material, 0);
+
+        return GetStoredMaterials((uid, component)).GetValueOrDefault(material, 0);
     }
 
     /// <summary>
@@ -227,11 +239,12 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
         RaiseLocalEvent(uid, ref changeEv);
         var remaining = changeEv.Materials.Values.First();
 
-        var existing = component.Storage.GetOrNew(materialId);
+        var existing = component.Storage.GetValueOrDefault(materialId);
+        if (remaining < -existing)
+            return false;
 
         var localUpperLimit = component.StorageLimit == null ? int.MaxValue : component.StorageLimit.Value - existing;
-        var localLowerLimit = -existing;
-        var localChange = Math.Clamp(remaining, localLowerLimit, localUpperLimit);
+        var localChange = Math.Min(remaining, localUpperLimit);
 
         existing += localChange;
 
@@ -270,13 +283,18 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
         if (!Resolve(entity, ref entity.Comp))
             return false;
 
+        // A silo writes the local remainder into the event. Keep the caller's request intact.
+        var changes = localOnly ? materials : new Dictionary<ProtoId<MaterialPrototype>, int>(materials.Count);
         foreach (var (material, amount) in materials)
         {
-            if (!CanChangeMaterialAmount(entity, material, amount, entity))
+            if (!CanChangeMaterialAmount(entity, material, amount, entity.Comp, localOnly))
                 return false;
+
+            if (!localOnly)
+                changes.Add(material, amount);
         }
 
-        var changeEv = new ConsumeStoredMaterialsEvent((entity, entity.Comp), materials, localOnly);
+        var changeEv = new ConsumeStoredMaterialsEvent((entity, entity.Comp), changes, localOnly);
         RaiseLocalEvent(entity, ref changeEv);
 
         foreach (var (material, remaining) in changeEv.Materials)

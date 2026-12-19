@@ -3,7 +3,7 @@ import { useBackend } from '../../backend';
 import { Tooltip } from '../../components/Tooltip';
 import { TintedSprite } from '../../components/PlayerTheme';
 import { rank } from '../fuzzySearch';
-import { useIcon } from '../tguiIcons';
+import { type IconLayer, useIcon } from '../tguiIcons';
 import { CabinetWear } from './CabinetWear';
 import { BrandDisplay } from './BrandDisplay';
 import { ProductShelves } from './ProductShelves';
@@ -17,8 +17,10 @@ type Item = {
   description: string;
   code: string;
   price: number;
+  pricePending?: boolean;
   priceText: string;
-  currency?: string;
+  currency: string;
+  layers?: IconLayer[];
 };
 type Stock = { key: string; available: boolean; unlimited: boolean; amount: string };
 type Data = {
@@ -37,8 +39,9 @@ const NO_ITEMS: Item[] = [];
 const NO_LABELS: Record<string, string> = {};
 
 /** Shelves already mount only nearby products, including one row for preloading icons. */
-const ProductSprite = memo(({ id, large = false, noImage }: { id: string; large?: boolean; noImage: string }) => {
-  const layers = useIcon(id);
+const ProductSprite = memo(({ item, large = false, noImage }: { item: Item; large?: boolean; noImage: string }) => {
+  const lazyLayers = useIcon(item.layers ? '' : item.id);
+  const layers = item.layers ?? lazyLayers;
   return (
     <span className={`VendingMachine__sprite${large ? ' VendingMachine__sprite--large' : ''}`} aria-hidden="true">
       {layers.length ? <>
@@ -79,7 +82,7 @@ const ProductCard = memo(({ item, entry, selected, labels, onSelect }: {
         <span className="VendingMachine__niche-floor"><span className="VendingMachine__floor-light" /></span>
         <span className="VendingMachine__niche-lamp" /><span className="VendingMachine__light-beam" />
         <span className="VendingMachine__contact-shadow" />
-        <ProductSprite id={item.id} noImage={labels['no-image']} />
+        <ProductSprite item={item} noImage={labels['no-image']} />
       </span>
       <span className="VendingMachine__ticket"><span>{item.code}</span><span>{item.priceText}</span></span>
     </button>
@@ -87,7 +90,12 @@ const ProductCard = memo(({ item, entry, selected, labels, onSelect }: {
 });
 
 export const VendingMachine = () => {
-  const { data, act } = useBackend<Data>();
+  const { config } = useBackend<Data>();
+  return <Storefront key={config.presentation} />;
+};
+
+const Storefront = () => {
+  const { config: { presentation }, data, act } = useBackend<Data>();
   const labels = data.labels ?? NO_LABELS;
   const t = (key: string) => labels[key] ?? '';
   const items = data.items ?? NO_ITEMS;
@@ -140,12 +148,12 @@ export const VendingMachine = () => {
               <span className="VendingMachine__caption">{t('preview')} · {preview.code}</span>
               <h2>{preview.name}</h2>
               <div className="VendingMachine__details-body">
-                <div className="VendingMachine__hero"><ProductSprite id={preview.id} large noImage={t('no-image')} /></div>
+                <div className="VendingMachine__hero"><ProductSprite item={preview} large noImage={t('no-image')} /></div>
                 <p className="VendingMachine__description">{preview.description}</p>
               </div>
               <div className="VendingMachine__price"><strong>{preview.priceText}</strong><span>{quantity(labels, currentStock)}</span></div>
-              <button type="button" className="VendingMachine__buy" disabled={isUnavailable || blocked}
-                onClick={() => act('vend', { id: preview.id, type: preview.type })}>
+              <button type="button" className="VendingMachine__buy" disabled={isUnavailable || blocked || preview.pricePending}
+                onClick={() => act('vend', { id: preview.id, type: preview.type, price: preview.price, currency: preview.currency, presentation })}>
                 {isUnavailable ? t('unavailable') : `${t('buy')} · ${preview.priceText}`}
               </button>
             </> : <p className="VendingMachine__empty">{t('select')}</p>}

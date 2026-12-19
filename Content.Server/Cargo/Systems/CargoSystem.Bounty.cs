@@ -13,6 +13,7 @@ using Content.Shared.Cargo.Components;
 using Content.Shared.Cargo.Prototypes;
 using Content.Shared.Database;
 using Content.Shared.IdentityManagement;
+using Content.Shared.Mech.Components;
 using Content.Shared.NameIdentifier;
 using Content.Shared.Paper;
 using Content.Shared.Stacks;
@@ -173,7 +174,35 @@ public sealed partial class CargoSystem
         component.Calculating = false;
     }
 
-    internal void NotifyEntitiesSold(HashSet<EntityUid> soldEntities, EntityUid grid, EntityCoordinates rewardCoordinates)
+    internal sealed record MechDelivery(EntityUid Station, CargoBountyData Order, EntityUid First, EntityUid Second, int Reward);
+
+    private IEnumerable<MechDelivery> MatchMechDeliveries(EntityUid station, HashSet<EntityUid> candidates)
+    {
+        var groups = new Dictionary<string, List<EntityUid>>();
+        foreach (var uid in candidates)
+        {
+            if (!TryGetBountyLabel(uid, out _, out var label) || label.AssociatedStationId != station)
+                continue;
+            if (!groups.TryGetValue(label.Id, out var group))
+                groups[label.Id] = group = new();
+            group.Add(uid);
+        }
+
+        foreach (var (id, group) in groups)
+        {
+            if (group.Count != 2 || _economyBounties.Contains((station, id)) ||
+                !TryGetBountyFromId(station, id, out var active) ||
+                !_protoMan.TryIndex(active.Value.Bounty, out var prototype) || !IsMechOrder(prototype) || prototype.Entries.Count != 1)
+                continue;
+
+            var entry = Content.Shared._DeepLagoon.Voyages.VoyageOrderPolicy.Entries(prototype).Single();
+            if (entry.Amount == group.Count && IsValidBountyEntry(group[0], entry) && IsValidBountyEntry(group[1], entry))
+                yield return new(station, active.Value, group[0], group[1], EffectiveBountyReward(active.Value, prototype));
+        }
+    }
+
+    internal void NotifyEntitiesSold(HashSet<EntityUid> soldEntities, EntityUid grid, EntityCoordinates rewardCoordinates,
+        List<MechDelivery>? deliveries = null)
     {
         // Sold roots may already be in nullspace escrow. Rewards must use the sale's world location.
         if (!rewardCoordinates.IsValid(EntityManager) || Transform(rewardCoordinates.EntityId).MapID == MapId.Nullspace)
@@ -182,9 +211,26 @@ public sealed partial class CargoSystem
         var marketGoods = new HashSet<EntityUid>();
         foreach (var sold in soldEntities)
         {
-            if (!TryFulfillSoldBounty(sold, rewardCoordinates))
+            if (HasComp<MechComponent>(sold) || !TryFulfillSoldBounty(sold, rewardCoordinates))
                 marketGoods.Add(sold);
         }
+
+        if (deliveries != null)
+        {
+            foreach (var delivery in deliveries)
+            {
+                marketGoods.Remove(delivery.First);
+                marketGoods.Remove(delivery.Second);
+                if (TryGetBountyFromId(delivery.Station, delivery.Order.Id, out var current) &&
+                    current.Value.Instance == delivery.Order.Instance &&
+                    TryRemoveBounty(delivery.Station, current.Value, false))
+                    PaySoldBounty(delivery.Station, delivery.Order, _protoMan.Index(delivery.Order.Bounty), rewardCoordinates);
+            }
+        }
+
+        // The market listener resolves the station from the selling grid.
+        if (TerminatingOrDeleted(grid))
+            return;
 
         var sale = new EntitySoldEvent(marketGoods, grid);
         RaiseLocalEvent(ref sale);
@@ -202,18 +248,23 @@ public sealed partial class CargoSystem
             return false;
         }
 
-        var reward = EffectiveBountyReward(bounty.Value, prototype);
-        var rewardProto = bounty.Value.FundedReward >= 0 ? "SpaceCash" : prototype.RewardProto.Id;
+        PaySoldBounty(station, bounty.Value, prototype, rewardCoordinates);
+        return true;
+    }
+
+    private void PaySoldBounty(EntityUid station, CargoBountyData bounty, CargoBountyPrototype prototype, EntityCoordinates rewardCoordinates)
+    {
+        var reward = EffectiveBountyReward(bounty, prototype);
+        var rewardProto = bounty.FundedReward >= 0 ? "SpaceCash" : prototype.RewardProto.Id;
         if (reward > 0)
         {
-            if (!_economyCreditMode || bounty.Value.FundedReward < 0 && !IsCreditReward(prototype))
+            if (!_economyCreditMode || bounty.FundedReward < 0 && !IsCreditReward(prototype))
                 _stack.SpawnMultiple(rewardProto, reward, rewardCoordinates);
-            _procurement.RecordBounty(_procurementPallet, bounty.Value.Bounty.Id, rewardProto, reward);
+            _procurement.RecordBounty(_procurementPallet, bounty.Bounty.Id, rewardProto, reward);
         }
 
         FillBountyDatabase(station);
-        _adminLogger.Add(LogType.Action, LogImpact.Low, $"Bounty \"{bounty.Value.Bounty}\" (id:{bounty.Value.Id}) was fulfilled");
-        return true;
+        _adminLogger.Add(LogType.Action, LogImpact.Low, $"Bounty \"{bounty.Bounty}\" (id:{bounty.Id}) was fulfilled");
     }
 
     private bool TryGetBountyLabel(EntityUid uid,
@@ -263,6 +314,9 @@ public sealed partial class CargoSystem
     public void RerollBountyDatabase(Entity<StationCargoBountyDatabaseComponent?> entity)
     {
         if (!Resolve(entity, ref entity.Comp))
+            return;
+
+        if (_economySales.Values.Any(job => job.Deliveries?.Any(d => d.Station == entity.Owner) == true))
             return;
 
         foreach (var pending in entity.Comp.Bounties)
@@ -421,7 +475,7 @@ public sealed partial class CargoSystem
         {
             foreach (var ent in container.ContainedEntities)
             {
-                if (_bountyLabelQuery.HasComponent(ent))
+                if (_bountyLabelQuery.HasComponent(ent) || HasComp<MechComponent>(ent))
                     continue;
 
                 var children = GetBountyEntities(ent);

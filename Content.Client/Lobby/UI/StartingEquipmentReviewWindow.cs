@@ -72,10 +72,13 @@ public sealed class StartingEquipmentReviewWindow : DefaultWindow
         body.AddChild(join);
         ContentsContainer.AddChild(body);
 
+        var preferences = IoCManager.Resolve<IClientPreferencesManager>();
+        preferences.PrivateLoadoutsChanged += RefreshPrivateLoadouts;
         _equipment.ProfileChanged += UpdateDraft;
         _panel.OnAction += OnAction;
         OnClose += () =>
         {
+            preferences.PrivateLoadoutsChanged -= RefreshPrivateLoadouts;
             if (!_answered)
                 _reply(new StartingEquipmentReviewReply(_request, join: false));
             _equipment.CloseBackpackPreview();
@@ -84,6 +87,14 @@ public sealed class StartingEquipmentReviewWindow : DefaultWindow
         };
         _equipment.Refresh(_draft, _job.ID, _session);
         _draft = _equipment.TransferBackpack(SharedGameTicker.PreferredEquipmentJob(profile), _createPreview);
+        UpdateDraft(_draft);
+    }
+
+    private void RefreshPrivateLoadouts()
+    {
+        IoCManager.Resolve<IEntityManager>().System<PersonalLoadoutSystem>().RemoveInaccessible(_draft, _session);
+        _equipment.CloseBackpackPreview();
+        _equipment.ResetTguiCache();
         UpdateDraft(_draft);
     }
 

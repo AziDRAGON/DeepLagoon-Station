@@ -16533,6 +16533,7 @@
     damage:
       types:
         Blunt: 0
+  - type: ItemToggleBlockInStorage
   - type: BitrunTelescopicBaton
   - type: DamageArmorOverride
     sourceArmorPenetration: true

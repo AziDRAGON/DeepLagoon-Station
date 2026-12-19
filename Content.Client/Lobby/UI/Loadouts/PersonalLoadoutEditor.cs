@@ -153,7 +153,7 @@ public sealed partial class PersonalLoadoutEditor : BoxContainer
         _bar.MaxValue = Math.Max(1, system.GetPoints(_session));
         _bar.Value = Math.Max(0, system.GetPoints(_session) - spent);
         var all = system.Catalogue(_profile, _job, _session).ToList();
-        var filtered = all.Where(x => _slotFilter == null || FitsSlot(x, _slotFilter)).Where(x => _showUnavailable.Pressed || DonorCategoryOf(x) != DonorCategory.None || selected.ContainsKey(x.ID) || system.CanUse(x, _profile, _job, _session, out _))
+        var filtered = all.Where(x => _slotFilter == null || FitsSlot(x, _slotFilter)).Where(x => _showUnavailable.Pressed || (!x.PersonalPrivate && DonorCategoryOf(x) != DonorCategory.None) || selected.ContainsKey(x.ID) || system.CanUse(x, _profile, _job, _session, out _))
             .ToList();
         filtered = FuzzySearch.Filter(filtered, _search.Text, x => _prototypes.Index(x.PersonalItems[0]).Name, x => x.ID); // DeepLagoon: fuzzy search
         if (!string.IsNullOrWhiteSpace(_search.Text))
@@ -434,8 +434,9 @@ public sealed partial class PersonalLoadoutEditor : BoxContainer
         if (_profile == null)
             return Enumerable.Empty<SlotDefinition>();
 
+        var system = _entities.System<PersonalLoadoutSystem>();
         var personalItems = _prototypes.EnumeratePrototypes<LoadoutPrototype>()
-            .Where(item => item.PersonalItems.Count > 0).ToArray();
+            .Where(item => item.PersonalItems.Count > 0 && system.HasAccess(item, _session)).ToArray();
         var jobItems = Array.Empty<LoadoutPrototype>();
         if (_prototypes.TryIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(_job), out var role))
         {

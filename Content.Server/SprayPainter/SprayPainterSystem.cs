@@ -6,9 +6,7 @@ using Content.Shared.SprayPainter;
 using Content.Shared.SprayPainter.Components;
 using System.Numerics;
 using Content.Server.Decals;
-using Content.Shared.ActionBlocker;
 using Content.Shared.Decals;
-using Content.Shared.Hands.EntitySystems;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 
@@ -22,9 +20,6 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
 {
     [Dependency] private AtmosPipeColorSystem _pipeColor = default!;
     [Dependency] private DecalSystem _decals = default!;
-    [Dependency] private SharedHandsSystem _hands = default!;
-    [Dependency] private SharedInteractionSystem _interaction = default!;
-    [Dependency] private ActionBlockerSystem _blocker = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private SharedMapSystem _maps = default!;
 
@@ -39,13 +34,12 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
         Subs.BuiEvents<SprayPainterComponent>(SprayPainterUiKey.Key, subs =>
         {
             subs.Event<SprayPainterPlaceDecalMessage>(OnPlaceDecal);
-            subs.Event<SprayPainterEraseDecalMessage>(OnEraseDecal);
         });
     }
 
     private void OnPipeDoAfter(Entity<SprayPainterComponent> ent, ref SprayPainterPipeDoAfterEvent args)
     {
-        if (args.Handled || args.Cancelled)
+        if (args.Handled || args.Cancelled || ent.Comp.Erasing)
             return;
 
         if (args.Args.Target is not {} target)
@@ -85,16 +79,17 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
 
     private bool CanPaint(EntityUid item, EntityUid actor, EntityCoordinates location)
         => location.IsValid(EntityManager) && float.IsFinite(location.X) && float.IsFinite(location.Y)
-            && _hands.IsHolding(actor, item) && _blocker.CanInteract(actor, item)
-            && _interaction.InRangeUnobstructed(actor, location);
+            && Hands.GetActiveItem(actor) == item && Blocker.CanInteract(actor, item) && Blocker.CanUseHeldEntity(actor, item)
+            && Interaction.InRangeUnobstructed(actor, location);
 
     private void OnDecalInteract(EntityUid uid, SprayPainterComponent painter, AfterInteractEvent args)
     {
-        if (args.Handled || !args.CanReach || painter.Mode != SprayPainterMode.Decals)
+        if (args.Handled || !args.CanReach || painter.Erasing || painter.Mode != SprayPainterMode.Decals)
             return;
         var location = args.ClickLocation;
         if (!CanPaint(uid, args.User, location))
             return;
+
         var gridUid = _transform.GetGrid(location);
         // Ground clicks may be map-relative. GetGrid only checks the coordinate's
         // parent, so resolve the grid under the point before applying local snap/offset.
@@ -121,7 +116,7 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
     {
         var location = GetCoordinates(args.Coordinates);
         // Placement coordinates use the decal's bottom-left, whereas interaction range is checked at its center.
-        if (ent.Comp.Mode != SprayPainterMode.Decals || !ValidDecal(args.Decal)
+        if (ent.Comp.Mode != SprayPainterMode.Decals || ent.Comp.Erasing || !ValidDecal(args.Decal)
             || !CanPaint(ent, args.Actor, location.Offset(new Vector2(0.5f, 0.5f))))
             return;
         if (_transform.GetGrid(location) is not { } grid || location.EntityId != grid)
@@ -131,14 +126,23 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
             Audio.PlayPvs(ent.Comp.SpraySound, ent);
     }
 
-    private void OnEraseDecal(Entity<SprayPainterComponent> ent, ref SprayPainterEraseDecalMessage args)
+    protected override void EraseAt(Entity<SprayPainterComponent> painter, EntityUid user, EntityCoordinates location)
     {
-        var location = GetCoordinates(args.Coordinates);
-        if (ent.Comp.Mode != SprayPainterMode.Decals || !CanPaint(ent, args.Actor, location)
-            || _transform.GetGrid(location) is not { } grid)
+        if (!CanPaint(painter, user, location) || !_maps.TryFindGridAt(_transform.ToMapCoordinates(location), out var grid, out _))
             return;
-        var local = _transform.WithEntityId(location, grid);
-        foreach (var (id, _) in _decals.GetDecalsInRange(grid, local.Position, validDelegate: decal => decal.Cleanable))
-            _decals.RemoveDecal(grid, id);
+
+        // Match the existing 0.75 range, including sprites crossing a chunk boundary.
+        var origin = _transform.WithEntityId(location, grid).Position - new Vector2(0.5f);
+        const float radius = 0.75f;
+        var bounds = Box2.CenteredAround(origin, new Vector2(radius * 2));
+        var removed = false;
+        foreach (var (id, decal) in _decals.GetDecalsIntersecting(grid, bounds))
+        {
+            if (decal.Cleanable && Vector2.DistanceSquared(origin, decal.Coordinates) <= radius * radius)
+                removed |= _decals.RemoveDecal(grid, id);
+        }
+
+        if (removed)
+            Audio.PlayPvs(painter.Comp.SpraySound, painter);
     }
 }

@@ -298,7 +298,6 @@
   - type: Construction
     graph: SolarPanel
     node: solarassembly
-    defaultTarget: solarpanel
   - type: RequireProjectileTarget
   - type: GuideHelp
     guides:

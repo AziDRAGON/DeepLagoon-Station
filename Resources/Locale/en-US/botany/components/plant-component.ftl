@@ -6,7 +6,7 @@ plant-component-something-already-growing-low-health-message = The plant looks [
 plant-component-plant-old-adjective = [color=crimson]old and wilting[/color]
 plant-component-plant-unhealthy-adjective = [color=crimson]unhealthy[/color]
 plant-component-dead-plant-matter-message = The plant is full of [color=crimson]dead plant matter[/color].
-plant-component-ligneous-cant-harvest-message = The plant is too tough to harvest with your bare hands.
+plant-component-ligneous-cant-harvest-message = The stem is too tough. Use a hatchet or a metal saw.
 
 plant-component-improper-heat-warning = The plant's [color=orange]temperature conditions[/color] are unsuitable.
 plant-component-improper-pressure-warning = The plant's [color=lightblue]pressure conditions[/color] are unsuitable.

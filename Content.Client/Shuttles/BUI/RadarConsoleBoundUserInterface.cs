@@ -28,7 +28,7 @@ public sealed class RadarConsoleBoundUserInterface : BoundUserInterface
         base.Open();
 
         // Apply the handheld size before the window is positioned on screen.
-        if (EntMan.HasComponent<MechSpaceFlightComponent>(Owner))
+        if (EntMan.HasComponent<MechRadarComponent>(Owner))
         {
             _window = this.CreateDisposableControl<MechRadarConsoleWindow>();
             _window.SetMechFireHandler(FireMechWeapon);

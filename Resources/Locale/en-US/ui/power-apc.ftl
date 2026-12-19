@@ -1,6 +1,7 @@
 apc-menu-title = Area Power Controller
 apc-menu-breaker-label = BREAKER
-apc-menu-breaker-button = TOGGLE
+apc-menu-breaker-on = ON
+apc-menu-breaker-off = OFF
 apc-menu-power-label = LOAD (W)
 apc-menu-external-label = EXT. POWER
 apc-menu-charge-label = {$percent} CHARGED

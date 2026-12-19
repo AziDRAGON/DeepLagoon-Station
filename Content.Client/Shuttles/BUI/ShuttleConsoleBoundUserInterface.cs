@@ -5,6 +5,7 @@ using JetBrains.Annotations;
 using Robust.Client.UserInterface;
 using Robust.Shared.Log;
 using Robust.Shared.Map;
+using Robust.Shared.Timing;
 
 // Mono
 using Content.Shared._Mono.Shuttles;
@@ -17,6 +18,8 @@ namespace Content.Client.Shuttles.BUI;
 [UsedImplicitly]
 public sealed partial class ShuttleConsoleBoundUserInterface : BoundUserInterface // Frontier: added partial
 {
+    [Dependency] private readonly IGameTiming _timing = default!;
+
     [ViewVariables]
     private ShuttleConsoleWindow? _window;
 
@@ -44,10 +47,9 @@ public sealed partial class ShuttleConsoleBoundUserInterface : BoundUserInterfac
         _window.WeaponBindingRequested += (weapon, key) =>
         {
             var message = new ShuttleWeaponBindingMessage(weapon, key);
-            // Reopening can immediately apply cached UI state, before the server
-            // processes the predicted open. Queue the read after that open;
-            // an ordinary network message can arrive first and be rejected.
-            if (weapon == null)
+            // Keep cached reads ordered after a predicted open. Server state
+            // updates arrive outside prediction and must use the normal UI channel.
+            if (weapon == null && _timing.InPrediction && _timing.IsFirstTimePredicted)
                 SendPredictedMessage(message);
             else
                 SendMessage(message);

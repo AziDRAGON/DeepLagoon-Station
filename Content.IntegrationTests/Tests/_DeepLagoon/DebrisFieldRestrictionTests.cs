@@ -36,7 +36,9 @@ public sealed class DebrisFieldRestrictionTests
             foreach (var x in new[] { 0, 7000, 35000, 40000, 45000 })
                 Assert.That(debris.SpawnPile(map, new Vector2(x, 0), new Vector2(x, 1000), 1), Is.Null);
             Assert.That(debris.ActiveCount, Is.Zero, "Rejected attempts must not allocate junk grids");
-            Assert.That(debris.SpawnPile(map, new Vector2(5000, 0), new Vector2(5000, 1000), 1), Is.Not.Null);
+            var scrap = debris.SpawnPile(map, new Vector2(5000, 0), new Vector2(5000, 1000), 1);
+            Assert.That(scrap, Is.Not.Null);
+            Assert.That(em.HasComponent<SpaceScrapPileComponent>(scrap.Value), Is.True);
             var blueCount = 0;
             for (uint seed = 1; seed <= 12; seed++)
             {
@@ -44,12 +46,14 @@ public sealed class DebrisFieldRestrictionTests
                 if (spawned is not { } uid) continue;
                 Assert.That(em.HasComponent<SpaceBlueWreckComponent>(uid), Is.True,
                     "Only special blue wrecks may spawn in asteroid-only fields");
+                Assert.That(em.HasComponent<SpaceScrapPileComponent>(uid), Is.False);
                 blueCount++;
             }
             Assert.That(blueCount, Is.GreaterThan(0));
             var chromite = debris.SpawnPile(map, new Vector2(25000, 0), new Vector2(25000, 1000), 1);
             Assert.That(chromite, Is.Not.Null);
             Assert.That(em.HasComponent<SpaceChromiteAsteroidComponent>(chromite.Value), Is.True);
+            Assert.That(em.HasComponent<SpaceScrapPileComponent>(chromite.Value), Is.False);
             em.DeleteEntity(map);
         });
         await pair.CleanReturnAsync();

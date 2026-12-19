@@ -7,6 +7,7 @@ using Robust.Shared.Map;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Systems;
 using Robust.Shared.Timing;
+using Content.Client.Mech;
 
 namespace Content.Client.Shuttles.UI;
 
@@ -30,10 +31,12 @@ public partial class ShuttleNavControl
         var origin = Vector2.Transform(position, worldToView);
         var forward = _transform.GetWorldRotation(mech).RotateVec(-Vector2.UnitY);
         var heading = Vector2.Normalize(Vector2.TransformNormal(forward, worldToView));
-        DrawArrowLine(handle, origin, origin + heading * 26f * UIScale, Color.Orange, 7f * UIScale);
+        var tactical = EntManager.System<MechCombatFeedbackSystem>().IsActiveMech(mech);
+        DrawArrowLine(handle, origin, origin + heading * 26f * UIScale,
+            tactical ? TacticalCyan : Color.Orange, 7f * UIScale);
 
-        if (ShowIFFDetailed && EntManager.TryGetComponent<MechSpaceFlightComponent>(mech, out var flight))
-            handle.DrawCircle(origin, flight.RadarFireRange * MinimapScale, Color.Orange.WithAlpha(0.35f), false);
+        if (ShowIFFDetailed && EntManager.TryGetComponent<MechRadarComponent>(mech, out var radar))
+            handle.DrawCircle(origin, radar.RadarFireRange * MinimapScale, Color.Orange.WithAlpha(0.35f), false);
 
         var velocity = EntManager.System<SharedPhysicsSystem>().GetMapLinearVelocity(mech);
         var velocityOnRadar = Vector2.TransformNormal(velocity, worldToView);
@@ -48,9 +51,14 @@ public partial class ShuttleNavControl
             var angularDegrees = EntManager.System<SharedPhysicsSystem>().GetMapAngularVelocity(mech) * 180f / MathF.PI;
             var telemetryScale = 0.72f * UIScale;
             var telemetryPosition = origin + new Vector2(12f, -18f) * UIScale;
-            handle.DrawString(Font, telemetryPosition, $"VEL: {velocity.Length():F1} m/s", telemetryScale, Color.Cyan.WithAlpha(0.78f));
-            handle.DrawString(Font, telemetryPosition + new Vector2(0f, 11f) * UIScale,
-                $"ROT: {angularDegrees:F1}°/s", telemetryScale, Color.Orange.WithAlpha(0.78f));
+            if (tactical)
+                DrawTacticalFlightReadout(handle, origin, velocity.Length(), angularDegrees);
+            else
+            {
+                handle.DrawString(Font, telemetryPosition, $"VEL: {velocity.Length():F1} m/s", telemetryScale, Color.Cyan.WithAlpha(0.78f));
+                handle.DrawString(Font, telemetryPosition + new Vector2(0f, 11f) * UIScale,
+                    $"ROT: {angularDegrees:F1}°/s", telemetryScale, Color.Orange.WithAlpha(0.78f));
+            }
         }
 
         if (!_isMouseInside)
@@ -79,6 +87,86 @@ public partial class ShuttleNavControl
         }
         handle.DrawString(Font, aim + new Vector2(cross + 3f, cross), _mechAimLabel, UIScale, Color.White);
     }
+
+
+    // Radar samples can arrive for a mech outside the client's PVS.
+    private readonly HashSet<NetEntity> _knownWarningContacts = new();
+    private readonly HashSet<NetEntity> _currentWarningContacts = new();
+    private readonly Dictionary<NetEntity, TimeSpan> _newContactStarts = new();
+    private readonly List<NetEntity> _expiredContactHighlights = new();
+
+    private EntityUid? _warningMech;
+    private bool _warningInitialized;
+    private TimeSpan _nextWarningScan;
+    private bool _collisionRisk;
+
+    private void BeginMechWarnings()
+    {
+        _currentWarningContacts.Clear();
+        _collisionRisk = false;
+    }
+
+    private void FinishMechWarnings(EntityUid mech)
+    {
+        var feedback = EntManager.System<MechCombatFeedbackSystem>();
+
+        if (!feedback.IsActiveMech(mech))
+        {
+            _warningInitialized = false;
+            _knownWarningContacts.Clear();
+            _newContactStarts.Clear();
+            _warningMech = null;
+            return;
+        }
+
+        if (_warningMech != mech)
+        {
+            _warningMech = mech;
+            _warningInitialized = false;
+            _knownWarningContacts.Clear();
+            _newContactStarts.Clear();
+            _nextWarningScan = TimeSpan.Zero;
+        }
+
+        var now = IoCManager.Resolve<IGameTiming>().RealTime;
+
+        if (now < _nextWarningScan)
+            return;
+
+        _nextWarningScan = now + TimeSpan.FromSeconds(0.25);
+
+        var audio = EntManager.System<MechCombatAudioSystem>();
+        var newContacts = 0;
+
+        _expiredContactHighlights.Clear();
+        foreach (var (contact, started) in _newContactStarts)
+        {
+            if ((now - started).TotalSeconds >= MechCombatAudioSystem.ContactWarningSeconds)
+                _expiredContactHighlights.Add(contact);
+        }
+        foreach (var contact in _expiredContactHighlights)
+            _newContactStarts.Remove(contact);
+
+        if (_warningInitialized)
+        {
+            foreach (var contact in _currentWarningContacts)
+            {
+                if (!_knownWarningContacts.Contains(contact) && _newContactStarts.TryAdd(contact, now))
+                    newContacts++;
+            }
+        }
+
+        _knownWarningContacts.Clear();
+        _knownWarningContacts.UnionWith(_currentWarningContacts);
+        _warningInitialized = ShowIFF;
+
+        if (newContacts > 0)
+            audio.NotifyContacts(mech, newContacts);
+
+        if (_collisionRisk)
+            audio.NotifyCollision(mech);
+    }
+
 
     private MechAimContact? FindMechAimContact(Vector2 cursor, MechLead? previous)
     {

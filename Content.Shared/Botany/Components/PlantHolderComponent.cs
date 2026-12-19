@@ -106,6 +106,10 @@ public sealed partial class PlantHolderComponent : Component
     [Access(Other = AccessPermissions.ReadWriteExecute)]
     public bool ImproperPressure;
 
+    // Server-only snapshots from the last growth cycle. Only transmitted in analyzer warnings.
+    public AnalyzerViolation? LastHeatViolation;
+    public AnalyzerViolation? LastPressureViolation;
+
     /// <summary>
     /// True if the plant is missing gases required for growth.
     /// </summary>

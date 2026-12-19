@@ -86,6 +86,12 @@ public sealed partial class ProjectileComponent : Component
     [DataField]
     public bool ProjectileSpent;
 
+    /// <summary>Successful deflections during this projectile's flight.</summary>
+    public int ReflectionCount;
+
+    [DataField]
+    public int MaxReflections = 3;
+
     /// <summary>
     ///     When a projectile has this threshold set, it will continue to penetrate entities until the damage dealt reaches this threshold.
     /// </summary>
