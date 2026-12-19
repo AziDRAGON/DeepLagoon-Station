@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -54,6 +55,204 @@ public sealed class CrashRecoveryTests
 
     private RecoveryAsset Asset(Guid? id = null, RecoveryLocation location = RecoveryLocation.Carried, long revision = 1)
         => new(id ?? Guid.NewGuid(), revision, _user, _profile, 1, "ResearchDisk", location, null, [], "uid: 1\ncomponents: []\n");
+
+    [Test]
+    public async Task ArchiveClaimsSurviveRetentionAndCannotPayTwiceOrRefundMoney()
+    {
+        var source = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        var archived = Asset() with { Profile = 123456 };
+        var request = new ManualRecoveryRequest(236, true, [archived], [], "console");
+        await using (var db = Db()) await CrashRecoveryOperations.Boot(db, "main", run, _now);
+        await using (var db = Db())
+            Assert.ThrowsAsync<InvalidOperationException>(() => CrashRecoveryOperations.Claim(db, "main", source, run,
+                _user, archived.Profile, [archived.Identity], [Guid.NewGuid()], round: 237, destinationProfile: _profile, manual: request));
+        await using (var db = Db())
+        {
+            var result = await CrashRecoveryOperations.Claim(db, "main", source, run, _user, archived.Profile,
+                [archived.Identity], [], round: 237, destinationProfile: _profile, manual: request);
+            Assert.That(result.Assets.Single().Profile, Is.EqualTo(_profile));
+            Assert.That(result.Balance, Is.EqualTo(1000));
+        }
+        await using (var db = Db()) await CrashRecoveryOperations.Close(db, "main", run, _now, endRound: true);
+        var next = Guid.NewGuid();
+        await using (var db = Db()) await CrashRecoveryOperations.Boot(db, "main", next, _now.AddDays(30));
+        await using (var db = Db())
+        {
+            Assert.That(await CrashRecoveryOperations.IssuedProfiles(db, "main", 236, _user), Is.EqualTo(new[] { archived.Profile }));
+            Assert.ThrowsAsync<InvalidOperationException>(() => CrashRecoveryOperations.Claim(db, "main", source, next,
+                _user, archived.Profile, [archived.Identity], [], round: 250, destinationProfile: _profile, manual: request));
+            Assert.That((await CrashRecoveryOperations.ReadIncident(db, "main", next)).Assets, Is.Empty);
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ManualClaimRechecksDuplicatesAndRetainsOnlyTheDeliveredAssets(bool archive)
+    {
+        const string scope = "main";
+        var sourceRound = archive ? 236 : 240;
+        var source = Guid.NewGuid();
+        var run = Guid.NewGuid();
+        var disk = Asset(revision: 24) with { Kind = "research", Amount = 2_631_230, Data = "" };
+        var bag = Asset(revision: 25) with { Prototype = "ClothingBackpack" };
+        var looseChildren = Enumerable.Range(0, 143).Select(_ => Asset() with
+        {
+            Prototype = "Crowbar", Parent = bag.Identity, BodyPath = ["storagebase"],
+        }).ToArray();
+        var archivedAssets = new[] { disk, bag }.Concat(looseChildren).ToArray();
+        if (!archive)
+        {
+            await using var db = Db();
+            await CrashRecoveryOperations.Boot(db, scope, source, _now);
+            foreach (var batch in archivedAssets.Chunk(64))
+                await CrashRecoveryOperations.Write(db, scope, source, batch, [], _now, round: sourceRound);
+        }
+        await using (var db = Db()) await CrashRecoveryOperations.Boot(db, scope, run, _now.AddMinutes(1));
+        await using (var db = Db())
+            await CrashRecoveryOperations.Write(db, scope, run, [disk], [], _now.AddMinutes(1), round: 241);
+
+        var ids = archivedAssets.Select(a => a.Identity).ToArray();
+        await using (var db = Db())
+            Assert.That(await CrashRecoveryOperations.ExistingAssets(db, scope, run, ids), Is.EqualTo(new[] { disk.Identity }));
+        await using (var db = Db())
+            await CrashRecoveryOperations.Write(db, scope, run, [bag], [], _now.AddMinutes(1), round: 241);
+
+        var firstAttempt = archivedAssets.Where(a => a.Identity != disk.Identity).ToArray();
+        var request = new ManualRecoveryRequest(sourceRound, archive, firstAttempt, [], "console");
+        await using (var db = Db())
+        {
+            var conflict = Assert.ThrowsAsync<ManualRecoveryConflictException>(() => CrashRecoveryOperations.Claim(db, scope, source, run,
+                _user, _profile, firstAttempt.Select(a => a.Identity).ToArray(), [], round: 241, manual: request));
+            Assert.That(conflict!.Identities, Is.EqualTo(new[] { bag.Identity }));
+        }
+        var remaining = looseChildren.Select(a => a.Identity).ToArray();
+        await using (var db = Db())
+        {
+            var conflict = Assert.ThrowsAsync<ManualRecoveryConflictException>(() => CrashRecoveryOperations.Claim(db, scope, source, run,
+                _user, _profile, remaining, [], round: 241, manual: request with { Assets = looseChildren, ReplacementControls = [bag.Identity] }));
+            Assert.That(conflict!.Identities, Is.EqualTo(new[] { bag.Identity }));
+        }
+        await using (var db = Db())
+            Assert.That(await CrashRecoveryOperations.IssuedProfiles(db, scope, sourceRound, _user), Is.Empty);
+
+        await using (var db = Db())
+        {
+            var result = await CrashRecoveryOperations.Claim(db, scope, source, run, _user, _profile, remaining, [],
+                round: 241, manual: request with { Assets = looseChildren });
+            Assert.That(result.Assets.Select(a => a.Identity), Is.EquivalentTo(remaining));
+            Assert.That(result.Assets.All(a => a.Parent == null && a.BodyPath.Length == 0), Is.True);
+        }
+        await using (var db = Db())
+        {
+            var journal = await CrashRecoveryOperations.ReadIncident(db, scope, run);
+            Assert.That(journal.Assets, Has.Length.EqualTo(145));
+            var existingDisk = journal.Assets.Single(a => a.Identity == disk.Identity);
+            Assert.That(existingDisk.Revision, Is.EqualTo(disk.Revision));
+            Assert.That(existingDisk.Amount, Is.EqualTo(disk.Amount));
+            Assert.That(journal.Assets.Single(a => a.Identity == bag.Identity).Revision, Is.EqualTo(bag.Revision));
+            Assert.That(await CrashRecoveryOperations.IssuedProfiles(db, scope, sourceRound, _user), Is.EqualTo(new[] { _profile }));
+            Assert.ThrowsAsync<InvalidOperationException>(() => CrashRecoveryOperations.Claim(db, scope, source, run,
+                _user, _profile, remaining, [], round: 241, manual: request with { Assets = looseChildren }));
+        }
+    }
+
+    [Test]
+    public async Task ManualCrashPaysOnlyTheSelectedProfilesRefundToAnOwnedCharacter()
+    {
+        var backend = new ServerDbSqlite(() => _options, true, Mock.Of<IConfigurationManager>(), true, Mock.Of<ISawmill>());
+        await backend.SaveCharacterSlotAsync(new NetUserId(_user), new HumanoidCharacterProfile().WithBankBalance(100), 1);
+        await using var read = Db();
+        var target = (await read.Profile.SingleAsync(p => p.Id != _profile)).Id;
+        var source = Guid.NewGuid(); var run = Guid.NewGuid();
+        var item = Asset(); var disk = Asset() with { Kind = "research", Amount = 1234, Data = "" };
+        var purchase = new RecoveryPurchase(Guid.NewGuid(), _user, _profile, 150, [Guid.NewGuid()]);
+        var request = new ManualRecoveryRequest(240, false, [item, disk], [purchase.Identity], "admin");
+        await using (var db = Db()) await CrashRecoveryOperations.Boot(db, "test", source, _now);
+        await using (var db = Db()) await CrashRecoveryOperations.Write(db, "test", source, [item, disk], [purchase], _now, round: 240);
+        await using (var db = Db()) await CrashRecoveryOperations.Boot(db, "test", run, _now.AddMinutes(1));
+        await using (var db = Db())
+            Assert.ThrowsAsync<InvalidOperationException>(() => CrashRecoveryOperations.Claim(db, "test", source, run,
+                Guid.NewGuid(), _profile, [item.Identity, disk.Identity], [purchase.Identity], round: 241, destinationProfile: target, manual: request));
+        await using (var db = Db())
+        {
+            var result = await CrashRecoveryOperations.Claim(db, "test", source, run, _user, _profile,
+                [item.Identity, disk.Identity], [purchase.Identity], round: 241, destinationProfile: target, manual: request);
+            Assert.That(result.Balance, Is.EqualTo(250));
+            Assert.That(result.Assets.All(a => a.Profile == target), Is.True);
+            Assert.That(result.Assets.Single(a => a.Kind == "research").Amount, Is.EqualTo(1234));
+        }
+        await using (var db = Db())
+            Assert.ThrowsAsync<InvalidOperationException>(() => CrashRecoveryOperations.Claim(db, "test", source, run,
+                _user, _profile, [item.Identity, disk.Identity], [purchase.Identity], round: 241, destinationProfile: _profile, manual: request));
+    }
+
+    [Test]
+    public void ReadOnlyArchiveResolvesOwnershipAndFindsDiscardedControlWithoutRestoringItsCargo()
+    {
+        var file = _path + ".archive";
+        try
+        {
+            var control = Asset(location: RecoveryLocation.Destroyed) with { Prototype = "Suit" };
+            var part = Asset() with { Prototype = "Helmet", Data = $"uid: 1\ncomponents:\n- type: AttachedClothing\n  attachedUid: !recovery-ref {control.Identity:N}\n" };
+            var nested = Asset() with { Parent = part.Identity, User = Guid.NewGuid(), Profile = 55 };
+            var foreign = Asset() with { User = Guid.NewGuid() };
+            var saved = Asset();
+            using (var db = new SqliteConnection($"Data Source={file};Pooling=False"))
+            {
+                db.Open();
+                using var cmd = db.CreateCommand();
+                cmd.CommandText = "CREATE TABLE assets(identity TEXT PRIMARY KEY,owner TEXT,profile INTEGER,location INTEGER,kind TEXT,parent TEXT,payload TEXT);" +
+                    "CREATE TABLE metadata(key TEXT,value TEXT); INSERT INTO metadata VALUES('scope','main'),('source_head',$head);";
+                cmd.Parameters.AddWithValue("$head", System.Text.Json.JsonSerializer.Serialize(new RecoveryRun(Guid.NewGuid(), "open", _now, 236)));
+                cmd.ExecuteNonQuery();
+                foreach (var a in new[] { control, part, nested, foreign, saved })
+                {
+                    cmd.Parameters.Clear();
+                    cmd.CommandText = "INSERT INTO assets VALUES($id,$user,$profile,$location,'item',$parent,$data)";
+                    cmd.Parameters.AddWithValue("$id", a.Identity.ToString());
+                    cmd.Parameters.AddWithValue("$user", a.User.ToString());
+                    cmd.Parameters.AddWithValue("$profile", a.Profile);
+                    cmd.Parameters.AddWithValue("$location", (int) a.Location);
+                    cmd.Parameters.AddWithValue("$parent", (object) a.Parent?.ToString() ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("$data", System.Text.Json.JsonSerializer.Serialize(a));
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            Assert.That(RecoveryArchive.List(file, _user)[_profile], Is.EqualTo(2));
+            var data = RecoveryArchive.Load(file, _user, _profile, [saved.Identity]);
+            Assert.That(data.Assets.Select(a => a.Identity), Is.EquivalentTo(new[] { part.Identity, nested.Identity }));
+            Assert.That(data.Bases[control.Identity], Is.EqualTo("Suit"));
+            var repaired = RecoverySuitRepair.Rebuild(RecoveryArchive.Unpack(RecoveryArchive.Pack(data.Assets)), data.Bases,
+                new() { ["Suit"] = new() { ["head"] = "Helmet", ["gloves"] = "Gloves" } }).Items;
+            Assert.That(repaired.Length, Is.EqualTo(4));
+            Assert.That(repaired.Single(a => a.Prototype == "Helmet").Identity, Is.EqualTo(part.Identity));
+            Assert.That(repaired.Single(a => a.Prototype == "Suit").Identity, Is.Not.EqualTo(control.Identity));
+            Assert.That(CrashRecoverySystem.BuildDocument(repaired), Does.Not.Contain("recovery-ref:"));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Test]
+    public void RebuildSuitKeepsExistingPartsOutOfTheCrate()
+    {
+        var suit = Asset() with { Prototype = "Suit" };
+        var helmet = Asset() with { Prototype = "Helmet", Parent = suit.Identity,
+            Data = $"uid: 1\ncomponents:\n- type: AttachedClothing\n  attachedUid: !recovery-ref {suit.Identity:N}\n" };
+        var specs = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["Suit"] = new() { ["head"] = "Helmet", ["gloves"] = "Gloves" },
+        };
+        var keptSuit = RecoverySuitRepair.Rebuild([suit], [], specs, new Dictionary<Guid, RecoveryAsset>
+            { [helmet.Identity] = helmet }).Items;
+        Assert.That(keptSuit.Select(a => a.Prototype), Is.EquivalentTo(new[] { "Suit", "Gloves" }));
+        Assert.That(keptSuit.Single(a => a.Identity == suit.Identity).Data, Does.Contain("mapInit: true"));
+
+        var keptHelmet = RecoverySuitRepair.Rebuild([helmet], new() { [suit.Identity] = suit.Prototype }, specs,
+            new Dictionary<Guid, RecoveryAsset> { [suit.Identity] = suit }).Items;
+        Assert.That(keptHelmet.Single().Identity, Is.EqualTo(helmet.Identity));
+        Assert.That(keptHelmet.Single().Data, Does.Not.Contain("AttachedClothing"));
+    }
 
     [Test]
     public async Task ProfileFallbackRequiresOwnedDestinationAndUnavailableSource()

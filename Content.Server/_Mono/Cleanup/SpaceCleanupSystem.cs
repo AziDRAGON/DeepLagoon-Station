@@ -106,6 +106,10 @@ public sealed partial class SpaceCleanupSystem : BaseCleanupSystem<PhysicsCompon
     {
         if (HasComp<Content.Shared.Body.Organ.OrganComponent>(uid) || _ageCleanup.IsSpaceDebris(uid))
             return _ageCleanup.IsDue(uid);
+        // Do not let a distance sweep or a wall contact bypass the item lifetime.
+        if (HasComp<Content.Shared.Item.ItemComponent>(uid) ||
+            EntityManager.System<Content.Server._DeepLagoon.Cleanup.AdminCleanupSystem>().FullStorage(uid))
+            return false;
         var xform = Transform(uid);
 
         var isStuck = false;

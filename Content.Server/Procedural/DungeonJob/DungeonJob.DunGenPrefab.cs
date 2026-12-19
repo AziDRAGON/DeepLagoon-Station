@@ -28,53 +28,8 @@ public sealed partial class DungeonJob
 
         var dungeonRotation = _dungeon.GetDungeonRotation(random.Next());
         var dungeonTransform = Matrix3Helpers.CreateTransform(position, dungeonRotation);
-        var roomPackProtos = new Dictionary<Vector2i, List<DungeonRoomPackPrototype>>();
-
-        foreach (var pack in _prototype.EnumeratePrototypes<DungeonRoomPackPrototype>())
-        {
-            var size = pack.Size;
-            var sizePacks = roomPackProtos.GetOrNew(size);
-            sizePacks.Add(pack);
-        }
-
-        // Need to sort to make the RNG deterministic (at least without prototype changes).
-        foreach (var roomA in roomPackProtos.Values)
-        {
-            roomA.Sort((x, y) =>
-                string.Compare(x.ID, y.ID, StringComparison.Ordinal));
-        }
-
-        var roomProtos = new Dictionary<Vector2i, List<DungeonRoomPrototype>>(_prototype.Count<DungeonRoomPrototype>());
-
-        foreach (var proto in _prototype.EnumeratePrototypes<DungeonRoomPrototype>())
-        {
-            var whitelisted = false;
-
-            if (roomWhitelist?.Tags != null)
-            {
-                foreach (var tag in roomWhitelist.Tags)
-                {
-                    if (proto.Tags.Contains(tag))
-                    {
-                        whitelisted = true;
-                        break;
-                    }
-                }
-            }
-
-            if (!whitelisted)
-                continue;
-
-            var size = proto.Size;
-            var sizeRooms = roomProtos.GetOrNew(size);
-            sizeRooms.Add(proto);
-        }
-
-        foreach (var roomA in roomProtos.Values)
-        {
-            roomA.Sort((x, y) =>
-                string.Compare(x.ID, y.ID, StringComparison.Ordinal));
-        }
+        var roomPackProtos = _dungeon.GetRoomPacksBySize();
+        var roomProtos = _dungeon.GetRoomsByTags(roomWhitelist?.Tags);
 
         var tiles = new List<(Vector2i, Tile)>();
         var dungeon = new Dungeon();

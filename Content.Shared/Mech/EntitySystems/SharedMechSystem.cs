@@ -572,6 +572,8 @@ public abstract partial class SharedMechSystem : EntitySystem
 
         var ev = new HandleMechEquipmentBatteryEvent();
         RaiseLocalEvent(uid, ev);
+        if (ev.Cancelled)
+            args.Cancel();
     }
 
     private void UpdateAppearance(EntityUid uid, MechComponent? component = null,
@@ -658,6 +660,7 @@ public sealed partial class MechEntryEvent : SimpleDoAfterEvent
 [Serializable, NetSerializable]
 public sealed partial class HandleMechEquipmentBatteryEvent : EntityEventArgs
 {
+    public bool Cancelled;
 }
 
 [Serializable, NetSerializable]

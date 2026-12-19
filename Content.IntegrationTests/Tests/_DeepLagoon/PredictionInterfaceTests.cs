@@ -27,43 +27,44 @@ public sealed class PredictionInterfaceTests
             cfg.SetCVar(CVars.NetPredict, false);
             cfg.SetCVar(CVars.NetPredictTickBias, 3);
             cfg.SetCVar(CVars.NetPredictLagBias, .025f);
-            cfg.SetCVar(CVars.NetInterpCorrectionHalfLife, .150f);
+            cfg.SetCVar(CVars.NetInterp, false);
             using var tab = new DeltaTab();
             var prediction = tab.FindControl<CheckBox>("ClientPredictionCheckBox");
             var ticks = tab.FindControl<OptionSlider>("PredictionTicksSlider").Slider;
             var lag = tab.FindControl<OptionSlider>("PredictionLagSlider").Slider;
-            var smoothing = tab.FindControl<OptionSlider>("PredictionSmoothingSlider").Slider;
+            var interpolation = tab.FindControl<CheckBox>("InterpolateStatesCheckBox");
             void Press(string action) => typeof(OptionsTabControlRow)
                 .GetMethod(action + "ButtonPressed", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(tab.Control, [null]);
 
             Assert.That(prediction.Pressed, Is.False);
-            Assert.That(ticks.Disabled && lag.Disabled && smoothing.Disabled, Is.True);
+            Assert.That(ticks.Disabled && lag.Disabled, Is.True);
             Assert.That(ticks.Value, Is.EqualTo(3));
             Assert.That(lag.Value, Is.EqualTo(25).Within(.001));
-            Assert.That(smoothing.Value, Is.EqualTo(150).Within(.001));
+            Assert.That(interpolation.Pressed, Is.False);
+            Assert.That(interpolation.Disabled, Is.False);
             // Reset must also unlock the sliders when it restores enabled prediction.
             Press("Default");
             Assert.That(prediction.Pressed, Is.True);
-            Assert.That(ticks.Disabled || lag.Disabled || smoothing.Disabled, Is.False);
+            Assert.That(ticks.Disabled || lag.Disabled, Is.False);
             Assert.That(ticks.Value, Is.EqualTo(CVars.NetPredictTickBias.DefaultValue));
             Assert.That(lag.Value * .001f, Is.EqualTo(CVars.NetPredictLagBias.DefaultValue).Within(.0001));
             Press("Reset");
             Assert.That(prediction.Pressed, Is.False);
-            Assert.That(ticks.Disabled && lag.Disabled && smoothing.Disabled, Is.True);
+            Assert.That(ticks.Disabled && lag.Disabled, Is.True);
             Press("Default");
             ticks.Value = 8;
             lag.Value = 100;
-            smoothing.Value = 300;
+            interpolation.Pressed = true;
             Press("Apply");
             Assert.That(cfg.GetCVar(CVars.NetPredict), Is.True);
             Assert.That(cfg.GetCVar(CVars.NetPredictTickBias), Is.EqualTo(8));
             Assert.That(cfg.GetCVar(CVars.NetPredictLagBias), Is.EqualTo(.1f).Within(.0001));
-            Assert.That(cfg.GetCVar(CVars.NetInterpCorrectionHalfLife), Is.EqualTo(.3f).Within(.0001));
+            Assert.That(cfg.GetCVar(CVars.NetInterp), Is.True);
             cfg.SetCVar(CVars.NetPredict, false);
             tab.Control.ReloadValues();
             Assert.That(prediction.Pressed, Is.False);
-            Assert.That(ticks.Disabled && lag.Disabled && smoothing.Disabled, Is.True);
+            Assert.That(ticks.Disabled && lag.Disabled, Is.True);
             Assert.That(ticks.Value, Is.EqualTo(8), "Disabling preserves the selected strength.");
         });
         await pair.CleanReturnAsync();

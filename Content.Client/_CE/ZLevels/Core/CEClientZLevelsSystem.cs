@@ -147,7 +147,7 @@ internal sealed partial class CEClientZLevelsPostAnimSystem : EntitySystem
             if (sprite.NoRotation)
                 zOffset = rawZ;
             else
-                zOffset = new Angle(-_xform.GetRenderWorldRotation((uid, xform))).RotateVec(rawZ);
+                zOffset = new Angle(-_xform.GetWorldRotation(xform)).RotateVec(rawZ);
             var offset = sprite.Offset + zOffset;
             if (sprite.Offset != offset)
                 _sprite.SetOffset((uid, sprite), offset);

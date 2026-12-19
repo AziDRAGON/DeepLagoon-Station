@@ -1,10 +1,15 @@
-using Content.Shared.Interaction;
-using Content.Shared.Pinpointer;
 using System.Linq;
 using System.Numerics;
-using Robust.Shared.Utility;
+using Content.Server._Mono.Overwatch.Components;
 using Content.Server.Shuttles.Events;
-using Content.Shared.IdentityManagement;
+using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Interaction;
+using Content.Shared.Inventory;
+using Content.Shared.Pinpointer;
+using Content.Shared.Sticky.Components;
+using Robust.Shared.Containers;
+using Robust.Shared.Map;
+using Robust.Shared.Utility;
 
 namespace Content.Server.Pinpointer;
 
@@ -12,8 +17,12 @@ public sealed partial class PinpointerSystem : SharedPinpointerSystem
 {
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private SharedAppearanceSystem _appearance = default!;
+    [Dependency] private SharedContainerSystem _containers = default!;
+    [Dependency] private SharedHandsSystem _hands = default!;
+    [Dependency] private InventorySystem _inventory = default!;
 
     private EntityQuery<TransformComponent> _xformQuery;
+    private readonly List<(MapCoordinates Position, float RangeSquared)> _jammers = new();
 
     public override void Initialize()
     {
@@ -22,6 +31,7 @@ public sealed partial class PinpointerSystem : SharedPinpointerSystem
 
         SubscribeLocalEvent<PinpointerComponent, ActivateInWorldEvent>(OnActivate);
         SubscribeLocalEvent<FTLCompletedEvent>(OnLocateTarget);
+        InitializeDetector();
     }
 
     public override bool TogglePinpointer(EntityUid uid, PinpointerComponent? pinpointer = null)
@@ -31,6 +41,11 @@ public sealed partial class PinpointerSystem : SharedPinpointerSystem
 
         var isActive = !pinpointer.IsActive;
         SetActive(uid, isActive, pinpointer);
+        if (isActive)
+        {
+            RefreshJammers();
+            UpdateDirectionToTarget(uid, pinpointer);
+        }
         UpdateAppearance(uid, pinpointer);
         return isActive;
     }
@@ -93,6 +108,7 @@ public sealed partial class PinpointerSystem : SharedPinpointerSystem
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
+        RefreshJammers();
 
         // because target or pinpointer can move
         // we need to update pinpointers arrow each frame
@@ -101,6 +117,8 @@ public sealed partial class PinpointerSystem : SharedPinpointerSystem
         {
             UpdateDirectionToTarget(uid, pinpointer);
         }
+
+        UpdateDetectors();
     }
 
     /// <summary>
@@ -143,60 +161,83 @@ public sealed partial class PinpointerSystem : SharedPinpointerSystem
         if (!pinpointer.IsActive)
             return;
 
-        var target = pinpointer.Target;
-        if (target == null || !Exists(target.Value))
-        {
-            SetDistance(uid, Distance.Unknown, pinpointer);
-            return;
-        }
-
-        var dirVec = CalculateDirection(uid, target.Value);
+        var direction = CalculateDirection(uid, pinpointer);
         var oldDist = pinpointer.DistanceToTarget;
-
-        // Frontier: if the pinpointer has a max range and the distance to target is greater than the max range, set the distance to unknown
-        if (pinpointer.MaxRange > 0 && dirVec != null && dirVec.Value.LengthSquared() > pinpointer.MaxRange * pinpointer.MaxRange)
-        {
-            SetDistance(uid, Distance.Unknown, pinpointer);
-            TrySetArrowAngle(uid, Angle.Zero, pinpointer);
-            return;
-        }
-
-        if (dirVec != null)
-        {
-            var angle = dirVec.Value.ToWorldAngle();
-            TrySetArrowAngle(uid, angle, pinpointer);
-            var dist = CalculateDistance(dirVec.Value, pinpointer);
-            SetDistance(uid, dist, pinpointer);
-        }
-        else
-        {
-            SetDistance(uid, Distance.Unknown, pinpointer);
-        }
+        TrySetArrowAngle(uid, direction?.ToWorldAngle() ?? Angle.Zero, pinpointer);
+        SetDistance(uid, direction is { } offset ? CalculateDistance(offset, pinpointer) : Distance.Unknown, pinpointer);
         if (oldDist != pinpointer.DistanceToTarget)
             UpdateAppearance(uid, pinpointer);
     }
 
-    /// <summary>
-    ///     Calculate direction from pinUid to trgUid
-    /// </summary>
-    /// <returns>Null if failed to calculate distance between two entities</returns>
-    private Vector2? CalculateDirection(EntityUid pinUid, EntityUid trgUid)
+    private Vector2? CalculateDirection(EntityUid uid, PinpointerComponent pinpointer)
     {
-        var xformQuery = GetEntityQuery<TransformComponent>();
-
-        // check if entities have transform component
-        if (!xformQuery.TryGetComponent(pinUid, out var pin))
+        if (pinpointer.Target is not { } target || TerminatingOrDeleted(target) ||
+            !_xformQuery.TryGetComponent(uid, out var sourceTransform) ||
+            !_xformQuery.TryGetComponent(target, out var targetTransform) ||
+            sourceTransform.MapID == MapId.Nullspace || sourceTransform.MapID != targetTransform.MapID)
+        {
             return null;
-        if (!xformQuery.TryGetComponent(trgUid, out var trg))
+        }
+
+        if (pinpointer.TargetSetManually && IsHiddenInContainer(target, targetTransform))
             return null;
 
-        // check if they are on same map
-        if (pin.MapID != trg.MapID)
+        var sourcePosition = _transform.GetWorldPosition(sourceTransform, _xformQuery);
+        var targetPosition = _transform.GetWorldPosition(targetTransform, _xformQuery);
+        var offset = targetPosition - sourcePosition;
+        if (pinpointer.MaxRange > 0 && offset.LengthSquared() > pinpointer.MaxRange * pinpointer.MaxRange)
             return null;
 
-        // get world direction vector
-        var dir = _transform.GetWorldPosition(trg, xformQuery) - _transform.GetWorldPosition(pin, xformQuery);
-        return dir;
+        foreach (var (position, rangeSquared) in _jammers)
+        {
+            if (position.MapId == sourceTransform.MapID &&
+                (Vector2.DistanceSquared(position.Position, sourcePosition) <= rangeSquared ||
+                 Vector2.DistanceSquared(position.Position, targetPosition) <= rangeSquared))
+            {
+                return null;
+            }
+        }
+
+        return offset;
+    }
+
+    private bool IsHiddenInContainer(EntityUid target, TransformComponent transform)
+    {
+        while (transform.ParentUid.Valid)
+        {
+            if (_containers.TryGetContainingContainer((target, transform), out var container) &&
+                !_hands.IsHolding(container.Owner, target) &&
+                !(_inventory.TryGetSlot(container.Owner, container.ID, out var slot) &&
+                  !slot.StripHidden && (slot.SlotFlags & (SlotFlags.POCKET | SlotFlags.WALLET)) == 0))
+            {
+                return true;
+            }
+
+            target = transform.ParentUid;
+            if (!_xformQuery.TryGetComponent(target, out var parentTransform))
+                break;
+
+            transform = parentTransform;
+        }
+
+        return false;
+    }
+
+    private void RefreshJammers()
+    {
+        _jammers.Clear();
+        var query = EntityQueryEnumerator<JamOverwatchOnStuckComponent, StickyComponent, TransformComponent>();
+        while (query.MoveNext(out var uid, out var jammer, out var sticky, out var transform))
+        {
+            if (jammer.PinpointerJamRange <= 0 || transform.MapID == MapId.Nullspace ||
+                sticky.StuckTo is not { } wearer ||
+                !_containers.TryGetContainingContainer((uid, transform), out var container) || container.Owner != wearer)
+            {
+                continue;
+            }
+
+            _jammers.Add((_transform.GetMapCoordinates(uid, transform), jammer.PinpointerJamRange * jammer.PinpointerJamRange));
+        }
     }
 
     private Distance CalculateDistance(Vector2 vec, PinpointerComponent pinpointer)

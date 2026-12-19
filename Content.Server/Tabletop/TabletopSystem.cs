@@ -178,8 +178,9 @@ namespace Content.Server.Tabletop
             if (!TryComp(uid, out ActorComponent? actor))
                 return;
 
-            if(component.Tabletop.IsValid())
-                CloseSessionFor(actor.PlayerSession, component.Tabletop);
+            // This component is already shutting down. Only release the session and its camera.
+            if (component.Tabletop.IsValid())
+                CloseSessionFor(actor.PlayerSession, component.Tabletop, removeGamerComponent: false);
         }
 
         public override void Update(float frameTime)

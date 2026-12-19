@@ -18,8 +18,6 @@ using Robust.Shared.Audio.Systems;
 using Robust.Shared.Player;
 
 namespace Content.Client.Audio;
-//TODO: This is using a incomplete version of the whole "only play nearest sounds" algo, that breaks down a bit should the ambient sound cap get hit.
-//TODO: This'll be fixed when GetEntitiesInRange produces consistent outputs.
 
 /// <summary>
 /// Samples nearby <see cref="AmbientSoundComponent"/> and plays audio.
@@ -59,6 +57,8 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
 
     private readonly Dictionary<Entity<AmbientSoundComponent>, (EntityUid? Stream, SoundSpecifier Sound, string Path)> _playingSounds = new();
     private readonly Dictionary<string, int> _playingCount = new();
+    private readonly Dictionary<string, List<Source>> _nearby = new();
+    private readonly List<List<Source>> _sourceLists = new();
 
     public bool OverlayEnabled
     {
@@ -106,8 +106,11 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
     }
 
     private void OnShutdown(EntityUid uid, AmbientSoundComponent component, ComponentShutdown args)
+        => StopPlaying((uid, component));
+
+    private void StopPlaying(Entity<AmbientSoundComponent> source)
     {
-        if (!_playingSounds.Remove((uid, component), out var sound))
+        if (!_playingSounds.Remove(source, out var sound))
             return;
 
         _audio.Stop(sound.Stream);
@@ -188,18 +191,21 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
         _playingCount.Clear();
     }
 
+    private readonly record struct Source(Entity<AmbientSoundComponent> Entity, float DistanceSquared, bool Playing);
+
     private readonly struct QueryState
     {
-        public readonly Dictionary<string, List<(float Importance, Entity<AmbientSoundComponent>)>> SourceDict = new();
+        public readonly AmbientSoundSystem System;
+        public readonly EntityQuery<MetaDataComponent> Metadata;
         public readonly Vector2 MapPos;
         public readonly TransformComponent Player;
-        public readonly SharedTransformSystem TransformSystem;
 
-        public QueryState(Vector2 mapPos, TransformComponent player, SharedTransformSystem transformSystem)
+        public QueryState(Vector2 mapPos, TransformComponent player, AmbientSoundSystem system)
         {
             MapPos = mapPos;
             Player = player;
-            TransformSystem = transformSystem;
+            System = system;
+            Metadata = system.GetEntityQuery<MetaDataComponent>();
         }
     }
 
@@ -213,10 +219,10 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
 
         var delta = xform.ParentUid == state.Player.ParentUid
             ? xform.LocalPosition - state.Player.LocalPosition
-            : state.TransformSystem.GetWorldPosition(xform) - state.MapPos;
+            : state.System._xformSystem.GetWorldPosition(xform) - state.MapPos;
 
-        var range = delta.Length();
-        if (range >= ambientComp.Range)
+        var distanceSquared = delta.LengthSquared();
+        if (distanceSquared >= ambientComp.Range * ambientComp.Range || state.Metadata.GetComponent(value.Uid).EntityPaused)
             return true;
 
         string key;
@@ -226,9 +232,18 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
         else
             key = ((SoundCollectionSpecifier)ambientComp.Sound).Collection ?? string.Empty;
 
-        // Prioritize far away & loud sounds.
-        var importance = range * (ambientComp.Volume + 32);
-        state.SourceDict.GetOrNew(key).Add((importance, (value.Uid, ambientComp)));
+        var system = state.System;
+        if (!system._nearby.TryGetValue(key, out var sources))
+        {
+            // Reuse the lists even at capacity, when movement can change the nearest sources.
+            if (system._nearby.Count == system._sourceLists.Count)
+                system._sourceLists.Add(new List<Source>());
+            sources = system._sourceLists[system._nearby.Count];
+            system._nearby.Add(key, sources);
+        }
+
+        Entity<AmbientSoundComponent> source = (value.Uid, ambientComp);
+        sources.Add(new Source(source, distanceSquared, system.IsActive(source)));
         return true;
     }
 
@@ -244,7 +259,6 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
         // Remove out-of-range ambiences
         foreach (var (ent, sound) in _playingSounds)
         {
-            //var entity = comp.Owner;
             var owner = ent.Owner;
             var comp = ent.Comp;
 
@@ -264,62 +278,71 @@ public sealed partial class AmbientSoundSystem : SharedAmbientSoundSystem
                     continue;
             }
 
-            _audio.Stop(sound.Stream);
-            _playingSounds.Remove(ent);
-            _playingCount[sound.Path] -= 1;
-            if (_playingCount[sound.Path] == 0)
-                _playingCount.Remove(sound.Path);
+            StopPlaying(ent);
         }
 
-        if (_playingSounds.Count >= _maxAmbientCount)
-            return;
-
         var pos = mapPos.Position;
-        var state = new QueryState(pos, playerXform, _xformSystem);
+        var state = new QueryState(pos, playerXform, this);
         var worldAabb = new Box2(pos - MaxAmbientVector, pos + MaxAmbientVector);
         _treeSys.QueryAabb(ref state, Callback, mapPos.MapId, worldAabb);
 
-        // Add in range ambiences
-        foreach (var (key, sourceList) in state.SourceDict)
+        foreach (var (key, sources) in _nearby)
         {
-            if (_playingSounds.Count >= _maxAmbientCount)
-                break;
-
-            if (_playingCount.TryGetValue(key, out var playingCount) && playingCount >= MaxSingleSound)
-                continue;
-
-            sourceList.Sort(static (a, b) => b.Importance.CompareTo(a.Importance));
-
-            foreach (var (_, sourceEntity) in sourceList)
-            {
-                var uid = sourceEntity.Owner;
-                var comp = sourceEntity.Comp;
-
-                if (_playingSounds.ContainsKey(sourceEntity) ||
-                    metaQuery.GetComponent(uid).EntityPaused)
-                    continue;
-
-                var audioParams = _params
-                    .AddVolume(comp.Volume + _ambienceVolume)
-                    // Randomise start so 2 sources don't increase their volume.
-                    .WithPlayOffset(_random.NextFloat(0.0f, 100.0f))
-                    .WithMaxDistance(comp.Range);
-
-                var stream = _audio.PlayEntity(comp.Sound, Filter.Local(), uid, false, audioParams);
-                if (stream == null)
-                    continue;
-
-                _playingSounds[sourceEntity] = (stream.Value.Entity, comp.Sound, key);
-                playingCount++;
-
-                if (_playingSounds.Count >= _maxAmbientCount)
-                    break;
-            }
-
-            if (playingCount != 0)
-                _playingCount[key] = playingCount;
+            UpdateGroup(key, sources);
+            sources.Clear();
         }
+        _nearby.Clear();
 
         DebugTools.Assert(_playingCount.All(x => x.Value == PlayingCount(x.Key)));
+    }
+
+    private void UpdateGroup(string key, List<Source> sources)
+    {
+        // A group may replace its own streams or take free slots, never evict a different sound.
+        var playing = _playingCount.GetValueOrDefault(key);
+        var limit = Math.Clamp(_maxAmbientCount - _playingSounds.Count + playing, 0, MaxSingleSound);
+        if (limit == 0 && playing == 0)
+            return;
+
+        if (sources.Count > limit)
+        {
+            sources.Sort(static (a, b) =>
+            {
+                var distance = a.DistanceSquared.CompareTo(b.DistanceSquared);
+                if (distance != 0)
+                    return distance;
+
+                // Keep a loop running on a tie, independent of tree traversal order.
+                return a.Playing != b.Playing ? b.Playing.CompareTo(a.Playing) : a.Entity.Owner.CompareTo(b.Entity.Owner);
+            });
+
+            for (var i = limit; i < sources.Count; i++)
+            {
+                if (sources[i].Playing)
+                    StopPlaying(sources[i].Entity);
+            }
+        }
+
+        playing = _playingCount.GetValueOrDefault(key);
+        foreach (var source in sources)
+        {
+            if (playing >= limit)
+                break;
+            if (source.Playing)
+                continue;
+
+            var (uid, comp) = source.Entity;
+            var audioParams = _params
+                .AddVolume(comp.Volume + _ambienceVolume)
+                .WithPlayOffset(_random.NextFloat(0.0f, 100.0f))
+                .WithMaxDistance(comp.Range);
+
+            var stream = _audio.PlayEntity(comp.Sound, Filter.Local(), uid, false, audioParams);
+            if (stream == null)
+                continue;
+
+            _playingSounds[source.Entity] = (stream.Value.Entity, comp.Sound, key);
+            _playingCount[key] = ++playing;
+        }
     }
 }

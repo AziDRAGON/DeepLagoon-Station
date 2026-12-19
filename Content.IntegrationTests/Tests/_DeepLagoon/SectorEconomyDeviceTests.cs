@@ -85,7 +85,12 @@ public sealed class SectorEconomyDeviceTests
             var second = e.SpawnEntity("FlatpackVendPremium", map.GridCoords);
             var a = e.GetComponent<VendingMachineComponent>(first); var b = e.GetComponent<VendingMachineComponent>(second);
             var vending = e.System<VendingMachineSystem>();
-            var entries = a.Inventory.Values.Take(2).ToArray();
+            var coins = e.GetComponent<LagoonCoinVendingCatalogComponent>(first);
+            var fixedPrice = prototypes.Index<EntityPrototype>("ExpeditionUpgradeKit");
+            Assert.That(vending.GetPurchasePrice(first, fixedPrice, a), Is.EqualTo(30));
+            economy.Purchased("vendor:" + fixedPrice.ID, 1000000);
+            Assert.That(vending.GetPurchasePrice(second, fixedPrice, b), Is.EqualTo(30));
+            var entries = a.Inventory.Values.Where(entry => !coins.Prices.ContainsKey(entry.ID)).Take(2).ToArray();
             Assert.That(entries.Length, Is.EqualTo(2));
             var product = prototypes.Index<EntityPrototype>(entries[0].ID);
             var other = prototypes.Index<EntityPrototype>(entries[1].ID);

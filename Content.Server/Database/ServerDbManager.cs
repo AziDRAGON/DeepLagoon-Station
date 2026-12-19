@@ -193,6 +193,7 @@ namespace Content.Server.Database
         /// <param name="player">The player to get the role timer information from.</param>
         /// <param name="cancel"></param>
         /// <returns>All role timers belonging to the player.</returns>
+        Task<long> GetMentorActivityTicks(Guid player);
         Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel = default);
 
         /// <summary>
@@ -247,7 +248,8 @@ namespace Content.Server.Database
         /// </remarks>
         /// <param name="userId">The user ID of the admin.</param>
         /// <param name="deadminned">Whether the admin is deadminned or not.</param>
-        Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default);
+        Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default,
+            string? actorName = null);
 
         Task RemoveAdminRankAsync(int rankId, CancellationToken cancel = default, string? actorName = null);
         Task AddAdminRankAsync(AdminRank rank, CancellationToken cancel = default, string? actorName = null);
@@ -404,9 +406,9 @@ namespace Content.Server.Database
         Task<WayfarerSafetyDepositBox> PurchaseSafetyDepositBox(Guid ownerUserId, int characterIndex, string ownerName, string boxSize, CancellationToken cancel = default, Guid? identity = null);
         Task<List<WayfarerSafetyDepositBox>> GetPlayerSafetyDepositBoxes(Guid ownerUserId, int characterIndex, CancellationToken cancel = default);
         Task<WayfarerSafetyDepositBox?> GetSafetyDepositBox(Guid boxId, CancellationToken cancel = default);
-        Task DepositSafetyDepositBoxItems(Guid boxId, List<string> entityDataList, CancellationToken cancel = default);
+        Task DepositSafetyDepositBoxItems(Guid boxId, List<string> entityDataList, CancellationToken cancel = default, string? nickname = null);
         Task UpdateSafetyDepositBoxNickname(Guid boxId, string? nickname, CancellationToken cancel = default);
-        Task ClearSafetyDepositBoxItems(Guid boxId, int roundId, CancellationToken cancel = default);
+        Task<bool> ClearSafetyDepositBoxItems(Guid boxId, int roundId, CancellationToken cancel = default);
         Task<int> DeleteStaleSafetyDepositBoxes(int daysStale, CancellationToken cancel = default);
         Task DeleteSafetyDepositBox(Guid boxId, CancellationToken cancel = default);
 
@@ -661,6 +663,9 @@ namespace Content.Server.Database
 
         #region Playtime
 
+        public Task<long> GetMentorActivityTicks(Guid player)
+            => RunDbCommand(() => _db.GetMentorActivityTicks(player));
+
         public Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel)
         {
             DbReadOpsMetric.Inc();
@@ -753,10 +758,11 @@ namespace Content.Server.Database
             return RunDbCommand(() => _db.UpdateAdminAsync(admin, cancel, actorName));
         }
 
-        public Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default)
+        public Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel = default,
+            string? actorName = null)
         {
             DbWriteOpsMetric.Inc();
-            return RunDbCommand(() => _db.UpdateAdminDeadminnedAsync(userId, deadminned, cancel));
+            return RunDbCommand(() => _db.UpdateAdminDeadminnedAsync(userId, deadminned, cancel, actorName));
         }
 
         public Task RemoveAdminRankAsync(int rankId, CancellationToken cancel = default, string? actorName = null)
@@ -1209,10 +1215,10 @@ namespace Content.Server.Database
             return RunDbCommand(() => _db.GetSafetyDepositBox(boxId, cancel));
         }
 
-        public Task DepositSafetyDepositBoxItems(Guid boxId, List<string> entityDataList, CancellationToken cancel = default)
+        public Task DepositSafetyDepositBoxItems(Guid boxId, List<string> entityDataList, CancellationToken cancel = default, string? nickname = null)
         {
             DbWriteOpsMetric.Inc();
-            return RunDbCommand(() => _db.DepositSafetyDepositBoxItems(boxId, entityDataList, cancel));
+            return RunDbCommand(() => _db.DepositSafetyDepositBoxItems(boxId, entityDataList, cancel, nickname));
         }
 
         public Task UpdateSafetyDepositBoxNickname(Guid boxId, string? nickname, CancellationToken cancel = default)
@@ -1221,7 +1227,7 @@ namespace Content.Server.Database
             return RunDbCommand(() => _db.UpdateSafetyDepositBoxNickname(boxId, nickname, cancel));
         }
 
-        public Task ClearSafetyDepositBoxItems(Guid boxId, int roundId, CancellationToken cancel = default)
+        public Task<bool> ClearSafetyDepositBoxItems(Guid boxId, int roundId, CancellationToken cancel = default)
         {
             DbWriteOpsMetric.Inc();
             return RunDbCommand(() => _db.ClearSafetyDepositBoxItems(boxId, roundId, cancel));

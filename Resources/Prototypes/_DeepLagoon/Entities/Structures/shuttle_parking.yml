@@ -4,6 +4,10 @@
   name: shuttle parking console
   description: A console for parking and long-term shuttle storage.
   components:
+  - type: ContainerContainer
+    containers:
+      board: !type:Container {}
+      parking-id: !type:ContainerSlot {}
   - type: Sprite
     sprite: _NF/Structures/Machines/computers.rsi
     layers:

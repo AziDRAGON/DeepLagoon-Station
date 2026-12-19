@@ -1,10 +1,15 @@
-using Content.Server.Cargo.Systems;
 using Content.Server._DeepLagoon.Administration;
+using Content.Server._DeepLagoon.Economy;
+using Content.Server._Mono.Cargo;
+using Content.Server.Cargo.Systems;
+using Content.Shared.Materials;
 using Content.Shared.Popups;
 using Content.Shared.Stacks;
 using Content.Shared.Verbs;
 using JetBrains.Annotations;
 using Robust.Shared.Map;
+using Robust.Shared.Map.Components;
+using Robust.Shared.Physics.Systems;
 using Robust.Shared.Prototypes;
 
 namespace Content.Server.Stack
@@ -16,6 +21,8 @@ namespace Content.Server.Stack
     [UsedImplicitly]
     public sealed partial class StackSystem : SharedStackSystem
     {
+        [Dependency] private EntityLookupSystem _materialLookup = default!;
+        [Dependency] private SharedPhysicsSystem _materialPhysics = default!;
         [Dependency] private IPrototypeManager _prototypeManager = default!;
         [Dependency] private AdminCashProvenanceSystem _cashProvenance = default!;
         [Dependency] private PricingSystem _pricing = default!;
@@ -23,6 +30,8 @@ namespace Content.Server.Stack
         [Dependency] private Content.Server._DeepLagoon.CryptoFarm.CryptoFarmSystem _cryptoFarms = default!;
         [Dependency] private Content.Server._DeepLagoon.Economy.IndustrialPartStackSystem _industrialParts = default!;
         [Dependency] private SharedUserInterfaceSystem _ui = default!; // Cherry-picked from space-station-14#32938 courtesy of Ilya246
+
+        private readonly HashSet<Entity<StackComponent>> _materialStacks = new();
 
         public static readonly int[] DefaultSplitAmounts = { 1, 5, 10, 20, 50, 100, 500, 1000, 5000, 10000 };
 
@@ -89,6 +98,104 @@ namespace Content.Server.Stack
             RaiseLocalEvent(uid, ref ev);
 
             return entity;
+        }
+
+        /// <summary>
+        /// Avoid spawning and immediately deleting a temporary donor. Only a plain stack of the
+        /// exact output prototype at the drop point may absorb the entire batch. All other cases
+        /// still go through normal spawning, splitting and CanCombineStacks / TransferUnits.
+        /// </summary>
+        internal bool TryTopUpMaterialStack(EntityUid input, EntProtoId prototype, int count, EntityCoordinates position)
+        {
+            if (count <= 0 || !_prototypeManager.Index(prototype).TryComp<StackComponent>(out var source, EntityManager.ComponentFactory)
+                || source.Unlimited || source.Lingering || count > GetMaxCount(source))
+                return false;
+
+            // The search radius only narrows the lookup. Require the exact position and parent below.
+            _materialStacks.Clear();
+            _materialLookup.GetEntitiesInRange(position, 0.1f, _materialStacks, LookupFlags.Dynamic | LookupFlags.Sundries);
+            Entity<StackComponent>? target = null;
+            foreach (var candidate in _materialStacks)
+            {
+                var (uid, stack) = candidate;
+                if (uid == input || stack.StackTypeId != source.StackTypeId || stack.Count <= 0 ||
+                    stack.Unlimited || stack.Lingering || count > GetAvailableSpace(stack) ||
+                    TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid))
+                    continue;
+
+                var meta = MetaData(uid);
+                var xform = Transform(uid);
+                if (meta.EntityPrototype?.ID != prototype.Id || (meta.Flags & MetaDataFlags.InContainer) != 0 ||
+                    xform.Anchored || !xform.Coordinates.Equals(position) || !HasComp<MaterialComponent>(uid))
+                    continue;
+
+                // Special prices, provenance and industrial restrictions need an actual donor.
+                if (_pricing.GetCraftedUnitLimit(uid) != null || HasComp<DriftingPriceComponent>(uid) ||
+                    HasComp<IndustrialPartStackComponent>(uid) || HasComp<AdminCashProvenanceComponent>(uid))
+                    continue;
+
+                target = candidate;
+                break;
+            }
+
+            // Finish iterating before SetCount raises events that can start a nested lookup.
+            _materialStacks.Clear();
+            if (target is not { } recipient)
+                return false;
+
+            SetCount(recipient.Owner, recipient.Comp.Count + count, recipient.Comp);
+            return true;
+        }
+
+        // Contact lookup spans overlapping grids. Keep partial transfers on the output parent.
+        internal void MergeReclaimerOutput(EntityUid donor, EntityUid input, EntityCoordinates position)
+        {
+            if (!TryComp<StackComponent>(donor, out var stack) ||
+                TerminatingOrDeleted(donor) || EntityManager.IsQueuedForDeletion(donor))
+                return;
+
+            var outputParent = position.EntityId;
+            var xform = Transform(donor);
+            if (xform.ParentUid != outputParent)
+            {
+                if (!HasComp<MapGridComponent>(outputParent))
+                    return;
+
+                // Grid traversal can reparent even an explicitly attached stack on startup.
+                // Override it for this placement only, never for other items or later movement.
+                var previous = xform.GridTraversal;
+                try
+                {
+                    xform.GridTraversal = false;
+                    Xform.SetCoordinates(donor, position);
+                }
+                finally
+                {
+                    xform.GridTraversal = previous;
+                }
+
+                if (xform.ParentUid != outputParent || TerminatingOrDeleted(donor) || EntityManager.IsQueuedForDeletion(donor))
+                    return;
+            }
+
+            // TryAdd raises events, so nested reclaims must not clear this iteration's candidates.
+            var contacts = new HashSet<Entity<StackComponent>>();
+            _materialLookup.GetEntitiesIntersecting(xform.MapID, _materialPhysics.GetWorldAABB(donor),
+                contacts, LookupFlags.Dynamic | LookupFlags.Sundries);
+            foreach (var (uid, recipient) in contacts)
+            {
+                if (uid == donor || uid == input || recipient.StackTypeId != stack.StackTypeId ||
+                    TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid) ||
+                    Transform(uid).ParentUid != outputParent || (MetaData(uid).Flags & MetaDataFlags.InContainer) != 0)
+                    continue;
+
+                if (!TryAdd(donor, uid, stack, recipient))
+                    continue;
+
+                if (stack.Count <= 0 || TerminatingOrDeleted(donor) || EntityManager.IsQueuedForDeletion(donor) ||
+                    xform.ParentUid != outputParent)
+                    break;
+            }
         }
 
         protected override bool CanCombineStacks(

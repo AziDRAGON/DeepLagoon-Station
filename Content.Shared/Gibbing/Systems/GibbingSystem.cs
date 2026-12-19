@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Numerics;
 using Content.Shared.Gibbing.Components;
 using Content.Shared.Gibbing.Events;
@@ -120,18 +121,18 @@ public sealed partial class GibbingSystem : EntitySystem
             new AttemptEntityContentsGibEvent(gibbable, gibContentsOption, allowedContainers, excludedContainers);
         RaiseLocalEvent(gibbable, ref gibContentsAttempt);
 
-        foreach (var container in _containerSystem.GetAllContainers(gibbable))
+        if (TryComp<ContainerManagerComponent>(gibbable, out var manager))
         {
-            var valid = true;
-            if (allowedContainers != null)
-                valid = allowedContainers.Contains(container.ID);
-            if (excludedContainers != null)
-                valid = valid && !excludedContainers.Contains(container.ID);
-            if (valid)
-                validContainers.Add(container);
+            foreach (var container in _containerSystem.GetAllContainers(gibbable, manager))
+            {
+                if ((gibContentsAttempt.AllowedContainers is not { } allowed || allowed.Contains(container.ID)) &&
+                    (gibContentsAttempt.ExcludedContainers is not { } excluded || !excluded.Contains(container.ID)))
+                    validContainers.Add(container);
+            }
         }
 
-        switch (gibContentsOption)
+        // Dropping an item detaches it immediately. Gib handlers can also redirect to Drop.
+        switch (gibContentsAttempt.GibType)
         {
             case GibContentsOption.Skip:
                 break;
@@ -139,10 +140,10 @@ public sealed partial class GibbingSystem : EntitySystem
             {
                 foreach (var container in validContainers)
                 {
-                    foreach (var ent in container.ContainedEntities)
+                    foreach (var ent in container.ContainedEntities.ToArray())
                     {
-                        // Do not gib solution entities
-                        if (HasComp<ContainedSolutionComponent>(ent))
+                        // Earlier handlers may have moved another child. Never process solution entities.
+                        if (!container.Contains(ent) || HasComp<ContainedSolutionComponent>(ent))
                             continue;
                         DropEntity(new Entity<GibbableComponent?>(ent, null), parentXform, randomSpreadMod,
                             ref droppedEntities, launchGibs,
@@ -156,10 +157,10 @@ public sealed partial class GibbingSystem : EntitySystem
             {
                 foreach (var container in validContainers)
                 {
-                    foreach (var ent in container.ContainedEntities)
+                    foreach (var ent in container.ContainedEntities.ToArray())
                     {
-                        // Do not gib solution entities
-                        if (HasComp<ContainedSolutionComponent>(ent))
+                        // Earlier handlers may have moved another child. Never process solution entities.
+                        if (!container.Contains(ent) || HasComp<ContainedSolutionComponent>(ent))
                             continue;
                         GibEntity(new Entity<GibbableComponent?>(ent, null), parentXform, randomSpreadMod,
                             ref droppedEntities, launchGibs,

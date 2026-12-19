@@ -4,13 +4,16 @@ using Content.Server.Fluids.Components;
 using Content.Server.Fluids.EntitySystems;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Chemistry.Components;
+using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Coordinates;
 using Content.Shared.FixedPoint;
+using Content.Shared.Fluids;
 using Content.Shared.Fluids.Components;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
 using Robust.Shared.Maths;
 using Robust.Shared.Map;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 
@@ -57,7 +60,7 @@ namespace Content.IntegrationTests.Tests.Fluids
             var solutions = server.System<SharedSolutionContainerSystem>();
             var examine = server.System<ExamineSystem>();
             var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
-            EntityUid mixed = default, water = default, small = default, residue = default, egg = default;
+            EntityUid mixed = default, water = default, small = default, residue = default, egg = default, heated = default;
             TimeSpan start = default;
             var smallCoords = new EntityCoordinates(map.Grid.Owner, 4.5f, 0.5f);
             var originalTimeBase = timing.TimeBase;
@@ -86,6 +89,10 @@ namespace Content.IntegrationTests.Tests.Fluids
                     start = timing.CurTime;
                     Assert.That(puddles.TrySpillAt(new EntityCoordinates(map.Grid.Owner, 1.5f, 0.5f),
                         new Solution("Egg", FixedPoint2.New(1.3)), out egg, sound: false), Is.True);
+                    var medicine = new Solution("Benzene", FixedPoint2.New(1.3));
+                    medicine.AddReagent("Bicaridine", FixedPoint2.New(1.3));
+                    Assert.That(puddles.TrySpillAt(new EntityCoordinates(map.Grid.Owner, 5.5f, 0.5f),
+                        medicine, out heated, sound: false), Is.True);
                     var mixture = new Solution("Blood", FixedPoint2.New(2));
                     mixture.AddReagent("Oil", FixedPoint2.New(2));
                     mixture.AddReagent("Water", FixedPoint2.New(5));
@@ -103,6 +110,7 @@ namespace Content.IntegrationTests.Tests.Fluids
                     Assert.That(entities.GetComponent<PuddleComponent>(mixed).DryingStart,
                         Is.EqualTo(start + TimeSpan.FromSeconds(120)));
                     Assert.That(Examine(mixed), Does.Contain(ExamineText("dl-puddle-drying-countdown", ("seconds", 120))));
+                    Assert.That(Examine(mixed), Does.Contain(ExamineText("puddle-component-examine-evaporating-partial")));
                     Assert.That(Examine(water), Does.Contain(ExamineText("puddle-component-examine-evaporating")));
 
                     AdvanceTo(118);
@@ -133,11 +141,11 @@ namespace Content.IntegrationTests.Tests.Fluids
                     mixedWaterBeforeDrying = Amount(mixed, "Water");
                     Assert.That(waterBeforeDrying, Is.EqualTo(FixedPoint2.New(4.7)));
                     Assert.That(mixedWaterBeforeDrying, Is.EqualTo(waterBeforeDrying));
-                    // The water is gone here, but the normal evaporation tick is still scheduled.
+                    // No water remains to check on subsequent ticks.
                     Assert.That(Amount(residue, "Water"), Is.EqualTo(FixedPoint2.Zero));
                     Assert.That(Amount(residue, "Oil"), Is.EqualTo(FixedPoint2.New(0.1)));
                     Assert.That(Amount(residue, "Blood"), Is.EqualTo(FixedPoint2.New(0.1)));
-                    Assert.That(entities.HasComponent<EvaporationComponent>(residue), Is.True);
+                    Assert.That(entities.HasComponent<EvaporationComponent>(residue), Is.False);
                     var deadline = entities.GetComponent<PuddleComponent>(small).DryingStart;
                     // Both systems become eligible to finish this puddle on the same tick.
                     // Water enters the existing puddle via its tile reaction before the outer spill returns.
@@ -147,6 +155,9 @@ namespace Content.IntegrationTests.Tests.Fluids
                     // The drying update must still run reactions that require only heat.
                     Assert.That(solutions.TryGetSolution(egg, "puddle", out _, out var rawEgg), Is.True);
                     rawEgg!.Temperature = 350;
+                    Assert.That(solutions.TryGetSolution(heated, "puddle", out _, out var reagents), Is.True);
+                    Assert.That(Amount(heated, "Lacerinol"), Is.EqualTo(FixedPoint2.Zero));
+                    reagents!.Temperature = 340;
                     AdvanceTo(130.6);
                 });
                 await pair.RunTicksSync(1);
@@ -154,6 +165,7 @@ namespace Content.IntegrationTests.Tests.Fluids
                 await server.WaitAssertion(() =>
                 {
                     Assert.That(Amount(egg, "EggCooked"), Is.EqualTo(FixedPoint2.New(1)));
+                    Assert.That(Amount(heated, "Lacerinol"), Is.EqualTo(FixedPoint2.New(2)));
                     Assert.That(Amount(mixed, "Blood"), Is.EqualTo(FixedPoint2.New(1.7)));
                     Assert.That(Amount(mixed, "Oil"), Is.EqualTo(FixedPoint2.New(1.7)));
                     Assert.That(Amount(mixed, "Water"), Is.EqualTo(mixedWaterBeforeDrying - FixedPoint2.New(0.3)));
@@ -174,7 +186,292 @@ namespace Content.IntegrationTests.Tests.Fluids
         }
 
         [Test]
-        public async Task SimultaneousSpillsDryInBatchesWithoutDrift()
+        public async Task LateMapInitUsesOnlyActiveTime()
+        {
+            await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+            var server = pair.Server;
+            var maps = server.System<SharedMapSystem>();
+            var puddles = server.System<PuddleSystem>();
+            var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
+            await server.WaitAssertion(() =>
+            {
+                var original = timing.TimeBase;
+                try
+                {
+                    maps.CreateMap(out var mapId, runMapInit: false);
+                    var grid = maps.CreateGridEntity(mapId);
+                    maps.SetTile(grid, Vector2i.Zero, new Tile(1));
+                    var coords = new EntityCoordinates(grid.Owner, 0.5f, 0.5f);
+                    Assert.That(puddles.TrySpillAt(coords, new Solution("Blood", 1), out var uid, sound: false), Is.True);
+                    maps.SetPaused(mapId, true);
+                    timing.TimeBase = (timing.CurTime + TimeSpan.FromSeconds(100), timing.CurTick);
+                    maps.InitializeMap(mapId);
+                    var start = timing.CurTime;
+                    var deadline = server.EntMan.GetComponent<PuddleComponent>(uid).DryingStart;
+                    Assert.That(deadline - start, Is.EqualTo(TimeSpan.FromSeconds(120)));
+                    timing.TimeBase = (start + TimeSpan.FromSeconds(120), timing.CurTick);
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(0.7)));
+                }
+                finally
+                {
+                    timing.TimeBase = original;
+                }
+            });
+            await pair.CleanReturnAsync();
+        }
+
+        [Test]
+        public async Task WaterKeepsItsPhaseAcrossPauseAndRefill()
+        {
+            await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+            var server = pair.Server;
+            var map = await pair.CreateTestMap();
+            var maps = server.System<SharedMapSystem>();
+            var puddles = server.System<PuddleSystem>();
+            var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
+            await server.WaitAssertion(() =>
+            {
+                var original = timing.TimeBase;
+                var start = timing.CurTime;
+                void At(double seconds) => timing.TimeBase = (start + TimeSpan.FromSeconds(seconds), timing.CurTick);
+                try
+                {
+                    Assert.That(puddles.TrySpillAt(map.Tile, new Solution("Water", 5), out var uid, sound: false), Is.True);
+                    At(0.5);
+                    var chemistry = server.System<SharedSolutionContainerSystem>();
+                    Assert.That(chemistry.TryGetSolution(uid, "puddle", out var solution, out _), Is.True);
+                    chemistry.RemoveAllSolution(solution.Value);
+                    Assert.That(puddles.TryAddSolution(uid, new Solution("Water", 5), sound: false), Is.True);
+                    maps.SetPaused(map.MapId, true);
+                    At(10.5);
+                    puddles.Update(0);
+                    maps.SetPaused(map.MapId, false);
+
+                    // Half a second of the original interval remains. The pause earns no extra doses.
+                    At(10.9);
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(5)));
+                    At(11);
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(4.7)));
+
+                    At(11.5);
+                    Assert.That(puddles.TryAddSolution(uid, new Solution("Water", 1), sound: false), Is.True);
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(5.7)));
+                    At(12);
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(5.4)));
+
+                    server.EntMan.DeleteEntity(uid);
+                    At(13);
+                    puddles.Update(0);
+                }
+                finally
+                {
+                    timing.TimeBase = original;
+                }
+            });
+            await pair.CleanReturnAsync();
+        }
+
+        // Stale deadlines on a puddle that no longer opts in to drying.
+        [TestPrototypes]
+        private const string CustomWaterPuddle = """
+            - type: entity
+              id: TestPuddleCustomWaterRate
+              name: water rate test
+              components:
+              - type: SolutionContainerManager
+                solutions:
+                  puddle:
+                    maxVol: 20
+              - type: Puddle
+                dryingStart: 0
+                nextDrying: 0
+              - type: Evaporation
+                evaporationAmount: 2
+            """;
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task DisabledDryingClearsStaleTimersAndKeepsCustomWaterRate(bool refillWhilePaused)
+        {
+            await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+            var server = pair.Server;
+            var map = await pair.CreateTestMap();
+            var entities = server.EntMan;
+            var puddles = server.System<PuddleSystem>();
+            var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
+            await server.WaitAssertion(() =>
+            {
+                var original = timing.TimeBase;
+                var start = timing.CurTime;
+                try
+                {
+                    var uid = entities.CreateEntityUninitialized("TestPuddleCustomWaterRate", map.GridCoords);
+                    var component = entities.GetComponent<PuddleComponent>(uid);
+                    Assert.That(component.DryingStart, Is.EqualTo(TimeSpan.Zero));
+                    Assert.That(component.NextDrying, Is.EqualTo(TimeSpan.Zero));
+                    entities.InitializeAndStartEntity(uid);
+
+                    var mixture = new Solution("Blood", 1);
+                    mixture.AddReagent("Water", FixedPoint2.New(0.1));
+                    Assert.That(puddles.TryAddSolution(uid, mixture, sound: false), Is.True);
+                    Assert.That(entities.GetComponent<EvaporationComponent>(uid).EvaporationAmount,
+                        Is.EqualTo(FixedPoint2.New(2)));
+                    timing.TimeBase = (start + TimeSpan.FromSeconds(1), timing.CurTick);
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(1)));
+
+                    timing.TimeBase = (start + TimeSpan.FromSeconds(10), timing.CurTick);
+                    var maps = server.System<SharedMapSystem>();
+                    if (refillWhilePaused)
+                    {
+                        maps.SetPaused(map.MapId, true);
+                        timing.TimeBase = (start + TimeSpan.FromSeconds(15), timing.CurTick);
+                    }
+                    Assert.That(puddles.TryAddSolution(uid, new Solution("Water", 1), sound: false), Is.True);
+                    if (refillWhilePaused)
+                    {
+                        start += TimeSpan.FromSeconds(10);
+                        timing.TimeBase = (start + TimeSpan.FromSeconds(10), timing.CurTick);
+                        maps.SetPaused(map.MapId, false);
+                    }
+                    puddles.Update(0);
+                    Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(2)));
+                    timing.TimeBase = (start + TimeSpan.FromSeconds(11), timing.CurTick);
+                    puddles.Update(0);
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(component.DryingStart, Is.Null);
+                        Assert.That(component.NextDrying, Is.Null);
+                        Assert.That(puddles.CurrentVolume(uid), Is.EqualTo(FixedPoint2.New(1.4)));
+                    });
+                }
+                finally
+                {
+                    timing.TimeBase = original;
+                }
+            });
+            await pair.CleanReturnAsync();
+        }
+
+        [TestCase(120.0)]
+        [TestCase(120.01)]
+        public async Task RefillingResidueKeepsTheNextDose(double firstUpdate)
+        {
+            await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+            var server = pair.Server;
+            var map = await pair.CreateTestMap();
+            var puddles = server.System<PuddleSystem>();
+            var solutions = server.System<SharedSolutionContainerSystem>();
+            var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
+            await server.WaitAssertion(() =>
+            {
+                var original = timing.TimeBase;
+                var start = timing.CurTime;
+                void At(double seconds) => timing.TimeBase = (start + TimeSpan.FromSeconds(seconds), timing.CurTick);
+                try
+                {
+                    Assert.That(puddles.TrySpillAt(map.Tile, new Solution("Oil", FixedPoint2.New(0.2)),
+                        out var uid, sound: false), Is.True);
+                    At(119.5);
+                    Assert.That(puddles.TryAddSolution(uid, new Solution("Water", 5), sound: false), Is.True);
+                    Assert.That(solutions.TryGetSolution(uid, "puddle", out _, out var solution), Is.True);
+                    At(firstUpdate);
+                    puddles.Update(0);
+                    Assert.That(solution.GetTotalPrototypeQuantity("Oil"), Is.EqualTo(FixedPoint2.Zero));
+                    for (var i = 1; i <= 3; i++)
+                    {
+                        At(120 + i * 0.1);
+                        Assert.That(puddles.TryAddSolution(uid, new Solution("Oil", FixedPoint2.New(0.2)),
+                            sound: false), Is.True);
+                        puddles.Update(0);
+                        Assert.That(solution.GetTotalPrototypeQuantity("Oil"), Is.EqualTo(FixedPoint2.FromCents(20 * i)));
+                    }
+
+                    At(121);
+                    puddles.Update(0);
+                    Assert.That(solution.GetTotalPrototypeQuantity("Oil"), Is.EqualTo(FixedPoint2.New(0.3)));
+                    Assert.That(solution.GetTotalPrototypeQuantity("Water"), Is.EqualTo(FixedPoint2.New(4.7)));
+
+                    At(122);
+                    puddles.Update(0);
+                    Assert.That(solution.GetTotalPrototypeQuantity("Oil"), Is.EqualTo(FixedPoint2.Zero));
+                    Assert.That(solution.GetTotalPrototypeQuantity("Water"), Is.EqualTo(FixedPoint2.New(4.4)));
+                    Assert.That(server.System<SharedAppearanceSystem>()
+                        .TryGetData(uid, PuddleVisuals.SolutionColor, out Color color), Is.True);
+                    Assert.That(color, Is.EqualTo(solution.GetColor(server.ResolveDependency<IPrototypeManager>()).WithAlpha(0.7f)));
+                }
+                finally
+                {
+                    timing.TimeBase = original;
+                }
+            });
+            await pair.CleanReturnAsync();
+        }
+
+        [TestCase(31, false)]
+        [TestCase(31, true)]
+        [TestCase(2, true)]
+        public async Task DifferentBloodSamplesShareOneExactDose(int samples, bool mixed)
+        {
+            await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+            var server = pair.Server;
+            var map = await pair.CreateTestMap();
+            var puddles = server.System<PuddleSystem>();
+            var timing = (GameTiming) server.ResolveDependency<IGameTiming>();
+            await server.WaitAssertion(() =>
+            {
+                var original = timing.TimeBase;
+                try
+                {
+                    var spill = new Solution();
+                    for (var i = 0; i < samples; i++)
+                    {
+                        var id = new ReagentId("Blood", [new DnaData { DNA = $"sample-{i}" }]);
+                        var cents = samples == 31 ? 1 : i == 0 ? 2 : 29;
+                        spill.AddReagent(id, FixedPoint2.FromCents(cents));
+                    }
+
+                    if (mixed)
+                        spill.AddReagent("Oil", FixedPoint2.New(0.6));
+                    Assert.That(puddles.TrySpillAt(map.Tile, spill, out var uid, sound: false), Is.True);
+                    Assert.That(server.System<SharedSolutionContainerSystem>()
+                        .TryGetSolution(uid, "puddle", out _, out var solution), Is.True);
+                    Assert.That(solution.GetTotalPrototypeQuantity("Blood"), Is.EqualTo(FixedPoint2.FromCents(31)));
+                    timing.TimeBase = (server.EntMan.GetComponent<PuddleComponent>(uid).DryingStart!.Value, timing.CurTick);
+                    puddles.Update(0);
+                    Assert.That(solution.GetTotalPrototypeQuantity("Blood"), Is.EqualTo(FixedPoint2.FromCents(1)));
+                    var blood = solution.Contents.Single(entry => entry.Reagent.Prototype == "Blood");
+                    Assert.That(blood.Reagent.Data!.Single(), Is.TypeOf<DnaData>());
+                    if (mixed)
+                        Assert.That(solution.GetTotalPrototypeQuantity("Oil"), Is.EqualTo(FixedPoint2.New(0.3)));
+                    else
+                    {
+                        Assert.That(server.System<SharedAppearanceSystem>()
+                            .TryGetData(uid, PuddleVisuals.SolutionColor, out Color color), Is.True);
+                        Assert.That(color, Is.EqualTo(server.ResolveDependency<IPrototypeManager>()
+                            .Index<ReagentPrototype>(blood.Reagent.Prototype).SubstanceColor));
+                    }
+
+                    timing.TimeBase = (timing.CurTime + TimeSpan.FromSeconds(1), timing.CurTick);
+                    puddles.Update(0);
+                    Assert.That(server.EntMan.IsQueuedForDeletion(uid), Is.True);
+                }
+                finally
+                {
+                    timing.TimeBase = original;
+                }
+            });
+            await pair.CleanReturnAsync();
+        }
+
+        [TestCase("Blood", 120, 64)]
+        [TestCase("Water", 1, 512)]
+        public async Task SimultaneousSpillsDryInBatchesWithoutDrift(string reagent, int delay, int count)
         {
             await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
             var server = pair.Server;
@@ -187,33 +484,37 @@ namespace Content.IntegrationTests.Tests.Fluids
             {
                 var original = timing.TimeBase;
                 var start = timing.CurTime;
-                var ids = new EntityUid[64];
+                var ids = new EntityUid[count];
                 try
                 {
                     for (var i = 0; i < ids.Length; i++)
                     {
-                        maps.SetTile(map.Grid, new Vector2i(i, 0), map.Tile.Tile);
-                        var coords = new EntityCoordinates(map.Grid.Owner, i + 0.5f, 0.5f);
-                        Assert.That(puddles.TrySpillAt(coords, new Solution("Blood", FixedPoint2.New(i == 0 ? 0.1 : 1)),
+                        var tile = new Vector2i(i % 32, i / 32);
+                        maps.SetTile(map.Grid, tile, map.Tile.Tile);
+                        var coords = new EntityCoordinates(map.Grid.Owner, tile.X + 0.5f, tile.Y + 0.5f);
+                        Assert.That(puddles.TrySpillAt(coords, new Solution(reagent, FixedPoint2.New(i == 0 ? 0.1 : 1)),
                             out ids[i], sound: false), Is.True);
                     }
 
-                    timing.TimeBase = (start + TimeSpan.FromSeconds(119), timing.CurTick);
+                    var deadline = start + TimeSpan.FromSeconds(delay);
+                    timing.TimeBase = (deadline - TimeSpan.FromMilliseconds(500), timing.CurTick);
                     for (var i = 0; i < 90; i++)
                     {
-                        Assert.That(puddles.TryAddSolution(ids[0], new Solution("Blood", FixedPoint2.FromCents(1)),
+                        Assert.That(puddles.TryAddSolution(ids[0], new Solution(reagent, FixedPoint2.FromCents(1)),
                             sound: false), Is.True);
                     }
 
                     server.EntMan.DeleteEntity(ids[^1]);
                     var live = ids[..^1];
-                    var deadline = start + TimeSpan.FromSeconds(120);
                     for (var second = 0; second < 3; second++)
                     {
                         var expected = FixedPoint2.FromCents(100 - (second + 1) * 30);
                         for (var tick = 0; tick < timing.TickRate; tick++)
                         {
-                            timing.TimeBase = (deadline + TimeSpan.FromSeconds(second) + timing.TickPeriod * tick,
+                            // Advance by the engine's truncated tick period, without resetting
+                            // the fractional remainder at each second boundary.
+                            var ticks = (second + 1) * timing.TickRate + 1 + tick;
+                            timing.TimeBase = (deadline - TimeSpan.FromSeconds(1) + timing.TickPeriod * ticks,
                                 timing.CurTick);
                             puddles.Update(0);
                             if (tick == 0)
@@ -260,7 +561,7 @@ namespace Content.IntegrationTests.Tests.Fluids
                 {
                     Assert.That(puddles.TrySpillAt(map.Tile, new Solution("Blood", FixedPoint2.New(0.1)),
                         out var old, sound: false), Is.True);
-                    timing.TimeBase = (server.EntMan.GetComponent<PuddleComponent>(old).DryingStart, timing.CurTick);
+                    timing.TimeBase = (server.EntMan.GetComponent<PuddleComponent>(old).DryingStart!.Value, timing.CurTick);
                     puddles.Update(0);
                     Assert.That(server.EntMan.IsQueuedForDeletion(old), Is.True);
 

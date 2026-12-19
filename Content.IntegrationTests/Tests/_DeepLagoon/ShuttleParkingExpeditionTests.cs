@@ -51,6 +51,8 @@ public sealed class ShuttleParkingExpeditionTests
             Assert.That(data.Cooldown, Is.True);
             Assert.That(data.NextOffer, Is.EqualTo(policy.NextOffer));
             entities.DeleteEntity(restored);
+            // The test owner has no database profile. End the pending idle capture with its source grid.
+            entities.DeleteEntity(map.Grid);
             entities.DeleteEntity(station);
         });
         await pair.CleanReturnAsync();

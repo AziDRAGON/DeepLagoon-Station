@@ -9,6 +9,7 @@ using Content.Client._DeepLagoon.Speech;
 using Content.Client._DeepLagoon.WebUI;
 using Content.Client.Lobby;
 using Content.Client.Lobby.UI;
+using Content.Shared.Preferences;
 using Robust.Client.UserInterface;
 using Robust.Server.GameStates;
 using Robust.Shared.GameObjects;
@@ -54,6 +55,8 @@ public sealed class CharacterEditorAckTests
                 var lobby = ui.GetUIController<LobbyUIController>();
                 lobby.OpenCharacterEditor();
                 editor = (HumanoidProfileEditor) typeof(LobbyUIController).GetField("_profileEditor", Private)!.GetValue(lobby)!;
+                // The random lobby profile can be a species with no hair icons to request.
+                editor.SetProfile(HumanoidCharacterProfile.DefaultWithSpecies("Human"), editor.CharacterSlot);
                 using var data = JsonDocument.Parse(editor.CreateTguiProfileState("appearance").ToString());
                 icons = string.Join(',', data.RootElement.GetProperty("hairOptions").EnumerateArray()
                     .Skip(1).Take(80).Select(option => option.GetProperty("iconId").GetString()));

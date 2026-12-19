@@ -51,6 +51,12 @@ public sealed partial class PinpointerComponent : Component
     [ViewVariables]
     public EntityUid? Target = null;
 
+    /// <summary>
+    /// Whether the current target was selected by using the pinpointer on an entity.
+    /// </summary>
+    [ViewVariables]
+    public bool TargetSetManually;
+
     [ViewVariables, AutoNetworkedField]
     public bool IsActive = false;
 

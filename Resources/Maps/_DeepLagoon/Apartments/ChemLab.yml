@@ -1,0 +1,823 @@
+meta:
+  format: 7
+  category: Grid
+  engineVersion: 292.0.2
+  forkId: ""
+  forkVersion: ""
+  time: 12/03/2026 10:21:13
+  entityCount: 99
+maps: []
+grids:
+- 2
+orphans:
+- 2
+nullspace: []
+tilemap:
+  0: Space
+  1: Plating
+  2: FloorLaundry
+  3: FloorWhite
+  4: FloorElevatorShaft
+entities:
+- proto: ""
+  entities:
+  - uid: 2
+    mapInit: true
+    paused: true
+    components:
+    - type: MetaData
+      name: Домашняя химлаба
+    - type: Transform
+      parent: invalid
+      pos: 0,0
+      rot: 0 rad
+    - type: MapGrid
+      chunks:
+        0,0:
+          ind: 0,0
+          tiles: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAEAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAIAAAAAAAABAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAACAAAAAAAAAgAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAgAAAAAAAAEAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+          version: 7
+    - type: Broadphase
+    - type: Physics
+      fixedRotation: False
+      bodyType: Dynamic
+      bodyStatus: InAir
+    - type: Fixtures
+      fixtures: {}
+    - type: GridSplitNode
+    - type: ChunkContainer
+      chunkEntities: []
+    - type: OccluderTree
+    - type: ThermalSignature
+    - type: SpreaderGrid
+    - type: Shuttle
+      dampingModifier: 0.25
+    - type: ImplicitRoof
+    - type: GridPathfinding
+    - type: Gravity
+      inherent: true
+      gravityShakeSound: !type:SoundPathSpecifier
+        path: /Audio/Effects/alert.ogg
+      enabled: true
+    - type: DecalGrid
+      chunkCollection:
+        version: 2
+        nodes: []
+    - type: GridAtmosphere
+      version: 2
+      data:
+        chunkSize: 4
+    - type: GasTileOverlay
+    - type: ExplosionAirtightGrid
+    - type: RadiationGridResistance
+    - type: GridEnvironment
+      gravityCaptured: true
+      forceGravity: true
+      alwaysPowered: true
+- proto: AirlockCommand
+  entities:
+  - uid: 117
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 5.5,6.5
+      anchored: true
+      rot: 3.141592653589793 rad
+    - type: ApcPowerReceiver
+      needsPower: false
+    - type: WiresPanelSecurity
+      wiresAccessible: false
+      examine: wires-panel-component-on-examine-security-level2
+    - type: ContainerContainer
+      containers:
+        board: !type:Container
+          ents:
+          - 118
+          showEnts: false
+          occludes: true
+    - type: DeviceNetwork
+      receiveFrequency: 1280
+    - type: Construction
+      node: medSecurity
+    - type: GridPowerOverride
+      originalNeedsPower: true
+- proto: AlwaysPoweredLightLED
+  entities:
+  - uid: 119
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,9.5
+      anchored: true
+  - uid: 120
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,9.5
+      anchored: true
+- proto: AlwaysPoweredWallLight
+  entities:
+  - uid: 20
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,5.5
+  - uid: 60
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 5.5,1.5
+  - uid: 66
+    components:
+    - type: Transform
+      parent: 2
+      pos: 1.5,5.5
+  - uid: 88
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 8.5,4.5
+- proto: BannerMedical
+  entities:
+  - uid: 54
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,5.5
+- proto: Bed
+  entities:
+  - uid: 10
+    components:
+    - type: Transform
+      parent: 2
+      pos: 8.5,3.5
+- proto: BookChemicalCompendium
+  entities:
+  - uid: 95
+    components:
+    - type: Transform
+      parent: 2
+      pos: 8.308888,3.5788746
+- proto: BookMedicalReferenceBook
+  entities:
+  - uid: 96
+    components:
+    - type: Transform
+      parent: 2
+      pos: 8.262013,3.5319996
+- proto: CarpetSBlue
+  entities:
+  - uid: 8
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 7.5,4.5
+  - uid: 14
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 2.5,4.5
+  - uid: 51
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 1.5,4.5
+  - uid: 53
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 3.5,4.5
+  - uid: 57
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 6.5,4.5
+  - uid: 58
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 4.5,4.5
+  - uid: 67
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 8.5,4.5
+  - uid: 71
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 5.5,2.5
+  - uid: 81
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 5.5,1.5
+  - uid: 83
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 5.5,5.5
+  - uid: 84
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 8.5,3.5
+  - uid: 90
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 5.5,3.5
+  - uid: 98
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 5.5,4.5
+- proto: CdDiskChemistry
+  entities:
+  - uid: 49
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.465138,2.3444996
+- proto: ChemBag
+  entities:
+  - uid: 30
+    components:
+    - type: Transform
+      parent: 28
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: ChemDispenser
+  entities:
+  - uid: 27
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,3.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: ChemMasterFilled
+  entities:
+  - uid: 21
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,3.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: ClothingNeckTieChem
+  entities:
+  - uid: 29
+    components:
+    - type: Transform
+      parent: 28
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: ClothingOuterApronChemist
+  entities:
+  - uid: 33
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.746388,2.4851246
+- proto: CurtainsBlue
+  entities:
+  - uid: 65
+    components:
+    - type: Transform
+      parent: 2
+      pos: 2.5,4.5
+  - uid: 85
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 7.5,4.5
+- proto: DLApartmentAtmosphereController
+  entities:
+  - uid: 121
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 5.5,4.5
+      anchored: true
+- proto: DLApartmentElevatorPanel
+  entities:
+  - uid: 116
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 5.5,10.5
+      anchored: true
+- proto: DLApartmentTerminal
+  entities:
+  - uid: 11
+    components:
+    - type: Transform
+      parent: 2
+      pos: 8.5,5.5
+      anchored: true
+- proto: DLApartmentTrashBin
+  entities:
+  - uid: 122
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 5.5,1.5
+      anchored: true
+    - type: UseDelay
+      delays:
+        default:
+          length: 1
+        quickInsert:
+          length: 0.5
+        storage: {}
+- proto: DoorElectronics
+  entities:
+  - uid: 118
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 117
+    - type: EmitSoundOnCollide
+      nextSound: -17184.6828153
+    - type: Physics
+      canCollide: false
+- proto: FloorDrain
+  entities:
+  - uid: 87
+    components:
+    - type: Transform
+      parent: 2
+      pos: 1.5,3.5
+    - type: Fixtures
+      fixtures: {}
+- proto: KitchenReagentGrinder
+  entities:
+  - uid: 24
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,1.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: LockerChemistryFilled
+  entities:
+  - uid: 28
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,5.5
+    - type: Lock
+      locked: False
+    - type: EntityStorage
+      air:
+        temperature: 293.14908
+        volume: 200
+        moles:
+          Oxygen: 1.606311
+          Nitrogen: 6.042789
+        immutable: False
+    - type: ContainerContainer
+      containers:
+        entity_storage: !type:Container
+          ents:
+          - 29
+          - 30
+          showEnts: False
+          occludes: True
+        paper_label: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: True
+- proto: MachineCentrifuge
+  entities:
+  - uid: 91
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,1.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: MachineElectrolysisUnit
+  entities:
+  - uid: 78
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,2.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: MachineThermobath
+  entities:
+  - uid: 19
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,2.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: ShelfChemistry
+  entities:
+  - uid: 56
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 8.5,2.5
+- proto: SignChem
+  entities:
+  - uid: 16
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 5.5,0.5
+- proto: Sink
+  entities:
+  - uid: 69
+    components:
+    - type: Transform
+      parent: 2
+      rot: 1.5707963267948966 rad
+      pos: 1.5,4.5
+- proto: TableReinforcedGlass
+  entities:
+  - uid: 23
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 6.5,1.5
+  - uid: 25
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 6.5,2.5
+  - uid: 34
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 4.5,1.5
+  - uid: 99
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 4.5,2.5
+- proto: ToiletDirtyWater
+  entities:
+  - uid: 86
+    components:
+    - type: Transform
+      parent: 2
+      pos: 1.5,5.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: ToyFigurineChemist
+  entities:
+  - uid: 55
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.215138,2.0944996
+- proto: VendingMachineChemDrobe
+  entities:
+  - uid: 93
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,5.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: VendingMachineChemicals
+  entities:
+  - uid: 92
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,3.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: WallPlastitaniumIndestructible
+  entities:
+  - uid: 5
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,0.5
+  - uid: 9
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,1.5
+  - uid: 13
+    components:
+    - type: Transform
+      parent: 2
+      pos: 0.5,6.5
+  - uid: 17
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,1.5
+  - uid: 18
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 9.5,5.5
+  - uid: 22
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 9.5,4.5
+  - uid: 31
+    components:
+    - type: Transform
+      parent: 2
+      pos: 2.5,5.5
+  - uid: 32
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 7.5,3.5
+  - uid: 48
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,0.5
+  - uid: 52
+    components:
+    - type: Transform
+      parent: 2
+      pos: 5.5,0.5
+  - uid: 61
+    components:
+    - type: Transform
+      parent: 2
+      pos: 1.5,6.5
+  - uid: 62
+    components:
+    - type: Transform
+      parent: 2
+      pos: 2.5,6.5
+  - uid: 63
+    components:
+    - type: Transform
+      parent: 2
+      pos: 0.5,5.5
+  - uid: 64
+    components:
+    - type: Transform
+      parent: 2
+      pos: 8.5,2.5
+  - uid: 68
+    components:
+    - type: Transform
+      parent: 2
+      pos: 9.5,6.5
+  - uid: 70
+    components:
+    - type: Transform
+      parent: 2
+      pos: 9.5,2.5
+  - uid: 72
+    components:
+    - type: Transform
+      parent: 2
+      pos: 0.5,4.5
+  - uid: 73
+    components:
+    - type: Transform
+      parent: 2
+      pos: 0.5,2.5
+  - uid: 74
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,0.5
+  - uid: 75
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,2.5
+  - uid: 76
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,2.5
+  - uid: 77
+    components:
+    - type: Transform
+      parent: 2
+      pos: 0.5,3.5
+  - uid: 79
+    components:
+    - type: Transform
+      parent: 2
+      pos: 1.5,2.5
+  - uid: 80
+    components:
+    - type: Transform
+      parent: 2
+      pos: 2.5,2.5
+  - uid: 82
+    components:
+    - type: Transform
+      parent: 2
+      pos: 2.5,3.5
+  - uid: 89
+    components:
+    - type: Transform
+      parent: 2
+      rot: 3.141592653589793 rad
+      pos: 7.5,5.5
+  - uid: 94
+    components:
+    - type: Transform
+      parent: 2
+      rot: -1.5707963267948966 rad
+      pos: 9.5,3.5
+  - uid: 97
+    components:
+    - type: Transform
+      parent: 2
+      pos: 8.5,6.5
+  - uid: 100
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,0.5
+  - uid: 101
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,6.5
+      anchored: true
+  - uid: 102
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,7.5
+      anchored: true
+  - uid: 103
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,8.5
+      anchored: true
+  - uid: 104
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,9.5
+      anchored: true
+  - uid: 105
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 3.5,10.5
+      anchored: true
+  - uid: 106
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,6.5
+      anchored: true
+  - uid: 107
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 4.5,10.5
+      anchored: true
+  - uid: 108
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 5.5,10.5
+      anchored: true
+  - uid: 109
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,6.5
+      anchored: true
+  - uid: 110
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 6.5,10.5
+      anchored: true
+  - uid: 111
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,6.5
+      anchored: true
+  - uid: 112
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,7.5
+      anchored: true
+  - uid: 113
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,8.5
+      anchored: true
+  - uid: 114
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,9.5
+      anchored: true
+  - uid: 115
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 2
+      pos: 7.5,10.5
+      anchored: true

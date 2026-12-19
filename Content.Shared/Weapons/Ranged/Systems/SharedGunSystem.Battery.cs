@@ -1,4 +1,5 @@
 using Content.Shared.Examine;
+using Content.Shared.Mech.Components;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Robust.Shared.GameStates;
@@ -64,8 +65,15 @@ public abstract partial class SharedGunSystem
 
     private void OnBatteryTakeAmmo(EntityUid uid, BatteryAmmoProviderComponent component, TakeAmmoEvent args)
     {
-        var shots = Math.Min(args.Shots, component.Shots);
+        // An external source pays for issued rounds directly. Leave the portable battery untouched.
+        if (args.WillBeFired && PayExternalShots(uid, component, args.Shots) is { } paid)
+        {
+            for (var i = 0; i < paid; i++)
+                args.Ammo.Add(GetShootable(component, args.Coordinates));
+            return;
+        }
 
+        var shots = Math.Min(args.Shots, component.Shots);
         // Don't dirty if it's an empty fire.
         if (shots == 0)
             return;
@@ -80,6 +88,8 @@ public abstract partial class SharedGunSystem
         UpdateBatteryAppearance(uid, component);
         Dirty(uid, component);
     }
+
+    protected virtual int? PayExternalShots(EntityUid uid, BatteryAmmoProviderComponent component, int shots) => null;
 
     // Mono
     private void OnBatteryCheckProto(EntityUid uid, BatteryAmmoProviderComponent comp, ref CheckShootPrototypeEvent args)
@@ -101,6 +111,20 @@ public abstract partial class SharedGunSystem
 
     private void OnBatteryAmmoCount(EntityUid uid, BatteryAmmoProviderComponent component, ref GetAmmoCountEvent args)
     {
+        // EquipmentOwner is server-only. The equipment container is synchronized on both sides.
+        var owner = Transform(uid).ParentUid;
+        if (TryComp<MechUpgradesComponent>(owner, out var upgrades) &&
+            TryComp<MechComponent>(owner, out var mech) && mech.EquipmentContainer.Contains(uid))
+        {
+            var cost = upgrades.ShotCost(mech, component.FireCost).Value;
+            if (cost > 0)
+            {
+                args.Count = mech.Energy.Value / cost;
+                args.Capacity = mech.MaxEnergy.Value / cost;
+                return;
+            }
+        }
+
         args.Count = component.Shots;
         args.Capacity = component.Capacity;
     }

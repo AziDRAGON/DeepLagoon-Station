@@ -1,9 +1,10 @@
 using Content.Server.Abilities.Psionics;
+using Content.Server.Afk;
 using Content.Server.Chemistry.ReagentEffects;
 using Content.Server.GameTicking;
 using Content.Server.Mood;
-using Content.Server.Psionics;
 using Content.Server.Traits;
+using Content.Server._EinsteinEngines.Language;
 using Content.Shared.Abilities.Psionics;
 using Content.Shared.Chemistry.Reagent;
 using Content.Shared.EntityEffects;
@@ -24,6 +25,57 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class PsionicsMoodTests
 {
+    [Test]
+    public async Task XenoglossyRespectsRestrictedLanguagesAndExplicitKnowledge()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        EntityUid human = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var languages = entities.System<LanguageSystem>();
+            var powers = entities.System<PsionicAbilitiesSystem>();
+            var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
+            var xenoglossy = prototypes.Index<PsionicPowerPrototype>("XenoglossyPower");
+            human = entities.SpawnEntity("MobHuman", map.GridCoords);
+            var observer = entities.SpawnEntity("MobObserver", map.GridCoords);
+            var projection = entities.SpawnEntity("MobTelegnosisObserver", map.GridCoords);
+            Assert.That(languages.CanUnderstand(human, "Draconic"), Is.False);
+            powers.InitializePsionicPower(human, prototypes.Index<PsionicPowerPrototype>("TelepathyPower"), false);
+            powers.InitializePsionicPower(human, xenoglossy, false);
+
+            var restricted = new[] { "RobotTalk", "DroneTalk", "NovaCygniBasic", "Eldritch", "Blob", "Elyran", "Freespeak" };
+            foreach (var language in restricted)
+            {
+                Assert.That(languages.CanUnderstand(human, language), Is.False, language);
+                Assert.That(languages.CanUnderstand(projection, language), Is.False, language);
+                Assert.That(languages.CanUnderstand(observer, language), Is.True, language);
+            }
+
+            Assert.That(languages.CanUnderstand(human, "Draconic"), Is.True);
+            Assert.That(languages.CanSpeak(human, "Psychomantic"), Is.True);
+            languages.AddLanguage(human, "RobotTalk", addSpoken: false);
+            Assert.That(languages.CanUnderstand(human, "RobotTalk"), Is.True);
+
+            powers.RemovePsionicPower(human, xenoglossy);
+            Assert.That(languages.CanUnderstand(human, "Draconic"), Is.False);
+            entities.DeleteEntity(observer);
+            entities.DeleteEntity(projection);
+        });
+        await pair.Server.WaitRunTicks(2);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var languages = entities.System<LanguageSystem>();
+            Assert.That(languages.CanSpeak(human, "Psychomantic"), Is.False);
+            Assert.That(languages.CanUnderstand(human, "RobotTalk"), Is.True);
+            Assert.That(entities.HasComponent<TelepathyComponent>(human), Is.True);
+            entities.DeleteEntity(human);
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task PsionicRecipesProduceOilCrystalsAndDust()
     {
@@ -68,73 +120,77 @@ public sealed class PsionicsMoodTests
     }
 
     [Test]
-    public async Task RoundstartAndReagentsRequirePsionicTraits()
+    public async Task ChemicalRerollRequiresAnActivePlayerWithAPsionicTrait()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
         var map = await pair.CreateTestMap();
         await pair.Server.WaitAssertion(() =>
         {
             var entities = pair.Server.EntMan;
             var config = pair.Server.ResolveDependency<IConfigurationManager>();
             var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
-            var system = entities.System<PsionicsSystem>();
-            Assert.That(config.GetCVar(CCVars.PsionicRoundstartChance), Is.EqualTo(0.012f));
+            var afk = pair.Server.ResolveDependency<IAfkManager>();
+            var session = pair.Player!;
             var human = entities.SpawnEntity("MobHuman", map.GridCoords);
             var psionic = entities.GetComponent<PsionicComponent>(human);
-            var other = entities.SpawnEntity("MobHuman", map.GridCoords);
-            var otherPsionic = entities.GetComponent<PsionicComponent>(other);
-            config.SetCVar(CCVars.PsionicRoundstartChance, 1f);
-            system.RollRoundstartPsionics(other, otherPsionic);
-            Assert.That(otherPsionic.ActivePowers, Is.Empty);
+            var oil = prototypes.Index<ReagentPrototype>("LotophagoiOil");
+            var effect = oil.Metabolisms!["Narcotic"].Effects.OfType<ChemRerollPsionic>().Single();
+            var args = new EntityEffectReagentArgs(human, entities, null, null, 20, oil, null, 1);
+            psionic.Potentia = psionic.NextPowerCost;
+            var potentia = psionic.Potentia;
+
+            pair.Server.PlayerMan.SetAttachedEntity(session, human);
+            afk.PlayerDidAction(session);
+            effect.Effect(args);
+            AssertRollSkipped("Character without a psionic trait");
 
             var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human").WithTraitPreference("LatentPsychic", prototypes);
             entities.System<TraitSystem>().ApplyTraits(human, "Sheriff", profile);
-            config.SetCVar(CCVars.PsionicRoundstartChance, 0f);
-            system.RollRoundstartPsionics(human, psionic);
-            Assert.That(psionic.ActivePowers, Is.Empty);
-            Assert.That(psionic.Potentia, Is.Zero);
-            Assert.That(psionic.CanReroll, Is.True);
-            config.SetCVar(CCVars.PsionicRoundstartChance, 1f);
-            config.SetCVar(CCVars.PsionicRollsEnabled, false);
-            system.RollRoundstartPsionics(human, psionic);
-            Assert.That(psionic.ActivePowers, Is.Empty);
-            config.SetCVar(CCVars.PsionicRollsEnabled, true);
-            system.RollRoundstartPsionics(human, psionic);
-            Assert.That(psionic.ActivePowers.Count, Is.EqualTo(1));
-            Assert.That(psionic.NextPowerCost, Is.EqualTo(psionic.BaselinePowerCost * MathF.Pow(2, psionic.PowerSlotsTaken)));
-            Assert.That(psionic.Potentia, Is.Zero);
-            Assert.That(psionic.CanReroll, Is.True);
-            config.SetCVar(CCVars.PsionicRoundstartChance, 0f);
-            otherPsionic.Potentia = otherPsionic.NextPowerCost;
-            var oil = prototypes.Index<ReagentPrototype>("LotophagoiOil");
-            var effect = oil.Metabolisms!["Narcotic"].Effects.OfType<ChemRerollPsionic>().Single();
-            effect.Effect(new EntityEffectReagentArgs(other, entities, null, null, 20, oil, null, 1));
-            Assert.That(otherPsionic.ActivePowers, Is.Empty, "A baseline Psionic component is not a character trait");
-            Assert.That(otherPsionic.CanReroll, Is.True, "Rejected chemistry must not spend potential");
-            Assert.That(otherPsionic.Potentia, Is.EqualTo(otherPsionic.NextPowerCost));
-            entities.System<TraitSystem>().ApplyTraits(other, "Sheriff", profile);
-            effect.Effect(new EntityEffectReagentArgs(other, entities, null, null, 20, oil, null, 1));
-            Assert.That(otherPsionic.ActivePowers, Is.Not.Empty, "A character with the trait can still awaken chemically");
-            Assert.That(otherPsionic.CanReroll, Is.False);
+            pair.Server.PlayerMan.SetAttachedEntity(session, null);
+            effect.Effect(args);
+            AssertRollSkipped("Uncontrolled body");
+
+            pair.Server.PlayerMan.SetAttachedEntity(session, human);
+            config.SetCVar(CCVars.AfkTime, -1f);
+            config.SetCVar(CCVars.AdminAfkTime, -1f);
+            Assert.That(afk.IsAfk(session), Is.True);
+            effect.Effect(args);
+            AssertRollSkipped("AFK player");
+
+            config.SetCVar(CCVars.AfkTime, 60f);
+            config.SetCVar(CCVars.AdminAfkTime, 600f);
+            afk.PlayerDidAction(session);
+            effect.Effect(args);
+            Assert.That(psionic.ActivePowers, Is.Not.Empty, "The active player can still awaken chemically");
+            Assert.That(psionic.CanReroll, Is.False);
             var familiar = entities.SpawnEntity("MobBatRemilia", map.GridCoords);
             Assert.That(entities.GetComponent<PsionicComponent>(familiar).ActivePowers, Is.Not.Empty, "Innate powers must remain available");
             entities.DeleteEntity(familiar);
-            entities.DeleteEntity(other);
             entities.DeleteEntity(human);
+
+            void AssertRollSkipped(string context)
+            {
+                Assert.That(psionic.ActivePowers, Is.Empty, context);
+                Assert.That(psionic.CanReroll, Is.True, context);
+                Assert.That(psionic.Potentia, Is.EqualTo(potentia), context);
+            }
         });
         await pair.CleanReturnAsync();
     }
 
     [TestCase("NoosphericStorm")]
     [TestCase("NoosphericZap")]
-    public async Task NoosphericEventsAwakenOnlyLatentPsychics(string ruleId)
+    public async Task NoosphericEventsAwakenOnlyActiveLatentPsychics(string ruleId)
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
         var map = await pair.CreateTestMap();
         await pair.Server.WaitAssertion(() =>
         {
             var entities = pair.Server.EntMan;
             var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
+            var config = pair.Server.ResolveDependency<IConfigurationManager>();
+            var afk = pair.Server.ResolveDependency<IAfkManager>();
+            var session = pair.Player!;
             var human = entities.SpawnEntity("MobHuman", map.GridCoords);
             var latent = entities.SpawnEntity("MobHuman", map.GridCoords);
             var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human").WithTraitPreference("LatentPsychic", prototypes);
@@ -145,14 +201,35 @@ public sealed class PsionicsMoodTests
             latentPsionic.Potentia = latentPsionic.NextPowerCost;
 
             var ticker = entities.System<GameTicker>();
-            var rule = ticker.AddGameRule(ruleId);
-            entities.GetComponent<GameRuleComponent>(rule).Delay = null;
-            Assert.That(ticker.StartGameRule(rule), Is.True);
+            pair.Server.PlayerMan.SetAttachedEntity(session, human);
+            afk.PlayerDidAction(session);
+            RunEvent();
             Assert.That(humanPsionic.ActivePowers, Is.Empty);
+            Assert.That(latentPsionic.ActivePowers, Is.Empty);
+
+            pair.Server.PlayerMan.SetAttachedEntity(session, latent);
+            config.SetCVar(CCVars.AfkTime, -1f);
+            config.SetCVar(CCVars.AdminAfkTime, -1f);
+            Assert.That(afk.IsAfk(session), Is.True);
+            RunEvent();
+            Assert.That(latentPsionic.ActivePowers, Is.Empty);
+            Assert.That(latentPsionic.Potentia, Is.EqualTo(latentPsionic.NextPowerCost));
+
+            config.SetCVar(CCVars.AfkTime, 60f);
+            config.SetCVar(CCVars.AdminAfkTime, 600f);
+            afk.PlayerDidAction(session);
+            RunEvent();
             Assert.That(latentPsionic.ActivePowers, Has.Count.EqualTo(1));
-            ticker.EndGameRule(rule);
             entities.DeleteEntity(human);
             entities.DeleteEntity(latent);
+
+            void RunEvent()
+            {
+                var rule = ticker.AddGameRule(ruleId);
+                entities.GetComponent<GameRuleComponent>(rule).Delay = null;
+                Assert.That(ticker.StartGameRule(rule), Is.True);
+                ticker.EndGameRule(rule);
+            }
         });
         await pair.CleanReturnAsync();
     }
@@ -189,7 +266,7 @@ public sealed class PsionicsMoodTests
     [Test]
     public async Task PsionicObjectsAndAllPowerInitializersWork()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, PreloadClientResources = true });
         var map = await pair.CreateTestMap();
         await pair.Server.WaitAssertion(() =>
         {

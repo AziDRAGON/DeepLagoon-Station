@@ -16,7 +16,7 @@ public sealed class SealableClothingSpriteTest
     [Test]
     public async Task AllSealableClothingLayersHaveExistingStates()
     {
-        await using var pair = await PoolManager.GetServerClient();
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { PreloadClientResources = true });
         var client = pair.Client;
         var prototypes = client.ResolveDependency<IPrototypeManager>();
         var factory = client.ResolveDependency<IComponentFactory>();

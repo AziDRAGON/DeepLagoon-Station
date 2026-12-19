@@ -89,6 +89,7 @@ public sealed partial class AhelpSystem : EntitySystem
         SubscribeLocalEvent<GameRunLevelChangedEvent>(OnRunLevelChanged);
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => BeginRoundReset());
         _players.PlayerStatusChanged += StatusChanged;
+        _admins.OnPermsChanged += AdminDutyChanged;
         RegisterRelay();
     }
 
@@ -96,6 +97,7 @@ public sealed partial class AhelpSystem : EntitySystem
     {
         _stopping = true;
         _players.PlayerStatusChanged -= StatusChanged;
+        _admins.OnPermsChanged -= AdminDutyChanged;
         if (_store?.IsValueCreated == true)
             _store.Value.Dispose();
         base.Shutdown();
@@ -190,6 +192,9 @@ public sealed partial class AhelpSystem : EntitySystem
             return;
         if (args.NewStatus == SessionStatus.Disconnected)
         {
+            _mentorSessions.Remove(session.UserId.UserId);
+            if (_dutyChanges.GetValueOrDefault(session.UserId.UserId) is { IsCompleted: true })
+                _dutyChanges.Remove(session.UserId.UserId);
             ClearTyping(session.UserId.UserId, discord: false);
             _typingRequests.Remove(session.UserId.UserId);
             foreach (var key in _uploads.Keys.Where(key => key.User == session.UserId).ToArray())
@@ -207,6 +212,7 @@ public sealed partial class AhelpSystem : EntitySystem
             Publish(entry);
             if (args.NewStatus != SessionStatus.InGame || _stopping)
                 return;
+            await RefreshMentor(session.UserId.UserId);
             foreach (var result in await Task.Run(() => Store.Results(session.UserId.UserId)))
                 await DeliverResult(session, result);
         }
@@ -222,7 +228,7 @@ public sealed partial class AhelpSystem : EntitySystem
             request.Text.Length > AhelpLimits.Text || request.File.Length > 250 ||
             request.Size is < 0 or > AhelpLimits.Image)
             return;
-        var mutation = request.Action is not (AhelpAction.Read or AhelpAction.History or AhelpAction.Attachment or AhelpAction.Preview);
+        var mutation = request.Action is not (AhelpAction.Overview or AhelpAction.Read or AhelpAction.History or AhelpAction.Attachment or AhelpAction.Preview);
         if (mutation && request.Round != _roundEpoch)
         {
             Error(session, request.Operation, "round_changed");
@@ -237,7 +243,7 @@ public sealed partial class AhelpSystem : EntitySystem
             return;
         if (request.Action == AhelpAction.Preview)
         {
-            await SendPreview(session, request.Attachment);
+            await SendPreview(session, request.Attachment, request.Mentor);
             return;
         }
         if (request.Action == AhelpAction.Send && request.Size > 0)
@@ -303,7 +309,7 @@ public sealed partial class AhelpSystem : EntitySystem
         }
         var actor = session.UserId.UserId;
         var round = Volatile.Read(ref _roundGeneration);
-        var admin = CanHelp(session);
+        var admin = !request.Mentor && CanHelp(session);
         var target = admin && request.Player != Guid.Empty ? request.Player : actor;
         try
         {
@@ -311,6 +317,19 @@ public sealed partial class AhelpSystem : EntitySystem
             if (round != Volatile.Read(ref _roundGeneration))
             {
                 Error(session, request.Operation, "round_changed");
+                return;
+            }
+            var access = request.Mentor || request.Action == AhelpAction.Overview
+                ? await RefreshMentor(actor) : MentorAccess.None;
+            bool StillAuthorized() => request.Mentor
+                ? access == MentorAccess.None || _mentorSessions.GetValueOrDefault(actor) == access
+                : CanHelp(session) == admin;
+            if (request.Action == AhelpAction.Overview)
+            {
+                var unread = await Task.Run(() => Store.Unread(actor, admin, access));
+                if (access != MentorAccess.None && _mentorSessions.GetValueOrDefault(actor) != access) return;
+                Reply(session, new AhelpSnapshot(true, [], null, [], 0, operation: request.Operation,
+                    access: access, adminUnread: unread.Admin, mentorUnread: unread.Mentor));
                 return;
             }
             if (request.Action is AhelpAction.Read or AhelpAction.History)
@@ -323,8 +342,8 @@ public sealed partial class AhelpSystem : EntitySystem
                 }
                 var snapshot = await Task.Run(() => Store.Read(actor, admin, request.Ticket, request.Player, request.Before,
                     operation: request.Operation, history: request.Action == AhelpAction.History, search: request.Text.Trim(),
-                    start: request.Start, end: request.End, historyBefore: request.HistoryBefore));
-                if (round == Volatile.Read(ref _roundGeneration) && CanHelp(session) == admin)
+                    start: request.Start, end: request.End, historyBefore: request.HistoryBefore, mentor: request.Mentor, access: access));
+                if (round == Volatile.Read(ref _roundGeneration) && StillAuthorized())
                 {
                     Reply(session, snapshot);
                     if (snapshot.Selected != null) SendTyping(session, snapshot.Selected);
@@ -338,8 +357,8 @@ public sealed partial class AhelpSystem : EntitySystem
                     Error(session, request.Operation, "busy");
                     return;
                 }
-                var file = await Task.Run(() => Store.ReadAttachment(request.Attachment, actor, admin, false));
-                if (file != null && round == Volatile.Read(ref _roundGeneration) && CanHelp(session) == admin)
+                var file = await Task.Run(() => Store.ReadAttachment(request.Attachment, actor, admin, false, access));
+                if (file != null && round == Volatile.Read(ref _roundGeneration) && StillAuthorized())
                     _downloads[session.UserId] = new Download(request.Attachment, file.Bytes, admin);
                 else
                     Error(session, request.Operation, "forbidden");
@@ -367,7 +386,7 @@ public sealed partial class AhelpSystem : EntitySystem
                 await _roundCleanup;
                 if (_stopping)
                     return;
-                var authorized = CanHelp(session);
+                var authorized = !request.Mentor && CanHelp(session);
                 if (authorized != admin)
                 {
                     Error(session, request.Operation, "forbidden");
@@ -375,7 +394,13 @@ public sealed partial class AhelpSystem : EntitySystem
                 }
                 var roundNumber = EntityManager.System<GameTicker>().RoundId;
                 result = await Task.Run(() => Store.Send(request.Ticket, target, targetName, actor, name, admin,
-                    request.Staff, text, origin, Now, file, currentRound: () => Volatile.Read(ref _roundGeneration) == round, roundNumber: roundNumber));
+                    request.Staff, text, origin, Now, file, currentRound: () => Volatile.Read(ref _roundGeneration) == round, roundNumber: roundNumber,
+                    mentor: request.Mentor, access: access));
+            }
+            else if (request.Mentor)
+            {
+                result = await MentorAction(request.Ticket, actor, name, access, request.Action, text, origin, request.Assignment,
+                    reviewReply: request.ReviewReply);
             }
             else if (request.Action == AhelpAction.Close && (!admin || target == actor))
             {
@@ -392,9 +417,12 @@ public sealed partial class AhelpSystem : EntitySystem
 
             if (round != Volatile.Read(ref _roundGeneration)) return;
             Publish(result, request.Sound);
-            var selected = result.Event?.Ticket.Id ?? request.Ticket;
-            var state = await Task.Run(() => Store.Read(actor, admin, selected, target, 0, result.Error, request.Operation));
-            if (round == Volatile.Read(ref _roundGeneration) && CanHelp(session) == admin) Reply(session, state);
+            if (request.Action == AhelpAction.Forward && result.Applied)
+                Publish(new AhelpStore.Result("", await Task.Run(() => Store.GetEvent($"forward:{request.Ticket}")), true));
+            var selected = request.Action == AhelpAction.Forward ? request.Ticket : result.Event?.Ticket.Id ?? request.Ticket;
+            var state = await Task.Run(() => Store.Read(actor, admin, selected, target, 0, result.Error, request.Operation,
+                mentor: request.Mentor, access: access));
+            if (round == Volatile.Read(ref _roundGeneration) && StillAuthorized()) Reply(session, state);
         }
         catch (Exception ex)
         {
@@ -405,7 +433,7 @@ public sealed partial class AhelpSystem : EntitySystem
         finally { _working.Remove(key); }
     }
 
-    private async Task SendPreview(ICommonSession session, long id)
+    private async Task SendPreview(ICommonSession session, long id, bool mentor)
     {
         var round = Volatile.Read(ref _roundGeneration);
         var user = session.UserId;
@@ -416,10 +444,12 @@ public sealed partial class AhelpSystem : EntitySystem
         }
         try
         {
-            var admin = CanHelp(session);
-            var preview = await Task.Run(() => Store.ReadAttachment(id, user.UserId, admin, false) is { } file
+            var admin = !mentor && CanHelp(session);
+            var access = mentor ? await RefreshMentor(user.UserId) : MentorAccess.None;
+            var preview = await Task.Run(() => Store.ReadAttachment(id, user.UserId, admin, false, access) is { } file
                 ? AhelpImage.Preview(file) : null);
-            if (preview == null || round != Volatile.Read(ref _roundGeneration) || !session.Channel.IsConnected || CanHelp(session) != admin ||
+            if (preview == null || round != Volatile.Read(ref _roundGeneration) || !session.Channel.IsConnected ||
+                (!mentor && CanHelp(session) != admin || access != MentorAccess.None && _mentorSessions.GetValueOrDefault(user.UserId) != access) ||
                 !_downloads.TryAdd(user, new Download(id, preview, admin, Preview: true)))
                 Reply(session, new AhelpDownload(id, 0, 0, [], preview: true));
         }
@@ -435,7 +465,8 @@ public sealed partial class AhelpSystem : EntitySystem
     {
         if (message is AhelpSnapshot snapshot)
             message = new AhelpSnapshot(snapshot.Enabled, snapshot.Tickets, snapshot.Selected, snapshot.Lines,
-                snapshot.Before, snapshot.Error, snapshot.Operation, _roundEpoch, snapshot.HistoryBefore);
+                snapshot.Before, snapshot.Error, snapshot.Operation, _roundEpoch, snapshot.HistoryBefore,
+                snapshot.Mentor, snapshot.Access, snapshot.AdminUnread, snapshot.MentorUnread);
         if (!_stopping && session.Status is SessionStatus.InGame or SessionStatus.Connected)
             RaiseNetworkEvent(message, session.Channel);
     }
@@ -449,7 +480,7 @@ public sealed partial class AhelpSystem : EntitySystem
             return;
         NotifyRelay();
         var ticket = entry.Ticket;
-        if (ticket.Status >= AhelpStatus.Closing) ClearTicketTyping(ticket);
+        if (ticket.Status >= AhelpStatus.Closing || entry.Kind is "claimed" or "released") ClearTicketTyping(ticket);
         else
         {
             _typingRequests.Remove(entry.Line.Author);
@@ -458,17 +489,31 @@ public sealed partial class AhelpSystem : EntitySystem
         Log.Info($"Ahelp #{ticket.Number} ({ticket.Id}) event {entry.Id} {entry.Kind} by {entry.Line.Author}");
         var adminSound = entry.Kind == "created" && entry.Line.Author == ticket.Player;
         var publicReply = entry.Kind is "message" or "created" && entry.Line.Author != ticket.Player && !entry.Line.Staff;
-        foreach (var admin in _admins.ActiveAdmins)
+        if (ticket.Mentor)
         {
-            if (admin.UserId.UserId != ticket.Player && CanHelp(admin))
-                Reply(admin, new AhelpNotice(ticket.Id, entry.Id, adminSound, false, false));
+            foreach (var (uid, access) in _mentorSessions)
+            {
+                if (access == MentorAccess.None || uid == ticket.Player ||
+                    !_players.TryGetSessionById(new NetUserId(uid), out var recipient)) continue;
+                if (access == MentorAccess.Lead || uid == ticket.Assignee || entry.Kind is "created" or "claimed" or "released")
+                    Reply(recipient, new AhelpNotice(ticket.Id, entry.Id, adminSound ||
+                        entry.Kind == "escalated" && access == MentorAccess.Lead, false, false, mentor: true));
+            }
+        }
+        else
+        {
+            foreach (var admin in _admins.ActiveAdmins)
+            {
+                if (admin.UserId.UserId != ticket.Player && CanHelp(admin))
+                    Reply(admin, new AhelpNotice(ticket.Id, entry.Id, adminSound, false, false));
+            }
         }
         if (!_players.TryGetSessionById(new NetUserId(ticket.Player), out var player))
             return;
         if (entry.Kind == "finished")
             SendResult(player, entry);
-        else if (!entry.Line.Staff)
-            Reply(player, new AhelpNotice(ticket.Id, entry.Id, false, publicReply && sound, false));
+        else if (!entry.Line.Staff && entry.Kind != "review_due")
+            Reply(player, new AhelpNotice(ticket.Id, entry.Id, false, publicReply && sound, false, mentor: ticket.Mentor));
     }
 
     private async void SendResult(ICommonSession session, AhelpStore.Entry entry)
@@ -487,8 +532,11 @@ public sealed partial class AhelpSystem : EntitySystem
             AhelpStatus.Rejected => $"отклонён. {entry.Line.Text}",
             _ => entry.Line.Author == Guid.Empty ? $"закрыт. {entry.Line.Text}" : "закрыт",
         };
-        var message = $"Тикет ahelp #{entry.Ticket.Number} {outcome}";
-        Reply(session, new AhelpNotice(entry.Ticket.Id, entry.Id, false, false, false, message));
+        var message = $"Тикет {(entry.Ticket.Mentor ? "MHelp" : "ahelp")} #{entry.Ticket.Number} {outcome}";
+        if (entry.Ticket.Mentor && (entry.Ticket.Status == AhelpStatus.Closed ||
+            entry.Ticket.Status == AhelpStatus.Resolved && entry.Line.Author != entry.Ticket.Player))
+            message += ". " + entry.Line.Text;
+        Reply(session, new AhelpNotice(entry.Ticket.Id, entry.Id, false, false, false, message, entry.Ticket.Mentor));
         _chat.DispatchServerMessage(session, message, suppressLog: true);
         await Task.Run(() => Store.MarkResult(entry));
     }
@@ -532,6 +580,8 @@ public sealed partial class AhelpSystem : EntitySystem
         {
             foreach (var expired in await Task.Run(() => Store.ExpireAttachments(Now - 120)))
                 Publish(expired, sound: false);
+            foreach (var review in await Task.Run(() => Store.MarkMentorReviews(Now)))
+                Publish(review, sound: false);
             var cutoff = Now - Math.Max(1, _config.GetCVar(CCVars.AhelpReminderSeconds));
             var admins = _admins.ActiveAdmins.Where(CanHelp).ToArray();
             if (admins.Length != 0 && _timing.RealTime >= _nextReminder &&
@@ -549,13 +599,17 @@ public sealed partial class AhelpSystem : EntitySystem
                     }
                 }
             }
+            await RemindMentors(cutoff);
             foreach (var reward in await Task.Run(() => Store.Rewards()))
             {
                 if (_stopping) break;
-                await _coins.Grant(new NetUserId(reward.Line.Author), 1, $"Ahelp #{reward.Ticket.Number}", null,
+                var recipient = reward.Ticket.Mentor ? reward.Ticket.Assignee!.Value : reward.Line.Author;
+                await _coins.Grant(new NetUserId(recipient), 1,
+                    $"{(reward.Ticket.Mentor ? "MHelp" : "Ahelp")} #{reward.Ticket.Number}", null,
                     $"ahelp:resolve:{reward.Ticket.Id}");
                 await Task.Run(() => Store.MarkReward(reward.Id));
             }
+            await CheckMentorAssignments();
             foreach (var ticket in await Task.Run(() => Store.Read(Guid.Empty, true, Guid.Empty, Guid.Empty, 0).Tickets))
             {
                 if (ticket.Status == AhelpStatus.Claimed && ticket.Assignee is { } assignee && !await CanHelpOffline(assignee))

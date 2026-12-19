@@ -1,0 +1,1046 @@
+meta:
+  format: 7
+  category: Grid
+  engineVersion: 292.0.2
+  forkId: ""
+  forkVersion: ""
+  time: 12/01/2026 05:46:19
+  entityCount: 108
+maps: []
+grids:
+- 1
+orphans:
+- 1
+nullspace: []
+tilemap:
+  0: Space
+  1: Plating
+  2: FloorTechMaintAlt
+  3: FloorSteelDirty
+  4: FloorPlanetDirt
+  5: FloorAsteroidTile
+  6: FloorElevatorShaft
+entities:
+- proto: ""
+  entities:
+  - uid: 1
+    mapInit: true
+    paused: true
+    components:
+    - type: MetaData
+      name: Гадюшник
+    - type: Transform
+      parent: invalid
+      pos: 0,0
+      rot: 0 rad
+    - type: MapGrid
+      chunks:
+        0,0:
+          ind: 0,0
+          tiles: AQAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAADAAAAAAAAAwAAAAAAAAMAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAgAAAAAAAAMAAAAAAAACAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAFAAAAAAAABQAAAAAAAAUAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAYAAAAAAAAGAAAAAAAABgAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAGAAAAAAAABgAAAAAAAAYAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAABgAAAAAAAAYAAAAAAAAGAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==
+          version: 7
+    - type: Broadphase
+    - type: Physics
+      fixedRotation: False
+      bodyType: Dynamic
+      bodyStatus: InAir
+    - type: Fixtures
+      fixtures: {}
+    - type: GridSplitNode
+    - type: ChunkContainer
+      chunkEntities: []
+    - type: OccluderTree
+    - type: ThermalSignature
+    - type: SpreaderGrid
+    - type: Shuttle
+      dampingModifier: 0.25
+    - type: ImplicitRoof
+    - type: GridPathfinding
+    - type: Gravity
+      inherent: true
+      gravityShakeSound: !type:SoundPathSpecifier
+        path: /Audio/Effects/alert.ogg
+      enabled: true
+    - type: DecalGrid
+      chunkCollection:
+        version: 2
+        nodes:
+        - node:
+            id: Basalt6
+            color: '#FFFFFFFF'
+          decals:
+            17: 0.541994,6.2788925
+        - node:
+            id: Basalt7
+            color: '#FFFFFFFF'
+          decals:
+            16: 2.948244,5.6382675
+        - node:
+            id: DirtHeavy
+            color: '#000000FF'
+            cleanable: True
+          decals:
+            8: 1,3
+            9: 3,5
+        - node:
+            id: DirtHeavyMonotile
+            color: '#000000FF'
+            cleanable: True
+          decals:
+            7: 2,3
+            14: 2,5
+            15: 3,4
+        - node:
+            id: DirtLight
+            color: '#000000FF'
+            cleanable: True
+          decals:
+            12: 1,5
+            13: 2,6
+        - node:
+            id: DirtLight
+            color: '#FFFFFFFF'
+            cleanable: True
+          decals:
+            6: 2,1
+        - node:
+            id: DirtMedium
+            color: '#000000FF'
+            cleanable: True
+          decals:
+            10: 1,6
+            11: 3,3
+        - node:
+            id: OldConcreteTrimInnerNe
+            color: '#441000FF'
+          decals:
+            32: 2,7
+        - node:
+            id: OldConcreteTrimInnerNw
+            color: '#441000FF'
+          decals:
+            33: 2,7
+        - node:
+            id: OldConcreteTrimInnerSe
+            color: '#441000FF'
+          decals:
+            34: 2,3
+        - node:
+            id: OldConcreteTrimInnerSw
+            color: '#441000FF'
+          decals:
+            35: 2,3
+        - node:
+            id: OldConcreteTrimLineE
+            color: '#441000FF'
+          decals:
+            23: 3,3
+            24: 3,4
+            25: 3,5
+            26: 3,6
+            27: 3,7
+        - node:
+            id: OldConcreteTrimLineN
+            color: '#441000FF'
+          decals:
+            28: 1,7
+            29: 3,7
+        - node:
+            id: OldConcreteTrimLineS
+            color: '#441000FF'
+          decals:
+            30: 1,3
+            31: 3,3
+        - node:
+            id: OldConcreteTrimLineW
+            color: '#441000FF'
+          decals:
+            18: 1,3
+            19: 1,4
+            20: 1,5
+            21: 1,6
+            22: 1,7
+        - node:
+            id: burnt1
+            color: '#FFFFFFFF'
+            cleanable: True
+          decals:
+            2: 1,7
+        - node:
+            id: burnt3
+            color: '#FFFFFFFF'
+            cleanable: True
+          decals:
+            3: 3,7
+        - node:
+            id: burnt4
+            color: '#FFFFFFFF'
+            cleanable: True
+          decals:
+            1: 2,7
+        - node:
+            id: cyka
+            color: '#FFFFFF1C'
+            cleanable: True
+          decals:
+            5: 1.979494,6.9195175
+    - type: GridAtmosphere
+      version: 2
+      data:
+        chunkSize: 4
+    - type: GasTileOverlay
+    - type: ExplosionAirtightGrid
+    - type: RadiationGridResistance
+    - type: GridEnvironment
+      gravityCaptured: true
+      forceGravity: true
+      alwaysPowered: true
+- proto: AirSensor
+  entities:
+  - uid: 76
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,2.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: AirlockCommand
+  entities:
+  - uid: 126
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,8.5
+      anchored: true
+      rot: 3.141592653589793 rad
+    - type: ApcPowerReceiver
+      needsPower: false
+    - type: WiresPanelSecurity
+      wiresAccessible: false
+      examine: wires-panel-component-on-examine-security-level2
+    - type: ContainerContainer
+      containers:
+        board: !type:Container
+          ents:
+          - 127
+          showEnts: false
+          occludes: true
+    - type: DeviceNetwork
+      receiveFrequency: 1280
+    - type: Construction
+      node: medSecurity
+    - type: GridPowerOverride
+      originalNeedsPower: true
+- proto: AlwaysPoweredLightLED
+  entities:
+  - uid: 128
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,11.5
+      anchored: true
+  - uid: 129
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,11.5
+      anchored: true
+- proto: Ash
+  entities:
+  - uid: 96
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.6459713,5.548269
+  - uid: 97
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.3733978,3.1708238
+  - uid: 98
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.0107656,5.600016
+- proto: Ashtray
+  entities:
+  - uid: 95
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.1670156,5.678141
+- proto: BluntRainbow
+  entities:
+  - uid: 28
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.1195135,1.71527696
+- proto: CheapLighter
+  entities:
+  - uid: 85
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.7084713,5.751394
+- proto: CigCartonMixed
+  entities:
+  - uid: 25
+    components:
+    - type: Transform
+      parent: 21
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: CigarPlatinumSpent
+  entities:
+  - uid: 94
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.7784567,7.483324
+- proto: CigarSpent
+  entities:
+  - uid: 86
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.4795156,5.678141
+- proto: CigaretteSpent
+  entities:
+  - uid: 34
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.0101385,1.949651957
+  - uid: 69
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.9163885,1.80902696
+  - uid: 89
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.4827728,3.5145738
+  - uid: 90
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.2796478,3.7020738
+  - uid: 91
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.9170156,6.740641
+  - uid: 92
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.1459713,5.563894
+- proto: ClothingHeadRastaHat
+  entities:
+  - uid: 60
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5732656,5.6443107
+- proto: CurtainsBlackOpen
+  entities:
+  - uid: 18
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 2.5,2.5
+- proto: DLApartmentAtmosphereController
+  entities:
+  - uid: 130
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,6.5
+      anchored: true
+- proto: DLApartmentElevatorPanel
+  entities:
+  - uid: 125
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,12.5
+      anchored: true
+- proto: DLApartmentTerminal
+  entities:
+  - uid: 84
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,7.5
+      anchored: true
+- proto: DLApartmentTrashBin
+  entities:
+  - uid: 131
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,6.5
+      anchored: true
+    - type: UseDelay
+      delays:
+        default:
+          length: 1
+        quickInsert:
+          length: 0.5
+        storage: {}
+- proto: DoorElectronics
+  entities:
+  - uid: 127
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 126
+    - type: EmitSoundOnCollide
+      nextSound: -17184.6828153
+    - type: Physics
+      canCollide: false
+- proto: FoodBreadMoldy
+  entities:
+  - uid: 105
+    components:
+    - type: Transform
+      parent: 103
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: FoodBreadMoldySlice
+  entities:
+  - uid: 108
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.2709713,5.7045188
+- proto: FoodNoodlesMoldy
+  entities:
+  - uid: 106
+    components:
+    - type: Transform
+      parent: 103
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: FoodPizzaMoldySlice
+  entities:
+  - uid: 107
+    components:
+    - type: Transform
+      parent: 103
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: FoodRiceEggMoldy
+  entities:
+  - uid: 104
+    components:
+    - type: Transform
+      parent: 103
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: GroundCannabisRainbow
+  entities:
+  - uid: 23
+    components:
+    - type: Transform
+      parent: 21
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: JointRainbow
+  entities:
+  - uid: 29
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.8226385,4.840277
+- proto: LeavesCannabis
+  entities:
+  - uid: 26
+    components:
+    - type: Transform
+      parent: 21
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: LeavesCannabisDried
+  entities:
+  - uid: 62
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.2601385,4.074652
+- proto: N14BedMattressDirty2
+  entities:
+  - uid: 35
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,4.5
+- proto: N14BedMattressDirty3
+  entities:
+  - uid: 13
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,4.5
+- proto: N14BedMattressDirty4
+  entities:
+  - uid: 19
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,3.5
+- proto: N14BedMattressDirty5
+  entities:
+  - uid: 52
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,3.5
+- proto: N14ChairStoolBarBlack
+  entities:
+  - uid: 99
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,6.5
+- proto: N14ClosetCabinetWood
+  entities:
+  - uid: 103
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,7.5
+    - type: EntityStorage
+      air:
+        temperature: 293.14923
+        volume: 200
+        moles:
+          Oxygen: 1.7459903
+          Nitrogen: 6.568249
+        immutable: False
+    - type: ContainerContainer
+      containers:
+        entity_storage: !type:Container
+          ents:
+          - 107
+          - 106
+          - 105
+          - 104
+          showEnts: False
+          occludes: True
+        paper_label: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: True
+- proto: N14ClosetGrey1
+  entities:
+  - uid: 21
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,1.5
+    - type: EntityStorage
+      air:
+        temperature: 293.14923
+        volume: 200
+        moles:
+          Oxygen: 1.7459903
+          Nitrogen: 6.568249
+        immutable: False
+    - type: ContainerContainer
+      containers:
+        entity_storage: !type:Container
+          ents:
+          - 24
+          - 23
+          - 22
+          - 25
+          - 26
+          showEnts: False
+          occludes: True
+        paper_label: !type:ContainerSlot
+          ent: null
+          showEnts: False
+          occludes: True
+- proto: N14JunkMirror
+  entities:
+  - uid: 82
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,0.5
+- proto: N14TableCasinoDice
+  entities:
+  - uid: 100
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,5.5
+- proto: N14TableDeskSchool
+  entities:
+  - uid: 12
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,5.5
+- proto: PaintingSkeletonCigarette
+  entities:
+  - uid: 88
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,5.5
+- proto: PaperRolling1
+  entities:
+  - uid: 87
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.4945135,1.32465196
+- proto: Pill
+  entities:
+  - uid: 79
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5882635,3.715277
+- proto: PillCanister
+  entities:
+  - uid: 22
+    components:
+    - type: Transform
+      parent: 21
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+- proto: PillDLPenisGrowth
+  entities:
+  - uid: 31
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.6663885,3.574652
+  - uid: 81
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.7601385,3.512152
+- proto: PillDLPenisReduction
+  entities:
+  - uid: 68
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.1663885,4.684027
+- proto: PillSpaceDrugs
+  entities:
+  - uid: 10
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 3.3851385,1.85590196
+  - uid: 24
+    components:
+    - type: Transform
+      parent: 21
+    - type: Physics
+      canCollide: False
+    - type: InsideEntityStorage
+  - uid: 30
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 1.4007635,4.574652
+  - uid: 78
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 3.4476385,1.77777696
+- proto: PoweredlightBlack
+  entities:
+  - uid: 36
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 2.5,1.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+  - uid: 55
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 3.5,6.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+  - uid: 74
+    components:
+    - type: Transform
+      parent: 1
+      rot: 1.5707963267948966 rad
+      pos: 1.5,6.5
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: PrefilledSyringe
+  entities:
+  - uid: 11
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 1.8382635,4.012152
+  - uid: 71
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.0101385,3.668402
+- proto: PuddleVomit
+  entities:
+  - uid: 16
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.6820135,1.35590196
+  - uid: 73
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.0413885,4.074652
+- proto: RandomPosterContraband
+  entities:
+  - uid: 102
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,5.5
+- proto: SinkWide
+  entities:
+  - uid: 32
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 2.5,1.5
+- proto: SmokingPipeFilledCannabis
+  entities:
+  - uid: 57
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.9632635,3.309027
+- proto: SoakedCigarette
+  entities:
+  - uid: 93
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.3388906,5.850016
+- proto: StrangePill
+  entities:
+  - uid: 17
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.379072,4.710783
+  - uid: 27
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.6826406,4.8005607
+- proto: ToiletDirtyWater
+  entities:
+  - uid: 63
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 3.5,1.5
+    - type: Toilet
+      toggleSeat: True
+    - type: ApcPowerReceiver
+      needsPower: False
+    - type: GridPowerOverride
+      originalNeedsPower: True
+- proto: WallPlastitaniumIndestructible
+  entities:
+  - uid: 7
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,3.5
+  - uid: 14
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 1.5,2.5
+  - uid: 15
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,4.5
+  - uid: 20
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,2.5
+  - uid: 33
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 0.5,0.5
+  - uid: 53
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,3.5
+  - uid: 54
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 0.5,1.5
+  - uid: 56
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,6.5
+  - uid: 58
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,7.5
+  - uid: 59
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,5.5
+  - uid: 61
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 3.5,0.5
+  - uid: 64
+    components:
+    - type: Transform
+      parent: 1
+      rot: 3.141592653589793 rad
+      pos: 3.5,2.5
+  - uid: 65
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 2.5,0.5
+  - uid: 66
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 1.5,0.5
+  - uid: 67
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 0.5,2.5
+  - uid: 70
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 4.5,0.5
+  - uid: 72
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,4.5
+  - uid: 75
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,5.5
+  - uid: 77
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,7.5
+  - uid: 80
+    components:
+    - type: Transform
+      parent: 1
+      rot: -1.5707963267948966 rad
+      pos: 4.5,1.5
+  - uid: 83
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,6.5
+  - uid: 110
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,8.5
+      anchored: true
+  - uid: 111
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,9.5
+      anchored: true
+  - uid: 112
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,10.5
+      anchored: true
+  - uid: 113
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,11.5
+      anchored: true
+  - uid: 114
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 0.5,12.5
+      anchored: true
+  - uid: 115
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,8.5
+      anchored: true
+  - uid: 116
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.5,12.5
+      anchored: true
+  - uid: 117
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 2.5,12.5
+      anchored: true
+  - uid: 118
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,8.5
+      anchored: true
+  - uid: 119
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 3.5,12.5
+      anchored: true
+  - uid: 120
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,8.5
+      anchored: true
+  - uid: 121
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,9.5
+      anchored: true
+  - uid: 122
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,10.5
+      anchored: true
+  - uid: 123
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,11.5
+      anchored: true
+  - uid: 124
+    mapInit: true
+    paused: true
+    components:
+    - type: Transform
+      parent: 1
+      pos: 4.5,12.5
+      anchored: true
+- proto: d20Dice
+  entities:
+  - uid: 101
+    components:
+    - type: Transform
+      parent: 1
+      pos: 1.7940817,5.5926988

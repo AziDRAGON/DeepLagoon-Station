@@ -2,12 +2,25 @@ import argparse
 from pathlib import Path
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 import run_integration_tests as runner
 
 
 class IntegrationRunnerTests(unittest.TestCase):
+    def test_explicit_suites_methods_and_cases_cannot_trigger_an_empty_run_all(self):
+        root = ET.fromstring("""
+            <NUnitXml><test-run><test-suite>
+              <test-suite type="TestFixture" runstate="Explicit"><test-case fullname="manual-fixture"/></test-suite>
+              <test-suite type="ParameterizedMethod" runstate="Explicit"><test-case fullname="manual(1)"/></test-suite>
+              <test-case runstate="Explicit" fullname="manual-case"/>
+              <test-case runstate="Runnable" fullname="normal"/>
+              <test-case runstate="Ignored" fullname="ignored"/>
+              <test-case runstate="NotRunnable" fullname="invalid"/>
+            </test-suite></test-run></NUnitXml>""")
+        self.assertEqual(["normal", "ignored", "invalid"], list(runner.automated_cases(root)))
+
     def test_filters_partition_every_fixture_and_keep_the_shipyard_exclusion(self):
         examples = {
             'prototype-client': 'Content.IntegrationTests.Tests.PrototypeTests.PrototypeTests.ClientPrototypeSaveLoadSaveTest',
@@ -91,7 +104,7 @@ class IntegrationRunnerTests(unittest.TestCase):
         names += [f'Content.IntegrationTests.Tests._DeepLagoon.Example.Many("case{i}")' for i in range(9)]
         names += ["Content.IntegrationTests.Tests.NewFixture.Test(\"a'b\")"]
         args = argparse.Namespace(group=None, target='tests.csproj', configuration='DebugOpt')
-        with patch.object(runner.subprocess, 'run', return_value=argparse.Namespace(stdout="\n".join(names))):
+        with patch.object(runner, 'discover_cases', return_value="\n".join(names)):
             batches = list(runner.test_batches(args, {}))
         maps = [selection for name, selection, _ in batches if name.startswith('maps-')]
         fork = [selection for name, selection, _ in batches if name.startswith('fork-content-')]
@@ -105,7 +118,7 @@ class IntegrationRunnerTests(unittest.TestCase):
         names += [f'Content.IntegrationTests.Tests.PostMapInitTest.ShuttlesLoadableTest("Ship{i}")' for i in range(17)]
         names += [f'Content.IntegrationTests.Tests.PostMapInitTest.GameMapsLoadableTest("Station{i}")' for i in range(2)]
         args = argparse.Namespace(group="maps", target="tests.csproj", configuration="DebugOpt")
-        with patch.object(runner.subprocess, "run", return_value=argparse.Namespace(stdout="\n".join(names))):
+        with patch.object(runner, "discover_cases", return_value="\n".join(names)):
             batches = list(runner.test_batches(args, {}))
         sizes = lambda method: [selection.count("test == ") for _, selection, fixture in batches if fixture.endswith(method)]
         self.assertEqual([32, 1], sizes("NoSavedPostMapInitTest"))

@@ -90,6 +90,8 @@ public abstract partial class SharedPuddleSystem : EntitySystem
         }
     }
 
+    protected TimeSpan PuddleTime(EntityUid uid) => _clock.CurTime - _metadata.GetPauseTime(uid);
+
     private void HandlePuddleExamined(Entity<PuddleComponent> entity, ref ExaminedEvent args)
     {
         using (args.PushGroup(nameof(PuddleComponent)))
@@ -107,26 +109,35 @@ public abstract partial class SharedPuddleSystem : EntitySystem
                 return;
             }
 
-            var evaporates = CanFullyEvaporate(solution);
-            if (!evaporates && entity.Comp.DryingDelay != null)
+            var evaporates = false;
+            var residue = false;
+            foreach (var (id, _) in solution.Contents)
             {
-                var elapsed = _clock.CurTime - _metadata.GetPauseTime(entity);
-                var seconds = (int) System.Math.Ceiling((entity.Comp.DryingStart - elapsed).TotalSeconds);
+                if (_prototypeManager.Index<ReagentPrototype>(id.Prototype).EvaporationSpeed > FixedPoint2.Zero)
+                    evaporates = true;
+                else
+                    residue = true;
+
+                if (evaporates && residue)
+                    break;
+            }
+
+            if (evaporates && HasComp<EvaporationComponent>(entity))
+            {
+                args.PushMarkup(Loc.GetString(residue
+                    ? "puddle-component-examine-evaporating-partial"
+                    : "puddle-component-examine-evaporating"));
+            }
+            else if (!residue || entity.Comp.DryingStart == null)
+                args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating-no"));
+
+            if (residue && entity.Comp.DryingStart is { } start)
+            {
+                var seconds = (int) System.Math.Ceiling((start - PuddleTime(entity)).TotalSeconds);
                 args.PushMarkup(seconds <= 0
                     ? Loc.GetString("dl-puddle-drying")
                     : Loc.GetString("dl-puddle-drying-countdown", ("seconds", seconds)));
             }
-            else if (HasComp<EvaporationComponent>(entity))
-            {
-                if (evaporates)
-                    args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating"));
-                else if (solution.GetTotalPrototypeQuantity(GetEvaporatingReagents(solution)) > FixedPoint2.Zero)
-                    args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating-partial"));
-                else
-                    args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating-no"));
-            }
-            else
-                args.PushMarkup(Loc.GetString("puddle-component-examine-evaporating-no"));
         }
     }
 

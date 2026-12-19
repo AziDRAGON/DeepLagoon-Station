@@ -66,10 +66,13 @@ public sealed class StartingEquipmentReviewTests
             var playtime = pair.Server.System<PlayTimeTrackingSystem>();
             pair.Server.ResolveDependency<PlayTimeTrackingManager>().AddTimeToOverallPlaytime(player, TimeSpan.FromHours(20));
             Assert.That(playtime.GetDisallowedJobs(player), Does.Not.Contain(roleId));
+            // The assertions below use the human oxygen kit. A randomly generated profile can breathe another gas.
+            var preferences = pair.Server.ResolveDependency<IServerPreferencesManager>();
+            var prefs = preferences.GetPreferences(player.UserId);
+            var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human")
+                .WithBankBalance(((HumanoidCharacterProfile) prefs.SelectedCharacter).BankBalance);
             if (transfer)
             {
-                var preferences = pair.Server.ResolveDependency<IServerPreferencesManager>();
-                var prefs = preferences.GetPreferences(player.UserId);
                 var source = new RoleLoadout("JobContractor");
                 source.SelectedLoadouts["ContractorTrinkets"] = [new() { Prototype = "ContractorCigPackBlue" }, new() { Prototype = "ContractorCigPackRed" }];
                 source.SelectedLoadouts["ContractorMag"] = [new() { Prototype = "Contractor9x19mmPistolAmmoLoadout" }];
@@ -79,15 +82,17 @@ public sealed class StartingEquipmentReviewTests
                 source.BackpackLayout[excluded] = new(false, 2, 2, 0);
                 source.BackpackLayout[originalAmmo] = new(false, 4, 0, 0);
                 source.BackpackLayout[originalAmmo + magazine] = new(false, 3, 0, 180);
-                var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human").WithLoadout(source)
-                    .WithBankBalance(((HumanoidCharacterProfile) prefs.SelectedCharacter).BankBalance);
-                preferences.SetProfile(player.UserId, prefs.SelectedCharacterIndex, profile, persist: false).GetAwaiter().GetResult();
+                profile = profile.WithLoadout(source);
+            }
+            preferences.SetProfile(player.UserId, prefs.SelectedCharacterIndex, profile, persist: false).GetAwaiter().GetResult();
+            if (transfer)
+            {
                 var saved = ticker.GetPlayerProfile(player);
                 Assert.That(SharedGameTicker.PreferredEquipmentJob(saved), Is.EqualTo("Contractor"));
                 Assert.That(saved.Loadouts["JobContractor"].SelectedLoadouts["ContractorFirearm"]
                     .Select(item => item.Prototype.Id), Does.Contain("ContractorDoubleBarreledLoadout"));
-                preferences.SendPreferences(player);
             }
+            preferences.SendPreferences(player);
             Assert.That(SharedGameTicker.PreferredEquipmentJob(ticker.GetPlayerProfile(player)), Is.Not.EqualTo(role));
             if (ticker.RunLevel == GameRunLevel.PreRoundLobby)
             {

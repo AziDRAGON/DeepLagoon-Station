@@ -199,15 +199,11 @@ public sealed partial class ShipRepairSystem : SharedShipRepairSystem
             _parent.SetForceParent(ghost, new EntityCoordinates(key.Grid, spec.LocalPosition));
             _transform.SetLocalRotationNoLerp(ghost, spec.Rotation);
 
+            // ComponentAdd resolves the prototype's RSI and layers on the new entity.
+            // Copying runtime fields from the uninitialized prototype would erase that RSI.
             var sprite = _serialization.CreateCopy(specSprite, notNullableOverride: true);
             AddComp(ghost, sprite);
             var ent = (ghost, sprite);
-
-            // evil hacks to not trip debug asserts
-            var old = specSprite.Owner;
-            specSprite.Owner = ghost;
-            _sprite.CopySprite((ghost, specSprite), ent);
-            specSprite.Owner = old;
 
             if (proto.TryComp<IconSmoothComponent>(out var specSmooth, Factory))
             {

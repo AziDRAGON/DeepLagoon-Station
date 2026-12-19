@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using Content.Shared.Chat;
 using Content.Shared.Chat.Prototypes;
@@ -13,21 +14,77 @@ public sealed partial class EmoteShortcutSystem : EntitySystem
 {
     [Dependency] private ISharedPlayerManager _player = default!;
     [Dependency] private IPrototypeManager _prototypes = default!;
+    [Dependency] private ILocalizationManager _localization = default!;
+    [Dependency] private EntityWhitelistSystem _whitelist = default!;
 
-    public IEnumerable<EmotePrototype> Available() => _prototypes.EnumeratePrototypes<EmotePrototype>()
-        .Where(CanPlay).OrderBy(emote => Loc.GetString(emote.Name));
+    private List<EmotePrototype> _available = new();
+    private List<EmotePrototype> _candidates = new();
+    private EntityUid? _displayPlayer;
+    private CultureInfo? _displayCulture;
+    private CultureInfo? _sortCulture;
+    private IReadOnlyList<(string Id, string Name)>? _displayOptions;
 
-    public bool CanPlay(EmotePrototype emote)
+    public override void Initialize()
     {
-        if (_player.LocalEntity is not { } player || emote.Category == EmoteCategory.Invalid || emote.ChatTriggers.Count == 0) return false;
-        var whitelist = EntityManager.System<EntityWhitelistSystem>();
-        return whitelist.IsWhitelistPassOrNull(emote.Whitelist, player) && !whitelist.IsBlacklistPass(emote.Blacklist, player) &&
-               (emote.Available || (TryComp<SpeechComponent>(player, out var speech) && speech.AllowedEmotes.Contains(emote.ID)));
+        base.Initialize();
+        SubscribeLocalEvent<PrototypesReloadedEventArgs>(OnPrototypesReloaded);
+    }
+
+    private void OnPrototypesReloaded(PrototypesReloadedEventArgs args)
+    {
+        if (args.WasModified<EmotePrototype>())
+            _displayOptions = null;
+    }
+
+    public IReadOnlyList<(string Id, string Name)> DisplayOptions()
+    {
+        var player = _player.LocalEntity;
+        _candidates.Clear();
+        if (player is { } uid)
+        {
+            TryComp<SpeechComponent>(uid, out var speech);
+            // Membership can change through component replication or whitelist updates.
+            foreach (var emote in _prototypes.EnumeratePrototypes<EmotePrototype>())
+            {
+                if (CanPlay(uid, speech, emote))
+                    _candidates.Add(emote);
+            }
+        }
+
+        var culture = _localization.DefaultCulture;
+        var sortCulture = CultureInfo.CurrentCulture;
+        if (_displayOptions != null && _displayPlayer == player && Equals(_displayCulture, culture) &&
+            Equals(_sortCulture, sortCulture) && _available.SequenceEqual(_candidates))
+            return _displayOptions;
+
+        (_available, _candidates) = (_candidates, _available);
+        _displayPlayer = player;
+        _displayCulture = culture;
+        _sortCulture = sortCulture;
+        return _displayOptions = _available.Select(emote => (Id: emote.ID, Name: Loc.GetString(emote.Name)))
+            .OrderBy(emote => emote.Name)
+            .ToArray();
+    }
+
+    private bool CanPlay(EntityUid player, SpeechComponent? speech, EmotePrototype emote) =>
+        emote.Category != EmoteCategory.Invalid && emote.ChatTriggers.Count != 0 &&
+        _whitelist.IsWhitelistPassOrNull(emote.Whitelist, player) && !_whitelist.IsBlacklistPass(emote.Blacklist, player) &&
+        (emote.Available || speech?.AllowedEmotes.Contains(emote.ID) == true);
+
+    public bool CanPlay(string id)
+    {
+        if (_player.LocalEntity is not { } player || !_prototypes.TryIndex<EmotePrototype>(id, out var emote))
+            return false;
+
+        TryComp<SpeechComponent>(player, out var speech);
+        return CanPlay(player, speech, emote);
     }
 
     public bool TryPlay(string id)
     {
-        if (!_prototypes.TryIndex<EmotePrototype>(id, out var emote) || !CanPlay(emote)) return false;
+        if (!CanPlay(id))
+            return false;
+
         RaisePredictiveEvent(new PlayEmoteMessage(new ProtoId<EmotePrototype>(id)));
         return true;
     }

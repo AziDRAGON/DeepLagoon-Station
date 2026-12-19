@@ -12,6 +12,9 @@ using Content.Server.NPC.Components;
 using Content.Server.NPC.Systems;
 using Robust.Shared.Audio.Systems;
 using Robust.Shared.Configuration;
+using Robust.Shared.Enums;
+using Robust.Shared.Input;
+using Robust.Shared.Network;
 using Robust.Shared.Random;
 using Content.Shared.Popups;
 using Content.Shared.Chat;
@@ -58,21 +61,9 @@ public sealed partial class PsionicsSystem : EntitySystem
     private const int PsionicRollFailedFontSize = 12;
     private const ChatChannel PsionicRollFailedChatChannel = ChatChannel.Emotes;
 
-    /// <summary>
-    ///     Unfortunately, since spawning as a normal role and anything else is so different,
-    ///     this is the only way to unify them, for now at least.
-    /// </summary>
-    Queue<(PsionicComponent component, EntityUid uid)> _rollers = new();
-    public override void Update(float frameTime)
-    {
-        base.Update(frameTime);
-        if (!_cfg.GetCVar(CCVars.PsionicRollsEnabled))
-            return;
+    // Track gameplay input only until the initial attempt for this body.
+    private readonly Dictionary<EntityUid, NetUserId?> _roundstartInput = new();
 
-        foreach (var roller in _rollers)
-            RollRoundstartPsionics(roller.uid, roller.component);
-        _rollers.Clear();
-    }
     public override void Initialize()
     {
         base.Initialize();
@@ -85,30 +76,30 @@ public sealed partial class PsionicsSystem : EntitySystem
 
         SubscribeLocalEvent<PsionicComponent, ComponentStartup>(OnInit);
         SubscribeLocalEvent<PsionicComponent, ComponentRemove>(OnRemove);
+        SubscribeNetworkEvent<FullInputCmdMessage>(OnRoundstartInput);
     }
 
     private void OnStartup(EntityUid uid, PsionicComponent component, MapInitEvent args)
     {
-        if (!component.CanReroll)
+        if (!component.CanReroll || !_roundstartInput.TryAdd(uid, null))
             return;
 
-        Timer.Spawn(TimeSpan.FromSeconds(30), () => DeferRollers(uid));
-
+        // Give traits and job specials time to configure the power pool before rolling.
+        Timer.Spawn(TimeSpan.FromSeconds(30), () => RollRoundstartPsionics(uid, component));
     }
 
-    /// <summary>
-    ///     We wait a short time before starting up the rolled powers, so that other systems have a chance to modify the list first.
-    ///     This is primarily for the sake of TraitSystem and AddJobSpecial.
-    /// </summary>
-    private void DeferRollers(EntityUid uid)
+    private void OnRoundstartInput(FullInputCmdMessage message, EntitySessionEventArgs args)
     {
-        if (!Exists(uid)
-            || !TryComp(uid, out PsionicComponent? component))
+        var session = args.SenderSession;
+        if (message.State != BoundKeyState.Down
+            || session.Status != SessionStatus.InGame
+            || session.AttachedEntity is not { } uid
+            || !_roundstartInput.TryGetValue(uid, out var inputBy)
+            || inputBy == session.UserId
+            || !_playerManager.KeyMap.TryGetKeyFunction(message.InputFunctionId, out _))
             return;
 
-        CheckPowerCost(component);
-        GenerateAvailablePowers(component);
-        _rollers.Enqueue((component, uid));
+        _roundstartInput[uid] = session.UserId;
     }
 
     private static void CheckPowerCost(PsionicComponent component)
@@ -120,11 +111,24 @@ public sealed partial class PsionicsSystem : EntitySystem
     ///     The initial spawn attempt has a separate, fixed probability and grants at most one power.
     ///     It does not build potentia or spend the reagent reroll.
     /// </summary>
-    public void RollRoundstartPsionics(EntityUid uid, PsionicComponent component)
+    private void RollRoundstartPsionics(EntityUid uid, PsionicComponent component)
     {
+        if (!TryComp<PsionicComponent>(uid, out var current)
+            || current != component
+            || !current.Running
+            || !_roundstartInput.Remove(uid, out var inputBy))
+            return;
+
+        CheckPowerCost(component);
+        GenerateAvailablePowers(component);
+
         if (!HasComp<LatentPsychicComponent>(uid)
             || !_cfg.GetCVar(CCVars.PsionicRollsEnabled)
-            || !component.Roller)
+            || !component.Roller
+            || inputBy is null
+            || !_playerManager.TryGetSessionByEntity(uid, out var session)
+            || session.UserId != inputBy
+            || !_psionicAbilitiesSystem.CanReceiveRandomPsionicPower(uid))
             return;
 
         var chance = Math.Clamp(_cfg.GetCVar(CCVars.PsionicRoundstartChance), 0f, 1f);
@@ -198,6 +202,8 @@ public sealed partial class PsionicsSystem : EntitySystem
 
     private void OnRemove(EntityUid uid, PsionicComponent component, ComponentRemove args)
     {
+        _roundstartInput.Remove(uid);
+
         if (!HasComp<NpcFactionMemberComponent>(uid))
             return;
 
@@ -269,7 +275,8 @@ public sealed partial class PsionicsSystem : EntitySystem
     public void RollPsionics(EntityUid uid, PsionicComponent component, bool applyGlimmer = true, float rollEventMultiplier = 1f)
     {
         if (!_cfg.GetCVar(CCVars.PsionicRollsEnabled)
-            || !component.Roller)
+            || !component.Roller
+            || !_psionicAbilitiesSystem.CanReceiveRandomPsionicPower(uid))
             return;
 
         // Calculate the initial odds based on the innate potential
@@ -303,7 +310,8 @@ public sealed partial class PsionicsSystem : EntitySystem
     public void RerollPsionics(EntityUid uid, PsionicComponent? psionic = null, float bonusMuliplier = 1f)
     {
         if (!Resolve(uid, ref psionic, false)
-            || !psionic.CanReroll)
+            || !psionic.CanReroll
+            || !_psionicAbilitiesSystem.CanReceiveRandomPsionicPower(uid))
             return;
 
         psionic.CanReroll = false;

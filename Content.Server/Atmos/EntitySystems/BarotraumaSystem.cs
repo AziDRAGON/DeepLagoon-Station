@@ -24,7 +24,9 @@ namespace Content.Server.Atmos.EntitySystems
         [Dependency] private InventorySystem _inventorySystem = default!;
 
         private const float UpdateTimer = 1f;
-        private float _timer;
+        // Temperature damage also starts at exactly one second. Separate the two global
+        // damage passes by 50 ms without changing the interval or the damage per pass.
+        private float _timer = -0.05f;
 
         private bool IsInsideRescueBag(EntityUid uid)
         {

@@ -22,7 +22,7 @@ public sealed class ApartmentShopPreviewTests
     [Test]
     public async Task PreviewContainsMapAndFurnitureWithoutChangingOwnershipLayoutOrLeavingGrids()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, InLobby = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, InLobby = true, PreloadClientResources = true });
         ApartmentRoomScene captured = null!;
         List<ApartmentShopEntry> items = null!;
         var token = Guid.NewGuid();

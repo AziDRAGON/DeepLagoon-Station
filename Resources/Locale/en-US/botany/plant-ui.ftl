@@ -58,3 +58,34 @@ botany-ui-section-warnings = Warnings
 botany-ui-warnings-none = No warnings detected.
 
 botany-ui-unit-cycles = cycles
+
+botany-analyzer-short-life = Lifespan
+botany-analyzer-short-production = Production
+botany-analyzer-unavailable = Data unavailable
+botany-analyzer-sample = Sample contents
+botany-analyzer-candidate = May mutate into { $plant }.
+botany-analyzer-no-mutations = No mutations.
+botany-analyzer-profile = Plant profile
+botany-analyzer-variety = Variety: { $variety }
+botany-analyzer-source = Sample
+botany-analyzer-produce = Harvested produce
+botany-analyzer-seeds = Seeds
+botany-analyzer-until-mature = Until maturity
+botany-analyzer-until-harvest = Until harvest
+botany-analyzer-dead = Dead
+botany-analyzer-light = Light
+botany-analyzer-unused = Not required
+botany-analyzer-limit = At most { $limit }
+botany-analyzer-consumption = { $amount } u per cycle
+botany-analyzer-low-water = Low water in the tray.
+botany-analyzer-low-nutrients = Low nutrients in the tray.
+botany-analyzer-weeds = [color=#EBC48C][bold]Weeds[/bold][/color] cause damage above level { $limit }.
+botany-analyzer-cycles = { $count ->
+    [one] { $count } cycle
+   *[other] { $count } cycles
+}
+botany-analyzer-empty-tray = The tray is empty.
+botany-analyzer-mutation-level = { $table }: { $level } / { $max }
+botany-analyzer-mutation-table-RandomPlantMutations = Random mutations
+botany-analyzer-mutation-table-FarmingPlantMutations = Farming mutations
+botany-analyzer-mutation-table-EvilPlantMutations = Harmful mutations

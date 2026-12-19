@@ -1,18 +1,14 @@
 using System.Linq;
 using System.Numerics;
+using Content.Shared.Database;
 namespace Content.Shared._DeepLagoon.Voyages;
 
 /// <summary>Stable, bounded map generation; no entities or random client-side outcomes.</summary>
 public static class VoyageGalaxy
 {
-    public const int Rings = 8, PerRing = 12;
+    public const int Rings = SectorTravelRules.Rings, PerRing = SectorTravelRules.Branches;
     public const float Radius = 2250;
-    public static uint Hash(string text, int seed = 0)
-    {
-        var value = 2166136261u ^ (uint)seed;
-        foreach (var c in text) value = (value ^ c) * 16777619u;
-        return value;
-    }
+    public static uint Hash(string text, int seed = 0) => SectorTravelRules.Hash(text, seed);
     public static string LaneKey(string from, string to) => string.CompareOrdinal(from, to) < 0 ? from + ":" + to : to + ":" + from;
     public static double PriceFactor(Vector2 position) => 1 - .45 * Math.Clamp(position.Length() / Radius, 0, 1);
     public static void Extend(List<VoyageDestination> systems, List<VoyageLane> lanes, int seed)
@@ -66,6 +62,13 @@ public static class VoyageGalaxy
                 if (ring > 0 && slot % 3 == 0) Link(Id(ring - 1, slot + 1), id);
             }
     }
+    public static Vector2 FrontierPosition(IReadOnlyList<VoyageDestination> systems, int branch, int age, string id, int seed)
+    {
+        var angle = .18f + (branch + .5f) * 2.75f / PerRing;
+        var radius = 2970 - 310 * age;
+        return Place(systems, new Vector2(MathF.Cos(angle) * radius * 1.05f, 230 + MathF.Sin(angle) * radius), id, seed, true);
+    }
+
     private static Vector2 Place(IReadOnlyList<VoyageDestination> systems, Vector2 desired, string id, int seed, bool north)
     {
         const float spacing = 260;

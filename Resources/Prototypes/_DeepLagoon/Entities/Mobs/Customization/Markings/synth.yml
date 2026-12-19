@@ -1604,8 +1604,9 @@
   - sprite: _DeepLagoon/Mobs/Customization/synth_tail.rsi
     state: synth_tail_back
   editorExclusive: true
+  spriteLayersBefore:
+    synth_tail_forward: Chest
   spriteLayers:
-    synth_tail_forward: TailExtras
     synth_tail_back: Tail
 - type: marking
   id: SynthPlatedBelly

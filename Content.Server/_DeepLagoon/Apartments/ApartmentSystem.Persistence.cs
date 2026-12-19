@@ -187,12 +187,21 @@ public sealed partial class ApartmentSystem
         stage = "snapshot_build";
         diagnostics?.Stage("snapshot_build");
         var data = serializer.Write();
-        foreach (var entity in serializer.EntityData.Values)
+        foreach (var (uid, node) in serializer.EntityData.Values)
         {
-            if (!entity.Node.TryGet<SequenceDataNode>("components", out var components)) continue;
-            foreach (var component in components.Cast<MappingDataNode>())
+            if (!node.TryGet<SequenceDataNode>("components", out var components)) continue;
+            for (var index = components.Count - 1; index >= 0; index--)
             {
+                var component = components.Cast<MappingDataNode>(index);
                 var type = component.Get<ValueDataNode>("type").Value;
+                // Other entities on the grid can still carry a copied or stale editor identity.
+                if (type == "ApartmentFurnitureIdentity" &&
+                    (!component.TryGet<ValueDataNode>("id", out var id) ||
+                     !instance.Furniture.TryGetValue(id.Value, out var registered) || registered != uid))
+                {
+                    components.RemoveAt(index);
+                    continue;
+                }
                 if (type == "Strap" && component.TryGet<SequenceDataNode>("buckledEntities", out var buckled))
                     foreach (var entry in buckled.Cast<ValueDataNode>().Where(entry => entry.Value == "invalid").ToArray()) buckled.Remove(entry);
                 if (type != "ContainerContainer" || !component.TryGet<MappingDataNode>("containers", out var containers)) continue;
@@ -331,7 +340,7 @@ public sealed partial class ApartmentSystem
 
             stage = "format_and_storage_worker";
             serializationDone = Stopwatch.GetTimestamp();
-            var metadata = new ApartmentSnapshot { Layout = layout, MapFurniture = instance.MapFurniture.Values.ToList() };
+            var metadata = new ApartmentSnapshot { Layout = layout, MapFurniture = instance.MapFurniture.Values.ToList(), Inventory = InventoryOf(instance) };
             // The store copies mutable metadata synchronously before enqueueing. No ECS or
             // editor state is read after this await to complete the captured snapshot.
             var receipt = Store.SaveCapturedSnapshotAsync(instance.Owner.UserId, instance.Template.ID, capture, metadata, delivery);
@@ -393,6 +402,10 @@ public sealed partial class ApartmentSystem
     }
 
     private Instance RestoreApartment(Robust.Shared.Network.NetUserId owner, ApartmentTemplatePrototype template, ApartmentDelta? selected, ApartmentSnapshot snapshot)
+        => RestoreGrid(owner, template, selected, snapshot, true);
+
+    private Instance RestoreGrid(Robust.Shared.Network.NetUserId owner, ApartmentTemplatePrototype template, ApartmentDelta? selected,
+        ApartmentSnapshot snapshot, bool restoreGear)
     {
         using var reader = new StringReader(snapshot.Grid);
         if (!_mapLoader.TryLoadGrid(Comp<MapComponent>(_activeMap).MapId, reader, $"apartment {owner}/{template.ID}", out var grid,
@@ -419,11 +432,13 @@ public sealed partial class ApartmentSystem
             var instance = new Instance { Owner = owner, Template = template, Grid = grid.Value.Owner, Position = position, Delta = layout,
                 Guests = _guestAccess.GetValueOrDefault(owner) ?? new ApartmentGuestAccess() };
             foreach (var mapped in snapshot.MapFurniture) instance.MapFurniture.Add(mapped.Baseline.Id, mapped);
-            foreach (var entity in ApartmentEntities(instance.Grid))
-                if (TryComp<ApartmentFurnitureIdentityComponent>(entity, out var identity)) instance.Furniture.Add(identity.Id, entity);
+            RestoreFurnitureIdentities(instance);
             RegisterMapFurniture(instance);
-            RestoreReturnBuffers(instance);
-            RestoreStowedKits(instance);
+            if (restoreGear)
+            {
+                RestoreReturnBuffers(instance);
+                RestoreStowedKits(instance);
+            }
             return instance;
         }
         catch { Del(grid.Value.Owner); throw; }

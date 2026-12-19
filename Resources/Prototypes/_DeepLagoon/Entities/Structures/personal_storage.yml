@@ -22,7 +22,7 @@
         type: PersonalStorageTerminalBoundUserInterface
   - type: InteractionOutline
   - type: StaticPrice
-    price: 100000
+    price: 0
   - type: Damageable
     damageContainer: StructuralInorganic
     damageModifierSet: Wood
@@ -88,7 +88,7 @@
     sprite: _DV/Objects/Tools/lathe_upgrade_kit.rsi
     state: icon
   product: DLPersonalStorageUpgradeBundle
-  cost: 100000
+  cost: 10000
   category: cargoproduct-category-name-materials
   group: market
 

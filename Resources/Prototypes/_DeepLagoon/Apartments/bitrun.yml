@@ -145,6 +145,9 @@
   categories: [HideSpawnMenu]
   save: true
   components:
+  - type: ContainerContainer
+    containers:
+      body_root_part: !type:ContainerSlot {}
   - type: Body
     prototype: Animal
   - type: Sprite

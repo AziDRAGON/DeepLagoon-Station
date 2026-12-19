@@ -30,6 +30,8 @@ public sealed class CargoPalletConsoleInterfaceState : BoundUserInterfaceState
     /// </summary>
     public double OtherMultiplier;
     public string EconomyStatus;
+    // The payout depends on the seller's remaining allowance. Never broadcast it to other viewers.
+    public bool PersonalAppraisal;
 
     public CargoPalletConsoleInterfaceState(int appraisal, int count, bool enabled, double tradeCrateMultiplier = 1, double otherMultiplier = 1, string economyStatus = "")
     {

@@ -97,7 +97,7 @@ public sealed partial class FireControlVisualizerSystem : EntitySystem
                 if (!_entityManager.TryGetComponent(uid, out TransformComponent? transform))
                     continue;
 
-                var position = _transformSystem.GetRenderWorldPosition((transform.Owner, transform));
+                var position = _transformSystem.GetWorldPosition(transform);
 
                 // Draw a small circle at the weapon position
                 handle.DrawCircle(position, 0.2f, Color.Yellow, true);

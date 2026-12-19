@@ -676,6 +676,16 @@ namespace Content.Server.Database
         #endregion
 
         #region Playtime
+        public async Task<long> GetMentorActivityTicks(Guid player)
+        {
+            await using var db = await GetDb();
+            // The account summary may have been seeded with manually edited Overall time.
+            return await db.DbContext.LagoonCoinOperations
+                .Where(o => o.UserId == player && o.Reason == "playtime" && o.PlayedTicks > 0 &&
+                    (o.OperationId.StartsWith("activity:time:") || o.OperationId.StartsWith("time:")))
+                .SumAsync(o => o.PlayedTicks);
+        }
+
         public async Task<List<PlayTime>> GetPlayTimes(Guid player, CancellationToken cancel)
         {
             await using var db = await GetDb(cancel);
@@ -903,32 +913,38 @@ namespace Content.Server.Database
             await SaveAdministrationChanges(db.DbContext, actorName, cancel);
         }
 
-        private static async Task SaveAdministrationChanges(ServerDbContext db, string? actorName, CancellationToken cancel)
+        private static async Task SaveAdministrationChanges(ServerDbContext db, string? actorName,
+            CancellationToken cancel, Func<Task>? update = null, Guid? actorGameUid = null)
         {
-            if (actorName == null || db.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
+            await using var transaction = actorName != null && db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+                ? await db.Database.BeginTransactionAsync(cancel)
+                : null;
+            if (transaction != null)
             {
-                await db.SaveChangesAsync(cancel);
-                return;
+                // Transaction-local context is captured by the administration outbox trigger.
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT set_config('deeplagoon.actor_name', {actorName}, true), set_config('deeplagoon.actor_game_uid', {actorGameUid?.ToString() ?? string.Empty}, true)",
+                    cancel);
             }
-            // Transaction-local context is captured by the administration outbox trigger.
-            // It cannot leak to a later request through a pooled connection.
-            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT set_config('deeplagoon.actor_name', {actorName}, true)", cancel);
+
+            if (update != null)
+                await update();
+
             await db.SaveChangesAsync(cancel);
-            await transaction.CommitAsync(cancel);
+            if (transaction != null)
+                await transaction.CommitAsync(cancel);
         }
 
-        public async Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel)
+        public async Task UpdateAdminDeadminnedAsync(NetUserId userId, bool deadminned, CancellationToken cancel,
+            string? actorName = null)
         {
             await using var db = await GetDb(cancel);
 
             var adminRecord = db.DbContext.Admin.Where(a => a.UserId == userId);
-            await adminRecord.ExecuteUpdateAsync(
+            // ExecuteUpdate writes immediately, so the actor must be set before it runs.
+            await SaveAdministrationChanges(db.DbContext, actorName, cancel, () => adminRecord.ExecuteUpdateAsync(
                 set => set.SetProperty(p => p.Deadminned, deadminned),
-                cancellationToken: cancel);
-
-            await db.DbContext.SaveChangesAsync(cancel);
+                cancellationToken: cancel), actorGameUid: actorName == null ? null : userId.UserId);
         }
 
         public async Task RemoveAdminRankAsync(int rankId, CancellationToken cancel, string? actorName = null)
@@ -2238,7 +2254,8 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
         public async Task DepositSafetyDepositBoxItems(
             Guid boxId,
             List<string> entityDataList,
-            CancellationToken cancel = default)
+            CancellationToken cancel = default,
+            string? nickname = null)
         {
             await using var db = await GetDb(cancel);
 
@@ -2247,7 +2264,10 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
                 .FirstOrDefaultAsync(b => b.BoxId == boxId, cancel);
 
             if (box == null)
-                return;
+                throw new InvalidOperationException($"Safety deposit box {boxId} no longer exists.");
+
+            if (entityDataList.Any(string.IsNullOrWhiteSpace))
+                throw new ArgumentException("Safety deposit box snapshots cannot be empty.", nameof(entityDataList));
 
             // Clear existing items
             db.DbContext.WayfarerSafetyDepositBoxItem.RemoveRange(box.Items);
@@ -2266,6 +2286,8 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
             // Clear LastWithdrawn since the box is now safely stored
             box.LastWithdrawn = null;
             box.LastWithdrawnRoundId = null;
+            if (!string.IsNullOrEmpty(nickname))
+                box.Nickname = nickname;
 
             await db.DbContext.SaveChangesAsync(cancel);
         }
@@ -2287,27 +2309,28 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
             await db.DbContext.SaveChangesAsync(cancel);
         }
 
-        public async Task ClearSafetyDepositBoxItems(
+        public async Task<bool> ClearSafetyDepositBoxItems(
             Guid boxId,
             int roundId,
             CancellationToken cancel = default)
         {
             await using var db = await GetDb(cancel);
+            await using var transaction = await db.DbContext.Database.BeginTransactionAsync(cancel);
 
-            var box = await db.DbContext.WayfarerSafetyDepositBox
-                .Include(b => b.Items)
-                .FirstOrDefaultAsync(b => b.BoxId == boxId, cancel);
+            var withdrawnAt = DateTime.UtcNow;
+            var claimed = await db.DbContext.WayfarerSafetyDepositBox
+                .Where(box => box.BoxId == boxId && box.LastWithdrawn == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(box => box.LastWithdrawn, withdrawnAt)
+                    .SetProperty(box => box.LastWithdrawnRoundId, roundId), cancel);
+            if (claimed == 0)
+                return false;
 
-            if (box == null)
-                return;
-
-            db.DbContext.WayfarerSafetyDepositBoxItem.RemoveRange(box.Items);
-
-            // Set LastWithdrawn to indicate the box is now in the world
-            box.LastWithdrawn = DateTime.UtcNow;
-            box.LastWithdrawnRoundId = roundId;
-
-            await db.DbContext.SaveChangesAsync(cancel);
+            await db.DbContext.WayfarerSafetyDepositBoxItem
+                .Where(item => item.Box.BoxId == boxId)
+                .ExecuteDeleteAsync(cancel);
+            await transaction.CommitAsync(cancel);
+            return true;
         }
 
         public async Task<int> DeleteStaleSafetyDepositBoxes(

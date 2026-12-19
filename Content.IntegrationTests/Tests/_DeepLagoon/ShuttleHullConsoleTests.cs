@@ -1,9 +1,11 @@
 using System.Linq;
 using System.Numerics;
+using Content.Server.Atmos.EntitySystems;
 using Content.Server.Power.Components;
 using Content.Server.Shuttles.Components;
 using Content.Server.Power.EntitySystems;
 using Content.Server.Shuttles.Systems;
+using Content.Shared.Atmos;
 using Content.Shared.Maps;
 using Content.Shared.Power.Components;
 using Content.Shared.Shuttles.BUIStates;
@@ -259,7 +261,13 @@ public sealed class ShuttleHullConsoleTests
         {
             var entities = pair.Server.EntMan;
             var maps = entities.System<SharedMapSystem>();
-            maps.CreateMap(out var mapId);
+            var map = maps.CreateMap(out var mapId);
+            // The viewers spend 18 seconds here before reset. In vacuum they can
+            // be stunned by exposure and correctly lose permission to interact.
+            var air = new float[Atmospherics.AdjustedNumberOfGases];
+            air[(int) Gas.Oxygen] = Atmospherics.OxygenMolesStandard;
+            air[(int) Gas.Nitrogen] = Atmospherics.NitrogenMolesStandard;
+            entities.System<AtmosphereSystem>().SetMapAtmosphere(map, false, new GasMixture(air, Atmospherics.T20C));
             var created = maps.CreateGridEntity(mapId);
             grid = created.Owner;
             var floor = new Tile(pair.Server.ResolveDependency<ITileDefinitionManager>()["Plating"].TileId);
@@ -315,6 +323,8 @@ public sealed class ShuttleHullConsoleTests
         {
             var entities = pair.Server.EntMan;
             Assert.That(Cache(entities)[grid], Is.Not.SameAs(paused), "One viewer closing must not stop another viewer's scans");
+            Assert.That(entities.System<Content.Shared.ActionBlocker.ActionBlockerSystem>().CanInteract(secondActor, console),
+                Is.True, "The remaining viewer must be able to operate the console before reset.");
             entities.EventBus.RaiseLocalEvent(console,
                 new ShuttleHullResetMessage { Actor = secondActor, UiKey = ShuttleConsoleUiKey.Key });
             Assert.That(entities.System<ShuttleConsoleSystem>().GetDestroyedWeapons(grid), Is.Empty);

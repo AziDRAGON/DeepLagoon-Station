@@ -8,6 +8,22 @@ public sealed class ApartmentSnapshot
     public string Grid { get; set; } = "";
     public ApartmentDelta Layout { get; set; } = new();
     public List<ApartmentMapFurniture> MapFurniture { get; set; } = new();
+    public ApartmentInventory? Inventory { get; set; }
+}
+
+/// <summary>Index only. The native grid remains the sole owner of items and their contents.</summary>
+public sealed class ApartmentInventory
+{
+    public bool HasStored { get; set; }
+    public Dictionary<string, int> Physical { get; set; } = new();
+    public Dictionary<string, int> Legacy { get; set; } = new();
+
+    public void Add(ApartmentInventory other)
+    {
+        HasStored |= other.HasStored;
+        foreach (var (key, count) in other.Physical) Physical[key] = checked(Physical.GetValueOrDefault(key) + count);
+        foreach (var (key, count) in other.Legacy) Legacy[key] = checked(Legacy.GetValueOrDefault(key) + count);
+    }
 }
 
 [RegisterComponent]

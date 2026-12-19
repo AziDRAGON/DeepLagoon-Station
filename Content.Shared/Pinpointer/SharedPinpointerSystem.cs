@@ -70,24 +70,24 @@ public abstract partial class SharedPinpointerSystem : EntitySystem
         if (args.Cancelled)
             return;
 
-        component.Target = args.Target;
+        SetTarget(uid, args.Target, component, manuallyLinked: true);
         _adminLogger.Add(LogType.Action, LogImpact.Low, $"{ToPrettyString(args.User):player} set target of {ToPrettyString(uid):pinpointer} to {ToPrettyString(component.Target):target}");
-        if (component.UpdateTargetName)
-            component.TargetName = component.Target == null ? null : Identity.Name(component.Target.Value, EntityManager);
     }
 
     /// <summary>
     ///     Set pinpointers target to track
     /// </summary>
-    public virtual void SetTarget(EntityUid uid, EntityUid? target, PinpointerComponent? pinpointer = null)
+    public virtual void SetTarget(EntityUid uid, EntityUid? target, PinpointerComponent? pinpointer = null, bool manuallyLinked = false)
     {
         if (!Resolve(uid, ref pinpointer))
             return;
 
-        if (pinpointer.Target == target)
+        manuallyLinked &= target.HasValue;
+        if (!manuallyLinked && pinpointer.Target == target && !pinpointer.TargetSetManually)
             return;
 
         pinpointer.Target = target;
+        pinpointer.TargetSetManually = manuallyLinked;
         if (pinpointer.UpdateTargetName)
             pinpointer.TargetName = target == null ? null : Identity.Name(target.Value, EntityManager);
         if (pinpointer.IsActive)

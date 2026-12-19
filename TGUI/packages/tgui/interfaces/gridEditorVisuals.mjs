@@ -1,4 +1,4 @@
-const fields = ['visuals', 'patchVisuals', 'peerVisuals', 'libraryVisuals', 'routeVisuals'];
+const fields = ['visuals', 'patchVisuals', 'peerVisuals', 'libraryVisuals', 'routeVisuals', 'clipboardVisuals'];
 const equal = (a, b) => a === b || !!a && !!b && typeof a === 'object' && typeof b === 'object' &&
   Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => equal(a[key], b[key]));
 

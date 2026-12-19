@@ -32,24 +32,35 @@ public sealed partial class SpaceChunkPersistenceTests
 {
     private sealed record RecoveryScene(SpaceMap Map, EntityUid RetiringRoot, EntityUid Ship, object Region);
 
-    private async Task<RecoveryScene> CreateRecoveryScene(Harness pair)
+    private async Task<RecoveryScene> CreateRecoveryScene(Harness pair, Vector2? destination = null)
     {
         var map = await pair.CreateTestMap();
         var em = pair.Server.EntMan;
+        EntityUid distant = default;
         await pair.Server.WaitAssertion(() =>
         {
             em.System<MetaDataSystem>().SetEntityName(map.Grid, "DL-traw-wreck");
             em.System<MetaDataSystem>().SetEntityName(em.SpawnEntity("Crowbar", map.GridCoords), "DL-traw-cargo");
             em.EnsureComponent<SpaceEnvironmentComponent>(map.MapUid);
+            if (destination is { } point)
+            {
+                var maps = em.System<SharedMapSystem>();
+                var grid = maps.CreateGridEntity(map.MapId);
+                maps.SetTile(grid, Vector2i.Zero, map.Tile.Tile);
+                em.System<SharedTransformSystem>().SetCoordinates(grid, new EntityCoordinates(map.MapUid, point));
+                distant = grid.Owner;
+            }
             ExpireIdle(em);
         });
-        await Pump(pair, () => !em.EntityExists(map.Grid) && em.System<SpaceChunkSystem>().SleepingRegions == 1 &&
+        await Pump(pair, () => !em.EntityExists(map.Grid) && !em.EntityExists(distant) &&
+            em.System<SpaceChunkSystem>().SleepingRegions == (destination.HasValue ? 2 : 1) &&
             typeof(SpaceChunkSystem).GetField("_work", Private)!.GetValue(em.System<SpaceChunkSystem>()) == null);
         RecoveryScene scene = null;
         await pair.Server.WaitAssertion(() =>
         {
             var system = em.System<SpaceChunkSystem>();
-            var region = ((IDictionary)typeof(SpaceChunkSystem).GetField("_cold", Private)!.GetValue(system)!).Values.Cast<object>().Single();
+            var region = ((IDictionary)typeof(SpaceChunkSystem).GetField("_cold", Private)!.GetValue(system)!).Values
+                .Cast<object>().Single(value => ((Box2)value.GetType().GetField("Bounds")!.GetValue(value)!).Contains(Vector2.Zero));
             var maps = em.System<SharedMapSystem>();
             var original = maps.CreateGridEntity(map.MapId);
             maps.SetTile(original, Vector2i.Zero, map.Tile.Tile);
@@ -69,6 +80,39 @@ public sealed partial class SpaceChunkPersistenceTests
             scene = new(map, original, ship, region);
         });
         return scene;
+    }
+
+    [Test]
+    public async Task TrawReportsMovedOriginalAndRecoversIndependentFtlDestination()
+    {
+        await using var pair = await StartHarness();
+        await using var disk = await UseDisk(pair);
+        var target = new Vector2(3000, 0);
+        var scene = await CreateRecoveryScene(pair, target);
+        var em = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var maps = em.System<SharedMapSystem>();
+            var otherMap = maps.CreateMap(out _);
+            em.System<SharedTransformSystem>().SetCoordinates(scene.RetiringRoot, new EntityCoordinates(otherMap, Vector2.Zero));
+            em.System<MetaDataSystem>().SetEntityPaused(scene.RetiringRoot, true);
+            var flight = em.AddComponent<FTLComponent>(scene.Ship);
+            flight.State = FTLState.Starting;
+            flight.TargetCoordinates = new EntityCoordinates(scene.Map.MapUid, target);
+            var chunks = em.System<SpaceChunkSystem>();
+            var output = chunks.RecoverShuttles(new[] { scene.Ship });
+            Assert.That(output, Does.Contain("родитель отличается от исходной карты"));
+            Assert.That(output, Does.Contain("областей первыми на загрузку: 1"));
+            Assert.That(em.GetComponent<TransformComponent>(scene.RetiringRoot).ParentUid, Is.EqualTo(otherMap));
+            Assert.That(em.IsPaused(scene.Ship), Is.True);
+            Assert.That(flight.State, Is.EqualTo(FTLState.Starting));
+            var cold = (IDictionary)typeof(SpaceChunkSystem).GetField("_cold", Private)!.GetValue(chunks)!;
+            var urgent = (LinkedList<Guid>)typeof(SpaceChunkSystem).GetField("_urgentRequestQueue", Private)!.GetValue(chunks)!;
+            var prioritized = cold[urgent.Single()]!;
+            var bounds = (Box2)prioritized.GetType().GetField("Bounds")!.GetValue(prioritized)!;
+            Assert.That(bounds.Contains(target), Is.True);
+        });
+        await Finish(pair, disk);
     }
 
     [TestCase(false)]
@@ -124,6 +168,9 @@ public sealed partial class SpaceChunkPersistenceTests
     }
 
     [TestCase("checksum")]
+    [TestCase("direct-grid-flight")]
+    [TestCase("arriving")]
+    [TestCase("offline-body")]
     [TestCase("mind")]
     [TestCase("unconfirmed")]
     [TestCase("invalid-batch")]
@@ -140,6 +187,23 @@ public sealed partial class SpaceChunkPersistenceTests
             var bytes = File.ReadAllBytes(file);
             var inputs = new List<EntityUid> { scene.Ship };
             if (reason == "checksum") File.WriteAllText(file, "corrupted snapshot");
+            if (reason == "offline-body")
+            {
+                var body = em.SpawnEntity(null, new EntityCoordinates(scene.RetiringRoot, Vector2.Zero));
+                em.AddComponent<Content.Server._NF.Bank.BankCharacterComponent>(body).User = Guid.NewGuid();
+            }
+            if (reason is "direct-grid-flight" or "arriving")
+            {
+                var hyperspace = em.System<SharedMapSystem>().CreateMap(out _);
+                em.AddComponent<FTLMapComponent>(hyperspace);
+                var other = em.SpawnEntity(null, new EntityCoordinates(hyperspace, Vector2.Zero));
+                var flight = em.AddComponent<FTLComponent>(other);
+#pragma warning disable RA0002 // Deliberately simulate a second flight outside the recovery request.
+                flight.State = reason == "arriving" ? FTLState.Arriving : FTLState.Travelling;
+                flight.TargetCoordinates = new EntityCoordinates(
+                    reason == "arriving" ? scene.Map.MapUid : scene.RetiringRoot, Vector2.Zero);
+#pragma warning restore RA0002
+            }
             if (reason == "mind")
             {
                 var body = em.SpawnEntity("MobHumanDummy", new EntityCoordinates(scene.RetiringRoot, new Vector2(.5f)));

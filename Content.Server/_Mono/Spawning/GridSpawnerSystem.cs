@@ -1,3 +1,4 @@
+using Content.Server._DeepLagoon.Cleanup;
 using Content.Server._DeepLagoon.Mapping;
 using Content.Shared.Random.Helpers;
 using Robust.Shared.EntitySerialization.Systems;
@@ -43,6 +44,8 @@ public sealed partial class GridSpawnerSystem : EntitySystem
             }
 
             EntityManager.AddComponents(grid.Value, ent.Comp.AddComponents);
+            if (TryComp<NpcDroneCleanupComponent>(grid.Value.Owner, out var drone))
+                EntityManager.System<AgeCleanupSystem>().RegisterDroneStock(grid.Value.Owner, drone);
             ent.Comp.SpawnedGrid = grid.Value.Owner;
         }
     }

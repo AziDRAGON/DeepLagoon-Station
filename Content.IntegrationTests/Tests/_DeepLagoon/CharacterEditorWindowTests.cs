@@ -18,8 +18,7 @@ public sealed class CharacterEditorWindowTests
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<Robust.Shared.Configuration.IConfigurationManager>()
-                .SetCVar(Content.Shared.CCVar.CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.CfgMan.GetCVar(Content.Shared.CCVar.CCVars.PersonalLoadoutsEnabled), Is.True);
             var ui = pair.Client.ResolveDependency<IUserInterfaceManager>();
             var lobby = ui.GetUIController<LobbyUIController>();
             lobby.OpenCharacterEditor();
@@ -53,8 +52,7 @@ public sealed class CharacterEditorWindowTests
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<Robust.Shared.Configuration.IConfigurationManager>()
-                .SetCVar(Content.Shared.CCVar.CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.CfgMan.GetCVar(Content.Shared.CCVar.CCVars.PersonalLoadoutsEnabled), Is.True);
             var ui = pair.Client.ResolveDependency<IUserInterfaceManager>();
             var lobby = ui.GetUIController<LobbyUIController>();
             lobby.OpenCharacterEditor();

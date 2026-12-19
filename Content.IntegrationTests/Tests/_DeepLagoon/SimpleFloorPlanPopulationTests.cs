@@ -10,8 +10,6 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture]
 public sealed class SimpleFloorPlanPopulationTests
 {
-    private static readonly EntProtoId Fixture = "DLTestFloorPlanPopulator";
-
     [TestPrototypes]
     private const string Prototypes = """
         - type: entity
@@ -36,7 +34,8 @@ public sealed class SimpleFloorPlanPopulationTests
             var tile = home.Tile.Tile;
             maps.SetTile(home.Grid, grid, new Vector2i(16, 0), tile);
             var prototypeManager = pair.Server.ResolveDependency<IPrototypeManager>();
-            var prototypeEntity = prototypeManager.Index(Fixture);
+            EntProtoId fixture = "DLTestFloorPlanPopulator";
+            var prototypeEntity = prototypeManager.Index(fixture);
             em.AddComponents(home.Grid, prototypeEntity, removeExisting: false);
             Assert.That(em.HasComponent<SimpleFloorPlanPopulatorComponent>(home.Grid), Is.True);
             const string prototype = "SheetSteel1";

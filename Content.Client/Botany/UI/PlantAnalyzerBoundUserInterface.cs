@@ -11,35 +11,22 @@ namespace Content.Client.Botany.UI;
 public sealed class PlantAnalyzerBoundUserInterface(EntityUid owner, Enum uiKey) : BoundUserInterface(owner, uiKey)
 {
     private PlantAnalyzerWindow? _window;
-    private BotanyAnalyzerState? _state;
 
     /// <inheritdoc />
     protected override void Open()
     {
         base.Open();
         _window = this.CreateWindow<PlantAnalyzerWindow>();
-        _window.Title = EntMan.GetComponent<MetaDataComponent>(Owner).EntityName;
-        Update();
+        _window.Title = BotanyWindow.Capitalize(EntMan.GetComponent<MetaDataComponent>(Owner).EntityName);
+        if (State is BotanyAnalyzerState state)
+            _window.Update(state);
     }
 
     /// <inheritdoc />
     protected override void UpdateState(BoundUserInterfaceState state)
     {
         base.UpdateState(state);
-        if (state is not BotanyAnalyzerState botany)
-            return;
-
-        _state = botany;
-    }
-
-    /// <inheritdoc />
-    public override void Update()
-    {
-        base.Update();
-
-        if (_state is not { } state)
-            return;
-
-        _window?.QueueUpdate(state);
+        if (state is BotanyAnalyzerState botany)
+            _window?.Update(botany);
     }
 }

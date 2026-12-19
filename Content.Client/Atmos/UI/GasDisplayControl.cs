@@ -27,7 +27,7 @@ public sealed partial class GasDisplayControl : StripedDisplayControl
         var prototype = _atmosphere.GetGas(gas);
         AddRow(
             Loc.GetString(prototype.Name),
-            $"{amount:0.##} {Loc.GetString("units-mole")}",
-            Color.FromHex(prototype.Color));
+            $"{amount:0.##} {Loc.GetString("gas-analyzer-window-molarity-column-name")}",
+            Color.FromHex($"#{prototype.Color}", Color.White));
     }
 }

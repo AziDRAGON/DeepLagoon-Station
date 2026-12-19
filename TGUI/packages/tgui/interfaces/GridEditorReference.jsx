@@ -11,6 +11,7 @@ export function useGridEditorReference({ data, act, area, viewport, canvas, cell
       if (ticket !== sequence.current) return;
       if (source.width > 8192 || source.height > 8192 || source.width * source.height > 16777216) { onFailure('Максимум 8192 по стороне и 16 миллионов пикселей.'); return; }
       const width = source.width / 32, aspect = source.height / source.width, view = viewport.current;
+      if (!view || !canvas.current) return;
       const bounds = view.getBoundingClientRect(), plan = canvas.current.getBoundingClientRect();
       setImage({ url, name, width, aspect, opacity: .55, rotation: 0, locked: false, visible: true,
         x: area.x + (bounds.left + view.clientWidth / 2 - plan.left) / cellSize - width / 2,
@@ -45,12 +46,19 @@ export function useGridEditorReference({ data, act, area, viewport, canvas, cell
   };
   useEffect(() => { if (data.referenceImage) load(data.referenceImage, 'Скриншот'); }, [data.referenceVersion]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; sequence.current++; }; }, []);
+  const rotated = image?.rotation % 180 === 90;
+  const boundsOffset = rotated ? image.width * (1 - image.aspect) / 2 : 0;
   const controls = <><strong>Скриншот для примерки</strong>
     <button disabled={blocked} onClick={() => act('referenceImport')}>Открыть PNG / JPEG / WebP</button><button disabled={blocked} onClick={pasteImage}>Вставить скриншот · Ctrl+V</button>
     {image && <>
       <label><input type="checkbox" checked={image.visible} onChange={event => patch({ visible: event.target.checked })} />Показывать скриншот</label>
       <label><input type="checkbox" checked={image.locked} onChange={event => patch({ locked: event.target.checked })} />Закрепить подложку</label>
-      <label>Ширина в клетках <input aria-label="Ширина скриншота" type="number" min={.125} max={1024} step={.125} value={image.width} onChange={event => patch({ width: Math.max(.125, Math.min(1024, Number(event.target.value) || .125)) })} /></label>
+      <label>Ширина в клетках <input aria-label="Ширина скриншота" type="number" max={1024} step={.5} value={image.width}
+        onChange={event => { if (event.target.value) patch({ width: Math.max(.125, Math.min(1024, event.target.valueAsNumber)) }); }} /></label>
+      <div className="GridEditor__referenceCoordinates">
+        <ReferenceCoordinate label="X" value={image.x + boundsOffset} locked={image.locked} onChange={x => patch({ x: x - boundsOffset })} />
+        <ReferenceCoordinate label="Y" value={image.y - boundsOffset} locked={image.locked} onChange={y => patch({ y: y + boundsOffset })} />
+      </div>
       <label>Прозрачность <input aria-label="Прозрачность скриншота" type="range" min={.05} max={1} step={.05} value={image.opacity} onChange={event => patch({ opacity: Number(event.target.value) })} /></label>
       <button onClick={() => patch({ rotation: (image.rotation + 90) % 360 })}>Повернуть скриншот · 90°</button>
       <button onClick={() => { sequence.current++; setImage(null); }}>Убрать скриншот</button>
@@ -68,4 +76,13 @@ export function useGridEditorReference({ data, act, area, viewport, canvas, cell
     <img src={image.url} alt={image.name} draggable={false} />
   </div>;
   return { controls, overlay, handlePaste, importFile, imagePasteOnly };
+}
+
+function ReferenceCoordinate({ label, value, locked, onChange }) {
+  const [input, setInput] = useState(null);
+  return <label>{label} <input aria-label={`${label} подложки`} type="number" step="any" disabled={locked}
+    value={input ?? Number(value.toFixed(3))} onChange={event => {
+      setInput(event.target.value);
+      if (Number.isFinite(event.target.valueAsNumber)) onChange(event.target.valueAsNumber);
+    }} onBlur={() => setInput(null)} /></label>;
 }

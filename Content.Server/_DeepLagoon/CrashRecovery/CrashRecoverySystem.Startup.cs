@@ -55,6 +55,8 @@ public sealed partial class CrashRecoverySystem
     private void ResetStartup()
     {
         _startupGate.Reset();
+        _manualSources.Clear();
+        _manualBusy.Clear();
         _incidentsPrepared = false;
         // Outstanding workers own detached input and their own SQLite connections. Ignore old-run results.
         if (_preparation != null) ObservePreparation(_preparation);
@@ -102,9 +104,19 @@ public sealed partial class CrashRecoverySystem
             _preparation = null;
             if (prepared.IsCompletedSuccessfully)
             {
-                foreach (var bundle in prepared.GetAwaiter().GetResult())
+                var entries = prepared.GetAwaiter().GetResult();
+                var latest = (_preparationSource?.CrashedRuns ?? []).Select(r => r.Round)
+                    .Concat(entries.Where(b => !b.Incident.TransactionsOnly).Select(b => b.Incident.Run.Round)).DefaultIfEmpty().Max();
+                foreach (var bundle in entries)
                 {
-                    _bundles.Add(bundle); _restore.Enqueue(bundle);
+                    if (!bundle.Incident.TransactionsOnly)
+                    {
+                        if (bundle.Incident.Run.Round == latest && latest > 0 && !IsReservedRound(_scope, latest))
+                            _manualSources.Add(bundle);
+                        continue;
+                    }
+                    _bundles.Add(bundle);
+                    _restore.Enqueue(bundle);
                 }
                 _preparationSource = null;
                 _incidentsPrepared = true;
@@ -139,7 +151,7 @@ public sealed partial class CrashRecoverySystem
                 _parkingNotified.Add(user);
             }
             if (_readyNotified.Contains(user)) continue;
-            var owned = _bundles.Where(bundle => bundle.User == user).ToArray();
+            var owned = _bundles.Where(bundle => bundle.Manual == null && bundle.User == user).ToArray();
             if (owned.Length == 0 || owned.Any(bundle => !bundle.Prepared)) continue;
             _recoveryChat.DispatchServerMessage(session, Loc.GetString("dl-recovery-items-ready"));
             _readyNotified.Add(user);

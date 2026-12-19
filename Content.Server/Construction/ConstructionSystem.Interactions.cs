@@ -1,7 +1,9 @@
 using System.Linq;
 using Content.Server.Administration.Logs;
 using Content.Server.Construction.Components;
+using Content.Server.Nutrition.Components;
 using Content.Server.Temperature.Components;
+using Content.Shared._DeepLagoon.Apartments;
 using Content.Shared.Construction;
 using Content.Shared.Construction.Components;
 using Content.Shared.Construction.EntitySystems;
@@ -53,8 +55,14 @@ namespace Content.Server.Construction
         /// <returns>The result of this interaction with the entity.</returns>
         private HandleResult HandleEvent(EntityUid uid, object ev, bool validation, ConstructionComponent? construction = null)
         {
-            if (HasComp<NoDeconstructComponent>(uid) ||
-                HasComp<Content.Shared._DeepLagoon.Apartments.ApartmentProtectedGridComponent>(Transform(uid).GridUid))
+            if (HasComp<NoDeconstructComponent>(uid))
+                return HandleResult.False;
+
+            // Cooking food on a stovetop uses a temperature step in a construction graph.
+            // Keep tool interactions and non-food graphs blocked on protected grids.
+            var grid = Transform(uid).GridUid;
+            if (HasComp<ApartmentProtectedGridComponent>(grid) &&
+                !(ev is OnTemperatureChangeEvent && HasComp<FoodComponent>(uid) && HasComp<ApartmentGridComponent>(grid)))
                 return HandleResult.False;
 
             if (!Resolve(uid, ref construction))

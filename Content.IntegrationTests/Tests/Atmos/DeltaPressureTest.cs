@@ -1,14 +1,21 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Content.Server.Atmos;
 using Content.Server.Atmos.Components;
 using Content.Server.Atmos.EntitySystems;
 using Content.Shared.Atmos;
+using Content.Shared.Atmos.Components;
+using Content.Shared.CCVar;
+using Robust.Shared;
+using Robust.Shared.Configuration;
 using Robust.Shared.EntitySerialization;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
+using Robust.Shared.Maths;
+using Robust.Shared.Random;
 using Robust.Shared.Utility;
 
 namespace Content.IntegrationTests.Tests.Atmos;
@@ -92,6 +99,90 @@ public sealed class DeltaPressureTest
     #endregion
 
     private readonly ResPath _testMap = new("Maps/Test/Atmospherics/DeltaPressure/deltapressuretest.yml");
+
+    [TestCase(1)]
+    [TestCase(4)]
+    public async Task PressureDamageKeepsRollOrderAndQueuedResultsAcrossPauses(int workers)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var atmos = entities.System<AtmosphereSystem>();
+            var cfg = pair.Server.ResolveDependency<IConfigurationManager>();
+            var random = pair.Server.ResolveDependency<IRobustRandom>();
+            var grid = map.Grid.Owner;
+            var component = entities.EnsureComponent<GridAtmosphereComponent>(grid);
+            var stage = new Entity<GridAtmosphereComponent, GasTileOverlayComponent, MapGridComponent, TransformComponent>(
+                grid, component, entities.GetComponent<GasTileOverlayComponent>(grid), map.Grid.Comp,
+                entities.GetComponent<TransformComponent>(grid));
+
+            cfg.SetCVar(CCVars.ThreadParallelCount, workers);
+            cfg.SetCVar(CCVars.DeltaPressureParallelBatchSize, 10);
+            cfg.SetCVar(CCVars.DeltaPressureParallelToProcessPerIteration, 128);
+            cfg.SetCVar(CCVars.AtmosMaxProcessTime, float.MaxValue);
+            entities.System<SharedMapSystem>().SetTile(map.Grid, new Vector2i(1, 0), map.Tile.Tile);
+            Assert.That(atmos.RunProcessingStage(stage, AtmosphereProcessingState.Revalidate), Is.True);
+            var gas = component.Tiles[new Vector2i(1, 0)].Air!;
+            gas.AdjustMoles(Gas.Nitrogen, 1000);
+            Assert.That(gas.Pressure, Is.GreaterThan(1f));
+
+            const int count = 220;
+            const int seed = 1930;
+            var reference = new Random(seed);
+            var pending = new List<DeltaPressureComponent>();
+            var expected = new List<EntityUid>();
+            var expectedFirstBatch = new List<EntityUid>();
+            var misses = new List<(DeltaPressureComponent Component, bool Expected)>();
+            for (var i = 0; i < count; i++)
+            {
+                var uid = entities.SpawnEntity(null, new EntityCoordinates(grid, 0.5f, 0.5f));
+                var delta = entities.AddComponent<DeltaPressureComponent>(uid);
+                delta.RandomDamageChance = i % 10 == 0 ? 0f : i % 2 == 0 ? 0.5f : 1f;
+                var aboveThreshold = i % 7 != 0;
+                delta.MinPressure = aboveThreshold ? 1f : float.MaxValue;
+                delta.MinPressureDelta = float.MaxValue;
+                var selected = reference.NextDouble() < delta.RandomDamageChance;
+                if (selected && aboveThreshold)
+                {
+                    pending.Add(delta);
+                    expected.Add(uid);
+                    if (i < 128)
+                        expectedFirstBatch.Add(uid);
+                }
+                else
+                {
+#pragma warning disable RA0002 // Seed the last sample to distinguish an RNG miss from a measured safe pressure.
+                    delta.IsTakingDamage = true;
+#pragma warning restore RA0002
+                    misses.Add((delta, !selected));
+                }
+            }
+
+            Assert.That(component.DeltaPressureEntities.Count, Is.EqualTo(count));
+            random.SetSeed(seed);
+            cfg.SetCVar(CCVars.AtmosMaxProcessTime, 0f);
+            Assert.That(atmos.RunProcessingStage(stage, AtmosphereProcessingState.DeltaPressure), Is.False);
+            Assert.That(component.DeltaPressureCursor, Is.EqualTo(128));
+            Assert.That(component.DeltaPressureDamageResults.Select(result => result.Ent.Owner),
+                Is.EqualTo(expectedFirstBatch));
+            Assert.That(atmos.RunProcessingStage(stage, AtmosphereProcessingState.DeltaPressure), Is.False);
+            Assert.That(component.DeltaPressureCursor, Is.EqualTo(count));
+            Assert.That(component.DeltaPressureDamageResults.Select(result => result.Ent.Owner), Is.EqualTo(expected));
+            Assert.That(random.NextDouble(), Is.EqualTo(reference.NextDouble()));
+            Assert.That(pending.Any(delta => delta.IsTakingDamage), Is.False);
+
+            entities.RemoveComponent<DeltaPressureComponent>(expected[0]);
+            cfg.SetCVar(CCVars.AtmosMaxProcessTime, float.MaxValue);
+            Assert.That(atmos.RunProcessingStage(stage, AtmosphereProcessingState.DeltaPressure), Is.True);
+            Assert.That(component.DeltaPressureDamageResults, Is.Empty);
+            Assert.That(pending[0].IsTakingDamage, Is.False);
+            Assert.That(pending.Skip(1).All(delta => delta.IsTakingDamage), Is.True);
+            Assert.That(misses.All(sample => sample.Component.IsTakingDamage == sample.Expected), Is.True);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     /// <summary>
     /// Asserts that an entity with a DeltaPressureComponent with autoJoinProcessingList

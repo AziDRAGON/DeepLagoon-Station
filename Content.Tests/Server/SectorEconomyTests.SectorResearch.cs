@@ -1,9 +1,15 @@
+using Content.Shared.Database;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Content.Server.Database;
 using Content.Shared._DeepLagoon.Voyages;
+using Content.Shared.Preferences;
+using Moq;
 using NUnit.Framework;
+using Robust.Shared.Configuration;
+using Robust.Shared.Log;
+using Robust.Shared.Network;
 namespace Content.Tests.Server;
 public sealed partial class SectorEconomyTests
 {
@@ -215,21 +221,123 @@ public sealed partial class SectorEconomyTests
         }
     }
     [Test]
-    public async Task PirateEncountersPersistAcrossVisitsAndKillsSuppressRoutesIdempotently()
+    public async Task IndependentBattlesPayOnceEachAndQuietEvenMarkedRoutesForThirtyMinutes()
     {
-        var world = await ReadWorld(); var route = new[] { "colossus", "helios" }; SectorEncounterInfo encounter;
-        await using (var db = new SqliteServerDbContext(_options)) encounter = await EconomyOperations.SectorEncounter(db, world.Cycle, "echo", route, 1, 1000, Guid.Empty, -1);
-        Assert.That(encounter.Remaining, Has.Length.EqualTo(3));
-        await using (var db = new SqliteServerDbContext(_options))
-        { var again = await EconomyOperations.SectorEncounter(db, world.Cycle, "echo", route, 0, 1001, Guid.Empty, -1); Assert.That(again.Id, Is.EqualTo(encounter.Id)); Assert.That(again.Remaining, Has.Length.EqualTo(3)); }
+        var world = await ReadWorld();
+        var profile = await ProfileId(_user);
+        var other = Guid.NewGuid();
+        await using (var setup = new SqliteServerDbContext(_options))
+        {
+            setup.Preference.Add(new Preference { UserId = other, AdminOOCColor = "#FF0000" });
+            await setup.SaveChangesAsync();
+        }
+        var backend = new ServerDbSqlite(() => _options, true, Mock.Of<IConfigurationManager>(), true, Mock.Of<ISawmill>());
+        await backend.SaveCharacterSlotAsync(new NetUserId(other), new HumanoidCharacterProfile().WithBankBalance(100000), 0);
+        var route = new[] { "colossus", "helios", "sector-7-0" };
+        var first = new SectorDeparture(Guid.NewGuid(), world.Cycle, _user, profile, 0, Guid.Empty, Guid.Empty, route, 2, true);
+        var second = first with { Id = Guid.NewGuid(), User = other, Profile = await ProfileId(other) };
         await using (var db = new SqliteServerDbContext(_options))
         {
-            await EconomyOperations.SectorEncounter(db, world.Cycle, "echo", route, 0, 1001, encounter.Id, 0);
-            await EconomyOperations.SectorEncounter(db, world.Cycle, "echo", route, 0, 1001, encounter.Id, 0);
-            await EconomyOperations.SectorEncounter(db, world.Cycle, "echo", route, 0, 1001, encounter.Id, 1);
-            var cleared = await EconomyOperations.SectorEncounter(db, world.Cycle, "echo", route, 0, 1001, encounter.Id, 2); Assert.That(cleared.Remaining, Is.Empty);
+            await EconomyOperations.BeginSectorDeparture(db, first, VoyageRoutes, 1000);
+            await EconomyOperations.BeginSectorDeparture(db, second, VoyageRoutes, 1001);
+            Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.EqualTo(800000));
+            Assert.That(await EconomyOperations.SettleSectorDeparture(db, first.Id, false, 1100), Is.EqualTo(20000));
+            Assert.That(await EconomyOperations.SettleSectorDeparture(db, first.Id, false, 1101), Is.Zero);
+            Assert.That(await EconomyOperations.SettleSectorDeparture(db, second.Id, false, 1200), Is.EqualTo(20000));
+            Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.EqualTo(820000));
+            Assert.That((await EconomyOperations.Read(db, other, 0)).Bank, Is.EqualTo(120000));
         }
-        world = await ReadWorld(false, 1001); Assert.That(world.Routes[VoyageRoutes[0]].Value(1001), Is.Zero);
+        world = await ReadWorld(false, 500000);
+        Assert.That(world.EncounterRisk(route, VoyageRoutes, 1801199), Is.Zero);
+        Assert.That(world.EncounterRisk(route, VoyageRoutes, 1801201), Is.Positive);
+        await using var verify = new SqliteServerDbContext(_options);
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EconomyOperations.BeginSectorDeparture(verify, first with { Id = Guid.NewGuid() }, VoyageRoutes, 1201));
+        await EconomyOperations.BeginSectorDeparture(verify, first with { Id = Guid.NewGuid(), Pirates = 0, Fight = false }, VoyageRoutes, 1201);
+        Assert.That((await EconomyOperations.Read(verify, _user, 0)).Bank, Is.EqualTo(820000));
+    }
+
+    [Test]
+    public async Task PassageChargesOnceForTheWholePathAndRefundsOnlyFailedLaunches()
+    {
+        var world = await ReadWorld();
+        var profile = await ProfileId(_user);
+        var trip = new SectorDeparture(Guid.NewGuid(), world.Cycle, _user, profile, 0, Guid.Empty, Guid.Empty,
+            ["colossus", "helios", "sector-7-0"], 2, false);
+        await using var db = new SqliteServerDbContext(_options);
+        var order = new SectorResearchOrder(Guid.NewGuid(), world.Cycle, trip.Route[^1], "Test", 100, 100,
+            _user, profile, 0, 0, 3, new());
+        await EconomyOperations.PublishSectorResearch(db, order);
+        await EconomyOperations.CancelSectorResearch(db, order.Id, _user, profile);
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EconomyOperations.BeginSectorDeparture(db, trip with { Order = order.Id }, VoyageRoutes, 1000));
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EconomyOperations.BeginSectorDeparture(db, trip with { Pirates = 0 }, VoyageRoutes, 1000));
+        await EconomyOperations.BeginSectorDeparture(db, trip, VoyageRoutes, 1000);
+        Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.EqualTo(795000));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await EconomyOperations.BeginSectorDeparture(db, trip, VoyageRoutes, 1001));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await EconomyOperations.SettleSectorDeparture(db, trip.Id, false, 1002));
+        Assert.That(await EconomyOperations.SettleSectorDeparture(db, trip.Id, true, 1002), Is.EqualTo(5000));
+        Assert.That(await EconomyOperations.SettleSectorDeparture(db, trip.Id, true, 1003), Is.Zero);
+        Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.EqualTo(800000));
+        var character = (await db.Profile.FindAsync(profile))!;
+        character.BankBalance = 4999;
+        await db.SaveChangesAsync();
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EconomyOperations.BeginSectorDeparture(db, trip with { Id = Guid.NewGuid() }, VoyageRoutes, 1100));
+        await EconomyOperations.BeginSectorDeparture(db, trip with { Id = Guid.NewGuid(), Fight = true }, VoyageRoutes, 1101);
+        Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.EqualTo(4999));
+        character.BankBalance = 5000;
+        await db.SaveChangesAsync();
+        await EconomyOperations.BeginSectorDeparture(db, trip with { Id = Guid.NewGuid() }, VoyageRoutes, 1102);
+        Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.Zero);
+    }
+
+    [Test]
+    public async Task AcceptedCrewCanOnlyBeDismissedByBuyerBeforeLaunchAndRefundsOnce()
+    {
+        var world = await ReadWorld();
+        var offer = await HumanService();
+        var buyer = await ProfileId(_user);
+        var id = Guid.NewGuid();
+        await using var db = new SqliteServerDbContext(_options);
+        await EconomyOperations.HireSectorCrew(db, id, offer.Id, _user, buyer, "Заказчик", "helios", offer.Price);
+        await EconomyOperations.SectorHireAction(db, id, _user, offer.Profile, "accept");
+        var trip = new SectorDeparture(Guid.NewGuid(), world.Cycle, _user, offer.Profile, 1, id, offer.Id, ["colossus", "helios"], 0, false);
+        await EconomyOperations.BeginSectorDeparture(db, trip, [], 1000);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await EconomyOperations.SectorHireAction(db, id, _user, buyer, "dismiss"));
+        await EconomyOperations.SettleSectorDeparture(db, trip.Id, true, 1001);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await EconomyOperations.SectorHireAction(db, id, _user, offer.Profile, "dismiss"));
+        await EconomyOperations.SectorHireAction(db, id, _user, buyer, "dismiss");
+        await EconomyOperations.SectorHireAction(db, id, _user, buyer, "dismiss");
+        Assert.That((await EconomyOperations.Read(db, _user, 0)).Bank, Is.EqualTo(800000));
+        Assert.That((await EconomyOperations.Read(db, _user, 1)).Bank, Is.EqualTo(500000));
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EconomyOperations.BeginSectorDeparture(db, trip with { Id = Guid.NewGuid() }, [], 1100));
+    }
+
+    [Test]
+    public async Task DeepFrontierKeepsOnlyTwoGenerationsAndRejectsLateWrites()
+    {
+        var world = await ReadWorld();
+        for (var depth = 0; depth < 40; depth++)
+        {
+            var id = SectorTravelRules.Node(0, depth);
+            world.Known.Add(id);
+            world.Research[id] = new SectorResearchProgress { Completed = Enumerable.Range(0, SectorResearchDefinition.Count(id, world.Seed)).ToHashSet() };
+            await SaveWorld(world);
+            await using var db = new SqliteServerDbContext(_options);
+            Assert.That(await EconomyOperations.AdvanceSectorFrontier(db, world.Cycle, 0, depth, 1000), Is.True);
+            Assert.That(await EconomyOperations.AdvanceSectorFrontier(db, world.Cycle, 0, depth, 1000), Is.False);
+            world = await ReadWorld(false, 1000);
+            Assert.That(world.Frontier[0], Is.EqualTo(depth + 1));
+            Assert.That(world.Research.Count, Is.LessThanOrEqualTo(2));
+            Assert.That(world.Known.Count, Is.LessThanOrEqualTo(2));
+            Assert.That(world.Routes.Count, Is.LessThanOrEqualTo(VoyageRoutes.Length + 2));
+        }
+        await using var verify = new SqliteServerDbContext(_options);
+        await EconomyOperations.DiscoverSector(verify, world.Cycle, SectorTravelRules.Node(0, 1));
+        Assert.That((await ReadWorld()).Known, Does.Not.Contain(SectorTravelRules.Node(0, 1)));
     }
     [TestCase(1, 0, 1)]
     [TestCase(30, 5, 20)]

@@ -1,0 +1,9 @@
+reagent-name-dl-crypto-synthetic-coolant = синтетический хладагент
+reagent-desc-dl-crypto-synthetic-coolant = Высокоэффективная жидкость для охлаждения и обслуживания майнинг-ферм. Время работы при полной заправке зависит от настроек оборудования.
+dl-crypto-farm-coolant-status = Резервуар: { $volume }/{ $capacity } унц. (смазка: { $lubricant }, хладагент: { $coolant }). Осталось около { $minutes } мин. активной работы.
+dl-crypto-farm-coolant-empty = Майнинг остановлен: необходимо заправить ферму.
+dl-crypto-farm-coolant-low = Низкий уровень охлаждающей жидкости.
+dl-crypto-farm-coolant-source-empty = Ёмкость пуста.
+dl-crypto-farm-coolant-invalid = Для заправки подходят только космическая смазка и синтетический хладагент.
+dl-crypto-farm-coolant-full = Резервуар уже заполнен.
+dl-crypto-farm-coolant-filled = Ферма заправлена: { $amount } унц.

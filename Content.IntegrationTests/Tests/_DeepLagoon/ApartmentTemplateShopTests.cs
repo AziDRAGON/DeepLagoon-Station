@@ -171,7 +171,9 @@ public sealed class ApartmentTemplateShopTests
             ((IDictionary<NetUserId, PlayerGameStatus>) entities.System<GameTicker>().PlayerGameStatuses)[session.UserId] = PlayerGameStatus.JoinedGame;
             body = entities.SpawnEntity("MobHuman", outside.GridCoords); pair.Server.PlayerMan.SetAttachedEntity(session, body);
             entities.AddComponent<ApartmentLatejoinSpawnComponent>(outside.MapUid);
-            var spawned = new PlayerSpawnCompleteEvent(body, session, null, true, false, 1, outside.MapUid, HumanoidCharacterProfile.DefaultWithSpecies("Human"));
+            var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human")
+                .WithSpawnPriorityPreference(SpawnPriorityPreference.Apartment);
+            var spawned = new PlayerSpawnCompleteEvent(body, session, null, true, false, 1, outside.MapUid, profile);
             entities.EventBus.RaiseEvent(EventSource.Local, spawned);
             paidGrid = system.Instances[session.UserId].Grid;
             Assert.That(system.Instances[session.UserId].Template.ID, Is.EqualTo("ApartmentShopPaidTest"));

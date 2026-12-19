@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Content.Server._DeepLagoon.CryptoFarm;
 using Content.Shared._Goobstation.ItemMiner;
 using Content.Server.Power.EntitySystems;
 using Content.Server.Spawners.EntitySystems;
@@ -63,25 +64,34 @@ public sealed partial class ItemMinerSystem : EntitySystem
 
     private void OnStartup(Entity<ItemMinerComponent> ent, ref ComponentStartup args)
     {
+        // Fresh prototypes have no timer to migrate. MapInit starts their first cycle.
+        if (ent.Comp.TimerVersion == 0 && ent.Comp.NextAt == TimeSpan.Zero && ent.Comp.PendingPayouts == 0)
+            return;
+
+        RestoreTimer(ent.Comp);
+    }
+
+    private void RestoreTimer(ItemMinerComponent miner)
+    {
         var now = _timing.CurTime;
-        var limit = AddInterval(now, Interval(ent.Comp));
-        if (ent.Comp.TimerVersion != TimerVersion)
+        var limit = AddInterval(now, Interval(miner));
+        if (miner.TimerVersion != TimerVersion)
         {
             // Old snapshots contain absolute deadlines. They have already been read as offsets by the new
             // serializer, so neither their apparent backlog nor their apparent many-hour delay is trustworthy.
-            ent.Comp.NextAt = limit;
-            ent.Comp.TimerVersion = TimerVersion;
-            ent.Comp.PendingPayouts = 0;
+            miner.NextAt = limit;
+            miner.TimerVersion = TimerVersion;
+            miner.PendingPayouts = 0;
             _timerResets++;
         }
-        else if (ent.Comp.NextAt < now || ent.Comp.NextAt > limit)
+        else if (miner.NextAt < now || miner.NextAt > limit)
         {
             // An expired offset contributes at most one current cycle, never elapsed offline intervals.
             // Payouts already earned before the save are stored separately.
-            ent.Comp.NextAt = ent.Comp.NextAt < now ? now : limit;
+            miner.NextAt = miner.NextAt < now ? now : limit;
             _timerResets++;
         }
-        if (ent.Comp.PendingPayouts < 0) ent.Comp.PendingPayouts = 0;
+        if (miner.PendingPayouts < 0) miner.PendingPayouts = 0;
     }
 
     private void OnInit(Entity<ItemMinerComponent> ent, ref MapInitEvent args)
@@ -99,17 +109,40 @@ public sealed partial class ItemMinerSystem : EntitySystem
         _ready.Clear();
         var now = _timing.CurTime;
         var disabledTime = TimeSpan.FromSeconds(frameTime);
+        CryptoFarmSettings? cryptoFarmSettings = null;
         var query = EntityQueryEnumerator<ItemMinerComponent>();
         while (query.MoveNext(out var uid, out var miner))
         {
             if (TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid)) continue;
+            // A legacy post-init save with no timer never receives another MapInit.
+            if (miner.TimerVersion != TimerVersion)
+                RestoreTimer(miner);
             _frame.Miners++;
             var checkEv = new ItemMinerCheckEvent(miner.Proto);
             RaiseLocalEvent(uid, ref checkEv);
             if (TerminatingOrDeleted(uid) || EntityManager.IsQueuedForDeletion(uid)
                 || !TryComp<TransformComponent>(uid, out var xform)) continue;
-            if (checkEv.Cancelled || miner.NeedApcPower && !_power.IsPowered(uid)
-                || miner.NeedsAnchored && !xform.Anchored)
+            var canWork = !checkEv.Cancelled && (!miner.NeedApcPower || _power.IsPowered(uid))
+                && (!miner.NeedsAnchored || xform.Anchored);
+            // Charge only actual powered/anchored crypto farm work, not random successful payouts.
+            // Other miners retain their original schedule and do not use coolant.
+            if (canWork && TryComp<CryptoFarmComponent>(uid, out var farm))
+            {
+                var cryptoSystem = EntityManager.System<CryptoFarmSystem>();
+                var balance = cryptoFarmSettings ?? cryptoSystem.GetSettings();
+                cryptoFarmSettings = balance;
+                var lubricantBefore = farm.LubricantUnits;
+                var coolantBefore = farm.CoolantUnits;
+                if (!CryptoFarmSystem.ConsumeCoolant(farm, frameTime, balance) ||
+                    cryptoSystem.CheckBreakdown(uid, farm,
+                        Math.Max(0, lubricantBefore - farm.LubricantUnits) * balance.LubricantSecondsPerUnit,
+                        Math.Max(0, coolantBefore - farm.CoolantUnits) * balance.CoolantSecondsPerUnit, balance))
+                {
+                    checkEv.Cancelled = true;
+                    canWork = false;
+                }
+            }
+            if (!canWork)
             {
                 // Freeze the remaining interval while disabled, including an already queued payout.
                 miner.NextAt = AddInterval(miner.NextAt, disabledTime);

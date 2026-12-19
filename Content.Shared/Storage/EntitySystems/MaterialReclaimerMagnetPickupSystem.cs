@@ -1,8 +1,9 @@
 using Content.Server.Storage.Components;
 using Content.Shared.Materials;
+using Robust.Shared.Network;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Random;
 using Robust.Shared.Timing;
-using Content.Shared.Whitelist; // Mono
 using Content.Shared.Examine;   // Frontier
 using Content.Shared.Hands.Components;  // Frontier
 using Content.Shared.Verbs;     // Frontier
@@ -19,8 +20,13 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
     [Dependency] private EntityLookupSystem _lookup = default!;
     [Dependency] private SharedMaterialReclaimerSystem _storage = default!;
 
+    // Adapted from Lua-Frontier/Monolith-DS@a185868c2.
+    [Dependency] private INetManager _net = default!;
+    [Dependency] private IRobustRandom _random = default!;
+
     private static readonly TimeSpan ScanDelay = TimeSpan.FromSeconds(1);
     private const int MaxEntitiesToInsert = 15; // Mono
+    private readonly HashSet<EntityUid> _nearby = new();
     private EntityQuery<PhysicsComponent> _physicsQuery;
 
     public override void Initialize()
@@ -36,7 +42,8 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
 
     private void OnMagnetMapInit(EntityUid uid, MaterialReclaimerMagnetPickupComponent component, MapInitEvent args)
     {
-        component.NextScan = _timing.CurTime;
+        if (_net.IsServer)
+            component.NextScan = _timing.CurTime + ScanDelay * _random.NextFloat();
     }
 
     // Frontier, used to add the magnet toggle to the context menu
@@ -88,8 +95,9 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
     // Frontier, used to toggle the magnet on the ore bag/box
     public bool ToggleMagnet(EntityUid uid, MaterialReclaimerMagnetPickupComponent comp)
     {
-        var query = EntityQueryEnumerator<MaterialReclaimerMagnetPickupComponent>();
         comp.MagnetEnabled = !comp.MagnetEnabled;
+        if (comp.MagnetEnabled)
+            comp.NextScan = _timing.CurTime;
 
         return comp.MagnetEnabled;
     }
@@ -97,6 +105,9 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
+        if (_net.IsClient)
+            return;
+
         var query = EntityQueryEnumerator<MaterialReclaimerMagnetPickupComponent, MaterialReclaimerComponent, TransformComponent>();
         var currentTime = _timing.CurTime;
 
@@ -108,13 +119,15 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
             comp.NextScan = currentTime + ScanDelay; // Mono: no need to rerun if built late in-round
 
             // Frontier - magnet disabled
-            if (!comp.MagnetEnabled)
+            if (!comp.MagnetEnabled || !_storage.CanStart(uid, storage))
                 continue;
 
             var parentUid = xform.ParentUid;
             var count = 0; // Mono
 
-            foreach (var near in _lookup.GetEntitiesInRange(uid, comp.Range, LookupFlags.Dynamic | LookupFlags.Sundries))
+            _nearby.Clear();
+            _lookup.GetEntitiesInRange(uid, comp.Range, _nearby, LookupFlags.Dynamic | LookupFlags.Sundries);
+            foreach (var near in _nearby)
             {
                 if (count >= MaxEntitiesToInsert) // Mono
                     break;
@@ -125,11 +138,16 @@ public sealed partial class MaterialReclaimerMagnetPickupSystem : EntitySystem
                 if (!_physicsQuery.TryGetComponent(near, out var physics) || physics.BodyStatus != BodyStatus.OnGround)
                     continue;
 
-                if (!_storage.TryStartProcessItem(uid, near))
+                if (!_storage.TryStartProcessItem(uid, near, storage))
                     continue;
 
                 count++; // Mono
+                if (!_storage.CanStart(uid, storage))
+                    break;
             }
+
+            if (count == 0 && comp.IdleScanDelay > ScanDelay)
+                comp.NextScan = currentTime + comp.IdleScanDelay;
         }
     }
 }

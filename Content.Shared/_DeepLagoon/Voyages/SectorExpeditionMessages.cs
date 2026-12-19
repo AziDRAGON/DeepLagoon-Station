@@ -1,4 +1,5 @@
 using Robust.Shared.Configuration;
+using Content.Shared.Database;
 using Robust.Shared.Serialization;
 using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Salvage;
@@ -6,7 +7,7 @@ namespace Content.Shared._DeepLagoon.Voyages;
 
 [Serializable, NetSerializable]
 public enum SectorExpeditionAction : byte
-{ Refresh, Depart, Land, LeavePlanet, ReturnHome, PostResearch, CancelResearch, PublishCrew, WithdrawCrew, HireCrew, AcceptHire, DeclineHire, CancelHire, FinishHire, ConfirmHire, AcceptResearch, AbandonResearch }
+{ Refresh, Depart, Land, LeavePlanet, ReturnHome, PostResearch, CancelResearch, PublishCrew, WithdrawCrew, HireCrew, AcceptHire, DeclineHire, CancelHire, FinishHire, ConfirmHire, AcceptResearch, AbandonResearch, DismissHire }
 [Serializable, NetSerializable]
 public sealed class SectorExpeditionRequest : EntityEventArgs
 {
@@ -16,6 +17,8 @@ public sealed class SectorExpeditionRequest : EntityEventArgs
     public string Sector = "", Text = "", Title = "";
     public long Price;
     public int Planet = -1;
+    public int Pirates;
+    public bool Fight;
 }
 [Serializable, NetSerializable]
 public sealed record SectorPlanetView(int Index, string Name, string Type, float X, float Y, int Difficulty, bool Completed, bool Occupied, float Distance, bool CanLand, bool Landable = true, string LandingBlockReason = "");
@@ -24,7 +27,7 @@ public sealed record SectorResearchView(Guid Id, string Sector, string Buyer, lo
 [Serializable, NetSerializable]
 public sealed record SectorCrewServiceView(Guid Id, string Captain, string Ship, string Description, int Members, int Weapons, long Price, int Level, int Experience, bool Mine, bool Available, bool Listed = true);
 [Serializable, NetSerializable]
-public sealed record SectorCrewHireView(Guid Id, string Captain, string Employer, string Ship, long Price, string Sector, int Status, bool Provider, bool Buyer);
+public sealed record SectorCrewHireView(Guid Id, string Captain, string Employer, string Ship, long Price, string Sector, int Status, bool Provider, bool Buyer, bool Departed = false);
 [Serializable, NetSerializable]
 public sealed class SectorExpeditionSnapshot : EntityEventArgs
 {
@@ -40,6 +43,7 @@ public sealed class SectorExpeditionSnapshot : EntityEventArgs
     public bool Home = true, InFlight, OnPlanet, CanDepart, CanReturn, WithoutFtlDrive, FocusSelected, CanRevisit;
     public float FlightSeconds, ShipX, ShipY;
     public long SuggestedPool;
+    public int Pirates;
     public int MissionDone, MissionTotal, ActivePlanet = -1;
 }
 
@@ -47,7 +51,7 @@ public sealed class SectorExpeditionSnapshot : EntityEventArgs
 public static class SectorResearchDefinition
 {
     public static bool Settled(string sector) => sector is VoyageRouteModel.Home or "centcomm" or "helios" or "nereid" or "forge" or "boreas" || sector.StartsWith("trade-", StringComparison.Ordinal);
-    public static int Count(string sector, int seed) => 3 + (int)(VoyageGalaxy.Hash(sector + "/planets", seed) % 4);
+    public static int Count(string sector, int seed) => SectorTravelRules.PlanetCount(sector, seed);
     public static int PlanetSeed(string sector, int planet, int seed) => (int)(VoyageGalaxy.Hash(sector + "/planet/" + planet, seed) & 0x7fffffffu);
     public static int Difficulty(string sector, int planet, int seed) => 2 + (int)(VoyageGalaxy.Hash(sector + "/difficulty/" + planet, seed) % 3);
     public static long Pool(string sector, int seed)

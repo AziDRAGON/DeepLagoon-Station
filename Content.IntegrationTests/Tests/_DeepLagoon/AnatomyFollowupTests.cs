@@ -50,6 +50,8 @@ using Robust.Shared.Localization;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
 
+#nullable enable annotations
+
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
 [TestFixture]

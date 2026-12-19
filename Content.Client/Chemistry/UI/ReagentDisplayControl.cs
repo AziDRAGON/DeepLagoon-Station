@@ -13,6 +13,8 @@ public sealed partial class ReagentDisplayControl : StripedDisplayControl
 {
     [Dependency] private IPrototypeManager _prototypeManager = default!;
 
+    public bool SeparateUnits { get; set; }
+
     public ReagentDisplayControl()
     {
         IoCManager.InjectDependencies(this);
@@ -29,7 +31,16 @@ public sealed partial class ReagentDisplayControl : StripedDisplayControl
         if (!_prototypeManager.TryIndex<ReagentPrototype>(reagent.Prototype, out var prototype))
             return;
 
-        AddRow(prototype.LocalizedName, $"{quantity}{Loc.GetString("units-u")}", prototype.SubstanceColor, trailingControls);
+        var unit = Loc.GetString("units-u");
+        if (SeparateUnits)
+        {
+            var culture = IoCManager.Resolve<ILocalizationManager>().DefaultCulture;
+            AddRow(prototype.LocalizedName, quantity.Double().ToString("0.##", culture),
+                prototype.SubstanceColor, trailingControls, unit);
+            return;
+        }
+
+        AddRow(prototype.LocalizedName, $"{quantity}{unit}", prototype.SubstanceColor, trailingControls);
     }
 
     /// <summary>

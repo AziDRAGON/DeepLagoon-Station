@@ -183,8 +183,6 @@ public sealed partial class GridCleanupSystem
     protected override bool QueueCleanupEntity(EntityUid uid)
     {
         var removals = EntityManager.System<StagedMapDeletionSystem>();
-        if (removals.IsPending(uid) || EntityManager.IsQueuedForDeletion(uid)) return false;
-        removals.Queue(uid);
-        return removals.IsPending(uid);
+        return removals.QueueGridCleanup(uid);
     }
 }

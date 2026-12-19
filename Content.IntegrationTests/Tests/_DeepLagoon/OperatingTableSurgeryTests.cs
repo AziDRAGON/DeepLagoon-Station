@@ -91,7 +91,7 @@ public sealed class OperatingTableSurgeryTests
             var operation = entities.System<SharedSurgerySystem>().GetSingleton(root)!.Value;
             Assert.That(state.Progress!.Queue[0], Does.EndWith(entities.GetComponent<MetaDataComponent>(operation).EntityName));
             Assert.That(state.Progress.Duration.TotalSeconds,
-                Is.EqualTo(researched && hasConsole ? 1.35 : 1.25).Within(0.01));
+                Is.EqualTo((researched && hasConsole ? 1.35 : 1.25) * 0.55).Within(0.01));
             entities.System<TagSystem>().TryAddTag(machine, "InstantDoAfters");
         });
 

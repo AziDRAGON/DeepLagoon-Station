@@ -19,7 +19,7 @@ public sealed class ShipyardPreviewTests
     [Test]
     public async Task AllVesselsHaveReadablePlansWithoutSpawningEntities()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var client = pair.Client;

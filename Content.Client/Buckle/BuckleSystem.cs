@@ -1,3 +1,4 @@
+using Content.Client.Rendering;
 using Content.Client.Rotation;
 using Content.Shared.Buckle;
 using Content.Shared.Buckle.Components;
@@ -110,7 +111,7 @@ internal sealed partial class BuckleSystem : SharedBuckleSystem
     /// </summary>
     private void OnUnbuckledEvent(Entity<BuckleComponent> ent, ref UnbuckledEvent args)
     {
-        EntityManager.System<TransformSystem>().SnapRenderTransform(ent.Owner, true);
+        EntityManager.CancelVisualInterpolation(ent.Owner);
         if (!TryComp<SpriteComponent>(ent.Owner, out var buckledSprite))
             return;
 

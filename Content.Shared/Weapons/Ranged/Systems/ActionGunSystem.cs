@@ -23,7 +23,22 @@ public sealed partial class ActionGunSystem : EntitySystem
             return;
 
         _actions.AddAction(ent, ref ent.Comp.ActionEntity, ent.Comp.Action);
-        ent.Comp.Gun = Spawn(ent.Comp.GunProto);
+        EnsureRuntimeEntity(ent.Comp);
+    }
+
+    // The action belongs to the owner, but its private implementation entity
+    // lives in nullspace. A closed map snapshot can only store the former.
+    public static ActionGunComponent SnapshotWithoutRuntimeEntity(ActionGunComponent source) => new()
+    {
+        Action = source.Action,
+        ActionEntity = source.ActionEntity,
+        GunProto = source.GunProto,
+    };
+
+    public void EnsureRuntimeEntity(ActionGunComponent component)
+    {
+        if (component.Gun == null && !string.IsNullOrEmpty(component.Action))
+            component.Gun = Spawn(component.GunProto);
     }
 
     private void OnShutdown(Entity<ActionGunComponent> ent, ref ComponentShutdown args)

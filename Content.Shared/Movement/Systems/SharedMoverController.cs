@@ -4,6 +4,7 @@ using System.Numerics;
 using Content.Shared.Mech.Components;
 using Content.Shared.ActionBlocker;
 using Content.Shared.CCVar;
+using Content.Shared.Doors.Components;
 using Content.Shared.Friction;
 using Content.Shared.Gravity;
 using Content.Shared.Inventory;
@@ -52,6 +53,7 @@ public abstract partial class SharedMoverController : VirtualController
     [Dependency] private   TagSystem _tags = default!;
     [Dependency] private   IEntityManager _entities = default!; // Delta V-NoShoesSilentFootstepsComponent
 
+    private EntityQuery<DoorComponent> _doorQuery;
     protected EntityQuery<CanMoveInAirComponent> CanMoveInAirQuery;
     protected EntityQuery<FootstepModifierComponent> FootstepModifierQuery;
     protected EntityQuery<FTLComponent> FTLQuery;
@@ -88,6 +90,7 @@ public abstract partial class SharedMoverController : VirtualController
         UpdatesBefore.Add(typeof(TileFrictionController));
         base.Initialize();
 
+        _doorQuery = GetEntityQuery<DoorComponent>();
         MoverQuery = GetEntityQuery<InputMoverComponent>();
         MobMoverQuery = GetEntityQuery<MobMoverComponent>();
         ModifierQuery = GetEntityQuery<MovementSpeedModifierComponent>();
@@ -425,6 +428,7 @@ public abstract partial class SharedMoverController : VirtualController
     {
         var (uid, mover, physicsComponent, xform, tileDef, relaySource, weightless, wishDir) =
             (step.Uid, step.Mover, step.Physics, step.Transform, step.Tile, step.RelaySource, step.Weightless, step.WishDir);
+        velocity = LimitDoorApproach(in step, velocity);
         PhysicsSystem.SetLinearVelocity(uid, velocity, body: physicsComponent);
 
         // Ensures that players do not spiiiiiiin

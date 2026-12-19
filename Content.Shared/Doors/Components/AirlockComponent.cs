@@ -74,7 +74,7 @@ public sealed partial class AirlockComponent : Component
     /// Multiplicative modifier for the auto-close delay. Can be modified by hacking the airlock wires. Setting to
     /// zero will disable auto-closing.
     /// </summary>
-    [ViewVariables(VVAccess.ReadWrite)]
+    [ViewVariables(VVAccess.ReadWrite), AutoNetworkedField]
     public float AutoCloseDelayModifier = 1.0f;
 
     /// <summary>

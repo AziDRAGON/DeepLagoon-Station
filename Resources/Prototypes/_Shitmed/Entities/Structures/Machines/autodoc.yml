@@ -17,6 +17,9 @@
   - type: ContainerContainer
     containers:
       surgical_access: !type:ContainerSlot {}
+      machine_board: !type:Container {}
+      machine_parts: !type:Container {}
+      storagebase: !type:Container {}
   - type: ItemSlots
     slots:
       surgical_access:

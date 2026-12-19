@@ -234,7 +234,7 @@ public sealed class SectorMarketInterfaceTests
     [Test]
     public async Task LayoutSwitchPreservesSelectionAndDraftAndPreviewsNeverSpawnGameplayEntities()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var cfg = pair.Client.ResolveDependency<IConfigurationManager>();

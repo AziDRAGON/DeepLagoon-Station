@@ -1,3 +1,5 @@
+using Content.Server._DeepLagoon.Economy;
+using Content.Server.Stack;
 using Content.Shared._Crescent.Dispenser;
 using Content.Shared.Interaction;
 using Content.Shared.Inventory.VirtualItem;
@@ -9,6 +11,8 @@ public sealed partial class DispenserSystem : SharedDispenserSystem
 {
     [Dependency] private SharedAudioSystem _audioSystem = default!;
     [Dependency] private SharedVirtualItemSystem _virtualItemSystem = default!;
+    [Dependency] private StackSystem _stack = default!;
+    [Dependency] private TradeMallQuotaSystem _tradeMallQuota = default!;
 
     public override void Initialize()
     {
@@ -56,7 +60,13 @@ public sealed partial class DispenserSystem : SharedDispenserSystem
             && TryGetDispenseItem(component, prototype.ID, out string itemId))
         {
             args.Handled = true;
-            TryDispenseItem(uid, component, itemId);
+            if (!_tradeMallQuota.TrySell(uid, args.User, used, prototype, itemId, out var discountedPayout))
+            {
+                _audioSystem.PlayPvs(component.DenySound, uid);
+                return;
+            }
+
+            TryDispenseItem(uid, component, itemId, discountedPayout);
 
             if (virtualItem != null)
             {
@@ -91,11 +101,13 @@ public sealed partial class DispenserSystem : SharedDispenserSystem
         return false;
     }
 
-    public void TryDispenseItem(EntityUid uid, DispenserComponent component, string itemId)
+    public void TryDispenseItem(EntityUid uid, DispenserComponent component, string itemId, int? discountedPayout = null)
     {
         component.Dispensing = true;
         component.DispensingItemId = itemId;
         component.DispenseTimer = 0f;
+        if (discountedPayout is { } amount)
+            EnsureComp<DiscountedTradeMallPayoutComponent>(uid).Amount = amount;
 
         _audioSystem.PlayPvs(component.DispenseSound, uid);
     }
@@ -103,6 +115,11 @@ public sealed partial class DispenserSystem : SharedDispenserSystem
     public void Dispense(EntityUid uid, DispenserComponent component, string itemId)
     {
         var entity = Spawn(itemId, Transform(uid).Coordinates);
+        if (TryComp<DiscountedTradeMallPayoutComponent>(uid, out var payout))
+        {
+            RemComp(uid, payout);
+            _stack.SetCount(entity, payout.Amount);
+        }
     }
 
     public override void Update(float frameTime)
@@ -125,4 +142,10 @@ public sealed partial class DispenserSystem : SharedDispenserSystem
             }
         }
     }
+}
+
+[RegisterComponent, UnsavedComponent]
+public sealed partial class DiscountedTradeMallPayoutComponent : Component
+{
+    public int Amount;
 }

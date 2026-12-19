@@ -33,12 +33,15 @@ public sealed class ApartmentFurnitureStockTests
         Assert.That(ApartmentLayout.Validate(template, layout, Definition, validateStock: false), Is.Null);
     }
 
-    [Test]
-    public void OldSmallTemplateLimitIsIgnoredButTheExceptionalFourHundredObjectLimitIsEnforced()
+    [TestCase(1, 400)]
+    [TestCase(400, 400)]
+    [TestCase(800, 800)]
+    [TestCase(1000, 800)]
+    public void TemplateFurnitureLimitPreservesLegacyLayoutsAndCapsLargeApartments(int configured, int limit)
     {
-        var template = new ApartmentTemplatePrototype { Width = 32, Height = 32, MaxFurniture = 1 };
-        ApartmentFurniturePrototype Definition(string id) => new() { ID = id, MaxCount = 500, AllowsOverlap = true, BlocksMovement = false };
-        var layout = Enumerable.Range(0, 400).Select(i => new ApartmentPlacement { Id = "rug"+i, Furniture = "rug", X = 3, Y = 3 }).ToArray();
+        var template = new ApartmentTemplatePrototype { Width = 32, Height = 32, MaxFurniture = configured };
+        ApartmentFurniturePrototype Definition(string id) => new() { ID = id, MaxCount = limit + 1, AllowsOverlap = true, BlocksMovement = false };
+        var layout = Enumerable.Range(0, limit).Select(i => new ApartmentPlacement { Id = "rug"+i, Furniture = "rug", X = 3, Y = 3 }).ToArray();
         Assert.That(ApartmentLayout.Validate(template, layout, Definition), Is.Null);
         Assert.That(ApartmentLayout.Validate(template, layout.Append(new() { Id = "extra", Furniture = "rug", X = 3, Y = 3 }).ToArray(), Definition), Does.Contain("слишком много"));
     }

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Numerics;
+using Content.Shared.Database;
 
 namespace Content.Shared._DeepLagoon.Voyages;
 
@@ -26,11 +27,13 @@ public class VoyageRouteModel
 {
     public int Seed { get; private set; }
     public Guid Cycle { get; private set; }
+    private readonly Dictionary<int, long> _frontier = new();
     public VoyageRouteModel() => VoyageGalaxy.Extend(Systems, Lanes, 0);
     public void SetGalaxy(int seed, Guid cycle)
     {
         if (Seed == seed && Cycle == cycle) return;
         Seed = seed; Cycle = cycle;
+        ClearFrontier();
         Systems.RemoveAll(s => s.Id.StartsWith("sector-", StringComparison.Ordinal) || s.Id.StartsWith("trade-", StringComparison.Ordinal));
         Lanes.RemoveAll(l => l.From.StartsWith("sector-", StringComparison.Ordinal) || l.To.StartsWith("sector-", StringComparison.Ordinal) || l.From.StartsWith("trade-", StringComparison.Ordinal) || l.To.StartsWith("trade-", StringComparison.Ordinal) || l.From == "centcomm" || l.To == "centcomm");
         for (var i = 0; i < Systems.Count; i++) Systems[i] = Systems[i] with { Known = Systems[i].Id is Home or "helios" or "nereid" or "forge" or "boreas" or "centcomm" };
@@ -38,6 +41,38 @@ public class VoyageRouteModel
         VoyageGalaxy.Extend(Systems, Lanes, seed); _snapshotKey = ""; Revision++;
     }
     public const string Home = "colossus";
+    private void ClearFrontier()
+    {
+        Systems.RemoveAll(n => SectorTravelRules.Deep(n.Id));
+        Lanes.RemoveAll(l => SectorTravelRules.Deep(l.To));
+        _frontier.Clear();
+    }
+
+    // Each outer sector is a gateway. Fold travelled distance into a single lane
+    // so even very deep routes need only one extra waypoint and two map markers.
+    public void SetFrontier(IReadOnlyDictionary<int, long> frontier)
+    {
+        if (frontier.Count == _frontier.Count && frontier.All(p => _frontier.GetValueOrDefault(p.Key) == p.Value)) return;
+        ClearFrontier();
+        foreach (var (branch, depth) in frontier.OrderBy(p => p.Key))
+        {
+            if (branch is < 0 or >= VoyageGalaxy.PerRing || depth < 1) continue;
+            _frontier[branch] = depth;
+            var anchor = SectorTravelRules.Node(branch, 0);
+            for (var age = 1; age >= 0; age--)
+            {
+                var level = depth - age;
+                if (level < 1) continue;
+                var id = SectorTravelRules.Node(branch, level);
+                var name = $"Рубеж {branch + 1} · глубина {level}";
+                var position = VoyageGalaxy.FrontierPosition(Systems, branch, age, id, Seed);
+                Systems.Add(new(id, name, position, "PlanetTypeIce", "Дальняя экспедиция", false, []));
+                Lanes.Add(new(anchor, id, 18 + (int)Math.Min(180, level), false));
+            }
+        }
+        _snapshotKey = "";
+        Revision++;
+    }
     public List<VoyageDestination> Systems { get; } =
     new()
     {
@@ -127,6 +162,7 @@ public class VoyageRouteModel
     {
         if (!Live) UseServer();
         SetGalaxy(snapshot.Seed, snapshot.Cycle);
+        SetFrontier(snapshot.Frontier);
         HireOffers = snapshot.HireOffers; Products = snapshot.Products; Piracy = snapshot.Piracy; SelectedRisk = snapshot.Risk; Quote = snapshot.Quote;
         CartQuote = snapshot.CartQuote; CartCommitted = snapshot.CartCommitted;
         PlayerSector = snapshot.PlayerSector; PlayerFlight = snapshot.PlayerFlight;

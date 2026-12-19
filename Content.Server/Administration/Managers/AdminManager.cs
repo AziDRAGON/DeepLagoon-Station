@@ -74,7 +74,7 @@ namespace Content.Server.Administration.Managers
             return null;
         }
 
-        public void DeAdmin(ICommonSession session)
+        public void DeAdmin(ICommonSession session, bool selfInitiated = false)
         {
             if (!_admins.TryGetValue(session, out var reg))
             {
@@ -89,14 +89,14 @@ namespace Content.Server.Administration.Managers
             _chat.SendAdminAnnouncement(Loc.GetString("admin-manager-self-de-admin-message", ("exAdminName", session.Name)));
             _chat.DispatchServerMessage(session, Loc.GetString("admin-manager-became-normal-player-message"));
 
-            UpdateDatabaseDeadminnedState(session, true);
+            UpdateDatabaseDeadminnedState(session, true, selfInitiated);
             reg.Data.Active = false;
 
             SendPermsChangedEvent(session);
             UpdateAdminStatus(session);
         }
 
-        private async void UpdateDatabaseDeadminnedState(ICommonSession player, bool newState)
+        private async void UpdateDatabaseDeadminnedState(ICommonSession player, bool newState, bool selfInitiated)
         {
             try
             {
@@ -104,7 +104,8 @@ namespace Content.Server.Administration.Managers
                 // (e.g. loginlocal)
                 // In which case there may not be a database record.
                 // The DB function handles this scenario fine, but it's worth noting.
-                await _dbManager.UpdateAdminDeadminnedAsync(player.UserId, newState);
+                await _dbManager.UpdateAdminDeadminnedAsync(player.UserId, newState,
+                    actorName: selfInitiated ? player.Name : null);
             }
             catch (Exception)
             {
@@ -150,7 +151,7 @@ namespace Content.Server.Administration.Managers
             _chat.SendAdminAnnouncement(Loc.GetString("admin-manager-self-disable-stealth", ("exStealthAdminName", session.Name)), flagWhitelist: AdminFlags.Stealth);
         }
 
-        public void ReAdmin(ICommonSession session)
+        public void ReAdmin(ICommonSession session, bool selfInitiated = false)
         {
             if (!_admins.TryGetValue(session, out var reg))
             {
@@ -164,7 +165,7 @@ namespace Content.Server.Administration.Managers
 
             _chat.DispatchServerMessage(session, Loc.GetString("admin-manager-became-admin-message"));
 
-            UpdateDatabaseDeadminnedState(session, false);
+            UpdateDatabaseDeadminnedState(session, false, selfInitiated);
             reg.Data.Active = true;
 
             if (!reg.Data.Stealth)
@@ -480,6 +481,10 @@ namespace Content.Server.Administration.Managers
                         flags |= flag;
                     }
                 }
+
+                // A flagless mentor rank is a ticket role, not an active admin session.
+                if (flags == AdminFlags.None && dbData.AdminRank?.Name is "Ментор" or "Главный ментор")
+                    return null;
 
                 var data = new AdminData
                 {

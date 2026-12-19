@@ -1,6 +1,7 @@
 import { LazySprite } from '../components/LazySprite';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackend } from '../backend';
+import { recoverCyrillicEl } from '../components/recoverCyrillicEl';
 import { Button, Dropdown, Section } from '../components';
 import './CharacterEditor.scss';
 import { ColorSquare, ColorTransferContext, EditorColorDialogProvider } from '../components/PlayerColorPicker';
@@ -32,12 +33,18 @@ const Select = ({ label, value, options = [], onChange, disabled }) => <Field la
     options={options.map(option => ({ value: String(option.id), displayText: option.name }))}
     onSelected={onChange} /></Field>;
 const DraftInput = ({ label, value, onCommit, type = 'text', min, max, maxLength }) => {
+  const composing = useRef(false);
   const [draft, setDraft] = useState(String(value ?? ''));
   useEffect(() => setDraft(String(value ?? '')), [value]);
   const commit = () => { if (draft !== String(value)) onCommit(type === 'number' ? Number(draft) : draft); };
   return <Field label={label}><input aria-label={label} type={type} min={min} max={max} maxLength={maxLength} value={draft}
     onChange={event => setDraft(event.target.value)} onBlur={commit}
-    onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></Field>;
+    onCompositionStart={() => { composing.current = true; }}
+    onCompositionEnd={() => { composing.current = false; }}
+    onKeyDown={event => {
+      if (type === 'text' && recoverCyrillicEl(event, composing.current)) return;
+      if (event.key === 'Enter') event.currentTarget.blur();
+    }} /></Field>;
 };
 const ColorEditor = ColorSquare;
 const SizeSlider = ({ label, value, onChange, vertical = false, min = 0.8,

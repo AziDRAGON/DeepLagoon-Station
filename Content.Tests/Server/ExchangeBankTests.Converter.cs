@@ -108,16 +108,35 @@ public sealed partial class ExchangeBankTests
         if (asset != "goida") await ExchangeOperations.Deposit(db, _user, 0, asset, 50000, Guid.NewGuid(), null, 600000,
             walletAddress: access.Address, walletVersion: access.Version);
         var request = new CryptoConversionRequest(Guid.NewGuid(), 0, state.ProfileId, access.Address, access.Version,
-            new(), 0, Asset: asset, Crystals: 16);
+            new(), 0, Asset: asset, Crystals: 8);
         var result = await ExchangeOperations.ConvertGoida(db, _user, request, 600000);
-        Assert.That(result.Crystals, Is.EqualTo(16));
-        Assert.That(result.Balance, Is.EqualTo(48400));
+        Assert.That(result.Status, Is.EqualTo("converted"));
+        Assert.That(result.Applied, Is.True);
+        Assert.That(result.Crystals, Is.EqualTo(8));
+        Assert.That(result.Balance, Is.EqualTo(49200));
         var audit = System.Text.Json.JsonSerializer.Deserialize<ExchangeAudit>((await db.LagoonEconomyRecords
             .SingleAsync(r => r.Id.StartsWith("exchange:audit:") && r.Data.Contains(request.Operation.ToString()))).Data)!;
-        Assert.That(audit.RewardCount, Is.EqualTo(16));
+        Assert.That(audit.RewardCount, Is.EqualTo(8));
         Assert.That(audit.RewardCurrency, Is.EqualTo(reward));
         Assert.That(audit.Denomination, Is.EqualTo(10));
-        Assert.That((await ExchangeOperations.Read(db, _user, 0, 600000)).Market.Pools[asset].Production.Available, Is.LessThan(1));
+        // Ten minutes at 50/hour pays eight whole crystals and retains one third.
+        Assert.That((await ExchangeOperations.Read(db, _user, 0, 600000)).Market.Pools[asset].Production.Credits,
+            Is.EqualTo(1_200_000L));
+    }
+
+    [Test]
+    public async Task OverQuotaBatchCannotPartiallyDebitTheWalletOrConsumeProduction()
+    {
+        var (state, access) = await ConverterWallet();
+        await using var db = new SqliteServerDbContext(_options);
+        var request = new CryptoConversionRequest(Guid.NewGuid(), 0, state.ProfileId, access.Address, access.Version,
+            new(), 0, Asset: "goida", Crystals: 16);
+        var result = await ExchangeOperations.ConvertGoida(db, _user, request, 600000);
+        Assert.That(result.Status, Is.EqualTo("quota"));
+        Assert.That(result.Crystals, Is.Zero);
+        var current = await ExchangeOperations.Read(db, _user, 0, 600000);
+        Assert.That(current.Wallet["goida"], Is.EqualTo(50000));
+        Assert.That(current.Market.Pools["goida"].Production.Credits, Is.EqualTo(30_000_000L));
     }
 
     [Test]

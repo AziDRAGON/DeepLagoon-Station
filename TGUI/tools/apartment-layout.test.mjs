@@ -6,6 +6,16 @@ const room = { width: 8, height: 8, maxFurniture: 12, arrivalX: 1, arrivalY: 1,
   catalog: [{ id: 'table', width: 2, height: 1, maxCount: 10, blocksMovement: true }, { id: 'chair', width: 1, height: 1, maxCount: 2, blocksMovement: false }] };
 const item = (id, furniture, x, y, rotation = 0) => ({ id, furniture, x, y, rotation });
 
+test('large apartments can submit 800 objects while ordinary layouts stop at 400', () => {
+  const layout = Array.from({ length: 801 }, (_, i) => item(String(i), 'rug', 3, 3));
+  const standard = { ...room, catalog: [{ id: 'rug', width: 1, height: 1, maxCount: 801 }] };
+  const oasis = { ...standard, maxFurniture: 800 };
+  assert.deepEqual(validateLayout(layout.slice(0, 400), standard), {});
+  assert.match(validateLayout(layout.slice(0, 401), standard).general, /слишком много/);
+  assert.deepEqual(validateLayout(layout.slice(0, 800), oasis), {});
+  assert.match(validateLayout(layout, oasis).general, /слишком много/);
+});
+
 test('draft can move repeatedly without changing the committed layout', () => {
   const saved = [item('base_chair', 'chair', 4, 4)];
   const draft = copyLayout(saved);

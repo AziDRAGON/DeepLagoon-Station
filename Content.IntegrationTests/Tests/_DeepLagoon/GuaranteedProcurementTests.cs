@@ -15,6 +15,7 @@ using Content.Server.Power.Components;
 using Content.Server.Preferences.Managers;
 using Content.Server.Station.Systems;
 using Content.Shared.Cargo;
+using Content.Shared.Cargo.Events;
 using Content.Shared._NF.Bank.Components;
 using Content.Shared.Stacks;
 using Content.Shared.Station.Components;
@@ -154,8 +155,23 @@ public sealed class GuaranteedProcurementTests
                     foreach (var item in new[] { loot, ordinary, disk }) Assert.That(containers.Insert(item, box), Is.True);
                 }
             });
+            CargoPalletSaleQuote appraisal = null!;
+            await server.WaitAssertion(() =>
+            {
+                var read = typeof(CargoSystem).GetMethod("ReadPalletAppraisal", Flags)!;
+                appraisal = Complete(tasks, (Task<CargoPalletSaleQuote>)read.Invoke(cargo, [console, component, actor])!);
+                Assert.That(appraisal.Error, Is.Empty);
+                Assert.That(appraisal.GuaranteedOnly, Is.EqualTo(scenario != "funded"));
+                Assert.That(appraisal.Count, Is.EqualTo(1));
+                Assert.That(Account().Finance.Spent, Is.EqualTo(before.Finance.Spent));
+                Assert.That(Cash(), Is.Zero);
+            });
             var quote = await Quote();
-            await server.WaitAssertion(() => Assert.That(quote.Payment, scenario == "funded" ? Is.GreaterThan(500) : Is.EqualTo(500)));
+            await server.WaitAssertion(() =>
+            {
+                Assert.That(quote.Payment, Is.EqualTo(appraisal.Payment));
+                Assert.That(quote.Payment, scenario == "funded" ? Is.GreaterThan(500) : Is.EqualTo(500));
+            });
             if (scenario == "changed")
             {
                 await server.WaitAssertion(() =>

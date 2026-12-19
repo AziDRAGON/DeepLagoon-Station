@@ -34,7 +34,7 @@ public sealed class ApartmentPreviewOverlay : Overlay
         ApartmentFurniturePrototype? Catalog(string id) => _editor.Catalog(id);
         var valid = ApartmentLayout.Validate(_editor.Template, _editor.Draft, Catalog, _editor.RoomScene, _editor.MapBaseline, stock: _editor.FurnitureStockFor) == null;
         var handle = args.WorldHandle;
-        handle.SetTransform(_transform.GetRenderWorldMatrix(grid));
+        handle.SetTransform(_transform.GetWorldMatrix(grid));
         foreach (var p in _editor.Draft.OrderBy(p => Catalog(p.Furniture)?.Layer == "FloorFinish" ? 0 : 1))
         {
             if (Catalog(p.Furniture) is not { } definition) continue;

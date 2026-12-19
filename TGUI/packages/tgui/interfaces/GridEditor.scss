@@ -104,6 +104,11 @@ body:has(.GridEditor) { zoom: 1 !important; }
     strong { display: block; font-size: 18px; color: #ffb5a9; }
     p { line-height: 1.6; overflow-wrap: anywhere; }
   }
+  &__copyMatches { display: grid; gap: 8px;
+    input { width: 7em; }
+    button { margin: 0; }
+  }
+  &__referenceCoordinates { display: flex; flex-wrap: wrap; gap: 8px; }
   &__contextBackdrop { position: absolute; inset: 0; z-index: 25; background: #0003; }
   &__radial { position: absolute; width: 350px; height: 330px; transform: translate(-50%, -50%);
     button { border-radius: 8px; box-shadow: 0 3px 12px #0008; }

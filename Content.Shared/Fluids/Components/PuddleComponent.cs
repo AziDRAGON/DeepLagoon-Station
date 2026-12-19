@@ -18,7 +18,11 @@ namespace Content.Shared.Fluids.Components
         public TimeSpan? DryingDelay;
 
         [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoNetworkedField]
-        public TimeSpan DryingStart;
+        public TimeSpan? DryingStart;
+
+        // Persist the next dose even when only water remains and no work is queued.
+        [DataField(customTypeSerializer: typeof(TimeOffsetSerializer))]
+        public TimeSpan? NextDrying;
 
         [DataField]
         public SoundSpecifier SpillSound = new SoundPathSpecifier("/Audio/Effects/Fluids/splat.ogg");

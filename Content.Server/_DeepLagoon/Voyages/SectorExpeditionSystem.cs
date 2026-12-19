@@ -79,6 +79,8 @@ public sealed partial class SectorExpeditionSystem : EntitySystem
         public int Planet = -1, CompletedWork;
         public EntityUid? PlanetMap;
         public Guid Service, Hire;
+        public bool Combat;
+        public string OrbitKey => Combat ? Id.ToString("N") : Sector;
         public readonly HashSet<EntityUid> Bodies = new();
         public long Depart, Arrive;
         public EntityUid? PirateAlertMap;
@@ -91,17 +93,16 @@ public sealed partial class SectorExpeditionSystem : EntitySystem
         public required string Sector;
         public readonly Dictionary<int, EntityUid> Markers = new();
         public readonly List<PirateShip> Pirates = new();
-#if DEBUG
+        public bool VictoryRecorded;
         public bool TestEncounter;
-#endif
     }
     public override void Initialize()
     {
 #if DEBUG
         InitializePirateTestStand();
 #endif
-        Subs.CVar(_config, SectorResearchSettings.Budget, _ => { _researchSettingsVersion++; _nextAutoOrders = TimeSpan.Zero; });
-        Subs.CVar(_config, SectorResearchSettings.RefreshSeconds, _ => { _researchSettingsVersion++; _nextAutoOrders = TimeSpan.Zero; });
+        Subs.CVar(_config, SectorResearchSettings.Budget, _ => RequestResearchRefresh());
+        Subs.CVar(_config, SectorResearchSettings.RefreshSeconds, _ => RequestResearchRefresh());
         SubscribeNetworkEvent<SectorExpeditionRequest>(OnRequest);
         SubscribeLocalEvent<Content.Shared.Weapons.Ranged.Components.GunComponent, Content.Shared.Weapons.Ranged.Systems.GunShotEvent>(OnSectorGunShot);
         SubscribeLocalEvent<FTLCompletedEvent>(OnFtlCompleted);
@@ -114,6 +115,8 @@ public sealed partial class SectorExpeditionSystem : EntitySystem
             _testEncounters.Clear(); _testPilots.Clear(); _testShips.Clear();
 #endif
             _trips.Clear(); _orbits.Clear(); _requests.Clear(); _busy.Clear(); _visits.Clear(); _completions.Clear(); _emergencyPending.Clear(); _hireSettlements.Clear(); _workProof.Clear(); _planetMaps.Clear(); _planetLaunching.Clear(); _landingOrigins.Clear(); _landingReservations.Clear(); _retainedPlanets.Clear(); _researchClaims.Clear(); _pendingAutoOrders.Clear(); _nextAutoOrders = TimeSpan.Zero;
+            _retiringSectors.Clear(); _departures.Clear(); _pendingSettlements.Clear(); _processingSettlements.Clear();
+            _nextFrontier = TimeSpan.Zero;
             _createdPlanets.Clear(); _finishedPlanets.Clear(); _planetPauseChecks.Clear();
         });
     }
@@ -157,7 +160,8 @@ public sealed partial class SectorExpeditionSystem : EntitySystem
             var ship = GetShip(console);
             if (request.Action == SectorExpeditionAction.Refresh) { await Board(session, console, account, request.Sector, ""); return; }
             if (!CanPilot(session, console)) throw new InvalidOperationException("Нет доступа к управлению экспедицией");
-            if (request.Action is SectorExpeditionAction.PostResearch or SectorExpeditionAction.CancelResearch or SectorExpeditionAction.HireCrew or SectorExpeditionAction.ConfirmHire or SectorExpeditionAction.CancelHire or SectorExpeditionAction.DeclineHire)
+            if (request.Action is SectorExpeditionAction.PostResearch or SectorExpeditionAction.CancelResearch or SectorExpeditionAction.HireCrew or SectorExpeditionAction.ConfirmHire or SectorExpeditionAction.CancelHire or SectorExpeditionAction.DeclineHire
+                or SectorExpeditionAction.DismissHire or SectorExpeditionAction.AcceptResearch or SectorExpeditionAction.Depart)
             {
                 if (!_bank.BeginExchangePayment(session.UserId)) throw new InvalidOperationException("Другая банковская операция ещё не завершена");
                 payment = true;
@@ -200,7 +204,11 @@ public sealed partial class SectorExpeditionSystem : EntitySystem
             catch (InvalidOperationException) { }
         }
         foreach (var trip in _hireSettlements.Values.ToArray()) if (_settlingHires.Add(trip.Id)) _ = SettleHumanHire(trip);
-        UpdatePirates(); UnloadEmptyOrbits();
+        UpdatePirates();
+        foreach (var settlement in _pendingSettlements.Values.ToArray())
+            if (_processingSettlements.Add(settlement.Trip.Id)) _ = SettlePassage(settlement.Trip, settlement.Failed);
+        UnloadEmptyOrbits();
+        UpdateFrontier();
         if (!_autoOrdersBusy && _timing.RealTime >= _nextAutoOrders) _ = EnsureAutomaticOrders();
     }
 }

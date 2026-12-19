@@ -429,6 +429,14 @@ public sealed partial class DeepFryerSystem : SharedDeepfryerSystem
             _sawmill.Warning(
                 $"{ToPrettyString(uid)} did not have a {component.StorageName} container. It has been created.");
 
+        // A restored machine already has a live solution entity. EnsureSolution during
+        // ComponentInit would create an unrelated, empty prototype solution instead.
+        if (_solutionContainerSystem.TryGetSolution(uid, component.SolutionName, out _, out var saved))
+        {
+            component.Solution = saved;
+            return;
+        }
+
         component.Solution =
             _solutionContainerSystem.EnsureSolution(uid, component.SolutionName, out var solutionExisted);
 
@@ -549,6 +557,10 @@ public sealed partial class DeepFryerSystem : SharedDeepfryerSystem
 
     private void OnSolutionChange(EntityUid uid, DeepFryerComponent component, SolutionChangedEvent args)
     {
+        var solution = args.Solution.Comp.Solution;
+        if (solution.Name == component.SolutionName)
+            component.Solution = solution;
+
         UpdateUserInterface(uid, component);
         UpdateAmbientSound(uid, component);
     }

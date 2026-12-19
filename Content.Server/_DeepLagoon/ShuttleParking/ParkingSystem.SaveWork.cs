@@ -111,9 +111,14 @@ public sealed partial class ParkingSystem
     {
         var payout = plan.Payout!;
         var account = await _database.ReadEconomyAccountAsync(payout.Owner, payout.Character);
+        return AssignSaveReceipt(plan, payout, account.Profile);
+    }
+
+    private static SavePlan AssignSaveReceipt(SavePlan plan, ParkingPayout payout, int profile)
+    {
         var materials = (long)Math.Clamp(Math.Floor(plan.MaterialValue), 0, payout.Amount);
         var research = (long)Math.Clamp(Math.Floor(plan.ResearchPrice), 0, payout.Amount - materials);
-        return plan with { Payout = payout with { ProfileId = account.Profile, Costs = new()
+        return plan with { Payout = payout with { ProfileId = profile, Costs = new()
         { ["Materials"] = materials, ["Recovery"] = research, ["Industry"] = payout.Amount - materials - research } } };
     }
 
