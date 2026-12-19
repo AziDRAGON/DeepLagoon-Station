@@ -181,7 +181,7 @@ public sealed partial class AmmoLoaderUiSystem : EntitySystem
         }
     }
 
-    private void UpdateUi(Entity<AmmoLoaderComponent> ent)
+    internal void UpdateUi(Entity<AmmoLoaderComponent> ent)
     {
         var filledGroups = new Dictionary<string, int>();
         var emptyGroups = new Dictionary<string, int>();
