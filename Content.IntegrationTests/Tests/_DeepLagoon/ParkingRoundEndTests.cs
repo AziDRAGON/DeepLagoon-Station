@@ -14,6 +14,8 @@ using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Network;
 
+#nullable enable annotations
+
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
 [TestFixture]

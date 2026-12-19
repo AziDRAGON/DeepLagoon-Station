@@ -80,6 +80,13 @@ REVIEWED_ENGINE_PATHS = frozenset({
     "Robust.Shared/Serialization/TypeSerializers/Implementations/EntProtoIdSerializer.cs",
     "Robust.Shared/Toolshed/ReflectionExtensions.cs",
     "Robust.Shared.IntegrationTests/Serialization/SerializationTests/GeneratedDefinitionReadingTests.cs",
+    # Fork CI targets main and checks out the engine under test alongside content.
+    ".github/workflows/build-all-configurations.yml",
+    ".github/workflows/build-test.yml",
+    ".github/workflows/codeql.yml",
+    ".github/workflows/test-content.yml",
+    ".github/workflows/test-template-singleplayer.yml",
+    ".github/workflows/test-template.yml",
     # Reviewed DeepLagoon transport integration and its dependency update workflow.
     ".github/workflows/update-lidgren.yml",
     ".gitmodules",

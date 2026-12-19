@@ -76,7 +76,6 @@ public sealed class PathfindingBreadcrumbTests
             // Reuse slot zero for an open chunk. Neither the live polygon nor the saved
             // overlay of the original chunk may alias the batch's scratch space.
             pathfinding.MarkDirtyNavChunk(world.Grid, component, new Vector2i(1, 1));
-            component.NextUpdate = TimeSpan.Zero;
             typeof(PathfindingSystem).GetMethod("UpdateGrid", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(pathfinding, new object[] { new ParallelOptions { TaskScheduler = scheduler } });
             Assert.That(component.DirtyChunks, Is.Empty);
