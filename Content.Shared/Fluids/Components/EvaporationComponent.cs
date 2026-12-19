@@ -12,10 +12,10 @@ namespace Content.Shared.Fluids.Components;
 public sealed partial class EvaporationComponent : Component
 {
     /// <summary>
-    /// The next time we remove the EvaporationSystem reagent amount from this entity.
+    /// Next water dose. Null while a configured evaporation rate is inactive.
     /// </summary>
     [ViewVariables(VVAccess.ReadWrite), DataField("nextTick", customTypeSerializer: typeof(TimeOffsetSerializer))]
-    public TimeSpan NextTick = TimeSpan.Zero;
+    public TimeSpan? NextTick;
 
     /// <summary>
     /// Evaporation factor. Multiplied by the evaporating speed of the reagent.

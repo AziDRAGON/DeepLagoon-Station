@@ -144,6 +144,7 @@
       puddle:
         maxVol: 1000
   - type: Puddle
+    dryingDelay: 120 # DeepLagoon (AGPLv3)
   - type: MixableSolution
     solution: puddle
   - type: Appearance
