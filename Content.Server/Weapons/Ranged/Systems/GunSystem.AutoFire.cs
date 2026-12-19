@@ -21,6 +21,10 @@ namespace Content.Server.Weapons.Ranged.Systems;
 public sealed partial class GunSystem
 {
     [Dependency] public PopupSystem _popup = default!; // Frontier
+
+    // Visible to the synchronous AmmoShotEvent handler only during a scheduled shot.
+    internal (EntityUid Gun, bool BurstContinuation)? DeferredShot { get; private set; }
+
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
@@ -36,11 +40,7 @@ public sealed partial class GunSystem
         {
             if (gun.BurstActivated)
             {
-                var parent = _transform.GetParentUid(uid);
-                if (_damageableQuery.HasComp(parent))
-                    AttemptShoot(parent, uid, gun, gun.ShootCoordinates ?? new EntityCoordinates(uid, gun.DefaultDirection));
-                else
-                    AttemptShoot(uid, uid, gun);
+                AttemptDeferredShot(uid, gun, burstContinuation: true);
             }
             else if (_autoShootGunQuery.TryComp(uid, out var autoShoot))
             {
@@ -49,14 +49,38 @@ public sealed partial class GunSystem
                 {
                     if (!autoShoot.Enabled)
                         continue;
+                    AttemptShoot(uid, uid, gun);
                 }
                 else
                 {
                     autoShoot.RemainingTime -= TimeSpan.FromSeconds(frameTime);
+                    AttemptDeferredShot(uid, gun, burstContinuation: false);
                 }
-
-                AttemptShoot(uid, uid, gun);
             }
+        }
+    }
+
+    private void AttemptDeferredShot(EntityUid uid, GunComponent gun, bool burstContinuation)
+    {
+        var previous = DeferredShot;
+        DeferredShot = (uid, burstContinuation);
+        try
+        {
+            if (burstContinuation)
+            {
+                var parent = _transform.GetParentUid(uid);
+                if (_damageableQuery.HasComp(parent))
+                {
+                    AttemptShoot(parent, uid, gun, gun.ShootCoordinates ?? new EntityCoordinates(uid, gun.DefaultDirection));
+                    return;
+                }
+            }
+
+            AttemptShoot(uid, uid, gun);
+        }
+        finally
+        {
+            DeferredShot = previous;
         }
     }
 

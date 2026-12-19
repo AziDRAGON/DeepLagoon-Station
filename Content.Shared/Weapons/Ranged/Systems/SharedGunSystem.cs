@@ -351,12 +351,15 @@ public abstract partial class SharedGunSystem : EntitySystem
     /// <summary>
     /// Mono - attempts to shoot at the target coordinates for specified duration, or refreshes duration if already shooting.
     /// </summary>
-    public void AttemptShots(EntityUid user, EntityUid gunUid, GunComponent gun, EntityCoordinates toCoordinates, TimeSpan duration)
+    /// <returns>The local request ID for matching a later shot to its source.</returns>
+    public uint AttemptShots(EntityUid user, EntityUid gunUid, GunComponent gun, EntityCoordinates toCoordinates, TimeSpan duration)
     {
         gun.ShootCoordinates = toCoordinates;
         var autoShoot = EnsureComp<AutoShootGunComponent>(gunUid);
         if (autoShoot.RemainingTime < duration)
             autoShoot.RemainingTime = duration;
+
+        return unchecked(++autoShoot.RequestId);
     }
 
     protected void AttemptShoot(EntityUid user, EntityUid gunUid, GunComponent gun)

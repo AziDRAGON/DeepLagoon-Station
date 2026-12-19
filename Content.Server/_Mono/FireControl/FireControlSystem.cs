@@ -562,18 +562,21 @@ public sealed partial class FireControlSystem : EntitySystem
         if (_gunQuery.TryComp(weapon, out var gun))
         {
             // Exodus-begin fire-control cursor optimization
+            var requestId = _gun.AttemptShots(user, weapon, gun, coords, ConsoleFireDuration);
             if (firingConsole is { } console)
             {
-                comp.ActiveFiringConsole = console;
-                comp.ActiveFiringUser = user;
+                var source = new ConsoleFireSource(console, user);
+                comp.ActiveFireSource = source;
+                comp.ConsoleRequestId = requestId;
+                comp.ConsoleFireCoordinates = coords;
                 _consoleFiringWeapons.Add(weapon);
+                // Aim messages can arrive before the first deferred AmmoShotEvent.
+                _consoleMousePositions[source] = coords;
             }
             else
             {
                 ClearConsoleFireSource(weapon, comp);
             }
-
-            _gun.AttemptShots(user, weapon, gun, coords, ConsoleFireDuration);
             // Exodus-end
             return true;
         }
@@ -590,8 +593,10 @@ public sealed partial class FireControlSystem : EntitySystem
 
     private static void ResetConsoleFireSource(FireControllableComponent component)
     {
-        component.ActiveFiringConsole = null;
-        component.ActiveFiringUser = null;
+        component.ActiveFireSource = null;
+        component.ConsoleRequestId = 0;
+        component.ConsoleFireCoordinates = null;
+        component.BurstFireSource = null;
     }
     // Exodus-end
 

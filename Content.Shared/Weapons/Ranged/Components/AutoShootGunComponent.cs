@@ -40,4 +40,7 @@ public sealed partial class AutoShootGunComponent : Component
     /// </summary>
     [ViewVariables(VVAccess.ReadWrite)]
     public TimeSpan RemainingTime = TimeSpan.FromSeconds(0);
+
+    // Distinguish successive local requests even when their coordinates match.
+    public uint RequestId { get; internal set; }
 }
