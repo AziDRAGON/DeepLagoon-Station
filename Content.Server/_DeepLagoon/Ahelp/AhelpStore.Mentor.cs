@@ -5,6 +5,86 @@ namespace Content.Server._DeepLagoon.Ahelp;
 
 public sealed partial class AhelpStore
 {
+    private const long MentorReviewDelay = 24 * 60 * 60;
+
+    // Both game and Discord write into this timeline. A player's upload reservation counts as activity.
+    private const string LatestMentorConversation = """
+        SELECT message.id FROM events message
+        WHERE message.ticket=t.id AND message.kind='message' AND message.staff=0 AND message.id>t.assignment
+            AND (message.author=t.player OR message.author=t.assignee AND
+                (trim(message.text)<>'' OR message.data IS NOT NULL AND length(message.data)>0 OR message.mime=$loading))
+        ORDER BY message.id DESC LIMIT 1
+        """;
+
+    private AhelpTicket UpdateMentorConversation(AhelpTicket ticket, bool answered, long now)
+    {
+        var reviewReply = ticket.Status == AhelpStatus.Claimed ? 0 : ticket.ReviewReply;
+        if (answered == ticket.Answered && reviewReply == ticket.ReviewReply)
+            return ticket;
+
+        Execute("UPDATE tickets SET answered=$answered,review_reply=$reply WHERE id=$id",
+            ("$answered", answered), ("$reply", reviewReply), ("$id", ticket.Id.ToString()));
+        var updated = ticket with { Answered = answered, ReviewReply = reviewReply };
+        if (ticket.ReviewReply != reviewReply)
+            Add(updated, "review_resumed", Guid.Empty, "Система", "В тикете появились новые сообщения.", false,
+                $"mentor-review-resumed:{Guid.NewGuid():N}", now);
+        return updated;
+    }
+
+    public Result[] MarkMentorReviews(long now)
+        => Write(() =>
+        {
+            var candidates = new List<(AhelpTicket Ticket, long Reply)>();
+            using (var command = Command($"""
+                SELECT {TicketColumns}, reply.id FROM tickets t
+                JOIN events reply ON reply.id=({LatestMentorConversation})
+                WHERE t.archived=0 AND t.mentor=1 AND t.status=1 AND t.answered=1 AND t.review_reply=0
+                    AND t.created<=$cutoff AND reply.created<=$cutoff AND reply.author=t.assignee
+                    AND (trim(reply.text)<>'' OR length(reply.data)>0)
+                    AND NOT EXISTS(SELECT 1 FROM mentor_blocks b WHERE b.uid=t.assignee)
+                ORDER BY reply.id LIMIT 30
+                """, ("$loading", AhelpLimits.Loading), ("$cutoff", now - MentorReviewDelay)))
+            using (var rows = command.ExecuteReader())
+            {
+                while (rows.Read())
+                    candidates.Add((Ticket(rows), rows.GetInt64(14)));
+            }
+
+            var results = new List<Result>();
+            foreach (var (ticket, reply) in candidates)
+            {
+                Execute("UPDATE tickets SET review_reply=$reply WHERE id=$id", ("$reply", reply), ("$id", ticket.Id.ToString()));
+                results.Add(Add(ticket with { ReviewReply = reply }, "review_due", Guid.Empty, "Система",
+                    "Автор не ответил за 24 часа.", false, $"mentor-review-due:{Guid.NewGuid():N}", now));
+            }
+            return results.ToArray();
+        });
+
+    // Recheck after importing pre-close Discord messages. A later reply returns the ticket to work.
+    private bool RecheckMentorReview(AhelpTicket ticket, long now)
+    {
+        if (ticket.Assignee is not { } helper || IsBlocked(helper))
+            return false;
+        using var check = Command($"""
+            SELECT 1 FROM tickets t JOIN events reply ON reply.id=({LatestMentorConversation})
+            WHERE t.id=$id AND reply.id=$reply AND reply.author=t.assignee AND reply.created<=$cutoff
+            """, ("$id", ticket.Id.ToString()), ("$reply", ticket.ReviewReply), ("$loading", AhelpLimits.Loading),
+            ("$cutoff", now - MentorReviewDelay));
+        return check.ExecuteScalar() != null;
+    }
+
+    private void RecordMentorWork(AhelpTicket ticket, long now, Guid? approvedBy = null)
+    {
+        Execute("""
+            INSERT INTO mentor_work(ticket,player,mentor,completed,suspicious,approved_by)
+            SELECT $ticket,$player,$helper,$now,EXISTS(SELECT 1 FROM mentor_work
+                WHERE completed>=$since AND player=$helper AND mentor=$player)
+                OR (SELECT COUNT(*) FROM mentor_work WHERE completed>=$since AND player=$player AND mentor=$helper)>=2,
+                $approvedBy
+            """, ("$ticket", ticket.Id.ToString()), ("$player", ticket.Player.ToString()), ("$helper", ticket.Assignee!.Value.ToString()),
+            ("$since", now - MentorReviewDelay), ("$now", now), ("$approvedBy", approvedBy?.ToString()));
+    }
+
     // Only the in-game mentor view is disabled. Discord has independent role checks.
     public bool MentorOffDuty(Guid actor)
     {
@@ -50,7 +130,7 @@ public sealed partial class AhelpStore
                 onlyAuthor = Guid.Parse(rows.GetString(0));
                 if (rows.Read()) onlyAuthor = null;
             }
-            var excluded = AssignedMentorTickets().Select(t => t.Assignee!.Value).ToHashSet();
+            var excluded = AssignedMentorTickets().Where(t => t.ReviewReply == 0).Select(t => t.Assignee!.Value).ToHashSet();
             if (onlyAuthor != null) excluded.Add(onlyAuthor.Value);
             return excluded;
         }
@@ -101,7 +181,7 @@ public sealed partial class AhelpStore
 
     public Result MentorChange(Guid id, Guid actor, string name, MentorAccess access, AhelpAction action,
         string reason, string origin, long now, long assignment = 0, string? assigneeDiscord = null,
-        Guid replacement = default, string? replacementName = null, bool discord = false)
+        Guid replacement = default, string? replacementName = null, bool discord = false, long reviewReply = 0)
         => Write(() =>
         {
             if (FindEvent(origin) is { } prior)
@@ -131,7 +211,7 @@ public sealed partial class AhelpStore
                 var claim = Add(ticket, "claimed", replacement, replacementName!,
                     action == AhelpAction.Reassign ? $"Назначил {name} ({actor})" : "", false, origin, now);
                 Execute("""
-                    UPDATE tickets SET assignee=$user,assignee_name=$name,status=1,answered=0,assignment=$event WHERE id=$id
+                    UPDATE tickets SET assignee=$user,assignee_name=$name,status=1,answered=0,review_reply=0,assignment=$event WHERE id=$id
                     """, ("$id", id.ToString()), ("$user", replacement.ToString()), ("$name", replacementName),
                     ("$event", claim.Event!.Id));
                 return new Result("", FindEvent(origin), true);
@@ -144,8 +224,24 @@ public sealed partial class AhelpStore
             }
             if (action == AhelpAction.Close && author)
                 return Close(ticket, AhelpStatus.Closed, actor, name, "Отменено автором.", origin, now);
+            if (action is AhelpAction.ReviewPay or AhelpAction.ReviewClose)
+            {
+                if (!lead || author || responsible) return new Result("forbidden");
+                if (ticket.Assignment != assignment || reviewReply == 0 || ticket.ReviewReply != reviewReply ||
+                    !RecheckMentorReview(ticket, now))
+                    return new Result("review_changed");
+                if (string.IsNullOrWhiteSpace(reason)) return new Result("reason_required");
+                var paid = action == AhelpAction.ReviewPay;
+                var outcome = paid ? AhelpStatus.Resolved : AhelpStatus.Closed;
+                var result = Close(ticket, outcome, actor, name, $"Автор не ответил за 24 часа. {reason}",
+                    origin, now, mentorReview: true);
+                if (paid && result.Event!.Ticket.Status == AhelpStatus.Resolved)
+                    RecordMentorWork(ticket, now, actor);
+                return result;
+            }
             if (action == AhelpAction.Resolve && lead && !author && !responsible && ticket.Assignment == assignment)
             {
+                if (ticket.ReviewReply != 0) return new Result("review_changed");
                 if (string.IsNullOrWhiteSpace(reason)) return new Result("reason_required");
                 return Close(ticket, AhelpStatus.Closed, actor, name, reason, origin, now);
             }
@@ -153,13 +249,7 @@ public sealed partial class AhelpStore
                 return new Result("assignment_changed");
             if (action == AhelpAction.Accept && author && helper != actor && ticket.Answered && !IsBlocked(helper))
             {
-                Execute("""
-                    INSERT INTO mentor_work(ticket,player,mentor,completed,suspicious)
-                    SELECT $ticket,$player,$helper,$now,EXISTS(SELECT 1 FROM mentor_work
-                        WHERE completed>=$since AND player=$helper AND mentor=$player)
-                        OR (SELECT COUNT(*) FROM mentor_work WHERE completed>=$since AND player=$player AND mentor=$helper)>=2
-                    """, ("$ticket", id.ToString()), ("$player", actor.ToString()), ("$helper", helper.ToString()),
-                    ("$since", now - 86400), ("$now", now));
+                RecordMentorWork(ticket, now);
                 return Close(ticket, AhelpStatus.Resolved, actor, name, "Автор подтвердил помощь.", origin, now);
             }
             if (action == AhelpAction.Suspend && lead && !responsible && !author)
@@ -172,7 +262,7 @@ public sealed partial class AhelpStore
             else if (action != AhelpAction.Release || !(author || responsible || lead))
                 return new Result("forbidden");
             Execute("""
-                UPDATE tickets SET status=0,assignee=NULL,assignee_name=NULL,assignment=0,answered=0,queued=$now WHERE id=$id
+                UPDATE tickets SET status=0,assignee=NULL,assignee_name=NULL,assignment=0,answered=0,review_reply=0,queued=$now WHERE id=$id
                 """, ("$now", now), ("$id", id.ToString()));
             return Add(Find(id)!, "released", actor, name, "", false, origin, now);
         });
@@ -201,7 +291,7 @@ public sealed partial class AhelpStore
                 SELECT $admin,'message',author,author_name,text,0,created,'copy:'||id,file,mime,data FROM events
                 WHERE ticket=$source AND staff=0 AND kind IN ('created','message') AND (mime IS NULL OR mime<>$loading) ORDER BY id
                 """, ("$admin", adminId.ToString()), ("$source", id.ToString()), ("$loading", AhelpLimits.Loading));
-            Add(source, "message", actor, name, $"Переписка передана в AHelp #{first.Event!.Ticket.Number}.",
+            Add(UpdateMentorConversation(source, source.Answered, now), "message", actor, name, $"Переписка передана в AHelp #{first.Event!.Ticket.Number}.",
                 false, $"forward:{id}", now);
             return first;
         });

@@ -1,7 +1,8 @@
+using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 
-namespace Robust.Shared.GameObjects;
+namespace Content.Shared.Maps;
 
 // Retain the existing content call shape against the 288 map-query API.
 public static class MapQueryCompat288
