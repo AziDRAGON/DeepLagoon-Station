@@ -141,6 +141,40 @@ public sealed class SpaceChunkDemandTests
         Assert.That(expected, Does.Contain(newlyCold));
     }
 
+    [Test]
+    public void WideAreasMergeOnlyCompleteCoverageWithinTheSameMapAndPass()
+    {
+        var world = new World();
+        var a = new EntityUid(1);
+        var b = new EntityUid(2);
+        var upper = world.Add(1, new Box2(2000, 1000, 2010, 1010));
+        var lower = world.Add(1, new Box2(-2000, -2000, -1990, -1990));
+        var outsideUnion = world.Add(1, new Box2(-2000, 8000, -1990, 8010));
+        var gap = world.Add(1, new Box2(-2000, 12000, -1990, 12010));
+        var otherMap = world.Add(2, new Box2(-2000, -2000, -1990, -1990));
+
+        world.Areas.Add((a, new Box2(-4000, -4000, 4000, 0)));
+        world.Areas.Add((b, new Box2(-4000, -4000, 4000, 0)));
+        world.Areas.Add((a, new Box2(-4000, -2000, 4000, 4000)));
+        world.Areas.Add((a, new Box2(-4000, -3000, 4000, 3000)));
+        world.Areas.Add((a, new Box2(0, 1000, 8000, 9000)));
+        world.Areas.Add((a, new Box2(-4000, 7000, 0, 9000)));
+        world.Areas.Add((a, new Box2(-4000, 16000, 0, 20000)));
+        world.Areas.Add((a, new Box2(-4000, 11000, 0, 13000)));
+        world.ReferenceQuery();
+        var expected = world.Queued;
+        Assert.That(expected, Is.EqualTo(new[] { lower, otherMap, upper, outsideUnion, gap }));
+
+        world.Reset();
+        world.Query();
+        Assert.That(world.Queued, Is.EqualTo(expected));
+
+        world.Reset();
+        var newlyCold = world.Add(1, new Box2(-1000, -1000, -990, -990));
+        world.Query();
+        Assert.That(world.Queued, Is.EqualTo(new[] { lower, newlyCold, otherMap, upper, outsideUnion, gap }));
+    }
+
     private sealed class CellCounter : IEqualityComparer<(EntityUid, Vector2i)>
     {
         public readonly HashSet<(EntityUid, Vector2i)> Keys = new();

@@ -4,6 +4,7 @@
     <OutputPath>../bin/Content.Client.CompatibilityTests/</OutputPath>
     <Nullable>disable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <StartupObject>Content.Tests.Client.ClientSandboxTest</StartupObject>
   </PropertyGroup>
   <Import Project="../MSBuild/Content.props" />
   <!-- The stock-client contract must not pull the fork-only server into its build graph.

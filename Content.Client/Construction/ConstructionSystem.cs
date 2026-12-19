@@ -32,7 +32,7 @@ namespace Content.Client.Construction
         [Dependency] private SharedTransformSystem _transformSystem = default!;
         [Dependency] private PopupSystem _popupSystem = default!;
         [Dependency] private IInputManager _inputManager = default!;
-        [Dependency] private IPlacementManager _placementManager = default!;
+        [Dependency] private PlacementSystem _placementManager = default!;
 
         private readonly Dictionary<int, EntityUid> _ghosts = new();
         private readonly Dictionary<string, ConstructionGuide> _guideCache = new();
@@ -46,7 +46,7 @@ namespace Content.Client.Construction
             base.Initialize();
 
             UpdatesOutsidePrediction = true;
-            UpdatesAfter.Add(typeof(EyeSystem));
+            UpdatesAfter.Add(typeof(PlacementSystem));
             SubscribeLocalEvent<LocalPlayerAttachedEvent>(HandlePlayerAttached);
             SubscribeNetworkEvent<AckStructureConstructionMessage>(HandleAckStructure);
             SubscribeNetworkEvent<ResponseConstructionGuide>(OnConstructionGuideReceived);
@@ -58,7 +58,7 @@ namespace Content.Client.Construction
                     new PointerInputCmdHandler(HandleUse, outsidePrediction: true))
                 .BindBefore(EngineKeyFunctions.EditorPlaceObject,
                     new PointerInputCmdHandler(HandlePlacement, ignoreUp: false, outsidePrediction: true),
-                    typeof(PlacementManager))
+                    typeof(PlacementSystem))
                 .Bind(ContentKeyFunctions.EditorFlipObject,
                     new PointerInputCmdHandler(HandleFlip, outsidePrediction: true))
                 .Register<ConstructionSystem>();

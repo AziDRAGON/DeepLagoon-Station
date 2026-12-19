@@ -23,7 +23,7 @@ public sealed partial class AlignMapperRcd : PlacementMode
     private const float SearchBoxSize = 2f;
     private const float PlaceColorBaseAlpha = 0.5f;
 
-    public AlignMapperRcd(PlacementManager pMan) : base(pMan)
+    public AlignMapperRcd(PlacementSystem pMan) : base(pMan)
     {
         IoCManager.InjectDependencies(this);
         _mapSystem = _entityManager.System<SharedMapSystem>();

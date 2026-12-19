@@ -55,7 +55,7 @@ public sealed class MeleeArcOverlay : Overlay
         if (mapPos.MapId != args.MapId)
             return;
 
-        var playerPos = _transform.GetRenderMapCoordinates((player.Value, xform));
+        var playerPos = _transform.GetMapCoordinates(xform);
 
         if (mapPos.MapId != playerPos.MapId)
             return;

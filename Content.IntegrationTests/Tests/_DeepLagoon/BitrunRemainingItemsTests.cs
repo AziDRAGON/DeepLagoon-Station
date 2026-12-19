@@ -53,7 +53,8 @@ public sealed class BitrunRemainingItemsTests
             Assert.That(em.GetComponent<TransformComponent>(bin).Anchored, Is.True);
             trash = em.SpawnEntity("ShardGlass", map.GridCoords.Offset(-Vector2.UnitX));
         });
-        await pair.Server.WaitRunTicks(pair.Server.Timing.TickRate * 3);
+        // The drive transmits before suction. Allow two full scans after power returns.
+        await pair.Server.WaitRunTicks(pair.Server.Timing.TickRate * 5);
         await pair.Server.WaitAssertion(() =>
         {
             var em = pair.Server.EntMan;

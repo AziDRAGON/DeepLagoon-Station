@@ -47,7 +47,7 @@ public sealed class CrashShipVoucherRuntimeTests
     [TestCase(false)]
     public async Task CrashCreatesNoAutomaticShipsAndManualRequestUsesFreeNativeConsole(bool insurance)
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false, InLobby = true });
         var server = pair.Server; var e = server.EntMan; var world = await pair.CreateTestMap();
         var session = await server.AddDummySession("manual_ship_owner");
         var prefs = server.ResolveDependency<IServerPreferencesManager>();
@@ -56,6 +56,8 @@ public sealed class CrashShipVoucherRuntimeTests
         var scope = "manualship" + Guid.NewGuid().ToString("N"); var source = Guid.NewGuid();
         var identity = Guid.NewGuid(); var model = Guid.NewGuid();
         var recovery = e.System<CrashRecoverySystem>(); var compensation = e.System<CrashShipRecoverySystem>(); var parking = e.System<ParkingSystem>();
+        var ticker = e.System<GameTicker>();
+        var runLevel = typeof(GameTicker).GetField("_runLevel", Private)!;
         var store = (ParkingStore)typeof(ParkingSystem).GetField("_store", Private)!.GetValue(parking)!;
         EntityUid actor = default, console = default, card = default, dock = default;
         EconomyAccount account = default!;
@@ -115,7 +117,8 @@ public sealed class CrashShipVoucherRuntimeTests
             var ev = new AfterInteractEvent(actor, legacy, yard, world.GridCoords, true); e.EventBus.RaiseLocalEvent(legacy, ev);
             Assert.That(ev.Handled, Is.True); Assert.That(e.System<ShipyardSystem>().PendingShuttlePreparations, Is.Zero);
             e.DeleteEntity(legacy); e.DeleteEntity(yard);
-            typeof(GameTicker).GetField("_runLevel", Private)!.SetValue(e.System<GameTicker>(), GameRunLevel.InRound);
+            Assert.That(ticker.RunLevel, Is.EqualTo(GameRunLevel.PreRoundLobby));
+            runLevel.SetValue(ticker, GameRunLevel.InRound);
         });
         Task<object> reserve = null!;
         await server.WaitAssertion(() => reserve = parking.ReserveShuttleCompensation(session.UserId.UserId, backup));
@@ -147,6 +150,8 @@ public sealed class CrashShipVoucherRuntimeTests
             Assert.That(store.ShuttleBackups(session.UserId.UserId, []).Single().State, Is.EqualTo("delivered"));
         });
         Assert.That((await db.ReadEconomyAccountAsync(session.UserId.UserId, account.Slot)).Bank, Is.EqualTo(account.Bank));
+        // The pool restores lobby-only recovery CVars on return.
+        await server.WaitPost(() => runLevel.SetValue(ticker, GameRunLevel.PreRoundLobby));
         await recovery.CloseNormally(); await recovery.StopWorker(); await pair.CleanReturnAsync();
     }
 }

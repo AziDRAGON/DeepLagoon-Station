@@ -35,7 +35,7 @@ public sealed class SpeciesEquipmentSlotsTests
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         void Check(IEntityManager entities, IPrototypeManager prototypes, IConfigurationManager configuration)
         {
-            configuration.SetCVar(CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(configuration.GetCVar(CCVars.PersonalLoadoutsEnabled), Is.True);
             var system = entities.System<PersonalLoadoutSystem>();
             var human = HumanoidCharacterProfile.DefaultWithSpecies("Human");
             var hydrakin = human.WithSpecies("Hydrakin");
@@ -80,7 +80,7 @@ public sealed class SpeciesEquipmentSlotsTests
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.PersonalLoadoutsEnabled), Is.True);
             var entities = pair.Client.EntMan;
             var prototypes = pair.Client.ResolveDependency<IPrototypeManager>();
             var lobby = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<LobbyUIController>();

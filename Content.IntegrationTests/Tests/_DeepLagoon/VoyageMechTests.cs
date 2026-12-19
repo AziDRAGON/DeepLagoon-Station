@@ -166,9 +166,10 @@ public sealed class VoyageMechTests
             .Where(s => s.Item1.StackTypeId == "Credit" &&
                 (removeGrid ? s.Item2.MapUid == map.MapUid : s.Item2.GridUid == map.Grid.Owner))
             .Sum(s => (long)s.Item1.Count);
-        EntityUid Labelled(string id, EntityUid issuer)
+        EntityCoordinates Center(int x) => new(map.Grid, x + 0.5f, 0.5f);
+        EntityUid Labelled(string id, EntityUid issuer, int pad)
         {
-            var mech = Spawn(id);
+            var mech = e.SpawnEntity(id, Center(pad));
             var label = Spawn("PaperCargoBountyManifest");
             cargo.SetupBountyLabel(label, issuer, order);
             Assert.That(e.System<ItemSlotsSystem>().TryInsert(mech, LabelSystem.ContainerName, label, null), Is.True);
@@ -187,17 +188,23 @@ public sealed class VoyageMechTests
             Assert.That(cargo.TryAddBounty(station, industrial ? "USSPBountyCivilianMech" : "USSPBountyMilitaryMech", database), Is.True);
             order = database.Bounties.Single();
             database.MaxBounties = 0;
-            actor = Spawn("MobHumanDummy");
+            // The economy can advance physics while loading. Keep the supplier, console and
+            // each hull on separate tiles so a collision cannot push a mech off the grid.
+            var maps = e.System<SharedMapSystem>();
+            foreach (var x in new[] { -1, 1, 2, 3 })
+                maps.SetTile(map.Grid, new Robust.Shared.Maths.Vector2i(x, 0), map.Tile.Tile);
+            actor = e.SpawnEntity("MobHumanDummy", Center(-1));
             server.PlayerMan.SetAttachedEntity(player, actor);
-            console = Spawn("ComputerPalletConsoleNFNormalMarket");
+            console = e.SpawnEntity("ComputerPalletConsoleNFNormalMarket", Center(0));
             var power = e.GetComponent<ApcPowerReceiverComponent>(console);
             power.NeedsPower = false;
             power.Powered = true;
             var transforms = e.System<SharedTransformSystem>();
             transforms.AnchorEntity(console);
-            transforms.AnchorEntity(Spawn("CargoPalletSell"));
+            for (var pad = 1; pad <= 3; pad++)
+                transforms.AnchorEntity(e.SpawnEntity("CargoPalletSell", Center(pad)));
             e.System<SharedUserInterfaceSystem>().OpenUi(console, CargoPalletConsoleUiKey.Sale, actor);
-            first = Labelled(model + "Battery", station);
+            first = Labelled(model + "Battery", station, 1);
             var mech = e.GetComponent<MechComponent>(first);
             Assert.That(mech.BatterySlot.ContainedEntity, Is.Not.Null);
             payload.Add(mech.BatterySlot.ContainedEntity!.Value);
@@ -243,6 +250,7 @@ public sealed class VoyageMechTests
                 await PoolManager.WaitUntil(server, () => !Field<HashSet<EntityUid>>("_economyConsoles").Contains(console));
         }
 
+        await server.WaitAssertion(() => Assert.That(cargo.TradingPalletItems(console), Does.Contain(first)));
         await Sell();
         await server.WaitAssertion(() =>
         {
@@ -250,14 +258,14 @@ public sealed class VoyageMechTests
             Assert.That(database.History, Is.Empty);
             if (!personal)
             {
-                var wrong = Labelled(industrial ? "MechGygax" : "MechRipley", station);
-                var foreign = Labelled(model, e.SpawnEntity(null, MapCoordinates.Nullspace));
+                var wrong = Labelled(industrial ? "MechGygax" : "MechRipley", station, 2);
+                var foreign = Labelled(model, e.SpawnEntity(null, MapCoordinates.Nullspace), 3);
                 e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage());
                 Assert.That(new[] { first, wrong, foreign }.All(uid => e.EntityExists(uid)), Is.True);
                 e.DeleteEntity(wrong);
                 e.DeleteEntity(foreign);
             }
-            second = Labelled(industrial ? "MechRipleyBattery" : "MechDurandBattery", station);
+            second = Labelled(industrial ? "MechRipleyBattery" : "MechDurandBattery", station, 2);
             Assert.That(cargo.PlanVoyageCargo(console, server.ResolveDependency<IPrototypeManager>().Index(order.Bounty), out _), Is.False);
             if (personal) return;
 
@@ -268,7 +276,7 @@ public sealed class VoyageMechTests
             Assert.That(e.GetComponent<MechComponent>(second).PilotSlot.ContainedEntity, Is.EqualTo(pilot));
             Assert.That(e.EntityExists(first), Is.True);
             Assert.That(mechs.TryEject(second), Is.True);
-            var excess = Labelled(model, station);
+            var excess = Labelled(model, station, 3);
             e.EventBus.RaiseLocalEvent(console, new CargoPalletSellMessage());
             Assert.That(new[] { first, second, excess }.All(uid => e.EntityExists(uid)), Is.True);
             e.DeleteEntity(excess);

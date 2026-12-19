@@ -206,6 +206,7 @@
 
 - type: entity
   id: BitrunMirage
+  save: false # Short-lived copy of the grenade thrower.
   parent: ModLinkProjectionAvatar
   name: mirage
   categories: [ HideSpawnMenu ]
@@ -290,6 +291,7 @@
     energy: 3
   - type: Physics
     bodyType: Static
+    canCollide: false
   - type: Transform
     anchored: true
 

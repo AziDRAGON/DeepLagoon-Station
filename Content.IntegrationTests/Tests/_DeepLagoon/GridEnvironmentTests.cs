@@ -172,7 +172,12 @@ public sealed class GridEnvironmentTests
             var loader = entities.System<MapLoaderSystem>();
             Assert.That(loader.TrySaveGrid(testMap.Grid, saved), Is.True);
             using var reader = new System.IO.StringReader(saved.ToString());
-            Assert.That(loader.TryLoadGeneric(reader, "autonomous-grid", out var restored), Is.True);
+            // TrySaveGrid exports an intentionally parentless grid.
+            var options = new Robust.Shared.EntitySerialization.MapLoadOptions
+            {
+                DeserializationOptions = new() { LogOrphanedGrids = false }
+            };
+            Assert.That(loader.TryLoadGeneric(reader, "autonomous-grid", out var restored, options), Is.True);
             var reloaded = restored!.Grids.Single();
             var environment = entities.GetComponent<GridEnvironmentComponent>(reloaded);
             Assert.That(environment.AlwaysPowered && environment.ForceGravity, Is.True);

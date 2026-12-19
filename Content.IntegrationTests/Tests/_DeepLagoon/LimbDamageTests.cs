@@ -66,28 +66,32 @@ public sealed class LimbDamageTests
             var damage = entities.System<DamageableSystem>();
             var mob = entities.SpawnEntity("MobHuman", map.GridCoords);
             var arm = body.GetBodyChildrenOfType(mob, BodyPartType.Arm, symmetry: BodyPartSymmetry.Left).Single().Id;
-            damage.TryChangeDamage(arm, Damage("Heat", 2000));
-            damage.TryChangeDamage(arm, Damage("Blunt", 2000));
-            damage.TryChangeDamage(arm, Damage("Piercing", 2000));
-            damage.TryChangeDamage(arm, Damage("Slash", 20));
+            // Exceed the sever threshold in total, but stay below each independent destruction threshold.
+            var part = entities.GetComponent<DamageableComponent>(arm);
+            damage.SetDamage(arm, part, part.Damage + Damage("Heat", 300) + Damage("Blunt", 200) + Damage("Piercing", 200));
+            damage.TryChangeDamage(arm, Damage("Slash", 20), ignoreResistances: true);
             Assert.That(entities.GetComponent<BodyPartComponent>(arm).Body, Is.EqualTo(mob),
                 "Burns, blunt and piercing damage cannot substitute for accumulated slash damage.");
-            damage.TryChangeDamage(arm, Damage("Slash", 200), canSever: false);
-            damage.TryChangeDamage(arm, Damage("Slash", 1));
+            // Set prior damage without rolling a second, independent traumatic amputation.
+            var threshold = entities.GetComponent<BodyPartComponent>(arm).SeverIntegrity * 2.25f;
+            damage.SetDamage(arm, part, part.Damage + Damage("Slash", (int)System.Math.Ceiling(threshold) - 20));
+            damage.TryChangeDamage(arm, Damage("Slash", 1), ignoreResistances: true);
             Assert.That(entities.GetComponent<BodyPartComponent>(arm).Body, Is.EqualTo(mob),
                 "A scratch must not finish off a badly injured limb.");
-            damage.TryChangeDamage(arm, Damage("Slash", 20));
+            damage.TryChangeDamage(arm, Damage("Slash", 8), ignoreResistances: true);
             Assert.That(entities.GetComponent<BodyPartComponent>(arm).Body, Is.Null);
             Assert.That(entities.IsQueuedForDeletion(arm), Is.False, "A severing hit must leave a recoverable limb.");
         });
         await pair.CleanReturnAsync();
     }
 
-    [TestCase("Chainsaw")]
-    [TestCase("HydroponicsToolScythe")]
-    [TestCase("ButchCleaver")]
-    [TestCase("EnergySword")]
-    public async Task HeavyCuttingWeaponsCanStillSever(string weaponPrototype)
+    // Test recoverable cuts between the arm's sever (360) and destruction (370) thresholds.
+    // A sword hit adds 42 slash, so nine hits on an intact arm can exceed both thresholds.
+    [TestCase("Chainsaw", 0, 43)]
+    [TestCase("HydroponicsToolScythe", 0, 43)]
+    [TestCase("ButchCleaver", 0, 24)]
+    [TestCase("EnergySword", 320, 1)]
+    public async Task HeavyCuttingWeaponsCanStillSever(string weaponPrototype, int initialSlash, int hits)
     {
         await using var pair = await PoolManager.GetServerClient();
         var map = await pair.CreateTestMap();
@@ -105,8 +109,14 @@ public sealed class LimbDamageTests
             if (entities.TryGetComponent(weapon, out ItemToggleMeleeWeaponComponent toggle))
                 hit = toggle.ActivatedDamage;
 
-            for (var i = 0; i < 40 && entities.GetComponent<BodyPartComponent>(arm).Body == mob; i++)
+            var part = entities.GetComponent<DamageableComponent>(arm);
+            if (initialSlash > 0)
+                damage.SetDamage(arm, part, part.Damage + Damage("Slash", initialSlash));
+            for (var i = 0; i < hits; i++)
+            {
+                Assert.That(entities.GetComponent<BodyPartComponent>(arm).Body, Is.EqualTo(mob), $"Before hit {i + 1}");
                 damage.TryChangeDamage(mob, hit, targetPart: TargetBodyPart.LeftArm);
+            }
 
             Assert.That(entities.GetComponent<BodyPartComponent>(arm).Body, Is.Null, weaponPrototype);
             Assert.That(entities.IsQueuedForDeletion(arm), Is.False);

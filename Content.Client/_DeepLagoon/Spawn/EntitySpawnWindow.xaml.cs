@@ -13,6 +13,7 @@ using Robust.Shared.IoC;
 using Robust.Shared.Localization;
 using Robust.Shared.Maths;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Reflection;
 
 namespace Content.Client._DeepLagoon.Spawn
 {
@@ -22,7 +23,7 @@ namespace Content.Client._DeepLagoon.Spawn
         private static readonly LocId NoDescriptionMessage = "entity-spawn-window-no-description";
 
         [Dependency] private ILocalizationManager _loc = default!;
-        [Dependency] private IPlacementManager _placement = default!;
+        [Dependency] private IReflectionManager _reflection = default!;
 
         public EntitySpawnButton? SelectedButton;
         public EntityPrototype? SelectedPrototype;
@@ -34,7 +35,7 @@ namespace Content.Client._DeepLagoon.Spawn
 
             MeasureButton.Measure(Vector2Helpers.Infinity);
 
-            var modes = _placement.AllModeNames;
+            var modes = PlacementSystem.GetAllModeNames(_reflection);
             for (var i = 0; i < modes.Length; i++)
             {
                 OverrideMenu.AddItem(modes[i], i);

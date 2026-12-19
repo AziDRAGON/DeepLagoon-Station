@@ -61,7 +61,7 @@ public sealed class EquipmentSlotRemovalTests
         var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.PersonalLoadoutsEnabled), Is.True);
             var entities = pair.Client.ResolveDependency<IEntityManager>();
             var prototypes = pair.Client.ResolveDependency<IPrototypeManager>();
             var lobby = pair.Client.ResolveDependency<IUserInterfaceManager>().GetUIController<LobbyUIController>();

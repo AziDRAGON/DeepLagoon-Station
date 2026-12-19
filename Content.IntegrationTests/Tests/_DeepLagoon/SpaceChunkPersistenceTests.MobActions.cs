@@ -66,9 +66,10 @@ public sealed partial class SpaceChunkPersistenceTests
                 data.MaxCharges = 5;
             }
             em.System<MetaDataSystem>().SetEntityPaused(mob, true);
-            ExpireIdle(em);
         });
 
+        await WaitForDamageEffects(pair, mob);
+        await pair.Server.WaitAssertion(() => ExpireIdle(em));
         await Pump(pair, () => !em.EntityExists(mob) && em.System<SpaceChunkSystem>().SleepingRegions == 1 &&
             typeof(SpaceChunkSystem).GetField("_work", Private)!.GetValue(em.System<SpaceChunkSystem>()) == null);
         await pair.Server.WaitAssertion(() =>

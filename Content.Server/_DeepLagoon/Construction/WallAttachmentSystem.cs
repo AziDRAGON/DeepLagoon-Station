@@ -38,7 +38,8 @@ public sealed class WallAttachmentSystem : EntitySystem
 
     public override void Initialize()
     {
-        SubscribeLocalEvent<WallAttachmentComponent, ComponentStartup>(OnStartup);
+        SubscribeLocalEvent<WallAttachmentComponent, ComponentStartup>((uid, _, _) => _pending.Add(uid));
+        SubscribeLocalEvent<WallAttachmentComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<WallAttachmentComponent, ComponentShutdown>(OnShutdown);
         SubscribeLocalEvent<WallAttachmentComponent, AnchorStateChangedEvent>(OnAnchorChanged);
         SubscribeLocalEvent<WallAttachmentComponent, MoveEvent>(OnMoved);
@@ -52,13 +53,17 @@ public sealed class WallAttachmentSystem : EntitySystem
         SubscribeLocalEvent<WallAttachmentSupportComponent, MoveEvent>(OnSupportMoved);
     }
 
-    private void OnStartup(EntityUid uid, WallAttachmentComponent attachment, ComponentStartup args)
+    private void OnMapInit(EntityUid uid, WallAttachmentComponent attachment, MapInitEvent args)
     {
         // Use the normal wall-mount reach exemption: the support in the same tile
         // must not obstruct tool interactions with its attached equipment.
-        var mount = EnsureComp<WallMountComponent>(uid);
-        mount.Arc = Angle.FromDegrees(360);
-        Dirty(uid, mount);
+        // Keep authored reach arcs on directional devices such as APCs.
+        if (!HasComp<WallMountComponent>(uid))
+        {
+            var mount = AddComp<WallMountComponent>(uid);
+            mount.Arc = Angle.FromDegrees(360);
+            Dirty(uid, mount);
+        }
         _pending.Add(uid);
     }
 
@@ -67,7 +72,8 @@ public sealed class WallAttachmentSystem : EntitySystem
         foreach (var uid in _pending.ToArray())
         {
             _pending.Remove(uid);
-            if (TerminatingOrDeleted(uid) || !TryComp<WallAttachmentComponent>(uid, out var attachment))
+            if (TerminatingOrDeleted(uid) || MetaData(uid).EntityLifeStage != EntityLifeStage.MapInitialized ||
+                !TryComp<WallAttachmentComponent>(uid, out var attachment))
                 continue;
             RefreshBinding(uid, attachment);
         }

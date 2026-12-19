@@ -21,6 +21,7 @@ using Content.Shared.Projectiles;
 using Content.Shared.Research.Prototypes;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Shuttles.Systems;
+using Content.Shared.Throwing;
 using Content.Shared.Weapons.Ranged.Components;
 using Content.Shared.Weapons.Ranged.Events;
 using Content.Shared.Weapons.Ranged.Systems;
@@ -50,6 +51,13 @@ public sealed class ServerRuntimeRegressionTests
             projectile.Shooter = source;
             projectile.Weapon = source;
             projectile.IgnoreShooter = false;
+            var thrown = entities.AddComponent<ThrownItemComponent>(uid);
+            thrown.Thrower = source;
+            thrown.LandTime = TimeSpan.FromSeconds(15);
+            thrown.Animate = false;
+            ThrownItemComponent.ThrownItemComponent_AutoState ThrownState() =>
+                (ThrownItemComponent.ThrownItemComponent_AutoState)
+                entities.GetComponentState(entities.EventBus, thrown, null, GameTick.Zero)!;
             var targeted = entities.AddComponent<TargetedProjectileComponent>(uid);
             targeted.Target = source;
             var purchase = entities.AddComponent<VendingMachinePurchaseComponent>(uid);
@@ -69,6 +77,7 @@ public sealed class ServerRuntimeRegressionTests
                 return (VendingMachinePurchaseComponent.VendingMachinePurchaseComponent_AutoState) ev.State;
             }
             var sourceNet = entities.GetNetEntity(source);
+            Assert.That(ThrownState().Thrower, Is.EqualTo(sourceNet));
             Assert.That(ProjectileState().Shooter, Is.EqualTo(sourceNet));
             Assert.That(ProjectileState().Weapon, Is.EqualTo(sourceNet));
             Assert.That(PurchaseState().PurchaseGrid, Is.EqualTo(sourceNet));
@@ -77,6 +86,14 @@ public sealed class ServerRuntimeRegressionTests
                 entities.GetComponentState(entities.EventBus, targeted, null, GameTick.Zero)!;
             Assert.That(TargetedState().Target, Is.EqualTo(sourceNet));
             entities.DeleteEntity(source);
+            var thrownState = ThrownState();
+            Assert.That(thrownState.Thrower, Is.Null);
+            Assert.That(thrown.Thrower, Is.EqualTo(source));
+            Assert.That(thrownState.LandTime, Is.EqualTo(thrown.LandTime));
+            Assert.That(thrownState.Animate, Is.False);
+            var thrownHandle = new ComponentHandleState(thrownState, null);
+            entities.EventBus.RaiseComponentEvent(uid, thrown, ref thrownHandle);
+            Assert.That(thrown.Thrower, Is.Null);
             Assert.That(TargetedState().Target, Is.EqualTo(NetEntity.Invalid));
             Assert.That(targeted.Target, Is.EqualTo(source));
             var state = ProjectileState();

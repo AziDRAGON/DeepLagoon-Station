@@ -47,7 +47,7 @@ public sealed class MechShieldOverlay : Overlay
                 if (!upgrades.Enabled || xform.MapID != args.MapId)
                     continue;
 
-                var matrix = _transform.GetRenderWorldMatrix((uid, xform));
+                var matrix = _transform.GetWorldMatrix(xform);
                 if (!args.WorldAABB.Intersects(matrix.TransformBox(_mesh.Bounds)))
                     continue;
 

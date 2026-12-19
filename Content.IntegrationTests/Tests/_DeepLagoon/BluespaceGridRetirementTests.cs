@@ -20,6 +20,8 @@ using Robust.Shared.Map.Components;
 using Robust.Shared.Maths;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Systems;
+using Robust.Shared.Prototypes;
+using Robust.Shared.Serialization.Manager;
 using RetirementClock = System.Diagnostics.Stopwatch;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
@@ -56,6 +58,40 @@ public sealed class BluespaceGridRetirementTests
 
     [Test]
     public Task NativeFourThousandItemRetirementMicrobenchmark() => RunRetirement(4096);
+
+    [TestCase("BluespaceDungeonBasalt", "vgroid", typeof(BluespaceDungeonSpawnGroup))]
+    [TestCase("BluespaceSalvage", "grid", typeof(BluespaceGridSpawnGroup))]
+    public async Task BluespaceSpawnGroupsKeepTheirSavedTypeTags(string prototypeId, string groupId, Type groupType)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = false });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var prototype = pair.Server.ProtoMan.Index<EntityPrototype>(prototypeId);
+            Assert.That(prototype.TryGetComponent<BluespaceErrorRuleComponent>(out var rule, pair.Server.EntMan.ComponentFactory), Is.True);
+            var group = rule!.Groups[groupId];
+            Assert.That(group.GetType(), Is.EqualTo(groupType));
+
+            var serialization = pair.Server.ResolveDependency<ISerializationManager>();
+            var saved = serialization.WriteValue<IBluespaceSpawnGroup>(group);
+            Assert.That(saved.Tag, Is.EqualTo($"!type:{groupType.Name}"));
+            var loaded = serialization.Read<IBluespaceSpawnGroup>(saved);
+            Assert.That(loaded.GetType(), Is.EqualTo(groupType));
+            Assert.That(loaded.MinimumDistance, Is.EqualTo(group.MinimumDistance));
+            Assert.That(loaded.MaximumDistance, Is.EqualTo(group.MaximumDistance));
+            Assert.That(loaded.MinCount, Is.EqualTo(group.MinCount));
+            Assert.That(loaded.MaxCount, Is.EqualTo(group.MaxCount));
+            switch (group, loaded)
+            {
+                case (BluespaceDungeonSpawnGroup original, BluespaceDungeonSpawnGroup restored):
+                    Assert.That(restored.Protos, Is.EqualTo(original.Protos));
+                    break;
+                case (BluespaceGridSpawnGroup original, BluespaceGridSpawnGroup restored):
+                    Assert.That(restored.Paths, Is.EqualTo(original.Paths));
+                    break;
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
 
     private static async Task RunRetirement(int stock)
     {

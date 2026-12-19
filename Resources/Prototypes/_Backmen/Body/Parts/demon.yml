@@ -12,8 +12,9 @@
     species: Demon
   - type: ContainerContainer #Backmen-Edit
     containers:
-      bodypart: !type:Container
-        ents: []
+      bodypart: !type:Container {}
+      Wounds: !type:Container {}
+      Bone: !type:Container {}
   - type: StaticPrice #Backmen-Edit
     price: 100
   - type: Tag #Backmen-Edit
@@ -32,6 +33,11 @@
   name: "demon chest"
   parent: [BaseTorso, PartDemon]
   components:
+  - type: ContainerContainer
+    containers:
+      torso_slot: !type:ContainerSlot {}
+      Wounds: !type:Container {}
+      Bone: !type:Container {}
   - type: Woundable
     damageContainer: OrganicPart
     integrity: 600

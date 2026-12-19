@@ -236,6 +236,7 @@ public sealed class CrashRecoveryLongRoundTests
         var scope = "test" + Guid.NewGuid().ToString("N");
         var recovery = await Enable(pair, scope);
         const int destroyed = 1024;
+        EntityUid looseBone = default;
         await pair.Server.WaitAssertion(() =>
         {
             var e = pair.Server.EntMan;
@@ -248,14 +249,20 @@ public sealed class CrashRecoveryLongRoundTests
             Assert.That(e.System<Content.Shared.Inventory.InventorySystem>().TryEquip(body, bag, "back", force: true), Is.True);
             Assert.That(e.System<SharedContainerSystem>().Insert(e.SpawnEntity("Pen", map.GridCoords),
                 e.GetComponent<StorageComponent>(bag).Container), Is.True);
+            looseBone = e.SpawnEntity("Bone", map.GridCoords);
+            Assert.That(e.System<SharedContainerSystem>().Insert(looseBone, e.GetComponent<StorageComponent>(bag).Container), Is.True);
         });
         await PoolManager.WaitUntil(pair.Server, async () =>
         {
             var snapshot = await pair.Server.ResolveDependency<IServerDbManager>().ReadCrashRecovery(scope, recovery.RunIdentity);
             return snapshot.Assets.Count(a => a.Location == RecoveryLocation.Destroyed) == destroyed
-                && snapshot.Assets.Count(a => a.Location == RecoveryLocation.Carried && a.Data.Length > 0) == 2;
+                && snapshot.Assets.Count(a => a.Location == RecoveryLocation.Carried && a.Data.Length > 0) == 3;
         }, 1800);
-        await pair.Server.WaitAssertion(() => Assert.That(recovery.TrackedCount, Is.EqualTo(2)));
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(pair.Server.EntMan.HasComponent<RecoveryIdentityComponent>(looseBone), Is.True);
+            Assert.That(recovery.TrackedCount, Is.EqualTo(3), "Only the backpack and its two items belong in the live registry.");
+        });
         await recovery.CloseNormally();
         await recovery.StopWorker();
         await pair.CleanReturnAsync();

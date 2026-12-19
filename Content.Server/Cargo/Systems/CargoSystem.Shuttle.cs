@@ -739,6 +739,7 @@ public sealed partial class CargoSystem
 
     private void OnRoundRestart(RoundRestartCleanupEvent ev)
     {
+        ClearRoundSales();
         Reset();
         CleanupTradeCrateDestinations(); // Frontier
     }

@@ -457,12 +457,35 @@ public sealed partial class CargoSystem
         try
         {
             var economy = EntityManager.System<SectorEconomySystem>();
-            var result = await _economyDb.PayProcurementAsync(job.Request, economy.Policy, SectorEconomySystem.UtcNow);
+            string? rejection = null;
+            try
+            {
+                var result = await _economyDb.PayProcurementAsync(job.Request, economy.Policy, SectorEconomySystem.UtcNow);
+                if (!result.Accepted)
+                    rejection = result.Reason == "sale_quote_changed" ? "sale-quote-changed" : "procurement-exhausted";
+            }
+            catch (InvalidOperationException e) when (e.Message == "character_missing")
+            {
+                rejection = "character-missing";
+            }
+
             if (EntityManager.IsQueuedForDeletion(job.Grid))
                 await WaitForSaleGridDeletion(job.Grid);
-            if (!result.Accepted)
+            // A reply from the previous round must not pay out or release a newer bank lock.
+            if (!_economySales.ContainsKey(job.Request.Operation))
+                return;
+
+            // A completed receipt already spent its funding. Never return the remainder
+            // of an accepted shipment. An empty escrow needs no delivery location.
+            if (!job.Notified && !job.Roots.Any(Exists))
             {
-                ReturnEconomySale(job, result.Reason == "sale_quote_changed" ? "sale-quote-changed" : "procurement-exhausted");
+                FinishEconomySale(job, rejection ?? "sale-quote-changed");
+                return;
+            }
+
+            if (rejection != null)
+            {
+                ReturnEconomySale(job, rejection);
                 return;
             }
 
@@ -512,12 +535,6 @@ public sealed partial class CargoSystem
             if (!job.Journaled) { job.Journaled = true; _procurement.CommitPallet(job.Observation); }
             FinishEconomySale(job, "procurement-paid");
         }
-        catch (InvalidOperationException e) when (e.Message == "character_missing")
-        {
-            if (EntityManager.IsQueuedForDeletion(job.Grid))
-                await WaitForSaleGridDeletion(job.Grid);
-            ReturnEconomySale(job, "character-missing");
-        }
         catch (Exception e)
         {
             Log.Warning($"Procurement receipt {job.Request.Operation} awaits confirmation ({e.GetType().Name}).");
@@ -534,6 +551,21 @@ public sealed partial class CargoSystem
         if (Exists(job.Escrow)) QueueDel(job.Escrow);
         if (Exists(job.Console)) EconomyStatus(job.Console, status);
     }
+
+    private void ClearRoundSales()
+    {
+        // The round flush removes the maps and nullspace escrow. Only release locks
+        // owned by these sales, including those still awaiting a database response.
+        foreach (var job in _economySales.Values)
+            _bank.EndExchangePayment(job.User);
+
+        _economySales.Clear();
+        _economyConsoles.Clear();
+        _economyBounties.Clear();
+        _saleQuotes.Clear();
+        _economyStatuses.Clear();
+    }
+
     private void UpdateEconomySales()
     {
         if (_timing.RealTime < _nextEconomyRetry) return;

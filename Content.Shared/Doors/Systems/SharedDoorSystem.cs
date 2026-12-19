@@ -730,7 +730,11 @@ public abstract partial class SharedDoorSystem : EntitySystem
         // Is this trying to prevent an update? (e.g., cancel an auto-close)
         if (delay == null || delay.Value <= TimeSpan.Zero)
         {
-            door.NextStateChange = null;
+            if (door.NextStateChange != null)
+            {
+                door.NextStateChange = null;
+                Dirty(uid, door);
+            }
             _activeDoors.Remove((uid, door));
             return;
         }
@@ -834,6 +838,7 @@ public abstract partial class SharedDoorSystem : EntitySystem
                 {
                     // The door failed to close (blocked?). Try again in one second.
                     door.NextStateChange = time + TimeSpan.FromSeconds(1);
+                    Dirty(ent, door);
                 }
                 break;
 

@@ -44,7 +44,7 @@ public sealed class GunSpreadOverlay : Overlay
             return;
         }
 
-        var mapPos = _transform.GetRenderMapCoordinates((player.Value, xform));
+        var mapPos = _transform.GetMapCoordinates(xform);
 
         if (mapPos.MapId == MapId.Nullspace)
             return;

@@ -9,6 +9,7 @@ using Content.Server.VendingMachines;
 using Content.Server._DeepLagoon.Economy;
 using Content.Shared._Mono.Economy;
 using Content.Shared._Mono.Economy.Components;
+using Content.Shared.Cargo.Components;
 using Content.Shared.Lathe;
 using Content.Shared.Research.Prototypes;
 using Content.Shared.VendingMachines;
@@ -31,6 +32,12 @@ public sealed class VendingDemandTests
   components:
   - type: StaticPrice
     price: 500
+- type: entity
+  id: DLDemandPrintSample
+  name: demand test printed product
+  components:
+  - type: StaticPrice
+    price: 125
 - type: entity
   id: DLDemandOtherProduct
   name: other demand test product
@@ -187,8 +194,10 @@ public sealed class VendingDemandTests
         await pair.CleanReturnAsync();
     }
 
-    [Test]
-    public async Task ActualLatheOutputSellsForTwiceTheUnprintedProduct()
+    [TestCase("DLDemandPrintSample", 10000, 250)]
+    [TestCase("DLDemandProduct", 10000, 500)]
+    [TestCase("DLDemandProduct", 0, 0)]
+    public async Task LatheDoublesBaseValueSubjectToMaterialAndCraftedPriceLimits(string prototype, int steel, int expected)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
         var map = await pair.CreateTestMap();
@@ -198,16 +207,19 @@ public sealed class VendingDemandTests
             var lathe = e.SpawnEntity("Autolathe", map.GridCoords);
             var component = e.GetComponent<LatheComponent>(lathe);
             Assert.That(component.ProductValueModifier, Is.EqualTo(2));
-            var recipe = new LatheRecipePrototype { Result = "DLDemandProduct" };
+            var recipe = new LatheRecipePrototype { Result = prototype };
+            if (steel > 0)
+                recipe.Materials.Add("Steel", steel);
             component.CurrentRecipe = recipe;
             var producing = e.EnsureComponent<LatheProducingComponent>(lathe);
-            var normal = e.SpawnEntity("DLDemandProduct", MapCoordinates.Nullspace);
+            var normal = e.SpawnEntity(prototype, MapCoordinates.Nullspace);
             var pricing = e.System<PricingSystem>();
             var originalPrice = pricing.GetPrice(normal);
             e.System<LatheSystem>().FinishProducing(lathe, component, producing);
             var printed = e.EntityQuery<MetaDataComponent>().Single(meta =>
-                meta.EntityPrototype?.ID == "DLDemandProduct" && meta.Owner != normal).Owner;
-            Assert.That(pricing.GetPrice(printed), Is.EqualTo(originalPrice * 2));
+                meta.EntityPrototype?.ID == prototype && meta.Owner != normal).Owner;
+            Assert.That(e.GetComponent<StaticPriceComponent>(printed).Price, Is.EqualTo(originalPrice * 2));
+            Assert.That(pricing.GetPrice(printed), Is.EqualTo(expected));
             e.DeleteEntity(normal);
             e.DeleteEntity(map.MapUid);
         });

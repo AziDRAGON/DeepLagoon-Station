@@ -780,14 +780,15 @@ namespace Content.Server.NPC.Pathfinding
 
         private List<PathfindingBreadcrumb> GetCrumbs(GridPathfindingChunk chunk)
         {
-            var crumbs = new List<PathfindingBreadcrumb>(chunk.Points.Length);
+            var points = chunk.Points;
+            var crumbs = new List<PathfindingBreadcrumb>(points.Length);
             const int extent = ChunkSize * SubStep;
 
             for (var x = 0; x < extent; x++)
             {
                 for (var y = 0; y < extent; y++)
                 {
-                    crumbs.Add(chunk.Points[x, y]);
+                    crumbs.Add(points[x, y]);
                 }
             }
 

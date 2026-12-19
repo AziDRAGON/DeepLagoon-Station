@@ -69,10 +69,10 @@ public sealed partial class MiningOverlay : Overlay
             if (layer.ActualRsi?.Path == null || layer.RsiState.Name == null)
                 continue;
 
-            var gridRot = xform.GridUid is { } gridUid ? _xform.GetRenderWorldRotation(gridUid) : Angle.Zero;
+            var gridRot = xform.GridUid is { } gridUid ? _xform.GetWorldRotation(gridUid) : Angle.Zero;
             var rotationMatrix = Matrix3Helpers.CreateRotation(gridRot);
 
-            var worldMatrix = Matrix3Helpers.CreateTranslation(_xform.GetRenderWorldPosition((xform.Owner, xform)));
+            var worldMatrix = Matrix3Helpers.CreateTranslation(_xform.GetWorldPosition(xform));
             var scaledWorld = Matrix3x2.Multiply(scaleMatrix, worldMatrix);
             var matty = Matrix3x2.Multiply(rotationMatrix, scaledWorld);
             handle.SetTransform(matty);

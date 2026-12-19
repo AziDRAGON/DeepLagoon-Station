@@ -112,7 +112,7 @@ public class RadialMenu : BaseWindow
         if (transform.MapID != eye.CurrentMap)
             return;
 
-        var world = entities.System<TransformSystem>().GetRenderWorldPosition((anchor, transform));
+        var world = entities.System<TransformSystem>().GetWorldPosition(transform);
         var center = eye.WorldToScreen(world) / UIScale - (Parent?.GlobalPosition ?? Vector2.Zero);
         var position = center - MinSize / 2;
         if (Position != position)

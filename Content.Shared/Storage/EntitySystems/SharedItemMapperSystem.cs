@@ -1,4 +1,3 @@
-using System.Linq;
 using Content.Shared.Storage.Components;
 using Content.Shared.Whitelist;
 using JetBrains.Annotations;
@@ -67,46 +66,36 @@ public abstract partial class SharedItemMapperSystem : EntitySystem
         if (!Resolve(uid, ref itemMapper))
             return;
 
-        if (TryComp(uid, out AppearanceComponent? appearanceComponent)
-            && TryGetLayers(uid, itemMapper, out var containedLayers))
-        {
-            _appearance.SetData(uid,
-                StorageMapVisuals.LayerChanged,
-                new ShowLayerData(containedLayers),
-                appearanceComponent);
-        }
-    }
+        if (!TryComp(uid, out AppearanceComponent? appearance))
+            return;
 
-    /// <summary>
-    /// Method that iterates over storage of the entity in <paramref name="uid"/> and sets <paramref name="showLayers"/>
-    /// according to <paramref name="itemMapper"/> definition. It will have O(n*m) time behavior
-    /// (n - number of entities in container, and m - number of definitions in <paramref name="showLayers"/>).
-    /// </summary>
-    /// <param name="uid">EntityUid used to search the storage</param>
-    /// <param name="itemMapper">component that contains definition used to map
-    /// <see cref="EntityWhitelist">Whitelist</see> in <see cref="ItemMapperComponent.MapLayers"/> to string.
-    /// </param>
-    /// <param name="showLayers">list of <paramref name="itemMapper"/> layers that should be visible</param>
-    /// <returns>false if <c>msg.Container.Owner</c> is not a storage, true otherwise.</returns>
-    private bool TryGetLayers(EntityUid uid, ItemMapperComponent itemMapper, out List<string> showLayers)
-    {
-        var containedLayers = _container.GetAllContainers(uid)
-            .Where(c => itemMapper.ContainerWhitelist?.Contains(c.ID) ?? true)
-            .SelectMany(cont => cont.ContainedEntities)
-            .ToArray();
-
-        var list = new List<string>();
-        foreach (var mapLayerData in itemMapper.MapLayers.Values)
+        // ItemSlots may create the manager after this component initializes. Empty storage
+        // still has a real visual state (including layers whose MinCount is zero).
+        TryComp(uid, out ContainerManagerComponent? manager);
+        var visible = new List<string>();
+        foreach (var layer in itemMapper.MapLayers.Values)
         {
-            var count = containedLayers.Count(ent => _whitelistSystem.IsWhitelistPassOrNull(mapLayerData.Whitelist,
-                ent));
-            if (count >= mapLayerData.MinCount && count <= mapLayerData.MaxCount)
+            var count = 0;
+            if (manager != null)
             {
-                list.Add(mapLayerData.Layer);
+                foreach (var container in _container.GetAllContainers(uid, manager))
+                {
+                    if (itemMapper.ContainerWhitelist != null && !itemMapper.ContainerWhitelist.Contains(container.ID))
+                        continue;
+
+                    var items = container.ContainedEntities;
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        if (_whitelistSystem.IsWhitelistPassOrNull(layer.Whitelist, items[i]))
+                            count++;
+                    }
+                }
             }
+
+            if (count >= layer.MinCount && count <= layer.MaxCount)
+                visible.Add(layer.Layer);
         }
 
-        showLayers = list;
-        return true;
+        _appearance.SetData(uid, StorageMapVisuals.LayerChanged, new ShowLayerData(visible), appearance);
     }
 }
