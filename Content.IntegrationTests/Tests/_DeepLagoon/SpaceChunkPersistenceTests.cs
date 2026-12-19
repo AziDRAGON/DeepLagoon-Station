@@ -178,6 +178,10 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
     private static async Task Pump(Harness pair, Func<bool> condition, int limit = 2000, int pollTicks = 1)
     {
         var complete = false;
+        var workField = typeof(SpaceChunkSystem).GetField("_work", Private)!;
+        var preparationField = workField.FieldType.GetField("Preparation")!;
+        var preparing = false;
+        var tickDuration = TimeSpan.FromSeconds(1d / pair.Server.Timing.TickRate);
         for (var i = 0; i < limit; i += pollTicks)
         {
             await pair.Server.WaitAssertion(() =>
@@ -186,10 +190,14 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
                 typeof(SpaceChunkSystem).GetField("_nextScan", Private)!.SetValue(system, TimeSpan.Zero);
                 typeof(SpaceChunkSystem).GetField("_nextObservers", Private)!.SetValue(system, TimeSpan.Zero);
                 complete = condition();
+                preparing = workField.GetValue(system) is { } active &&
+                    preparationField.GetValue(active) is Task { IsCompleted: false };
             });
             if (complete) return;
             await pair.RunTicksSync(pollTicks);
-            await Task.Delay(1); // Let the real file worker complete; no fake persistence.
+            // A cold serializer compiles on a worker and posts its continuation back to the server.
+            // Keep ticking at the server's cadence while it compiles, even on high-resolution timers.
+            await Task.Delay(preparing ? tickDuration : TimeSpan.FromMilliseconds(1));
         }
         await pair.Server.WaitAssertion(() =>
         {
