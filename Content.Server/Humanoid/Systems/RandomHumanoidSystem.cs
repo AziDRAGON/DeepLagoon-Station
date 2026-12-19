@@ -30,10 +30,10 @@ public sealed partial class RandomHumanoidSystem : EntitySystem
     {
         QueueDel(uid);
         if (component.SettingsPrototypeId != null)
-            component.SpawnedId = SpawnRandomHumanoid(component.SettingsPrototypeId, Transform(uid).Coordinates, MetaData(uid).EntityName); // Frontier: add "component.SpawnedId ="
+            component.SpawnedId = SpawnRandomHumanoid(component.SettingsPrototypeId, Transform(uid).Coordinates, MetaData(uid).EntityName, uid); // Frontier: add "component.SpawnedId ="
     }
 
-    public EntityUid SpawnRandomHumanoid(string prototypeId, EntityCoordinates coordinates, string name)
+    public EntityUid SpawnRandomHumanoid(string prototypeId, EntityCoordinates coordinates, string name, EntityUid? source = null)
     {
         if (!_prototypeManager.TryIndex<RandomHumanoidSettingsPrototype>(prototypeId, out var prototype))
             throw new ArgumentException("Could not get random humanoid settings");
@@ -55,6 +55,10 @@ public sealed partial class RandomHumanoidSystem : EntitySystem
                 AddComp(humanoid, comp);
             }
         }
+
+        if (source is { } marker &&
+            TryComp<Content.Server._DeepLagoon.Salvage.ExpeditionLootOriginComponent>(marker, out var origin) && origin.FaunaSource)
+            EntityManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionLootSystem>().MarkFaunaSource(humanoid, origin.Expedition);
 
         EntityManager.InitializeAndStartEntity(humanoid);
 

@@ -1,3 +1,4 @@
+using Content.Server._DeepLagoon.Salvage;
 using Content.Server._NF.Salvage;
 using Content.Server.NPC.HTN;
 using Content.Server.Salvage.Expeditions;
@@ -25,17 +26,23 @@ public sealed class SalvageExpeditionHostilitySystem : EntitySystem
     }
 
     private void OnMapInit(Entity<NpcFactionMemberComponent> ent, ref MapInitEvent args)
+        => AssignHostility(ent);
+
+    public void AssignHostility(Entity<NpcFactionMemberComponent> ent)
     {
         var xform = Transform(ent);
         if (!HasComp<HTNComponent>(ent) ||
             xform.MapUid is not { } map ||
             !HasComp<SalvageExpeditionComponent>(map) ||
+            !TryComp<ExpeditionLootOriginComponent>(ent, out var origin) || !origin.FaunaSource ||
+            origin.Expedition != map ||
             (xform.GridUid != map && !HasComp<NFSalvageMobRestrictionsComponent>(ent)))
             return;
 
         EnsureComp<NpcForcedHostilityComponent>(ent).Group = map;
         // Bodyless defenders (e.g. turrets) may not participate in the mob exit cleanup.
-        EntityManager.System<ExpeditionSalvageSystem>().ProtectDefender(ent);
+        if (!HasComp<ExpeditionMobComponent>(ent))
+            EntityManager.System<ExpeditionSalvageSystem>().ProtectDefender(ent);
 
         if (!TryComp<NFSalvageMobRestrictionsComponent>(ent, out var restrictions))
             return;

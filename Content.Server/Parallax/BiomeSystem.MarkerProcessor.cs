@@ -454,7 +454,7 @@ public sealed partial class BiomeSystem
                     var uid = EntityManager.CreateEntityUninitialized(prototype, _mapSystem.GridTileToLocal(gridUid, grid, node));
                     RemComp<GhostTakeoverAvailableComponent>(uid);
                     RemComp<GhostRoleComponent>(uid);
-                    EntityManager.InitializeAndStartEntity(uid);
+                    _expeditionLoot.InitializeGenerated(uid);
                     modified.Add(node);
                 }
                 if (nodes.Count == 0)

@@ -1,14 +1,19 @@
 using System.Linq;
 using Content.Server.Body.Systems;
-using Content.Server.Salvage.Expeditions;
+using Content.Server.Construction;
+using Content.Server.Salvage;
 using Content.Shared.Body.Components;
+using Content.Shared.Chemistry.Components;
+using Content.Shared.Cloning;
 using Content.Shared.Gibbing.Components;
 using Content.Shared.Gibbing.Events;
 using Content.Shared.Gibbing.Systems;
-using Content.Shared.Mobs.Components;
+using Content.Shared.NPC.Components;
 using Robust.Server.GameObjects;
 using Robust.Shared.Containers;
 using Robust.Shared.Physics.Components;
+using Robust.Shared.Prototypes;
+using static Content.Shared.Species.ReformSystem;
 
 namespace Content.Server._DeepLagoon.Salvage;
 
@@ -26,31 +31,89 @@ public sealed partial class ExpeditionMobSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        EntityManager.EntityInitialized += OnMobInitialized;
+        SubscribeLocalEvent<ExpeditionSalvageComponent, ConstructionChangeEntityEvent>(OnConstruction);
+        SubscribeLocalEvent<ExpeditionSalvageComponent, CloningEvent>(OnClone);
+        SubscribeLocalEvent<ExpeditionMobComponent, GotRehydratedEvent>(OnRehydrated);
+        SubscribeLocalEvent<ReformSpawnEvent>(OnReform);
         SubscribeLocalEvent<ExpeditionMobComponent, ComponentInit>(OnInit);
         SubscribeLocalEvent<ExpeditionMobComponent, ComponentRemove>(OnRemove);
         SubscribeLocalEvent<ExpeditionMobComponent, MetaFlagRemoveAttemptEvent>(OnMetaFlagRemoveAttempt);
         SubscribeLocalEvent<ExpeditionMobComponent, MapUidChangedEvent>(OnMapChanged);
     }
 
-    public override void Shutdown()
+    private void OnConstruction(EntityUid uid, ExpeditionSalvageComponent component, ConstructionChangeEntityEvent args)
     {
-        EntityManager.EntityInitialized -= OnMobInitialized;
-        base.Shutdown();
+        // The same event is sent to both entities before the new one starts.
+        if (uid == args.Old)
+            Inherit(args.Old, args.New);
     }
 
-    private void OnMobInitialized(Entity<MetaDataComponent> ent)
-    {
-        if (!HasComp<MobStateComponent>(ent) || HasComp<ExpeditionMobComponent>(ent) ||
-            Transform(ent).MapUid is not { } map || !HasComp<SalvageExpeditionComponent>(map))
-            return;
+    private void OnClone(Entity<ExpeditionSalvageComponent> ent, ref CloningEvent args)
+        => Inherit(ent, args.Target);
 
-        EnsureComp<ExpeditionMobComponent>(ent).Expedition = map;
+    private void OnRehydrated(Entity<ExpeditionMobComponent> ent, ref GotRehydratedEvent args)
+        => Inherit(ent, args.Target);
+
+    // Construction hands us an uninitialized entity. Cloning and hydration hand us a complete body.
+    public void Inherit(EntityUid source, EntityUid target)
+    {
+        if (TryComp<ExpeditionMobComponent>(source, out var native))
+        {
+            EntityManager.System<ExpeditionLootSystem>().MarkFaunaSource(target, native.Expedition);
+            if (!HasComp<ExpeditionMobComponent>(target))
+            {
+                AddComp(target, new ExpeditionMobComponent { Expedition = native.Expedition });
+                // Rehydration and cloning can supply origin after the NPC's MapInit has already run.
+                if (MetaData(target).EntityLifeStage == EntityLifeStage.MapInitialized &&
+                    TryComp<NpcFactionMemberComponent>(target, out var faction))
+                    EntityManager.System<SalvageExpeditionHostilitySystem>().AssignHostility((target, faction));
+            }
+        }
+        else if (HasComp<ExpeditionSalvageComponent>(source))
+        {
+            EntityManager.System<ExpeditionSalvageSystem>().ProtectDefender(target);
+        }
+    }
+
+    private void OnReform(ref ReformSpawnEvent ev) => ev.Overrides = Replacement(ev.Source);
+
+    // Keep the original expedition even across intermediate non-mob forms and off-map replacements.
+    public ComponentRegistry? Replacement(EntityUid source)
+    {
+        if (TryComp<ExpeditionMobComponent>(source, out var native))
+        {
+            var components = new ComponentRegistry
+            {
+                [Factory.GetComponentName<ExpeditionMobComponent>()] = new(new ExpeditionMobComponent { Expedition = native.Expedition }),
+            };
+            // A replacement may itself be a spawner or a parent, even aboard a shuttle.
+            if (TryComp<ExpeditionLootOriginComponent>(source, out var origin))
+                components[Factory.GetComponentName<ExpeditionLootOriginComponent>()] = new(origin);
+            return components;
+        }
+
+        if (HasComp<ExpeditionSalvageComponent>(source))
+            return new ComponentRegistry
+            {
+                [Factory.GetComponentName<ExpeditionSalvageComponent>()] = new(new ExpeditionSalvageComponent()),
+            };
+
+        return null;
     }
 
     private void OnInit(Entity<ExpeditionMobComponent> ent, ref ComponentInit args)
     {
         _meta.AddFlag(ent, MetaDataFlags.ExtraTransformEvents);
+        // Older snapshots stored the mob's expedition before loot origins had a fauna flag.
+        // Never infer this from terrain or from a loot stamp alone.
+        if (!TryComp<ExpeditionLootOriginComponent>(ent, out var origin))
+            EntityManager.System<ExpeditionLootSystem>().MarkFaunaSource(ent, ent.Comp.Expedition);
+        else if (origin.Expedition == ent.Comp.Expedition)
+            origin.FaunaSource = true;
+
+        // Replacements can already be outside their original map.
+        if (Transform(ent).MapUid != ent.Comp.Expedition)
+            _pending.Add(ent);
     }
 
     private void OnRemove(Entity<ExpeditionMobComponent> ent, ref ComponentRemove args)

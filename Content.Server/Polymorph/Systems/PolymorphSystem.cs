@@ -215,7 +215,9 @@ public sealed partial class PolymorphSystem : EntitySystem
         if (configuration.PolymorphSound != null)
             _audio.PlayPvs(configuration.PolymorphSound, targetTransformComp.Coordinates);
 
-        var child = Spawn(configuration.Entity, _transform.GetMapCoordinates(uid, targetTransformComp), rotation: _transform.GetWorldRotation(uid));
+        var origin = EntityManager.System<Content.Server._DeepLagoon.Salvage.ExpeditionMobSystem>().Replacement(uid);
+        var child = Spawn(configuration.Entity, _transform.GetMapCoordinates(uid, targetTransformComp),
+            origin, rotation: _transform.GetWorldRotation(uid));
 
         MakeSentientCommand.MakeSentient(child, EntityManager);
 

@@ -16,12 +16,9 @@ public sealed class ExpeditionSalvageSystem : EntitySystem
 
     public override void Initialize()
     {
-        // Reuse the same provenance as the expedition exit cleanup, including non-hostile,
-        // factionless and deferred spawns aboard shuttles. Body map-init may happen later.
+        // Startup marks natives, including restored bodies. One after-body pass then covers
+        // both natives and combat prototypes that already carry ExpeditionSalvage.
         SubscribeLocalEvent<ExpeditionMobComponent, ComponentStartup>(OnDefenderStartup);
-        SubscribeLocalEvent<ExpeditionMobComponent, MapInitEvent>(OnDefenderMapInit, after: [typeof(BodySystem)]);
-        // Combat NPC prototypes carry this provenance even outside expedition maps.
-        // Startup covers restored entities; map-init runs after their native anatomy is built.
         SubscribeLocalEvent<ExpeditionSalvageComponent, ComponentStartup>(OnProtectedStartup);
         SubscribeLocalEvent<ExpeditionSalvageComponent, MapInitEvent>(OnProtectedMapInit, after: [typeof(BodySystem)]);
         SubscribeLocalEvent<OrganComponent, OrganAddedToBodyEvent>(OnOrganAdded);
@@ -32,8 +29,6 @@ public sealed class ExpeditionSalvageSystem : EntitySystem
     }
 
     private void OnDefenderStartup(Entity<ExpeditionMobComponent> ent, ref ComponentStartup args) => ProtectDefender(ent);
-
-    private void OnDefenderMapInit(Entity<ExpeditionMobComponent> ent, ref MapInitEvent args) => ProtectDefender(ent);
 
     private void OnProtectedStartup(Entity<ExpeditionSalvageComponent> ent, ref ComponentStartup args)
         => EnsureComp<CargoSellBlacklistComponent>(ent);
@@ -62,14 +57,23 @@ public sealed class ExpeditionSalvageSystem : EntitySystem
 
     public void RecordButcherSource(EntityUid machine, EntityUid victim)
     {
-        if (HasComp<ExpeditionSalvageComponent>(victim)) EnsureComp<ExpeditionButcherSourceComponent>(machine);
-        else RemComp<ExpeditionButcherSourceComponent>(machine);
+        if (HasComp<ExpeditionSalvageComponent>(victim))
+            EnsureComp<ExpeditionButcherSourceComponent>(machine).Expedition = CompOrNull<ExpeditionMobComponent>(victim)?.Expedition;
+        else
+            RemComp<ExpeditionButcherSourceComponent>(machine);
     }
 
     public void ProtectButcherProduct(EntityUid source, EntityUid product)
     {
-        if (HasComp<ExpeditionSalvageComponent>(source) || HasComp<ExpeditionButcherSourceComponent>(source))
-            Protect(product);
+        var pending = CompOrNull<ExpeditionButcherSourceComponent>(source);
+        if (!HasComp<ExpeditionSalvageComponent>(source) && pending == null)
+            return;
+
+        Protect(product);
+        // Dragon eggs hatch via a ghost role and an intermediate animation, possibly after transport.
+        if (HasComp<Content.Shared.Ghost.Roles.Components.GhostRoleMobSpawnerComponent>(product) &&
+            (pending?.Expedition ?? CompOrNull<ExpeditionMobComponent>(source)?.Expedition) is { } map)
+            EntityManager.System<ExpeditionLootSystem>().MarkFaunaSource(product, map);
     }
 
     private void OnGibbed(Entity<ExpeditionSalvageComponent> ent, ref BeingGibbedEvent args)
