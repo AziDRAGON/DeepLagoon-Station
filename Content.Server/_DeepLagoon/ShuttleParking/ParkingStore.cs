@@ -66,6 +66,7 @@ public sealed partial class ParkingStore : IDisposable
             CREATE TABLE IF NOT EXISTS parking_payouts(
               id TEXT PRIMARY KEY, owner TEXT NOT NULL, character INTEGER NOT NULL, amount INTEGER NOT NULL);
             """);
+        InitializeAdminRestores();
         using (var columns = Command("PRAGMA table_info(parking_payouts)"))
         {
             using var reader = columns.ExecuteReader();
@@ -90,6 +91,7 @@ public sealed partial class ParkingStore : IDisposable
             Execute("""
                 UPDATE parking_slots SET redemption_price=(json_extract(ship,'$.OriginalPrice')*5+1)/2
                 WHERE phase='redeeming' AND redemption_price=0 AND ship IS NOT NULL
+                  AND NOT EXISTS(SELECT 1 FROM parking_admin_restores a WHERE a.slot=parking_slots.id AND a.temporary=1)
                 """);
         }
         // World entities from an interrupted process no longer exist. Finish committed saves.

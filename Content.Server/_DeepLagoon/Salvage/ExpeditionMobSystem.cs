@@ -154,16 +154,19 @@ public sealed partial class ExpeditionMobSystem : EntitySystem
             {
                 if (TryComp<BodyComponent>(uid, out var body))
                     _body.GibBody(uid, gibOrgans: true, body: body);
-                else if (TryComp<ContainerManagerComponent>(uid, out var manager))
+                else
                 {
                     // Bodyless NPCs also contain action and solution entities. Drop their
                     // physical contents, keeping those internal entities attached for deletion.
-                    foreach (var container in _containers.GetAllContainers(uid, manager))
+                    if (TryComp<ContainerManagerComponent>(uid, out var manager))
                     {
-                        foreach (var child in container.ContainedEntities.ToArray())
+                        foreach (var container in _containers.GetAllContainers(uid, manager))
                         {
-                            if (HasComp<PhysicsComponent>(child))
-                                _transform.DropNextTo(child, (uid, Transform(uid)));
+                            foreach (var child in container.ContainedEntities.ToArray())
+                            {
+                                if (HasComp<PhysicsComponent>(child))
+                                    _transform.DropNextTo(child, (uid, Transform(uid)));
+                            }
                         }
                     }
 
@@ -172,7 +175,7 @@ public sealed partial class ExpeditionMobSystem : EntitySystem
                 }
             }
 
-            // Includes intermediate items without containers and bodies moved into nullspace.
+            // Also handles bodies moved into nullspace, where gib effects cannot be spawned.
             QueueDel(uid);
         }
     }

@@ -7,7 +7,7 @@ using Robust.Client.Placement.Modes;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Reflection;
-using static Robust.Client.Placement.PlacementManager;
+using static Robust.Client.Placement.PlacementSystem;
 
 namespace Content.Client.Construction;
 
@@ -28,15 +28,15 @@ internal sealed class ConstructionPlacementMode : PlacementMode
     public override bool HasGridMode => _recipeMode.HasGridMode;
     public override bool RangeRequired => _recipeMode.RangeRequired;
 
-    public ConstructionPlacementMode(PlacementManager manager, PlacementMode recipeMode, ConstructionPlacementHijack hijack)
+    public ConstructionPlacementMode(PlacementSystem manager, PlacementMode recipeMode, ConstructionPlacementHijack hijack)
         : base(manager)
     {
         _recipeMode = recipeMode;
         _hijack = hijack;
         _pipeMode = recipeMode as AlignAtmosPipeLayers;
-        _maps = manager.EntityManager.System<SharedMapSystem>();
-        _transforms = manager.EntityManager.System<TransformSystem>();
-        _sprites = manager.EntityManager.System<SpriteSystem>();
+        _maps = EntityManager.System<SharedMapSystem>();
+        _transforms = EntityManager.System<TransformSystem>();
+        _sprites = EntityManager.System<SpriteSystem>();
     }
 
     public override void AlignPlacementMode(ScreenCoordinates mouseScreen)
@@ -51,11 +51,11 @@ internal sealed class ConstructionPlacementMode : PlacementMode
     {
         _cursorLocal = Align(mouseScreen, pManager.PlacementType);
         if (_pipeMode != null && pManager.PlacementType == PlacementTypes.None &&
-            pManager.EntityManager.HasComponent<MapGridComponent>(_cursorLocal.EntityId))
+            EntityManager.HasComponent<MapGridComponent>(_cursorLocal.EntityId))
         {
-            var rotation = _transforms.GetRenderWorldRotation(_cursorLocal.EntityId);
+            var rotation = _transforms.GetWorldRotation(_cursorLocal.EntityId);
             var layer = AlignAtmosPipeLayers.GetLayer(_cursorLocal.Position - MouseCoords.Position,
-                pManager.EyeManager.CurrentEye.Rotation + rotation);
+                EyeManager.CurrentEye.Rotation + rotation);
             if (_pipeMode.TryGetConstructionLayer(_hijack.CurrentPrototype, layer, out var prototype))
                 _hijack.SetPrototype(prototype);
         }
@@ -76,7 +76,7 @@ internal sealed class ConstructionPlacementMode : PlacementMode
     private EntityCoordinates Align(ScreenCoordinates mouseScreen, PlacementTypes placementType)
     {
         MouseCoords = EntityCoordinates.Invalid;
-        var cursor = pManager.EyeManager.PixelToMap(mouseScreen);
+        var cursor = EyeManager.PixelToMap(mouseScreen);
         if (cursor.MapId == MapId.Nullspace || !_maps.TryGetMap(cursor.MapId, out var map))
             return MouseCoords;
 
@@ -88,18 +88,18 @@ internal sealed class ConstructionPlacementMode : PlacementMode
         else
         {
             var anchor = pManager.StartPoint;
-            if (!anchor.IsValid(pManager.EntityManager) || _transforms.GetMapId(anchor) != cursor.MapId)
+            if (!anchor.IsValid(EntityManager) || _transforms.GetMapId(anchor) != cursor.MapId)
                 return MouseCoords;
 
             local = new EntityCoordinates(anchor.EntityId,
-                Vector2.Transform(cursor.Position, _transforms.GetInvRenderWorldMatrix(anchor.EntityId)));
+                Vector2.Transform(cursor.Position, _transforms.GetInvWorldMatrix(anchor.EntityId)));
         }
 
         MouseCoords = local;
         if (_recipeMode is not SnapgridCenter)
             return local;
 
-        if (pManager.EntityManager.TryGetComponent(local.EntityId, out MapGridComponent? grid))
+        if (EntityManager.TryGetComponent(local.EntityId, out MapGridComponent? grid))
         {
             GridDistancing = grid.TileSize;
             MouseCoords = _maps.GridTileToLocal(local.EntityId, grid,
@@ -119,14 +119,14 @@ internal sealed class ConstructionPlacementMode : PlacementMode
     {
         // The map's spatial index uses simulation bounds. A rotating grid can visually extend beyond them.
         var closest = new EntityCoordinates(map,
-            Vector2.Transform(cursor.Position, _transforms.GetInvRenderWorldMatrix(map)));
+            Vector2.Transform(cursor.Position, _transforms.GetInvWorldMatrix(map)));
         var closestDistance = float.PositiveInfinity;
         foreach (var grid in _maps.GetAllGrids(cursor.MapId))
         {
             if (grid.Owner == map)
                 continue;
 
-            var local = Vector2.Transform(cursor.Position, _transforms.GetInvRenderWorldMatrix(grid.Owner));
+            var local = Vector2.Transform(cursor.Position, _transforms.GetInvWorldMatrix(grid.Owner));
             var coordinates = new EntityCoordinates(grid.Owner, local);
             if (grid.Comp.LocalAABB.Contains(local) && !_maps.GetTileRef(grid, coordinates).Tile.IsEmpty)
                 return coordinates;
@@ -155,7 +155,7 @@ internal sealed class ConstructionPlacementMode : PlacementMode
 
     private IEnumerable<EntityCoordinates> GetPlacementCoordinates()
     {
-        if (!MouseCoords.IsValid(pManager.EntityManager))
+        if (!MouseCoords.IsValid(EntityManager))
             yield break;
 
         if (pManager.PlacementType == PlacementTypes.None)
@@ -188,13 +188,13 @@ internal sealed class ConstructionPlacementMode : PlacementMode
 
     public override void Render(in OverlayDrawArgs args)
     {
-        var entities = pManager.EntityManager;
+        var entities = EntityManager;
         if (!MouseCoords.IsValid(entities) || _transforms.GetMapId(MouseCoords) != args.MapId ||
             pManager.CurrentPlacementOverlayEntity is not { } uid ||
             !entities.TryGetComponent(uid, out SpriteComponent? sprite) || !sprite.Visible)
             return;
 
-        var (position, rotation) = _transforms.GetRenderWorldPositionRotation(MouseCoords.EntityId);
+        var (position, rotation) = _transforms.GetWorldPositionRotation(MouseCoords.EntityId);
         var eyeRotation = args.Viewport.Eye?.Rotation ?? Angle.Zero;
         if (_recipeMode is SnapgridCenter && entities.HasComponent<MapGridComponent>(MouseCoords.EntityId))
         {

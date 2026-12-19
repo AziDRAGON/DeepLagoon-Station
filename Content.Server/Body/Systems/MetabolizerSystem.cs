@@ -3,6 +3,7 @@ using Content.Server.EntityEffects.Effects;
 using Content.Shared._DeepLagoon.Medical;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Administration.Logs;
+using Content.Shared.Body.Events;
 using Content.Shared.Body.Organ;
 using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.Components.SolutionManager;
@@ -42,6 +43,7 @@ namespace Content.Server.Body.Systems
 
             SubscribeLocalEvent<MetabolizerComponent, ComponentInit>(OnMetabolizerInit);
             SubscribeLocalEvent<MetabolizerComponent, MapInitEvent>(OnMapInit);
+            SubscribeLocalEvent<MetabolizerComponent, OrganAddedToBodyEvent>(OnOrganAdded);
             SubscribeLocalEvent<MetabolizerComponent, EntityUnpausedEvent>(OnUnpaused);
             SubscribeLocalEvent<MetabolizerComponent, ApplyMetabolicMultiplierEvent>(OnApplyMetabolicMultiplier);
         }
@@ -49,6 +51,21 @@ namespace Content.Server.Body.Systems
         private void OnMapInit(Entity<MetabolizerComponent> ent, ref MapInitEvent args)
         {
             ent.Comp.NextUpdate = _gameTiming.CurTime + ent.Comp.UpdateInterval;
+            if (_organQuery.CompOrNull(ent) is not { } organ)
+                return;
+
+            if (organ.Body is { } body)
+                ent.Comp.NextUpdate += BodyUpdateSchedule.InitialOffset(body, _gameTiming.TickPeriod);
+            else
+                ent.Comp.InitializedAt = _gameTiming.CurTick;
+        }
+
+        private void OnOrganAdded(Entity<MetabolizerComponent> ent, ref OrganAddedToBodyEvent args)
+        {
+            // SpawnInContainerOrDrop initializes each organ before attaching it to its body.
+            if (ent.Comp.InitializedAt == _gameTiming.CurTick)
+                ent.Comp.NextUpdate += BodyUpdateSchedule.InitialOffset(args.Body, _gameTiming.TickPeriod);
+            ent.Comp.InitializedAt = null;
         }
 
         private void OnUnpaused(Entity<MetabolizerComponent> ent, ref EntityUnpausedEvent args)

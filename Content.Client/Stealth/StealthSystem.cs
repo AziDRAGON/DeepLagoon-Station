@@ -96,7 +96,7 @@ public sealed partial class StealthSystem : SharedStealthSystem
         var reference = Vector2.Zero;
         if (parent.IsValid())
         {
-            reference = args.Viewport.WorldToLocal(_transformSystem.GetRenderWorldPosition(parent));
+            reference = args.Viewport.WorldToLocal(_transformSystem.GetWorldPosition(parent));
             reference.X = -reference.X;
         }
 

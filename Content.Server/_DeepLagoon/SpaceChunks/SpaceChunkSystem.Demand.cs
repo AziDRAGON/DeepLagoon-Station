@@ -31,7 +31,10 @@ public sealed partial class SpaceChunkSystem
     private bool _waitingForRetirement;
     private readonly Dictionary<EntityUid, (EntityUid Map, Box2 Bounds)> _held = new();
     private readonly HashSet<Guid> _candidates = new();
-    private readonly List<EntityUid> _movingFrame = new();
+    private readonly List<KeyValuePair<EntityUid, PhysicsComponent?>> _movingFrame = new();
+    private readonly List<EntityUid> _heldFrame = new();
+    private EntityQuery<PhysicsComponent> _travelBodies;
+    private EntityQuery<TransformComponent> _travelTransforms;
 
     // One bit per Y cell in a 64-cell column. A completed cell cannot add another
     // request during this pass. A partially intersected bucket must be revisited.
@@ -43,6 +46,7 @@ public sealed partial class SpaceChunkSystem
 
     private readonly Dictionary<(EntityUid Map, int X, int StripY), DemandStrip> _demandStrips = new();
     private readonly Dictionary<(EntityUid Map, Vector2i Cell), HashSet<Guid>> _partialDemandCells = new();
+    private readonly Dictionary<EntityUid, Box2> _directDemandCoverage = new();
 
     private void CollectDemand()
     {
@@ -63,9 +67,17 @@ public sealed partial class SpaceChunkSystem
                     new Vector2(Math.Max(256, _cfg.GetCVar(SpaceChunkCVars.WarmRange)) * 2))));
         var shots = EntityQueryEnumerator<ProjectileComponent, TransformComponent>();
         while (shots.MoveNext(out var uid, out _, out _)) DemandEntity(uid);
-        foreach (var uid in _moving)
-            if (!TerminatingOrDeleted(uid) && TryComp<PhysicsComponent>(uid, out var body) && body.LinearVelocity.LengthSquared() > .0001f) DemandEntity(uid);
+        foreach (var (uid, cached) in _moving)
+            if (!RestingCargo(cached) && _travelBodies.TryComp(uid, out var body) &&
+                body.LinearVelocity.LengthSquared() > .0001f && !TerminatingOrDeleted(uid))
+                DemandEntity(uid);
     }
+
+    // Test the live component at the point of use. Wake can precede velocity
+    // assignment, and SetLinearVelocity(..., wakeBody: false) can bypass wake.
+    // A replacement or removal during a pause callback invalidates the shortcut.
+    private static bool RestingCargo(PhysicsComponent? body) =>
+        body is { Deleted: false, Awake: false } && body.LinearVelocity.LengthSquared() <= .0001f;
 
     private void DemandEntity(EntityUid uid)
     {
@@ -107,13 +119,16 @@ public sealed partial class SpaceChunkSystem
     private void FindCold(EntityUid map, Box2 area)
     {
         _candidates.Clear();
-        if (ScanRegionsDirectly(area, out _, out _))
+        if (ScanRegionsDirectly(area, out var min, out var max))
         {
             foreach (var (id, region) in _cold) if (region.Map == map && region.Bounds.Intersects(area)) _candidates.Add(id);
             return;
         }
-        foreach (var cell in Cells(area))
-            if (_coldCells.TryGetValue((map, cell), out var regions))
+        // ProtectTravel calls this for each moving root. Reuse the bounds and
+        // preserve the X-then-Y request order without allocating a Cells iterator.
+        for (var x = min.X; x <= max.X; x++)
+        for (var y = min.Y; y <= max.Y; y++)
+            if (_coldCells.TryGetValue((map, new Vector2i(x, y)), out var regions))
                 foreach (var id in regions)
                     if (_cold.TryGetValue(id, out var region) && region.Bounds.Intersects(area)) _candidates.Add(id);
     }
@@ -132,6 +147,7 @@ public sealed partial class SpaceChunkSystem
         {
             _demandStrips.Clear();
             _partialDemandCells.Clear();
+            _directDemandCoverage.Clear();
         }
     }
 
@@ -139,9 +155,7 @@ public sealed partial class SpaceChunkSystem
     {
         if (ScanRegionsDirectly(area, out var min, out var max))
         {
-            foreach (var (id, region) in _cold)
-                if (region.Map == map && region.Bounds.Intersects(area))
-                    RequestRegion(id);
+            RequestDirectArea(map, area);
             return;
         }
 
@@ -158,6 +172,26 @@ public sealed partial class SpaceChunkSystem
                 RequestDemandStrip(map, area, x, stripY, mask);
             }
         }
+    }
+
+    private void RequestDirectArea(EntityUid map, Box2 area)
+    {
+        ref var covered = ref CollectionsMarshal.GetValueRefOrAddDefault(_directDemandCoverage, map, out var hasCoverage);
+        if (hasCoverage && covered.Contains(area))
+            return;
+
+        foreach (var (id, region) in _cold)
+        {
+            if (region.Map == map && region.Bounds.Intersects(area) &&
+                (!hasCoverage || !region.Bounds.Intersects(covered)))
+                RequestRegion(id);
+        }
+
+        // A bounding box can stand for both areas only if they fill the whole box.
+        // Requests are retained for the whole demand pass, so a covered region is already queued.
+        var aligned = (covered.Left == area.Left && covered.Right == area.Right) ||
+                      (covered.Bottom == area.Bottom && covered.Top == area.Top);
+        covered = hasCoverage && aligned && covered.Intersects(area) ? Box2.Union(covered, area) : area;
     }
 
     private void RequestDemandStrip(EntityUid map, Box2 area, int x, int stripY, ulong mask)
@@ -221,13 +255,21 @@ public sealed partial class SpaceChunkSystem
         if (_staging.Count > 0 && IsStagingMap(_transform.GetMap(coordinates))) return false;
         if (_cold.Count == 0 && _work == null && _load == null) return true;
         if (!Exists(coordinates.EntityId) || _transform.GetMap(coordinates) is not { } map || !World(map)) return true;
-        return AreaReady(map, Box2.CenteredAround(_transform.ToMapCoordinates(coordinates).Position, new Vector2(radius * 2)));
+        return AreaReady(map, Box2.CenteredAround(_transform.ToMapCoordinates(coordinates).Position, new Vector2(radius * 2)),
+            allowUnloadedMaterials: true);
     }
-    private bool AreaReady(EntityUid map, Box2 area)
+    private bool AreaReady(EntityUid map, Box2 area, bool allowUnloadedMaterials)
     {
-        FindCold(map, area); foreach (var id in _candidates) RequestRegion(id, urgent: true);
-        if (_candidates.Count != 0) return false;
-        return _work == null || _work.Map != map || !_work.Bounds.Intersects(area);
+        FindCold(map, area);
+        var blocking = false;
+        foreach (var id in _candidates)
+        {
+            var affectsTravel = !allowUnloadedMaterials || !_cold[id].LooseMaterialsOnly;
+            RequestRegion(id, urgent: affectsTravel);
+            blocking |= affectsTravel;
+        }
+        return !blocking && (_work == null || (allowUnloadedMaterials && _work.LooseMaterialsOnly) ||
+            _work.Map != map || !_work.Bounds.Intersects(area));
     }
     private void ProtectTravel(float frameTime)
     {
@@ -235,14 +277,16 @@ public sealed partial class SpaceChunkSystem
         // The large predictive halo normally completes reads long before entry.
         // At the last boundary, wait instead of tunnelling through an unloaded hull.
         _movingFrame.Clear(); _movingFrame.AddRange(_moving);
-        foreach (var uid in _movingFrame)
+        foreach (var (uid, cached) in _movingFrame)
         {
-            if (_held.ContainsKey(uid) || TerminatingOrDeleted(uid) || !TryComp<PhysicsComponent>(uid, out var body) || body.LinearVelocity.LengthSquared() <= .0001f ||
-                !TryComp<TransformComponent>(uid, out var xform)) continue;
+            if (cached is { Deleted: true } && _moving.TryGetValue(uid, out var current) && ReferenceEquals(current, cached))
+                _moving[uid] = null;
+            if (RestingCargo(cached) || !_travelBodies.TryComp(uid, out var body) || body.LinearVelocity.LengthSquared() <= .0001f ||
+                _held.ContainsKey(uid) || TerminatingOrDeleted(uid) || !_travelTransforms.TryComp(uid, out var xform)) continue;
             if (xform.MapUid is not { } map || !World(map) || _retiring.Contains(uid)) continue;
             var area = Bounds(uid).Enlarged(32);
             area = Box2.Union(area, area.Translated(_physics.GetMapLinearVelocity(uid) * Math.Max(frameTime * 2, .5f)));
-            if (AreaReady(map, area)) continue;
+            if (AreaReady(map, area, allowUnloadedMaterials: HasComp<MapGridComponent>(uid))) continue;
             if (!MetaData(uid).EntityPaused)
             {
                 _held[uid] = (map, area); _meta.SetEntityPaused(uid, true);
@@ -251,13 +295,15 @@ public sealed partial class SpaceChunkSystem
             }
         }
         _movingFrame.Clear();
-        _movingFrame.AddRange(_held.Keys);
-        foreach (var uid in _movingFrame)
+        _heldFrame.Clear();
+        _heldFrame.AddRange(_held.Keys);
+        foreach (var uid in _heldFrame)
         {
             if (!_held.TryGetValue(uid, out var blocked)) continue;
             if (TerminatingOrDeleted(uid)) { _held.Remove(uid); continue; }
             var xform = Transform(uid);
-            if (xform.MapUid == blocked.Map && !AreaReady(blocked.Map, blocked.Bounds)) continue;
+            if (xform.MapUid == blocked.Map &&
+                !AreaReady(blocked.Map, blocked.Bounds, allowUnloadedMaterials: HasComp<MapGridComponent>(uid))) continue;
             _held.Remove(uid);
             ReleaseChunkPause(uid);
         }

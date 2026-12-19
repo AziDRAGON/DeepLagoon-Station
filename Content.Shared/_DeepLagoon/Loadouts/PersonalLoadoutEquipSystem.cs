@@ -115,7 +115,8 @@ public sealed partial class PersonalLoadoutEquipSystem : EntitySystem
                         {
                             if (!prototype.PersonalExclusive && data?.Slot == null)
                                 continue;
-                            if (!_inventory.TryUnequip(character, slot.Name, silent: true, force: true))
+                            // Preview mannequins live in nullspace. Their replaced gear has no world grid to attach to.
+                            if (!_inventory.TryUnequip(character, slot.Name, silent: true, force: true, reparent: !preview))
                                 continue;
                         }
                         equipped = _inventory.TryEquip(character, item, slot.Name, silent: true, force: true);

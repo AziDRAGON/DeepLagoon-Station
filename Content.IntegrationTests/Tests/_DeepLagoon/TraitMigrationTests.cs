@@ -85,8 +85,12 @@ public sealed class TraitMigrationTests
             var factory = pair.Server.ResolveDependency<IComponentFactory>();
             var locale = pair.Server.ResolveDependency<ILocalizationManager>();
             var imported = prototypes.EnumeratePrototypes<TraitPrototype>().Where(t => t.Name.ToString() == "trait-name-" + t.ID).ToArray();
-            Assert.That(imported.Length, Is.EqualTo(67));
-            Assert.That(prototypes.EnumeratePrototypes<TraitPrototype>().Count(), Is.EqualTo(137));
+            // The 67 original traits and the mechanical trait share the same localization convention.
+            Assert.That(imported.Select(t => t.ID), Does.Contain("DamagedShockAbsorbers"));
+            Assert.That(imported.Length, Is.EqualTo(68));
+            var all = prototypes.EnumeratePrototypes<TraitPrototype>().Select(t => t.ID).ToArray();
+            Assert.That(all, Does.Contain("TajaranEmotes").And.Contain("ReptilianEmotes"));
+            Assert.That(all, Has.Length.EqualTo(140));
             Assert.Multiple(() =>
             {
                 foreach (var trait in imported)

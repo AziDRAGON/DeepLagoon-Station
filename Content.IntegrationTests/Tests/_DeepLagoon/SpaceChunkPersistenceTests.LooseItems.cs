@@ -1,12 +1,17 @@
 using System.Numerics;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Content.Server._DeepLagoon.Cleanup;
 using Content.Server._DeepLagoon.SpaceChunks;
+using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared._DeepLagoon.SpaceEnvironment;
+using Content.Shared._NF.Shipyard.Components;
+using Content.Shared.Stacks;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Containers;
+using Robust.Shared.Maths;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Timing;
 
@@ -14,6 +19,68 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 
 public sealed partial class SpaceChunkPersistenceTests
 {
+    [Test]
+    public async Task IsolatedSteelCannotBeAdoptedByPassingGridOrHoldItsTravel()
+    {
+        await using var pair = await StartHarness();
+        await using var disk = await UseDisk(pair);
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        var chunks = em.System<SpaceChunkSystem>();
+        var point = new Vector2(30.5f, .5f);
+        var steelLocation = new EntityCoordinates(map.MapUid, point);
+        EntityUid original = default, stage = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            em.EnsureComponent<ShipOwnershipComponent>(map.Grid);
+            em.EnsureComponent<SpaceEnvironmentComponent>(map.MapUid);
+            original = em.SpawnEntity("SheetSteel1", steelLocation);
+            em.System<MetaDataSystem>().SetEntityName(original, "DL-retiring-steel");
+            ExpireIdle(em);
+        });
+
+        await Pump(pair, () => chunks.IsRetiring(original) &&
+            chunks.IsStagingMap(em.GetComponent<TransformComponent>(original).MapUid));
+        await pair.Server.WaitAssertion(() =>
+        {
+            var xform = em.GetComponent<TransformComponent>(original);
+            stage = xform.ParentUid;
+            Assert.That(em.IsPaused(original), Is.True);
+            Assert.That(chunks.PrepareArrival(steelLocation, 32), Is.True);
+
+            var control = em.SpawnEntity("SheetSteel1", steelLocation);
+            em.System<MetaDataSystem>().SetEntityPaused(control, true);
+            em.System<SharedTransformSystem>().SetCoordinates(map.Grid, new EntityCoordinates(map.MapUid, point - new Vector2(.5f)));
+            var traversal = em.System<SharedGridTraversalSystem>();
+            var controlXform = em.GetComponent<TransformComponent>(control);
+            traversal.CheckTraversal(control, controlXform, map.MapUid);
+            Assert.That(controlXform.ParentUid, Is.EqualTo(map.Grid.Owner),
+                "The moving-grid broadphase can reparent a paused loose item on the live map.");
+            traversal.CheckTraversal(original, xform, stage);
+            Assert.That(xform.ParentUid, Is.EqualTo(stage));
+            Assert.That(em.IsPaused(original), Is.True);
+            em.DeleteEntity(control);
+
+            var held = (Dictionary<EntityUid, (EntityUid Map, Box2 Bounds)>) typeof(SpaceChunkSystem)
+                .GetField("_held", Private)!.GetValue(chunks)!;
+            held[map.Grid.Owner] = (map.MapUid, Box2.CenteredAround(point, new Vector2(32)));
+            em.System<MetaDataSystem>().SetEntityPaused(map.Grid, true);
+            chunks.Update(0);
+            Assert.That(held.ContainsKey(map.Grid.Owner), Is.False);
+            Assert.That(em.IsPaused(map.Grid), Is.False);
+        });
+
+        await Pump(pair, () => !em.EntityExists(original) && chunks.SleepingRegions == 0 && !em.EntityExists(stage));
+        await pair.Server.WaitAssertion(() =>
+        {
+            var restored = Named(em, "DL-retiring-steel");
+            Assert.That(em.GetComponent<StackComponent>(restored).Count, Is.EqualTo(1));
+            Assert.That(em.GetComponent<TransformComponent>(restored).MapUid, Is.EqualTo(map.MapUid));
+            Assert.That(em.System<SharedSolutionContainerSystem>().TryGetSolution(restored, "steel", out _), Is.True);
+        });
+        await Finish(pair, disk);
+    }
+
     [Test]
     public async Task LatePhysicsStartsDebrisClockButLoadedCrateCannotExpire()
     {

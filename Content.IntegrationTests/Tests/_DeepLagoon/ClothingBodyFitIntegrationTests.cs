@@ -491,12 +491,12 @@ public sealed class ClothingBodyFitIntegrationTests
                 Assert.That(inventory.TryEquip(uid, coat, "outerClothing", force: true), Is.True);
                 Assert.That(((SpriteComponent.Layer) sprite[sprite.LayerMapGet("outerClothing-0")]).ShaderPrototype,
                     Is.EqualTo("DeepLagoonClothingBodyFit"));
-                Assert.That(inventory.TryUnequip(uid, "outerClothing", force: true), Is.True);
+                Assert.That(inventory.TryUnequip(uid, "outerClothing", force: true, reparent: false), Is.True);
                 Assert.That(sprite.LayerMapTryGet("outerClothing-0-body-fit-source", out _), Is.False);
                 Assert.That(inventory.TryEquip(uid, armor, "outerClothing", force: true), Is.True);
                 Assert.That(sprite.LayerMapTryGet("outerClothing-0-body-fit-source", out _), Is.False);
                 Assert.That(entities.GetComponent<ClothingComponent>(armor).BodyFit, Is.EqualTo(ClothingBodyFit.Rigid));
-                Assert.That(inventory.TryUnequip(uid, "outerClothing", force: true), Is.True);
+                Assert.That(inventory.TryUnequip(uid, "outerClothing", force: true, reparent: false), Is.True);
                 foreach (var feature in profile.Appearance.BodyFeatures) feature.Visibility = 2;
                 appearance.LoadProfile(uid, profile);
                 Assert.That(sprite.LayerMapTryGet("jumpsuit-0-body-fit-source", out _), Is.False,
@@ -505,7 +505,7 @@ public sealed class ClothingBodyFitIntegrationTests
                 foreach (var feature in profile.Appearance.BodyFeatures) feature.Visibility = 1;
                 appearance.LoadProfile(uid, profile);
                 Assert.That(sprite.LayerMapTryGet("jumpsuit-0-body-fit-source", out _), Is.True);
-                Assert.That(inventory.TryUnequip(uid, "jumpsuit", force: true), Is.True);
+                Assert.That(inventory.TryUnequip(uid, "jumpsuit", force: true, reparent: false), Is.True);
                 Assert.That(sprite.LayerMapTryGet("jumpsuit-0-body-fit-source", out _), Is.False);
                 Assert.That(sprite.LayerMapTryGet("jumpsuit-0", out _), Is.False);
             }

@@ -46,6 +46,8 @@ public sealed class ArtDraftRecoveryTests
         await pair.Server.WaitAssertion(() =>
         {
             user = entities.SpawnEntity("MobHuman", map.GridCoords);
+            // Keep the artist conscious on the vacuum test grid during long editing sessions.
+            entities.EnsureComponent<Content.Shared.Damage.Components.GodmodeComponent>(user);
             pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), user);
             canvas = entities.SpawnEntity("DLArtCanvas", map.GridCoords);
             brush = entities.SpawnEntity("DLArtBrush", map.GridCoords);
@@ -79,7 +81,16 @@ public sealed class ArtDraftRecoveryTests
                 await pair.RunTicksSync(5); await pair.Server.WaitPost(() => complete = predicate());
                 if (!complete) await Task.Delay(10);
             }
-            Assert.That(complete, Is.True, "Expected art state was not reached");
+            if (!complete)
+            {
+                await pair.Server.WaitAssertion(() =>
+                {
+                    Assert.That(Canvas().Artist, Is.EqualTo(user), "The canvas lost its active editor");
+                    Assert.That(entities.System<SharedHandsSystem>().IsHolding(user, brush, out _), Is.True);
+                    Assert.Fail($"Draft sequence {Canvas().DraftSequence}, epoch {Canvas().DraftEpoch}, " +
+                                $"revision {Canvas().Revision}, result {State().Result}, status {State().Status}");
+                });
+            }
         }
         await GetEditor();
         string recoveryKey = null;

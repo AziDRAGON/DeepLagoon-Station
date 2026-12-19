@@ -13,7 +13,6 @@
       components:
       - PhysicalComposition
       - SpaceGarbage
-      - Log # Frontier
       tags:
       - Trash
       - Recyclable

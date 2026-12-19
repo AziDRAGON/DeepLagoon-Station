@@ -155,6 +155,16 @@ public sealed class ShuttleInputScratchTests
                 Assert.That(secondShuttle.LastThrust, Is.EqualTo(Vector2.Zero));
                 Assert.That(secondShuttle.AccelerationMultiplier, Is.EqualTo(1));
                 Assert.That(em.HasComponent<ShuttleAutopilotActiveComponent>(first), Is.False);
+                Assert.That(secondShuttle.ThrustDirections, Is.EqualTo(DirectionFlag.None));
+                // Empty pilot sets must still reset the state if another system
+                // enables thrust or changes the multipliers between substeps.
+                secondShuttle.ThrustDirections = DirectionFlag.North;
+                secondShuttle.AccelerationMultiplier = 2f;
+                Run();
+                Assert.That(secondShuttle.ThrustDirections, Is.EqualTo(DirectionFlag.None));
+                Assert.That(secondShuttle.AccelerationMultiplier, Is.EqualTo(1f));
+                Run();
+                Assert.That(secondShuttle.ThrustDirections, Is.EqualTo(DirectionFlag.None));
                 AssertReleased();
             }
             finally

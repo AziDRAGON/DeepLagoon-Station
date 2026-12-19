@@ -1,5 +1,6 @@
 using Content.Server.Power.Components;
 using Content.Server.Temperature.Components;
+using Content.Shared._DeepLagoon.Apartments;
 using Content.Shared.Examine;
 using Content.Shared.Placeable;
 using Content.Shared.Popups;
@@ -42,7 +43,11 @@ public sealed partial class EntityHeaterSystem : EntitySystem
             // don't divide by total entities since its a big grill
             // excess would just be wasted in the air but that's not worth simulating
             // if you want a heater thermomachine just use that...
-            var energy = (power.PowerReceived - comp.PassivePower) * deltaTime; // Frontier: subtract PassivePower
+            // Apartment appliances are self-powered. No network current is delivered, even on High.
+            var watts = !power.NeedsPower && HasComp<ApartmentGridComponent>(Transform(uid).GridUid)
+                ? SettingPower(comp.Setting, comp.Power)
+                : power.PowerReceived - comp.PassivePower;
+            var energy = watts * deltaTime;
             foreach (var ent in placer.PlacedEntities)
             {
                 _temperature.ChangeHeat(ent, energy);

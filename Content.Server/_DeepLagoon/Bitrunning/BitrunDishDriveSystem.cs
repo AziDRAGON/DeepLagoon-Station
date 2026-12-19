@@ -153,7 +153,9 @@ public sealed class BitrunDishDriveSystem : EntitySystem
             foreach (var item in _lookup.GetEntitiesInRange<ItemComponent>(Transform(uid).Coordinates, drive.SuctionRange * 1.42f))
             {
                 if (!IsDish(item, out var trash) || _containers.IsEntityInContainer(item.Owner) ||
-                    _containers.GetAllContainers(item.Owner).Any(container => container.ContainedEntities.Any(content => !HasComp<SolutionComponent>(content))) ||
+                    (TryComp<ContainerManagerComponent>(item.Owner, out var manager) &&
+                     _containers.GetAllContainers(item.Owner, manager).Any(container =>
+                         container.ContainedEntities.Any(content => !HasComp<SolutionComponent>(content)))) ||
                     // Glass shards have a silicon grinding solution. That is
                     // material composition, not a drink left in a dirty dish.
                     !trash && _solutions.EnumerateSolutions((item.Owner, null)).Any(solution => solution.Solution.Comp.Solution.Volume > 0) ||

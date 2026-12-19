@@ -38,13 +38,11 @@ using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Silicons.Borgs.Components;
 using Content.Shared.Station.Components;
 using Robust.Server.Console;
-using Robust.Server.Placement;
 using Robust.Shared.Containers;
 using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
-using Robust.Shared.Network.Messages;
 using Robust.Shared.Placement;
 using Robust.Shared.Prototypes;
 
@@ -412,6 +410,7 @@ public sealed class ExpeditionMobTests
         var expedition = await pair.CreateTestMap();
         var home = await pair.CreateTestMap();
         EntityUid placed = default, raw = default, native = default;
+        var request = new RequestPlaceEntitiesEvent { Prototype = "MobHuman" };
         await pair.Server.WaitAssertion(() =>
         {
             var e = pair.Server.EntMan;
@@ -420,14 +419,14 @@ public sealed class ExpeditionMobTests
             e.System<MindSystem>().TransferTo(e.System<MindSystem>().GetOrCreateMind(player.UserId).Owner, visitor);
             pair.Server.ResolveDependency<IAdminManager>().PromoteHost(player);
             MarkExpedition(e, expedition.MapUid);
+            request.Coordinates.Add(e.GetNetCoordinates(expedition.GridCoords));
+        });
+        await pair.Client.WaitPost(() => pair.Client.EntMan.EntityNetManager!.SendSystemNetworkMessage(request));
+        await pair.RunTicksSync(5);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var e = pair.Server.EntMan;
             var coords = expedition.GridCoords;
-            pair.Server.ResolveDependency<IPlacementManager>().HandleNetMessage(new MsgPlacement
-            {
-                MsgChannel = player.Channel,
-                PlaceType = PlacementManagerMessage.RequestPlacement,
-                EntityTemplateName = "MobHuman",
-                NetCoordinates = e.GetNetCoordinates(coords),
-            });
             var query = e.AllEntityQueryEnumerator<MetaDataComponent, TransformComponent>();
             while (query.MoveNext(out var uid, out var meta, out var transform))
             {
@@ -439,7 +438,8 @@ public sealed class ExpeditionMobTests
             Assert.That(placed.Valid, Is.True);
             raw = e.SpawnEntity("MobCleanBot", coords);
             native = e.System<ExpeditionLootSystem>().SpawnBiomeEntity("MobCleanBot", coords);
-            e.EventBus.RaiseEvent(EventSource.Local, new PlacementEntityEvent(native, coords, PlacementEventAction.Create, player.UserId));
+            e.EventBus.RaiseEvent(EventSource.Local,
+                new PlacementEntityEvent([new(native, coords)], PlacementEventAction.Create, pair.Player!.UserId));
             Assert.That(e.HasComponent<ExpeditionMobComponent>(raw), Is.False);
             Assert.That(e.HasComponent<ExpeditionMobComponent>(native), Is.True);
             e.System<SharedTransformSystem>().SetCoordinates(expedition.Grid, new EntityCoordinates(home.MapUid, Vector2.One));

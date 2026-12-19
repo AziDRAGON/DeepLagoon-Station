@@ -39,7 +39,7 @@
   name: dl-apt-finish-dlaptpartitionwallandesitecobblebrick
   entity: DLAptPartitionWallAndesiteCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -82,7 +82,7 @@
   name: dl-apt-finish-dlaptpartitionwallasteroidcobblebrick
   entity: DLAptPartitionWallAsteroidCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -125,7 +125,7 @@
   name: dl-apt-finish-dlaptpartitionwallbasaltcobblebrick
   entity: DLAptPartitionWallBasaltCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -169,7 +169,7 @@
   name: dl-apt-finish-dlaptpartitionwallbrick
   entity: DLAptPartitionWallBrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -212,7 +212,7 @@
   name: dl-apt-finish-dlaptpartitionwallchromitecobblebrick
   entity: DLAptPartitionWallChromiteCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -255,7 +255,7 @@
   name: dl-apt-finish-dlaptpartitionwallclock
   entity: DLAptPartitionWallClockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -298,7 +298,7 @@
   name: dl-apt-finish-dlaptpartitionwallclown
   entity: DLAptPartitionWallClownEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -341,7 +341,7 @@
   name: dl-apt-finish-dlaptpartitionwallcobblebrick
   entity: DLAptPartitionWallCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -385,7 +385,7 @@
   name: dl-apt-finish-dlaptpartitionwallconcrete
   entity: DLAptPartitionWallConcreteEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -428,7 +428,7 @@
   name: dl-apt-finish-dlaptpartitionwallconcreteindestructible
   entity: DLAptPartitionWallConcreteIndestructibleEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -471,7 +471,7 @@
   name: dl-apt-finish-dlaptpartitionwallcult
   entity: DLAptPartitionWallCultEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -514,7 +514,7 @@
   name: dl-apt-finish-dlaptpartitionwallcultindestructible
   entity: DLAptPartitionWallCultIndestructibleEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -558,7 +558,7 @@
   name: dl-apt-finish-dlaptpartitionwalldebug
   entity: DLAptPartitionWallDebugEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -601,7 +601,7 @@
   name: dl-apt-finish-dlaptpartitionwallgold
   entity: DLAptPartitionWallGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -644,7 +644,7 @@
   name: dl-apt-finish-dlaptpartitionwallice
   entity: DLAptPartitionWallIceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -688,7 +688,7 @@
   name: dl-apt-finish-dlaptpartitionwallmeat
   entity: DLAptPartitionWallMeatEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -731,7 +731,7 @@
   name: dl-apt-finish-dlaptpartitionwallmining
   entity: DLAptPartitionWallMiningEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -780,7 +780,7 @@
   name: dl-apt-finish-dlaptpartitionwallminingdiagonal
   entity: DLAptPartitionWallMiningDiagonalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -824,7 +824,7 @@
   name: dl-apt-finish-dlaptpartitionwallnanolaminate
   entity: DLAptPartitionWallNanolaminateEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -867,7 +867,7 @@
   name: dl-apt-finish-dlaptpartitionwallnecropolis
   entity: DLAptPartitionWallNecropolisEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -910,7 +910,7 @@
   name: dl-apt-finish-dlaptpartitionwallplasma
   entity: DLAptPartitionWallPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -953,7 +953,7 @@
   name: dl-apt-finish-dlaptpartitionwallplastic
   entity: DLAptPartitionWallPlasticEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -997,7 +997,7 @@
   name: dl-apt-finish-dlaptpartitionwallplastitaniumcapital
   entity: DLAptPartitionWallPlastitaniumCapitalEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1040,7 +1040,7 @@
   name: dl-apt-finish-dlaptpartitionwallplastitaniumdebug
   entity: DLAptPartitionWallPlastitaniumDebugEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1086,7 +1086,7 @@
   name: dl-apt-finish-dlaptpartitionwallplastitaniumdiagonalcapital
   entity: DLAptPartitionWallPlastitaniumDiagonalCapitalEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1130,7 +1130,7 @@
   name: dl-apt-finish-dlaptpartitionwallreinforced
   entity: DLAptPartitionWallReinforcedEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1174,7 +1174,7 @@
   name: dl-apt-finish-dlaptpartitionwallreinforcedchitin
   entity: DLAptPartitionWallReinforcedChitinEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1217,7 +1217,7 @@
   name: dl-apt-finish-dlaptpartitionwallreinforcedchitinmonolithic
   entity: DLAptPartitionWallReinforcedChitinMonolithicEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1265,7 +1265,7 @@
   name: dl-apt-finish-dlaptpartitionwallreinforceddiagonal
   entity: DLAptPartitionWallReinforcedDiagonalEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1309,7 +1309,7 @@
   name: dl-apt-finish-dlaptpartitionwallreinforcedrust
   entity: DLAptPartitionWallReinforcedRustEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1352,7 +1352,7 @@
   name: dl-apt-finish-dlaptpartitionwallriveted
   entity: DLAptPartitionWallRivetedEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1409,7 +1409,7 @@
   name: dl-apt-finish-dlaptpartitionwallrock
   entity: DLAptPartitionWallRockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1466,7 +1466,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesite
   entity: DLAptPartitionWallRockAndesiteEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1526,7 +1526,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesiteartifactanomaly
   entity: DLAptPartitionWallRockAndesiteArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1586,7 +1586,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitebananium
   entity: DLAptPartitionWallRockAndesiteBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1647,7 +1647,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitebluespace
   entity: DLAptPartitionWallRockAndesiteBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1707,7 +1707,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitecoal
   entity: DLAptPartitionWallRockAndesiteCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1767,7 +1767,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitecopper
   entity: DLAptPartitionWallRockAndesiteCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1827,7 +1827,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitediamond
   entity: DLAptPartitionWallRockAndesiteDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1887,7 +1887,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitegold
   entity: DLAptPartitionWallRockAndesiteGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -1947,7 +1947,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesiteironcrabnf
   entity: DLAptPartitionWallRockAndesiteIronCrabNFEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2007,7 +2007,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitelithium
   entity: DLAptPartitionWallRockAndesiteLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2067,7 +2067,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesiteplasma
   entity: DLAptPartitionWallRockAndesitePlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2127,7 +2127,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitequartz
   entity: DLAptPartitionWallRockAndesiteQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2187,7 +2187,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitesalt
   entity: DLAptPartitionWallRockAndesiteSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2247,7 +2247,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesitesilver
   entity: DLAptPartitionWallRockAndesiteSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2307,7 +2307,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockandesiteuranium
   entity: DLAptPartitionWallRockAndesiteUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2367,7 +2367,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockartifactfragment
   entity: DLAptPartitionWallRockArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2427,7 +2427,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbananium
   entity: DLAptPartitionWallRockBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2484,7 +2484,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasalt
   entity: DLAptPartitionWallRockBasaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2544,7 +2544,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltartifactanomaly
   entity: DLAptPartitionWallRockBasaltArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2604,7 +2604,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltbananium
   entity: DLAptPartitionWallRockBasaltBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2665,7 +2665,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltbluespace
   entity: DLAptPartitionWallRockBasaltBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2725,7 +2725,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltcoal
   entity: DLAptPartitionWallRockBasaltCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2785,7 +2785,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltcopper
   entity: DLAptPartitionWallRockBasaltCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2845,7 +2845,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltdiamond
   entity: DLAptPartitionWallRockBasaltDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2905,7 +2905,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltgold
   entity: DLAptPartitionWallRockBasaltGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -2965,7 +2965,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltironcrabnf
   entity: DLAptPartitionWallRockBasaltIronCrabNFEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3025,7 +3025,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltlithium
   entity: DLAptPartitionWallRockBasaltLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3085,7 +3085,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltplasma
   entity: DLAptPartitionWallRockBasaltPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3145,7 +3145,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltquartz
   entity: DLAptPartitionWallRockBasaltQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3205,7 +3205,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltsalt
   entity: DLAptPartitionWallRockBasaltSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3265,7 +3265,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasaltsilver
   entity: DLAptPartitionWallRockBasaltSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3325,7 +3325,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbasalturanium
   entity: DLAptPartitionWallRockBasaltUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3386,7 +3386,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockbluespace
   entity: DLAptPartitionWallRockBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3443,7 +3443,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromite
   entity: DLAptPartitionWallRockChromiteEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3503,7 +3503,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromiteartifactanomaly
   entity: DLAptPartitionWallRockChromiteArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3563,7 +3563,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitebananium
   entity: DLAptPartitionWallRockChromiteBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3624,7 +3624,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitebluespace
   entity: DLAptPartitionWallRockChromiteBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3684,7 +3684,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitecoal
   entity: DLAptPartitionWallRockChromiteCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3744,7 +3744,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitecopper
   entity: DLAptPartitionWallRockChromiteCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3804,7 +3804,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitediamond
   entity: DLAptPartitionWallRockChromiteDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3864,7 +3864,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitegold
   entity: DLAptPartitionWallRockChromiteGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3924,7 +3924,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromiteironcrabnf
   entity: DLAptPartitionWallRockChromiteIronCrabNFEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -3984,7 +3984,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitelithium
   entity: DLAptPartitionWallRockChromiteLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4044,7 +4044,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromiteplasma
   entity: DLAptPartitionWallRockChromitePlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4104,7 +4104,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitequartz
   entity: DLAptPartitionWallRockChromiteQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4164,7 +4164,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitesalt
   entity: DLAptPartitionWallRockChromiteSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4224,7 +4224,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromitesilver
   entity: DLAptPartitionWallRockChromiteSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4284,7 +4284,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockchromiteuranium
   entity: DLAptPartitionWallRockChromiteUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4344,7 +4344,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockcoal
   entity: DLAptPartitionWallRockCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4404,7 +4404,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockcopper
   entity: DLAptPartitionWallRockCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4464,7 +4464,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockdiamond
   entity: DLAptPartitionWallRockDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4524,7 +4524,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockgold
   entity: DLAptPartitionWallRockGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4584,7 +4584,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockironcrabnf
   entity: DLAptPartitionWallRockIronCrabNFEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4644,7 +4644,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocklithium
   entity: DLAptPartitionWallRockLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4704,7 +4704,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockplasma
   entity: DLAptPartitionWallRockPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4764,7 +4764,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockquartz
   entity: DLAptPartitionWallRockQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4824,7 +4824,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksalt
   entity: DLAptPartitionWallRockSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4881,7 +4881,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksand
   entity: DLAptPartitionWallRockSandEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -4941,7 +4941,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandartifactanomaly
   entity: DLAptPartitionWallRockSandArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5001,7 +5001,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandbananium
   entity: DLAptPartitionWallRockSandBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5062,7 +5062,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandbluespace
   entity: DLAptPartitionWallRockSandBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5122,7 +5122,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandcoal
   entity: DLAptPartitionWallRockSandCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5182,7 +5182,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandcopper
   entity: DLAptPartitionWallRockSandCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5242,7 +5242,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksanddiamond
   entity: DLAptPartitionWallRockSandDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5302,7 +5302,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandgold
   entity: DLAptPartitionWallRockSandGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5362,7 +5362,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandironcrabnf
   entity: DLAptPartitionWallRockSandIronCrabNFEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5422,7 +5422,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandlithium
   entity: DLAptPartitionWallRockSandLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5482,7 +5482,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandplasma
   entity: DLAptPartitionWallRockSandPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5542,7 +5542,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandquartz
   entity: DLAptPartitionWallRockSandQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5602,7 +5602,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandsalt
   entity: DLAptPartitionWallRockSandSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5662,7 +5662,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksandsilver
   entity: DLAptPartitionWallRockSandSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5722,7 +5722,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksanduranium
   entity: DLAptPartitionWallRockSandUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5784,7 +5784,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappile
   entity: DLAptPartitionWallRockScrapPileEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5847,7 +5847,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappileartifactfragment
   entity: DLAptPartitionWallRockScrapPileArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5910,7 +5910,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilebananium
   entity: DLAptPartitionWallRockScrapPileBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -5972,7 +5972,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilebluespace
   entity: DLAptPartitionWallRockScrapPileBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6035,7 +6035,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilecoal
   entity: DLAptPartitionWallRockScrapPileCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6098,7 +6098,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilecopper
   entity: DLAptPartitionWallRockScrapPileCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6161,7 +6161,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilediamond
   entity: DLAptPartitionWallRockScrapPileDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6224,7 +6224,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilegold
   entity: DLAptPartitionWallRockScrapPileGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6287,7 +6287,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappileiron
   entity: DLAptPartitionWallRockScrapPileIronEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6350,7 +6350,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilelithium
   entity: DLAptPartitionWallRockScrapPileLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6413,7 +6413,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappileplasma
   entity: DLAptPartitionWallRockScrapPilePlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6476,7 +6476,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilequartz
   entity: DLAptPartitionWallRockScrapPileQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6539,7 +6539,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilesalt
   entity: DLAptPartitionWallRockScrapPileSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6602,7 +6602,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappilesilver
   entity: DLAptPartitionWallRockScrapPileSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6665,7 +6665,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockscrappileuranium
   entity: DLAptPartitionWallRockScrapPileUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6725,7 +6725,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksilver
   entity: DLAptPartitionWallRockSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6782,7 +6782,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnow
   entity: DLAptPartitionWallRockSnowEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6842,7 +6842,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowartifactanomaly
   entity: DLAptPartitionWallRockSnowArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6902,7 +6902,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowbananium
   entity: DLAptPartitionWallRockSnowBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -6963,7 +6963,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowbluespace
   entity: DLAptPartitionWallRockSnowBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7023,7 +7023,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowcoal
   entity: DLAptPartitionWallRockSnowCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7083,7 +7083,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowcopper
   entity: DLAptPartitionWallRockSnowCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7143,7 +7143,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowdiamond
   entity: DLAptPartitionWallRockSnowDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7203,7 +7203,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowgold
   entity: DLAptPartitionWallRockSnowGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7263,7 +7263,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowironcrabnf
   entity: DLAptPartitionWallRockSnowIronCrabNFEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7323,7 +7323,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowlithium
   entity: DLAptPartitionWallRockSnowLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7383,7 +7383,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowplasma
   entity: DLAptPartitionWallRockSnowPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7443,7 +7443,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowquartz
   entity: DLAptPartitionWallRockSnowQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7503,7 +7503,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowsalt
   entity: DLAptPartitionWallRockSnowSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7563,7 +7563,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowsilver
   entity: DLAptPartitionWallRockSnowSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7623,7 +7623,7 @@
   name: dl-apt-finish-dlaptpartitionwallrocksnowuranium
   entity: DLAptPartitionWallRockSnowUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7683,7 +7683,7 @@
   name: dl-apt-finish-dlaptpartitionwallrockuranium
   entity: DLAptPartitionWallRockUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7726,7 +7726,7 @@
   name: dl-apt-finish-dlaptpartitionwallsandcobblebrick
   entity: DLAptPartitionWallSandCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7769,7 +7769,7 @@
   name: dl-apt-finish-dlaptpartitionwallsandstone
   entity: DLAptPartitionWallSandstoneEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7813,7 +7813,7 @@
   name: dl-apt-finish-dlaptpartitionwallshuttle
   entity: DLAptPartitionWallShuttleEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7862,7 +7862,7 @@
   name: dl-apt-finish-dlaptpartitionwallshuttlediagonal
   entity: DLAptPartitionWallShuttleDiagonalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7905,7 +7905,7 @@
   name: dl-apt-finish-dlaptpartitionwallsilver
   entity: DLAptPartitionWallSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7948,7 +7948,7 @@
   name: dl-apt-finish-dlaptpartitionwallsnowcobblebrick
   entity: DLAptPartitionWallSnowCobblebrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -7991,7 +7991,7 @@
   name: dl-apt-finish-dlaptpartitionwallsolid
   entity: DLAptPartitionWallSolidEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8034,7 +8034,7 @@
   name: dl-apt-finish-dlaptpartitionwallsolidchitin
   entity: DLAptPartitionWallSolidChitinEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8083,7 +8083,7 @@
   name: dl-apt-finish-dlaptpartitionwallsoliddiagonal
   entity: DLAptPartitionWallSolidDiagonalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8126,7 +8126,7 @@
   name: dl-apt-finish-dlaptpartitionwallsolidrust
   entity: DLAptPartitionWallSolidRustEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8170,7 +8170,7 @@
   name: dl-apt-finish-dlaptpartitionwalluranium
   entity: DLAptPartitionWallUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8220,7 +8220,7 @@
   name: dl-apt-finish-dlaptpartitionwalluraniumdiagonal
   entity: DLAptPartitionWallUraniumDiagonalEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8262,7 +8262,7 @@
   name: dl-apt-finish-dlaptpartitionwallvaultalien
   entity: DLAptPartitionWallVaultAlienEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8304,7 +8304,7 @@
   name: dl-apt-finish-dlaptpartitionwallvaultrock
   entity: DLAptPartitionWallVaultRockEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8346,7 +8346,7 @@
   name: dl-apt-finish-dlaptpartitionwallvaultsandstone
   entity: DLAptPartitionWallVaultSandstoneEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8389,7 +8389,7 @@
   name: dl-apt-finish-dlaptpartitionwallweb
   entity: DLAptPartitionWallWebEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8433,7 +8433,7 @@
   name: dl-apt-finish-dlaptpartitionwallwood
   entity: DLAptPartitionWallWoodEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8483,7 +8483,7 @@
   name: dl-apt-finish-dlaptpartitionwallwooddiagonal
   entity: DLAptPartitionWallWoodDiagonalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8527,7 +8527,7 @@
   name: dl-apt-finish-dlaptpartitionwallxenoborg
   entity: DLAptPartitionWallXenoborgEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8573,7 +8573,7 @@
   name: dl-apt-finish-dlaptpartitionwallxenoborgdiagonal
   entity: DLAptPartitionWallXenoborgDiagonalEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8630,7 +8630,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrock
   entity: DLAptPartitionAsteroidRockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8690,7 +8690,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockartifactanomaly
   entity: DLAptPartitionAsteroidRockArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8750,7 +8750,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockbananium
   entity: DLAptPartitionAsteroidRockBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8811,7 +8811,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockbluespace
   entity: DLAptPartitionAsteroidRockBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8871,7 +8871,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockcoal
   entity: DLAptPartitionAsteroidRockCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8931,7 +8931,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockcopper
   entity: DLAptPartitionAsteroidRockCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -8991,7 +8991,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockdiamond
   entity: DLAptPartitionAsteroidRockDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9051,7 +9051,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockgold
   entity: DLAptPartitionAsteroidRockGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9111,7 +9111,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockirongolem
   entity: DLAptPartitionAsteroidRockIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9171,7 +9171,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrocklithium
   entity: DLAptPartitionAsteroidRockLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9231,7 +9231,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockplasma
   entity: DLAptPartitionAsteroidRockPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9291,7 +9291,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockquartz
   entity: DLAptPartitionAsteroidRockQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9351,7 +9351,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrocksalt
   entity: DLAptPartitionAsteroidRockSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9411,7 +9411,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrocksilver
   entity: DLAptPartitionAsteroidRockSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9471,7 +9471,7 @@
   name: dl-apt-finish-dlaptpartitionasteroidrockuranium
   entity: DLAptPartitionAsteroidRockUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9512,7 +9512,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunfakedoor
   entity: DLAptPartitionBitrunFakeDoorEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9559,7 +9559,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblealien
   entity: DLAptPartitionBitrunMapClosedIndestructibleAlienEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9606,7 +9606,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblealiennodiagonal
   entity: DLAptPartitionBitrunMapClosedIndestructibleAlienNodiagonalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9650,7 +9650,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblefakedoor
   entity: DLAptPartitionBitrunMapClosedIndestructibleFakedoorEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9694,7 +9694,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblefakedoorengineering
   entity: DLAptPartitionBitrunMapClosedIndestructibleFakedoorEngineeringEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9738,7 +9738,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblefakedoorglassairlock
   entity: DLAptPartitionBitrunMapClosedIndestructibleFakedoorGlassAirlockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9782,7 +9782,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblefakedoormaintenance
   entity: DLAptPartitionBitrunMapClosedIndestructibleFakedoorMaintenanceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9830,7 +9830,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblemeat
   entity: DLAptPartitionBitrunMapClosedIndestructibleMeatEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9888,7 +9888,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblenecropolis
   entity: DLAptPartitionBitrunMapClosedIndestructibleNecropolisEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9936,7 +9936,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblereinforced
   entity: DLAptPartitionBitrunMapClosedIndestructibleReinforcedEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -9984,7 +9984,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblerivetedhierophant
   entity: DLAptPartitionBitrunMapClosedIndestructibleRivetedHierophantEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10042,7 +10042,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblerock
   entity: DLAptPartitionBitrunMapClosedIndestructibleRockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10100,7 +10100,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblerocksnowice
   entity: DLAptPartitionBitrunMapClosedIndestructibleRockSnowIceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10158,7 +10158,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblerocksnowiceorespriteoffsetdefault
   entity: DLAptPartitionBitrunMapClosedIndestructibleRockSnowIceOreSpriteOffsetDefaultEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10217,7 +10217,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblerocksnowiceorespriteoffsetminus0point125minus0point125
   entity: DLAptPartitionBitrunMapClosedIndestructibleRockSnowIceOreSpriteOffsetMinus0Point125Minus0Point125Entity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10264,7 +10264,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedindestructiblesyndicate
   entity: DLAptPartitionBitrunMapClosedIndestructibleSyndicateEntity
   category: Стены
-  price: 180
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10322,7 +10322,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedmineral
   entity: DLAptPartitionBitrunMapClosedMineralEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10380,7 +10380,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedmineralasteroid
   entity: DLAptPartitionBitrunMapClosedMineralAsteroidEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10441,7 +10441,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedmineralbananium
   entity: DLAptPartitionBitrunMapClosedMineralBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10499,7 +10499,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedmineralrandomjungle
   entity: DLAptPartitionBitrunMapClosedMineralRandomJungleEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10557,7 +10557,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedmineralrandomvolcanic
   entity: DLAptPartitionBitrunMapClosedMineralRandomVolcanicEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10604,7 +10604,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwall
   entity: DLAptPartitionBitrunMapClosedWallEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10651,7 +10651,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallice
   entity: DLAptPartitionBitrunMapClosedWallIceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10698,7 +10698,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallmineralsandstone
   entity: DLAptPartitionBitrunMapClosedWallMineralSandstoneEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10745,7 +10745,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallmineralsilver
   entity: DLAptPartitionBitrunMapClosedWallMineralSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10793,7 +10793,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallmineraltitanium
   entity: DLAptPartitionBitrunMapClosedWallMineralTitaniumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10841,7 +10841,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallmineraltitaniumsurvival
   entity: DLAptPartitionBitrunMapClosedWallMineralTitaniumSurvivalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10889,7 +10889,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallmineralwood
   entity: DLAptPartitionBitrunMapClosedWallMineralWoodEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10947,7 +10947,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallrock
   entity: DLAptPartitionBitrunMapClosedWallRockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -10994,7 +10994,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallrust
   entity: DLAptPartitionBitrunMapClosedWallRustEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11042,7 +11042,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallrwall
   entity: DLAptPartitionBitrunMapClosedWallRWallEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11089,7 +11089,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapclosedwallrwallplastitaniumsyndicate
   entity: DLAptPartitionBitrunMapClosedWallRWallPlastitaniumSyndicateEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11136,7 +11136,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmapstructurealienresin
   entity: DLAptPartitionBitrunMapStructureAlienResinEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11177,7 +11177,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunmilsimfog
   entity: DLAptPartitionBitrunMilsimFogEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11218,7 +11218,7 @@
   name: dl-apt-finish-dlaptpartitionbitrunvirtualwall
   entity: DLAptPartitionBitrunVirtualWallEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11261,7 +11261,7 @@
   name: dl-apt-finish-dlaptpartitiondlapartmentbitruninteriorwall
   entity: DLAptPartitionDLApartmentBitrunInteriorWallEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11318,7 +11318,7 @@
   name: dl-apt-finish-dlaptpartitionironrock
   entity: DLAptPartitionIronRockEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11378,7 +11378,7 @@
   name: dl-apt-finish-dlaptpartitionironrockartifactanomaly
   entity: DLAptPartitionIronRockArtifactAnomalyEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11438,7 +11438,7 @@
   name: dl-apt-finish-dlaptpartitionironrockbananium
   entity: DLAptPartitionIronRockBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11499,7 +11499,7 @@
   name: dl-apt-finish-dlaptpartitionironrockbluespace
   entity: DLAptPartitionIronRockBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11559,7 +11559,7 @@
   name: dl-apt-finish-dlaptpartitionironrockcoal
   entity: DLAptPartitionIronRockCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11619,7 +11619,7 @@
   name: dl-apt-finish-dlaptpartitionironrockcopper
   entity: DLAptPartitionIronRockCopperEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11679,7 +11679,7 @@
   name: dl-apt-finish-dlaptpartitionironrockdiamond
   entity: DLAptPartitionIronRockDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11739,7 +11739,7 @@
   name: dl-apt-finish-dlaptpartitionironrockgold
   entity: DLAptPartitionIronRockGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11799,7 +11799,7 @@
   name: dl-apt-finish-dlaptpartitionironrockiron
   entity: DLAptPartitionIronRockIronEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11859,7 +11859,7 @@
   name: dl-apt-finish-dlaptpartitionironrocklithium
   entity: DLAptPartitionIronRockLithiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11919,7 +11919,7 @@
   name: dl-apt-finish-dlaptpartitionironrockplasma
   entity: DLAptPartitionIronRockPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -11979,7 +11979,7 @@
   name: dl-apt-finish-dlaptpartitionironrockquartz
   entity: DLAptPartitionIronRockQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12039,7 +12039,7 @@
   name: dl-apt-finish-dlaptpartitionironrocksalt
   entity: DLAptPartitionIronRockSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12099,7 +12099,7 @@
   name: dl-apt-finish-dlaptpartitionironrocksilver
   entity: DLAptPartitionIronRockSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12159,7 +12159,7 @@
   name: dl-apt-finish-dlaptpartitionironrockuranium
   entity: DLAptPartitionIronRockUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12217,7 +12217,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockbananium
   entity: DLAptPartitionMeteorRockBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12275,7 +12275,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockcoal
   entity: DLAptPartitionMeteorRockCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12333,7 +12333,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockdiamond
   entity: DLAptPartitionMeteorRockDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12391,7 +12391,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockgold
   entity: DLAptPartitionMeteorRockGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12449,7 +12449,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockplasma
   entity: DLAptPartitionMeteorRockPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12507,7 +12507,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockquartz
   entity: DLAptPartitionMeteorRockQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12565,7 +12565,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrocksilver
   entity: DLAptPartitionMeteorRockSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12623,7 +12623,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrocktin
   entity: DLAptPartitionMeteorRockTinEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12681,7 +12681,7 @@
   name: dl-apt-finish-dlaptpartitionmeteorrockuranium
   entity: DLAptPartitionMeteorRockUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12724,7 +12724,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallbrick
   entity: DLAptPartitionN14WallBrickEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12767,7 +12767,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallconcretedark
   entity: DLAptPartitionN14WallConcreteDarkEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12810,7 +12810,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallconcretelight
   entity: DLAptPartitionN14WallConcreteLightEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12853,7 +12853,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallstore
   entity: DLAptPartitionN14WallStoreEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12896,7 +12896,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallsuperstore
   entity: DLAptPartitionN14WallSuperstoreEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12939,7 +12939,7 @@
   name: dl-apt-finish-dlaptpartitionn14walltent
   entity: DLAptPartitionN14WallTentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -12982,7 +12982,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallwooddark
   entity: DLAptPartitionN14WallWoodDarkEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13025,7 +13025,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallwoodlog
   entity: DLAptPartitionN14WallWoodLogEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13068,7 +13068,7 @@
   name: dl-apt-finish-dlaptpartitionn14wallwoodwhite
   entity: DLAptPartitionN14WallWoodWhiteEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13128,7 +13128,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickartifactfragment
   entity: DLAptPartitionNFWallAndesiteCobblebrickArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13188,7 +13188,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickbananium
   entity: DLAptPartitionNFWallAndesiteCobblebrickBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13248,7 +13248,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickbluespace
   entity: DLAptPartitionNFWallAndesiteCobblebrickBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13308,7 +13308,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickcoal
   entity: DLAptPartitionNFWallAndesiteCobblebrickCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13368,7 +13368,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickdiamond
   entity: DLAptPartitionNFWallAndesiteCobblebrickDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13428,7 +13428,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickgold
   entity: DLAptPartitionNFWallAndesiteCobblebrickGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13488,7 +13488,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickirongolem
   entity: DLAptPartitionNFWallAndesiteCobblebrickIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13548,7 +13548,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickplasma
   entity: DLAptPartitionNFWallAndesiteCobblebrickPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13608,7 +13608,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickquartz
   entity: DLAptPartitionNFWallAndesiteCobblebrickQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13668,7 +13668,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebricksalt
   entity: DLAptPartitionNFWallAndesiteCobblebrickSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13728,7 +13728,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebricksilver
   entity: DLAptPartitionNFWallAndesiteCobblebrickSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13788,7 +13788,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallandesitecobblebrickuranium
   entity: DLAptPartitionNFWallAndesiteCobblebrickUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13848,7 +13848,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickartifactfragment
   entity: DLAptPartitionNFWallBasaltCobblebrickArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13908,7 +13908,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickbananium
   entity: DLAptPartitionNFWallBasaltCobblebrickBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -13968,7 +13968,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickbluespace
   entity: DLAptPartitionNFWallBasaltCobblebrickBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14028,7 +14028,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickcoal
   entity: DLAptPartitionNFWallBasaltCobblebrickCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14088,7 +14088,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickdiamond
   entity: DLAptPartitionNFWallBasaltCobblebrickDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14148,7 +14148,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickgold
   entity: DLAptPartitionNFWallBasaltCobblebrickGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14208,7 +14208,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickirongolem
   entity: DLAptPartitionNFWallBasaltCobblebrickIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14268,7 +14268,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickplasma
   entity: DLAptPartitionNFWallBasaltCobblebrickPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14328,7 +14328,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickquartz
   entity: DLAptPartitionNFWallBasaltCobblebrickQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14388,7 +14388,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebricksalt
   entity: DLAptPartitionNFWallBasaltCobblebrickSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14448,7 +14448,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebricksilver
   entity: DLAptPartitionNFWallBasaltCobblebrickSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14508,7 +14508,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallbasaltcobblebrickuranium
   entity: DLAptPartitionNFWallBasaltCobblebrickUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14568,7 +14568,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickartifactfragment
   entity: DLAptPartitionNFWallChromiteCobblebrickArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14628,7 +14628,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickbananium
   entity: DLAptPartitionNFWallChromiteCobblebrickBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14688,7 +14688,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickbluespace
   entity: DLAptPartitionNFWallChromiteCobblebrickBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14748,7 +14748,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickcoal
   entity: DLAptPartitionNFWallChromiteCobblebrickCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14808,7 +14808,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickdiamond
   entity: DLAptPartitionNFWallChromiteCobblebrickDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14868,7 +14868,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickgold
   entity: DLAptPartitionNFWallChromiteCobblebrickGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14928,7 +14928,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickirongolem
   entity: DLAptPartitionNFWallChromiteCobblebrickIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -14988,7 +14988,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickplasma
   entity: DLAptPartitionNFWallChromiteCobblebrickPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15048,7 +15048,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickquartz
   entity: DLAptPartitionNFWallChromiteCobblebrickQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15108,7 +15108,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebricksalt
   entity: DLAptPartitionNFWallChromiteCobblebrickSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15168,7 +15168,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebricksilver
   entity: DLAptPartitionNFWallChromiteCobblebrickSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15228,7 +15228,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallchromitecobblebrickuranium
   entity: DLAptPartitionNFWallChromiteCobblebrickUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15288,7 +15288,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickartifactfragment
   entity: DLAptPartitionNFWallCobblebrickArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15348,7 +15348,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickbananium
   entity: DLAptPartitionNFWallCobblebrickBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15408,7 +15408,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickbluespace
   entity: DLAptPartitionNFWallCobblebrickBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15468,7 +15468,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickcoal
   entity: DLAptPartitionNFWallCobblebrickCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15528,7 +15528,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickdiamond
   entity: DLAptPartitionNFWallCobblebrickDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15588,7 +15588,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickgold
   entity: DLAptPartitionNFWallCobblebrickGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15648,7 +15648,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickirongolem
   entity: DLAptPartitionNFWallCobblebrickIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15708,7 +15708,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickplasma
   entity: DLAptPartitionNFWallCobblebrickPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15768,7 +15768,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickquartz
   entity: DLAptPartitionNFWallCobblebrickQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15828,7 +15828,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebricksalt
   entity: DLAptPartitionNFWallCobblebrickSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15888,7 +15888,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebricksilver
   entity: DLAptPartitionNFWallCobblebrickSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -15948,7 +15948,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallcobblebrickuranium
   entity: DLAptPartitionNFWallCobblebrickUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16008,7 +16008,7 @@
   name: dl-apt-finish-dlaptpartitionnfwalliceartifactfragment
   entity: DLAptPartitionNFWallIceArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16068,7 +16068,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicebananium
   entity: DLAptPartitionNFWallIceBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16128,7 +16128,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicebluespace
   entity: DLAptPartitionNFWallIceBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16188,7 +16188,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicecoal
   entity: DLAptPartitionNFWallIceCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16248,7 +16248,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicediamond
   entity: DLAptPartitionNFWallIceDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16308,7 +16308,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicegold
   entity: DLAptPartitionNFWallIceGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16368,7 +16368,7 @@
   name: dl-apt-finish-dlaptpartitionnfwalliceirongolem
   entity: DLAptPartitionNFWallIceIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16428,7 +16428,7 @@
   name: dl-apt-finish-dlaptpartitionnfwalliceplasma
   entity: DLAptPartitionNFWallIcePlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16488,7 +16488,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicequartz
   entity: DLAptPartitionNFWallIceQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16548,7 +16548,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicesalt
   entity: DLAptPartitionNFWallIceSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16608,7 +16608,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallicesilver
   entity: DLAptPartitionNFWallIceSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16668,7 +16668,7 @@
   name: dl-apt-finish-dlaptpartitionnfwalliceuranium
   entity: DLAptPartitionNFWallIceUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16728,7 +16728,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisartifactfragment
   entity: DLAptPartitionNFWallNecropolisArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16788,7 +16788,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisbananium
   entity: DLAptPartitionNFWallNecropolisBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16848,7 +16848,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisbluespace
   entity: DLAptPartitionNFWallNecropolisBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16908,7 +16908,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropoliscoal
   entity: DLAptPartitionNFWallNecropolisCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -16968,7 +16968,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisdiamond
   entity: DLAptPartitionNFWallNecropolisDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17028,7 +17028,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisgold
   entity: DLAptPartitionNFWallNecropolisGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17088,7 +17088,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisirongolem
   entity: DLAptPartitionNFWallNecropolisIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17148,7 +17148,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisplasma
   entity: DLAptPartitionNFWallNecropolisPlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17208,7 +17208,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisquartz
   entity: DLAptPartitionNFWallNecropolisQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17268,7 +17268,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolissalt
   entity: DLAptPartitionNFWallNecropolisSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17328,7 +17328,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolissilver
   entity: DLAptPartitionNFWallNecropolisSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17388,7 +17388,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallnecropolisuranium
   entity: DLAptPartitionNFWallNecropolisUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17448,7 +17448,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstoneartifactfragment
   entity: DLAptPartitionNFWallSandstoneArtifactFragmentEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17508,7 +17508,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonebananium
   entity: DLAptPartitionNFWallSandstoneBananiumEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17568,7 +17568,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonebluespace
   entity: DLAptPartitionNFWallSandstoneBluespaceEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17628,7 +17628,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonecoal
   entity: DLAptPartitionNFWallSandstoneCoalEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17688,7 +17688,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonediamond
   entity: DLAptPartitionNFWallSandstoneDiamondEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17748,7 +17748,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonegold
   entity: DLAptPartitionNFWallSandstoneGoldEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17808,7 +17808,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstoneirongolem
   entity: DLAptPartitionNFWallSandstoneIronGolemEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17868,7 +17868,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstoneplasma
   entity: DLAptPartitionNFWallSandstonePlasmaEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17928,7 +17928,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonequartz
   entity: DLAptPartitionNFWallSandstoneQuartzEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -17988,7 +17988,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonesalt
   entity: DLAptPartitionNFWallSandstoneSaltEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -18048,7 +18048,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstonesilver
   entity: DLAptPartitionNFWallSandstoneSilverEntity
   category: Стены
-  price: 45
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -18108,7 +18108,7 @@
   name: dl-apt-finish-dlaptpartitionnfwallsandstoneuranium
   entity: DLAptPartitionNFWallSandstoneUraniumEntity
   category: Стены
-  price: 100
+  price: 1
   maxCount: 8
   canRotate: true
 - type: entity
@@ -18135,7 +18135,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileeffectmappinghelpersbrokenfloor
   entity: DLAptFloorBitrunMapTileEffectMappingHelpersBrokenFloorEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18165,7 +18165,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileeffectmappinghelpersburntfloor
   entity: DLAptFloorBitrunMapTileEffectMappingHelpersBurntFloorEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18195,7 +18195,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloor
   entity: DLAptFloorBitrunMapTileOpenFloorEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18225,7 +18225,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorcatwalkflooriron
   entity: DLAptFloorBitrunMapTileOpenFloorCatwalkFloorIronEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18255,7 +18255,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorcatwalkfloorirondark
   entity: DLAptFloorBitrunMapTileOpenFloorCatwalkFloorIronDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18285,7 +18285,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenflooreighties
   entity: DLAptFloorBitrunMapTileOpenFloorEightiesEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18315,7 +18315,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorgrass
   entity: DLAptFloorBitrunMapTileOpenFloorGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18345,7 +18345,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorholofloorbasalt
   entity: DLAptFloorBitrunMapTileOpenFloorHolofloorBasaltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18375,7 +18375,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorholofloorhyperspace
   entity: DLAptFloorBitrunMapTileOpenFloorHolofloorHyperspaceEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18405,7 +18405,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironairlessstaterechargefloorasteroid
   entity: DLAptFloorBitrunMapTileOpenFloorIronAirlessStateRechargeFloorAsteroidEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18435,7 +18435,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironairlessstatestairsminusl
   entity: DLAptFloorBitrunMapTileOpenFloorIronAirlessStateStairsMinusLEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18465,7 +18465,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironairlessstatestairsminusm
   entity: DLAptFloorBitrunMapTileOpenFloorIronAirlessStateStairsMinusMEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18495,7 +18495,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironairlessstatestairsminusr
   entity: DLAptFloorBitrunMapTileOpenFloorIronAirlessStateStairsMinusREntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18525,7 +18525,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironcafeteria
   entity: DLAptFloorBitrunMapTileOpenFloorIronCafeteriaEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18555,7 +18555,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondark
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18585,7 +18585,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarkdiagonal
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkDiagonalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18615,7 +18615,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarkherringbone
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkHerringboneEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18645,7 +18645,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksidedirection1
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSideDirection1Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18675,7 +18675,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksidedirection2
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSideDirection2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18705,7 +18705,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksmoothedgedirection1
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSmoothEdgeDirection1Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18735,7 +18735,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksmoothedgedirection2
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSmoothEdgeDirection2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18765,7 +18765,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksmoothedgedirection4
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSmoothEdgeDirection4Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18795,7 +18795,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksmoothedgedirection8
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSmoothEdgeDirection8Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18825,7 +18825,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarksmoothlarge
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkSmoothLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18855,7 +18855,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarktexturededge
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkTexturedEdgeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18885,7 +18885,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirondarktexturedlarge
   entity: DLAptFloorBitrunMapTileOpenFloorIronDarkTexturedLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18915,7 +18915,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironfreezer
   entity: DLAptFloorBitrunMapTileOpenFloorIronFreezerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18945,7 +18945,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorirongrimy
   entity: DLAptFloorBitrunMapTileOpenFloorIronGrimyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -18975,7 +18975,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironkitchen
   entity: DLAptFloorBitrunMapTileOpenFloorIronKitchenEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19005,7 +19005,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironkitchensmall
   entity: DLAptFloorBitrunMapTileOpenFloorIronKitchenSmallEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19035,7 +19035,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmooth
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19065,7 +19065,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothcornerdirection1
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothCornerDirection1Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19095,7 +19095,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothcornerdirection2
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothCornerDirection2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19125,7 +19125,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothcornerdirection4
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothCornerDirection4Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19155,7 +19155,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothcornerdirection8
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothCornerDirection8Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19185,7 +19185,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothhalfdirection1
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothHalfDirection1Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19215,7 +19215,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothhalfdirection2
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothHalfDirection2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19245,7 +19245,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironsmoothlarge
   entity: DLAptFloorBitrunMapTileOpenFloorIronSmoothLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19275,7 +19275,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironstairs
   entity: DLAptFloorBitrunMapTileOpenFloorIronStairsEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19305,7 +19305,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironstairsleft
   entity: DLAptFloorBitrunMapTileOpenFloorIronStairsLeftEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19335,7 +19335,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironstairsold
   entity: DLAptFloorBitrunMapTileOpenFloorIronStairsOldEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19365,7 +19365,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironstairsright
   entity: DLAptFloorBitrunMapTileOpenFloorIronStairsRightEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19395,7 +19395,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironvaporwave
   entity: DLAptFloorBitrunMapTileOpenFloorIronVaporwaveEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19425,7 +19425,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironwhite
   entity: DLAptFloorBitrunMapTileOpenFloorIronWhiteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19455,7 +19455,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorironwhitetexturedlarge
   entity: DLAptFloorBitrunMapTileOpenFloorIronWhiteTexturedLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19485,7 +19485,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorlightcolourcycledancefloora
   entity: DLAptFloorBitrunMapTileOpenFloorLightColourCycleDancefloorAEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19515,7 +19515,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloormineralplastitanium
   entity: DLAptFloorBitrunMapTileOpenFloorMineralPlastitaniumEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19545,7 +19545,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloormineralplastitaniumred
   entity: DLAptFloorBitrunMapTileOpenFloorMineralPlastitaniumRedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19575,7 +19575,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloornoslip
   entity: DLAptFloorBitrunMapTileOpenFloorNoslipEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19605,7 +19605,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplastic
   entity: DLAptFloorBitrunMapTileOpenFloorPlasticEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19635,7 +19635,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplating
   entity: DLAptFloorBitrunMapTileOpenFloorPlatingEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19665,7 +19665,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplatingabductor
   entity: DLAptFloorBitrunMapTileOpenFloorPlatingAbductorEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19695,7 +19695,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplatingabductor2
   entity: DLAptFloorBitrunMapTileOpenFloorPlatingAbductor2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19725,7 +19725,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplatinghereticrust
   entity: DLAptFloorBitrunMapTileOpenFloorPlatingHereticRustEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19755,7 +19755,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplatingsnowedsmoothed
   entity: DLAptFloorBitrunMapTileOpenFloorPlatingSnowedSmoothedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19785,7 +19785,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorplatingsnowedstandardair
   entity: DLAptFloorBitrunMapTileOpenFloorPlatingSnowedStandardAirEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19815,7 +19815,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorpod
   entity: DLAptFloorBitrunMapTileOpenFloorPodEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19845,7 +19845,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorpoddark
   entity: DLAptFloorBitrunMapTileOpenFloorPodDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19875,7 +19875,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorpodlight
   entity: DLAptFloorBitrunMapTileOpenFloorPodLightEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19905,7 +19905,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorsepia
   entity: DLAptFloorBitrunMapTileOpenFloorSepiaEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19935,7 +19935,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorwoodlarge
   entity: DLAptFloorBitrunMapTileOpenFloorWoodLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19965,7 +19965,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorwoodparquet
   entity: DLAptFloorBitrunMapTileOpenFloorWoodParquetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -19995,7 +19995,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorwoodstatewood
   entity: DLAptFloorBitrunMapTileOpenFloorWoodStateWoodEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20025,7 +20025,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenfloorwoodstatewoodlarge
   entity: DLAptFloorBitrunMapTileOpenFloorWoodStateWoodLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20055,7 +20055,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblebinary
   entity: DLAptFloorBitrunMapTileOpenIndestructibleBinaryEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20085,7 +20085,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblebitrunningtransport
   entity: DLAptFloorBitrunMapTileOpenIndestructibleBitrunningTransportEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20115,7 +20115,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblehierophant
   entity: DLAptFloorBitrunMapTileOpenIndestructibleHierophantEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20145,7 +20145,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblehierophanttwo
   entity: DLAptFloorBitrunMapTileOpenIndestructibleHierophantTwoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20175,7 +20175,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblehonk
   entity: DLAptFloorBitrunMapTileOpenIndestructibleHonkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20205,7 +20205,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblelight
   entity: DLAptFloorBitrunMapTileOpenIndestructibleLightEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20235,7 +20235,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblemeat
   entity: DLAptFloorBitrunMapTileOpenIndestructibleMeatEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20265,7 +20265,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblenecropolis
   entity: DLAptFloorBitrunMapTileOpenIndestructibleNecropolisEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20295,7 +20295,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenindestructiblepermalube
   entity: DLAptFloorBitrunMapTileOpenIndestructiblePermalubeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20325,7 +20325,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscasteroid
   entity: DLAptFloorBitrunMapTileOpenMiscAsteroidEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20355,7 +20355,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscasteroidbasaltlavalandsurface
   entity: DLAptFloorBitrunMapTileOpenMiscAsteroidBasaltLavaLandSurfaceEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20385,7 +20385,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscasteroidsnow
   entity: DLAptFloorBitrunMapTileOpenMiscAsteroidSnowEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20415,7 +20415,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastcornerdirection1
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastCornerDirection1Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20445,7 +20445,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastcornerdirection2
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastCornerDirection2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20475,7 +20475,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastcornerdirection4
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastCornerDirection4Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20505,7 +20505,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastcornerdirection8
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastCornerDirection8Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20535,7 +20535,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection1
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection1Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20565,7 +20565,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection10
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection10Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20595,7 +20595,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection2
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20625,7 +20625,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection4
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection4Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20655,7 +20655,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection5
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection5Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20685,7 +20685,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection6
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection6Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20715,7 +20715,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection8
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection8Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20745,7 +20745,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachcoastdirection9
   entity: DLAptFloorBitrunMapTileOpenMiscBeachCoastDirection9Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20775,7 +20775,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscbeachsand
   entity: DLAptFloorBitrunMapTileOpenMiscBeachSandEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20805,7 +20805,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscdirtdarkjungle
   entity: DLAptFloorBitrunMapTileOpenMiscDirtDarkJungleEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20835,7 +20835,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscdirtjungle
   entity: DLAptFloorBitrunMapTileOpenMiscDirtJungleEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20865,7 +20865,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscgrass
   entity: DLAptFloorBitrunMapTileOpenMiscGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20895,7 +20895,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscgrassjungle
   entity: DLAptFloorBitrunMapTileOpenMiscGrassJungleEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20925,7 +20925,7 @@
   name: dl-apt-finish-dlaptfloorbitrunmaptileopenmiscice
   entity: DLAptFloorBitrunMapTileOpenMiscIceEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20955,7 +20955,7 @@
   name: dl-apt-finish-dlaptfloordebuglatticeradarhalfwidth
   entity: DLAptFloorDebugLatticeRadarHalfWidthEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -20985,7 +20985,7 @@
   name: dl-apt-finish-dlaptfloordlplatingdiagonal
   entity: DLAptFloorDLPlatingDiagonalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21015,7 +21015,7 @@
   name: dl-apt-finish-dlaptfloorfloorarcadeblue
   entity: DLAptFloorFloorArcadeBlueEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21045,7 +21045,7 @@
   name: dl-apt-finish-dlaptfloorfloorarcadeblue2
   entity: DLAptFloorFloorArcadeBlue2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21075,7 +21075,7 @@
   name: dl-apt-finish-dlaptfloorfloorarcadered
   entity: DLAptFloorFloorArcadeRedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21105,7 +21105,7 @@
   name: dl-apt-finish-dlaptfloorfloorasphalt
   entity: DLAptFloorFloorAsphaltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21135,7 +21135,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidironsand
   entity: DLAptFloorFloorAsteroidIronsandEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21165,7 +21165,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidironsandunvariantized
   entity: DLAptFloorFloorAsteroidIronsandUnvariantizedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21195,7 +21195,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidsand
   entity: DLAptFloorFloorAsteroidSandEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21225,7 +21225,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidsanddug
   entity: DLAptFloorFloorAsteroidSandDugEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21255,7 +21255,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidsandplanet
   entity: DLAptFloorFloorAsteroidSandPlanetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21285,7 +21285,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidsandred
   entity: DLAptFloorFloorAsteroidSandRedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21315,7 +21315,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidsandunvariantized
   entity: DLAptFloorFloorAsteroidSandUnvariantizedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21345,7 +21345,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidsandunvariantizedplanet
   entity: DLAptFloorFloorAsteroidSandUnvariantizedPlanetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21375,7 +21375,7 @@
   name: dl-apt-finish-dlaptfloorfloorasteroidtile
   entity: DLAptFloorFloorAsteroidTileEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21405,7 +21405,7 @@
   name: dl-apt-finish-dlaptfloorfloorastroasteroidsand
   entity: DLAptFloorFloorAstroAsteroidSandEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21435,7 +21435,7 @@
   name: dl-apt-finish-dlaptfloorfloorastrograss
   entity: DLAptFloorFloorAstroGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21465,7 +21465,7 @@
   name: dl-apt-finish-dlaptfloorfloorastroice
   entity: DLAptFloorFloorAstroIceEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21495,7 +21495,7 @@
   name: dl-apt-finish-dlaptfloorfloorastrosnow
   entity: DLAptFloorFloorAstroSnowEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21525,7 +21525,7 @@
   name: dl-apt-finish-dlaptfloorfloorbar
   entity: DLAptFloorFloorBarEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21555,7 +21555,7 @@
   name: dl-apt-finish-dlaptfloorfloorbasalt
   entity: DLAptFloorFloorBasaltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21585,7 +21585,7 @@
   name: dl-apt-finish-dlaptfloorfloorbedrock
   entity: DLAptFloorFloorBedrockEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21615,7 +21615,7 @@
   name: dl-apt-finish-dlaptfloorfloorblue
   entity: DLAptFloorFloorBlueEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21645,7 +21645,7 @@
   name: dl-apt-finish-dlaptfloorfloorbluecircuit
   entity: DLAptFloorFloorBlueCircuitEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21675,7 +21675,7 @@
   name: dl-apt-finish-dlaptfloorfloorboxing
   entity: DLAptFloorFloorBoxingEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21705,7 +21705,7 @@
   name: dl-apt-finish-dlaptfloorfloorbrassfilled
   entity: DLAptFloorFloorBrassFilledEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21735,7 +21735,7 @@
   name: dl-apt-finish-dlaptfloorfloorbrassreebe
   entity: DLAptFloorFloorBrassReebeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21765,7 +21765,7 @@
   name: dl-apt-finish-dlaptfloorfloorbrokenwood
   entity: DLAptFloorFloorBrokenWoodEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21795,7 +21795,7 @@
   name: dl-apt-finish-dlaptfloorfloorcarpetclown
   entity: DLAptFloorFloorCarpetClownEntity
   category: Ковровые покрытия
-  price: 15
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21825,7 +21825,7 @@
   name: dl-apt-finish-dlaptfloorfloorcarpetoffice
   entity: DLAptFloorFloorCarpetOfficeEntity
   category: Ковровые покрытия
-  price: 15
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21855,7 +21855,7 @@
   name: dl-apt-finish-dlaptfloorfloorcave
   entity: DLAptFloorFloorCaveEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21885,7 +21885,7 @@
   name: dl-apt-finish-dlaptfloorfloorcavedrought
   entity: DLAptFloorFloorCaveDroughtEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21915,7 +21915,7 @@
   name: dl-apt-finish-dlaptfloorfloorchromite
   entity: DLAptFloorFloorChromiteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21945,7 +21945,7 @@
   name: dl-apt-finish-dlaptfloorfloorclown
   entity: DLAptFloorFloorClownEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -21975,7 +21975,7 @@
   name: dl-apt-finish-dlaptfloorfloorconcrete
   entity: DLAptFloorFloorConcreteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22005,7 +22005,7 @@
   name: dl-apt-finish-dlaptfloorfloorconcretecrocus
   entity: DLAptFloorFloorConcreteCrocusEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22035,7 +22035,7 @@
   name: dl-apt-finish-dlaptfloorfloorconcretemono
   entity: DLAptFloorFloorConcreteMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22065,7 +22065,7 @@
   name: dl-apt-finish-dlaptfloorfloorconcretemonocrocus
   entity: DLAptFloorFloorConcreteMonoCrocusEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22095,7 +22095,7 @@
   name: dl-apt-finish-dlaptfloorfloorconcretesmooth
   entity: DLAptFloorFloorConcreteSmoothEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22125,7 +22125,7 @@
   name: dl-apt-finish-dlaptfloorfloorconcretesmoothcrocus
   entity: DLAptFloorFloorConcreteSmoothCrocusEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22155,7 +22155,7 @@
   name: dl-apt-finish-dlaptfloorfloordark
   entity: DLAptFloorFloorDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22185,7 +22185,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkalt
   entity: DLAptFloorFloorDarkAltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22215,7 +22215,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkdiagonal
   entity: DLAptFloorFloorDarkDiagonalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22245,7 +22245,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkdiagonalmini
   entity: DLAptFloorFloorDarkDiagonalMiniEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22275,7 +22275,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkherringbone
   entity: DLAptFloorFloorDarkHerringboneEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22305,7 +22305,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkmini
   entity: DLAptFloorFloorDarkMiniEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22335,7 +22335,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkmono
   entity: DLAptFloorFloorDarkMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22365,7 +22365,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkmonoalt
   entity: DLAptFloorFloorDarkMonoAltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22395,7 +22395,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkoffset
   entity: DLAptFloorFloorDarkOffsetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22425,7 +22425,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkpavement
   entity: DLAptFloorFloorDarkPavementEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22455,7 +22455,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkpavementvertical
   entity: DLAptFloorFloorDarkPavementVerticalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22485,7 +22485,7 @@
   name: dl-apt-finish-dlaptfloorfloordarkplastic
   entity: DLAptFloorFloorDarkPlasticEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22515,7 +22515,7 @@
   name: dl-apt-finish-dlaptfloorfloordarksquiggly
   entity: DLAptFloorFloorDarkSquigglyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22545,7 +22545,7 @@
   name: dl-apt-finish-dlaptfloorfloordesert
   entity: DLAptFloorFloorDesertEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22575,7 +22575,7 @@
   name: dl-apt-finish-dlaptfloorfloordesertplanet
   entity: DLAptFloorFloorDesertPlanetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22605,7 +22605,7 @@
   name: dl-apt-finish-dlaptfloorfloordesertrocky
   entity: DLAptFloorFloorDesertRockyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22635,7 +22635,7 @@
   name: dl-apt-finish-dlaptfloorfloordirt
   entity: DLAptFloorFloorDirtEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22665,7 +22665,7 @@
   name: dl-apt-finish-dlaptfloorflooreighties
   entity: DLAptFloorFloorEightiesEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22695,7 +22695,7 @@
   name: dl-apt-finish-dlaptfloorfloorelevatorshaft
   entity: DLAptFloorFloorElevatorShaftEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22725,7 +22725,7 @@
   name: dl-apt-finish-dlaptfloorfloorflesh
   entity: DLAptFloorFloorFleshEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22755,7 +22755,7 @@
   name: dl-apt-finish-dlaptfloorfloorfreezer
   entity: DLAptFloorFloorFreezerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22785,7 +22785,7 @@
   name: dl-apt-finish-dlaptfloorfloorglass
   entity: DLAptFloorFloorGlassEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22815,7 +22815,7 @@
   name: dl-apt-finish-dlaptfloorfloorgold
   entity: DLAptFloorFloorGoldEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22845,7 +22845,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrass
   entity: DLAptFloorFloorGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22875,7 +22875,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrassdark
   entity: DLAptFloorFloorGrassDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22905,7 +22905,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrassjungle
   entity: DLAptFloorFloorGrassJungleEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22935,7 +22935,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrasslight
   entity: DLAptFloorFloorGrassLightEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22965,7 +22965,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrayconcrete
   entity: DLAptFloorFloorGrayConcreteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -22995,7 +22995,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrayconcretemono
   entity: DLAptFloorFloorGrayConcreteMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23025,7 +23025,7 @@
   name: dl-apt-finish-dlaptfloorfloorgrayconcretesmooth
   entity: DLAptFloorFloorGrayConcreteSmoothEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23055,7 +23055,7 @@
   name: dl-apt-finish-dlaptfloorfloorgreencircuit
   entity: DLAptFloorFloorGreenCircuitEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23085,7 +23085,7 @@
   name: dl-apt-finish-dlaptfloorfloorgym
   entity: DLAptFloorFloorGymEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23115,7 +23115,7 @@
   name: dl-apt-finish-dlaptfloorfloorhull
   entity: DLAptFloorFloorHullEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23145,7 +23145,7 @@
   name: dl-apt-finish-dlaptfloorfloorhullreinforced
   entity: DLAptFloorFloorHullReinforcedEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23175,7 +23175,7 @@
   name: dl-apt-finish-dlaptfloorfloorhydro
   entity: DLAptFloorFloorHydroEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23205,7 +23205,7 @@
   name: dl-apt-finish-dlaptfloorfloorice
   entity: DLAptFloorFloorIceEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23235,7 +23235,7 @@
   name: dl-apt-finish-dlaptfloorfloorjungleastrograss
   entity: DLAptFloorFloorJungleAstroGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23265,7 +23265,7 @@
   name: dl-apt-finish-dlaptfloorfloorkitchen
   entity: DLAptFloorFloorKitchenEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23295,7 +23295,7 @@
   name: dl-apt-finish-dlaptfloorfloorlaundry
   entity: DLAptFloorFloorLaundryEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23325,7 +23325,7 @@
   name: dl-apt-finish-dlaptfloorfloorlino
   entity: DLAptFloorFloorLinoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23355,7 +23355,7 @@
   name: dl-apt-finish-dlaptfloorfloorlowdesert
   entity: DLAptFloorFloorLowDesertEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23385,7 +23385,7 @@
   name: dl-apt-finish-dlaptfloorfloormaintgrid
   entity: DLAptFloorFloorMaintGridEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23415,7 +23415,7 @@
   name: dl-apt-finish-dlaptfloorfloormaintgriddark
   entity: DLAptFloorFloorMaintGridDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23445,7 +23445,7 @@
   name: dl-apt-finish-dlaptfloorfloormaintmonosterile
   entity: DLAptFloorFloorMaintMonoSterileEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23475,7 +23475,7 @@
   name: dl-apt-finish-dlaptfloorfloormaintsterile
   entity: DLAptFloorFloorMaintSterileEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23505,7 +23505,7 @@
   name: dl-apt-finish-dlaptfloorfloormetaldiamond
   entity: DLAptFloorFloorMetalDiamondEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23535,7 +23535,7 @@
   name: dl-apt-finish-dlaptfloorfloormetalfoam
   entity: DLAptFloorFloorMetalFoamEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23565,7 +23565,7 @@
   name: dl-apt-finish-dlaptfloorfloormime
   entity: DLAptFloorFloorMimeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23595,7 +23595,7 @@
   name: dl-apt-finish-dlaptfloorfloormining
   entity: DLAptFloorFloorMiningEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23625,7 +23625,7 @@
   name: dl-apt-finish-dlaptfloorfloorminingdark
   entity: DLAptFloorFloorMiningDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23655,7 +23655,7 @@
   name: dl-apt-finish-dlaptfloorfloormininglight
   entity: DLAptFloorFloorMiningLightEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23685,7 +23685,7 @@
   name: dl-apt-finish-dlaptfloorfloormono
   entity: DLAptFloorFloorMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23715,7 +23715,7 @@
   name: dl-apt-finish-dlaptfloorfloormowedastrograss
   entity: DLAptFloorFloorMowedAstroGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23745,7 +23745,7 @@
   name: dl-apt-finish-dlaptfloorflooroldconcrete
   entity: DLAptFloorFloorOldConcreteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23775,7 +23775,7 @@
   name: dl-apt-finish-dlaptfloorflooroldconcretemono
   entity: DLAptFloorFloorOldConcreteMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23805,7 +23805,7 @@
   name: dl-apt-finish-dlaptfloorflooroldconcretesmooth
   entity: DLAptFloorFloorOldConcreteSmoothEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23835,7 +23835,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetcrocusbedrock
   entity: DLAptFloorFloorPlanetCrocusBedrockEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23865,7 +23865,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetdirt
   entity: DLAptFloorFloorPlanetDirtEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23895,7 +23895,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetdirtcrocus
   entity: DLAptFloorFloorPlanetDirtCrocusEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23925,7 +23925,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetdirtcrocusnoedge
   entity: DLAptFloorFloorPlanetDirtCrocusNoEdgeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23955,7 +23955,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetgrass
   entity: DLAptFloorFloorPlanetGrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -23985,7 +23985,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetgrasscrocus
   entity: DLAptFloorFloorPlanetGrassCrocusEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24015,7 +24015,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetgrasscrocusnoedge
   entity: DLAptFloorFloorPlanetGrassCrocusNoEdgeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24045,7 +24045,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetredgrasscrocus
   entity: DLAptFloorFloorPlanetRedGrassCrocusEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24075,7 +24075,7 @@
   name: dl-apt-finish-dlaptfloorfloorplanetredgrasscrocusnoedge
   entity: DLAptFloorFloorPlanetRedGrassCrocusNoEdgeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24105,7 +24105,7 @@
   name: dl-apt-finish-dlaptfloorfloorplastic
   entity: DLAptFloorFloorPlasticEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24135,7 +24135,7 @@
   name: dl-apt-finish-dlaptfloorfloorredcircuit
   entity: DLAptFloorFloorRedCircuitEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24165,7 +24165,7 @@
   name: dl-apt-finish-dlaptfloorfloorreinforced
   entity: DLAptFloorFloorReinforcedEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24195,7 +24195,7 @@
   name: dl-apt-finish-dlaptfloorfloorreinforcedhardened
   entity: DLAptFloorFloorReinforcedHardenedEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24225,7 +24225,7 @@
   name: dl-apt-finish-dlaptfloorfloorrglass
   entity: DLAptFloorFloorRGlassEntity
   category: Полы и плитка
-  price: 35
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24255,7 +24255,7 @@
   name: dl-apt-finish-dlaptfloorfloorriverbed
   entity: DLAptFloorFloorRiverbedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24285,7 +24285,7 @@
   name: dl-apt-finish-dlaptfloorfloorrockvault
   entity: DLAptFloorFloorRockVaultEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24315,7 +24315,7 @@
   name: dl-apt-finish-dlaptfloorfloorshowroom
   entity: DLAptFloorFloorShowroomEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24345,7 +24345,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttleblack
   entity: DLAptFloorFloorShuttleBlackEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24375,7 +24375,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttleblue
   entity: DLAptFloorFloorShuttleBlueEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24405,7 +24405,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttlegrey
   entity: DLAptFloorFloorShuttleGreyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24435,7 +24435,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttleorange
   entity: DLAptFloorFloorShuttleOrangeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24465,7 +24465,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttlepurple
   entity: DLAptFloorFloorShuttlePurpleEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24495,7 +24495,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttlered
   entity: DLAptFloorFloorShuttleRedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24525,7 +24525,7 @@
   name: dl-apt-finish-dlaptfloorfloorshuttlewhite
   entity: DLAptFloorFloorShuttleWhiteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24555,7 +24555,7 @@
   name: dl-apt-finish-dlaptfloorfloorsilver
   entity: DLAptFloorFloorSilverEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24585,7 +24585,7 @@
   name: dl-apt-finish-dlaptfloorfloorsnow
   entity: DLAptFloorFloorSnowEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24615,7 +24615,7 @@
   name: dl-apt-finish-dlaptfloorfloorsnowdug
   entity: DLAptFloorFloorSnowDugEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24645,7 +24645,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteel
   entity: DLAptFloorFloorSteelEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24675,7 +24675,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelalt
   entity: DLAptFloorFloorSteelAltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24705,7 +24705,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelaltgrey
   entity: DLAptFloorFloorSteelAltGreyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24735,7 +24735,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelcheckerdark
   entity: DLAptFloorFloorSteelCheckerDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24765,7 +24765,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelcheckerlight
   entity: DLAptFloorFloorSteelCheckerLightEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24795,7 +24795,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteeldamaged
   entity: DLAptFloorFloorSteelDamagedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24825,7 +24825,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteeldiagonal
   entity: DLAptFloorFloorSteelDiagonalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24855,7 +24855,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteeldiagonalmini
   entity: DLAptFloorFloorSteelDiagonalMiniEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24885,7 +24885,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteeldirty
   entity: DLAptFloorFloorSteelDirtyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24915,7 +24915,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelherringbone
   entity: DLAptFloorFloorSteelHerringboneEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24945,7 +24945,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteellime
   entity: DLAptFloorFloorSteelLimeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -24975,7 +24975,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelmini
   entity: DLAptFloorFloorSteelMiniEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25005,7 +25005,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelmono
   entity: DLAptFloorFloorSteelMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25035,7 +25035,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelmonoalt
   entity: DLAptFloorFloorSteelMonoAltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25065,7 +25065,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelmonoaltgrey
   entity: DLAptFloorFloorSteelMonoAltGreyEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25095,7 +25095,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteeloffset
   entity: DLAptFloorFloorSteelOffsetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25125,7 +25125,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelpavement
   entity: DLAptFloorFloorSteelPavementEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25155,7 +25155,7 @@
   name: dl-apt-finish-dlaptfloorfloorsteelpavementvertical
   entity: DLAptFloorFloorSteelPavementVerticalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25185,7 +25185,7 @@
   name: dl-apt-finish-dlaptfloorfloortechmaint
   entity: DLAptFloorFloorTechMaintEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25215,7 +25215,7 @@
   name: dl-apt-finish-dlaptfloorfloortechmaint2
   entity: DLAptFloorFloorTechMaint2Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25245,7 +25245,7 @@
   name: dl-apt-finish-dlaptfloorfloortechmaint3
   entity: DLAptFloorFloorTechMaint3Entity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25275,7 +25275,7 @@
   name: dl-apt-finish-dlaptfloorfloortechmaintalt
   entity: DLAptFloorFloorTechMaintAltEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25305,7 +25305,7 @@
   name: dl-apt-finish-dlaptfloorfloortechmaintdark
   entity: DLAptFloorFloorTechMaintDarkEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25335,7 +25335,7 @@
   name: dl-apt-finish-dlaptfloorfloortechmaintsterile
   entity: DLAptFloorFloorTechMaintSterileEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25365,7 +25365,7 @@
   name: dl-apt-finish-dlaptfloorfloortilecatwalkhorizontal
   entity: DLAptFloorFloorTileCatwalkHorizontalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25395,7 +25395,7 @@
   name: dl-apt-finish-dlaptfloorfloortilecatwalkvertical
   entity: DLAptFloorFloorTileCatwalkVerticalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25425,7 +25425,7 @@
   name: dl-apt-finish-dlaptfloorfloorwebtile
   entity: DLAptFloorFloorWebTileEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25455,7 +25455,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhite
   entity: DLAptFloorFloorWhiteEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25485,7 +25485,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhitediagonal
   entity: DLAptFloorFloorWhiteDiagonalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25515,7 +25515,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhitediagonalmini
   entity: DLAptFloorFloorWhiteDiagonalMiniEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25545,7 +25545,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhiteherringbone
   entity: DLAptFloorFloorWhiteHerringboneEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25575,7 +25575,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhitemini
   entity: DLAptFloorFloorWhiteMiniEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25605,7 +25605,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhitemono
   entity: DLAptFloorFloorWhiteMonoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25635,7 +25635,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhiteoffset
   entity: DLAptFloorFloorWhiteOffsetEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25665,7 +25665,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhitepavement
   entity: DLAptFloorFloorWhitePavementEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25695,7 +25695,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhitepavementvertical
   entity: DLAptFloorFloorWhitePavementVerticalEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25725,7 +25725,7 @@
   name: dl-apt-finish-dlaptfloorfloorwhiteplastic
   entity: DLAptFloorFloorWhitePlasticEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25755,7 +25755,7 @@
   name: dl-apt-finish-dlaptfloorfloorwood
   entity: DLAptFloorFloorWoodEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25785,7 +25785,7 @@
   name: dl-apt-finish-dlaptfloorfloorwoodlarge
   entity: DLAptFloorFloorWoodLargeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25815,7 +25815,7 @@
   name: dl-apt-finish-dlaptfloorfloorwoodtile
   entity: DLAptFloorFloorWoodTileEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25845,7 +25845,7 @@
   name: dl-apt-finish-dlaptfloorfloorxeno
   entity: DLAptFloorFloorXenoEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25875,7 +25875,7 @@
   name: dl-apt-finish-dlaptfloorfloorxenoborg
   entity: DLAptFloorFloorXenoborgEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25905,7 +25905,7 @@
   name: dl-apt-finish-dlaptfloorfloorxenomaint
   entity: DLAptFloorFloorXenoMaintEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25935,7 +25935,7 @@
   name: dl-apt-finish-dlaptfloorfloorxenosteel
   entity: DLAptFloorFloorXenoSteelEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25965,7 +25965,7 @@
   name: dl-apt-finish-dlaptfloorfloorxenosteelcorner
   entity: DLAptFloorFloorXenoSteelCornerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -25995,7 +25995,7 @@
   name: dl-apt-finish-dlaptfloorlattice
   entity: DLAptFloorLatticeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26025,7 +26025,7 @@
   name: dl-apt-finish-dlaptfloorlatticecornerne
   entity: DLAptFloorLatticeCornerNEEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26055,7 +26055,7 @@
   name: dl-apt-finish-dlaptfloorlatticecornernw
   entity: DLAptFloorLatticeCornerNWEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26085,7 +26085,7 @@
   name: dl-apt-finish-dlaptfloorlatticecornerse
   entity: DLAptFloorLatticeCornerSEEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26115,7 +26115,7 @@
   name: dl-apt-finish-dlaptfloorlatticecornersw
   entity: DLAptFloorLatticeCornerSWEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26145,7 +26145,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalfh
   entity: DLAptFloorLatticeHalfHEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26175,7 +26175,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltneslower
   entity: DLAptFloorLatticeHalfTiltNESLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26205,7 +26205,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnesupper
   entity: DLAptFloorLatticeHalfTiltNESUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26235,7 +26235,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnewlower
   entity: DLAptFloorLatticeHalfTiltNEWLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26265,7 +26265,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnewupper
   entity: DLAptFloorLatticeHalfTiltNEWUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26295,7 +26295,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnwelower
   entity: DLAptFloorLatticeHalfTiltNWELowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26325,7 +26325,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnweupper
   entity: DLAptFloorLatticeHalfTiltNWEUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26355,7 +26355,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnwslower
   entity: DLAptFloorLatticeHalfTiltNWSLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26385,7 +26385,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltnwsupper
   entity: DLAptFloorLatticeHalfTiltNWSUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26415,7 +26415,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltsenlower
   entity: DLAptFloorLatticeHalfTiltSENLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26445,7 +26445,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltsenupper
   entity: DLAptFloorLatticeHalfTiltSENUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26475,7 +26475,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltsewlower
   entity: DLAptFloorLatticeHalfTiltSEWLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26505,7 +26505,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltsewupper
   entity: DLAptFloorLatticeHalfTiltSEWUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26535,7 +26535,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltswelower
   entity: DLAptFloorLatticeHalfTiltSWELowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26565,7 +26565,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltsweupper
   entity: DLAptFloorLatticeHalfTiltSWEUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26595,7 +26595,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltswnlower
   entity: DLAptFloorLatticeHalfTiltSWNLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26625,7 +26625,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalftiltswnupper
   entity: DLAptFloorLatticeHalfTiltSWNUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26655,7 +26655,7 @@
   name: dl-apt-finish-dlaptfloorlatticehalfv
   entity: DLAptFloorLatticeHalfVEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26685,7 +26685,7 @@
   name: dl-apt-finish-dlaptfloorlatticewedgee
   entity: DLAptFloorLatticeWedgeEEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26715,7 +26715,7 @@
   name: dl-apt-finish-dlaptfloorlatticewedgen
   entity: DLAptFloorLatticeWedgeNEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26745,7 +26745,7 @@
   name: dl-apt-finish-dlaptfloorlatticewedges
   entity: DLAptFloorLatticeWedgeSEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26775,7 +26775,7 @@
   name: dl-apt-finish-dlaptfloorlatticewedgew
   entity: DLAptFloorLatticeWedgeWEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26805,7 +26805,7 @@
   name: dl-apt-finish-dlaptfloorplating
   entity: DLAptFloorPlatingEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26835,7 +26835,7 @@
   name: dl-apt-finish-dlaptfloorplatingasteroid
   entity: DLAptFloorPlatingAsteroidEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26865,7 +26865,7 @@
   name: dl-apt-finish-dlaptfloorplatingbrass
   entity: DLAptFloorPlatingBrassEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26895,7 +26895,7 @@
   name: dl-apt-finish-dlaptfloorplatingcornerne
   entity: DLAptFloorPlatingCornerNEEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26925,7 +26925,7 @@
   name: dl-apt-finish-dlaptfloorplatingcornernw
   entity: DLAptFloorPlatingCornerNWEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26955,7 +26955,7 @@
   name: dl-apt-finish-dlaptfloorplatingcornerse
   entity: DLAptFloorPlatingCornerSEEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -26985,7 +26985,7 @@
   name: dl-apt-finish-dlaptfloorplatingcornersw
   entity: DLAptFloorPlatingCornerSWEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27015,7 +27015,7 @@
   name: dl-apt-finish-dlaptfloorplatingdamaged
   entity: DLAptFloorPlatingDamagedEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27045,7 +27045,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalfh
   entity: DLAptFloorPlatingHalfHEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27075,7 +27075,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltneslower
   entity: DLAptFloorPlatingHalfTiltNESLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27105,7 +27105,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnesupper
   entity: DLAptFloorPlatingHalfTiltNESUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27135,7 +27135,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnewlower
   entity: DLAptFloorPlatingHalfTiltNEWLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27165,7 +27165,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnewupper
   entity: DLAptFloorPlatingHalfTiltNEWUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27195,7 +27195,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnwelower
   entity: DLAptFloorPlatingHalfTiltNWELowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27225,7 +27225,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnweupper
   entity: DLAptFloorPlatingHalfTiltNWEUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27255,7 +27255,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnwslower
   entity: DLAptFloorPlatingHalfTiltNWSLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27285,7 +27285,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltnwsupper
   entity: DLAptFloorPlatingHalfTiltNWSUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27315,7 +27315,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltsenlower
   entity: DLAptFloorPlatingHalfTiltSENLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27345,7 +27345,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltsenupper
   entity: DLAptFloorPlatingHalfTiltSENUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27375,7 +27375,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltsewlower
   entity: DLAptFloorPlatingHalfTiltSEWLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27405,7 +27405,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltsewupper
   entity: DLAptFloorPlatingHalfTiltSEWUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27435,7 +27435,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltswelower
   entity: DLAptFloorPlatingHalfTiltSWELowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27465,7 +27465,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltsweupper
   entity: DLAptFloorPlatingHalfTiltSWEUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27495,7 +27495,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltswnlower
   entity: DLAptFloorPlatingHalfTiltSWNLowerEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27525,7 +27525,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalftiltswnupper
   entity: DLAptFloorPlatingHalfTiltSWNUpperEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27555,7 +27555,7 @@
   name: dl-apt-finish-dlaptfloorplatinghalfv
   entity: DLAptFloorPlatingHalfVEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27585,7 +27585,7 @@
   name: dl-apt-finish-dlaptfloorplatingsnow
   entity: DLAptFloorPlatingSnowEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27615,7 +27615,7 @@
   name: dl-apt-finish-dlaptfloorplatingspace
   entity: DLAptFloorPlatingSpaceEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27645,7 +27645,7 @@
   name: dl-apt-finish-dlaptfloorplatingwedgee
   entity: DLAptFloorPlatingWedgeEEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27675,7 +27675,7 @@
   name: dl-apt-finish-dlaptfloorplatingwedgen
   entity: DLAptFloorPlatingWedgeNEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27705,7 +27705,7 @@
   name: dl-apt-finish-dlaptfloorplatingwedges
   entity: DLAptFloorPlatingWedgeSEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27735,7 +27735,7 @@
   name: dl-apt-finish-dlaptfloorplatingwedgew
   entity: DLAptFloorPlatingWedgeWEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true
@@ -27765,7 +27765,7 @@
   name: dl-apt-finish-dlaptfloortrainlattice
   entity: DLAptFloorTrainLatticeEntity
   category: Полы и плитка
-  price: 10
+  price: 1
   maxCount: 12
   layer: FloorFinish
   allowsOverlap: true

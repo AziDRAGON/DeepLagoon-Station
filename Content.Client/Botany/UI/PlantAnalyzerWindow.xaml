@@ -14,6 +14,7 @@
                                         SetSize="64 64" HorizontalAlignment="Center" />
                         </botany:AnalyzerPreview>
                         <RichTextLabel Name="PlantName" StyleClasses="AnalyzerName" HorizontalAlignment="Center" />
+                        <RichTextLabel Name="PlantVariety" HorizontalAlignment="Center" Visible="False" />
                     </BoxContainer>
                 </PanelContainer>
                 <PanelContainer StyleClasses="AnalyzerPanel">

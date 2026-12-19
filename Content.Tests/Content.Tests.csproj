@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- Host the installed engine checker outside the NUnit process. -->
+    <StartupObject>Content.Tests.Client.ClientSandboxTest</StartupObject>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>..\bin\Content.Tests\</OutputPath>
     <Nullable>disable</Nullable>

@@ -2,24 +2,28 @@ using System;
 using System.Numerics;
 using System.Collections.Generic;
 using Content.Client.Eye;
+using Content.IntegrationTests.Tests.Movement;
 using Content.Server._Mono.NPC.HTN;
 using Content.Server.Construction;
 using Content.Server.Mech.Systems;
 using Content.Server.Physics.Controllers;
 using Content.Server.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
+using Content.Shared.Mech.Components;
 using Content.Shared.Movement.Components;
 using Content.Shared.Movement.Systems;
 using Content.Shared.Damage;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Shuttles.Systems;
 using Robust.Client.GameObjects;
+using Robust.Client.Timing;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Physics.Systems;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Timing;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
@@ -77,7 +81,7 @@ public sealed class ShuttleMotionRegressionTests
     }
 
     [Test]
-    public async Task S2AndS4WeightlessSprintSpeedsFitTheLightShuttleLimit()
+    public async Task S2AndS4SeparateWeightlessSprintFromPilotedSpaceFlight()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = false });
         var spawned = new List<(EntityUid Mech, float TargetSpeed)>();
@@ -90,13 +94,13 @@ public sealed class ShuttleMotionRegressionTests
             var mechs = entities.System<MechSystem>();
             var mover = entities.System<MoverController>();
             space = entities.System<SharedMapSystem>().CreateMap(out _);
-            foreach (var (model, sprintSpeed) in new[]
+            foreach (var (model, sprintSpeed, flightSpeed) in new[]
             {
-                ("AFInterceptor", 39.9f),
-                ("AFInterceptorM", 33.25f),
-                ("AFFlail", 25f),
-                ("AFFlailE", 18f),
-                ("AFMace", 45f),
+                ("AFInterceptor", 39.9f, 78f),
+                ("AFInterceptorM", 33.25f, 78f),
+                ("AFFlail", 25f, 78f),
+                ("AFFlailE", 18f, 76f),
+                ("AFMace", 45f, 130f),
             })
             {
                 foreach (var suffix in new[] { "", "TSF", "PDV" })
@@ -105,6 +109,7 @@ public sealed class ShuttleMotionRegressionTests
                     Assert.That(prototype.TryComp<MovementSpeedModifierComponent>(out var movement, entities.ComponentFactory), Is.True);
                     Assert.That(movement!.BaseSprintSpeed * movement.BaseWeightlessModifier,
                         Is.EqualTo(sprintSpeed).Within(0.001f), prototype.ID);
+                    Assert.That(sprintSpeed, Is.LessThanOrEqualTo(shuttleLimit), prototype.ID);
                 }
 
                 var position = new EntityCoordinates(space, spawned.Count * 10f, 0f);
@@ -112,18 +117,36 @@ public sealed class ShuttleMotionRegressionTests
                 mechs.InsertBattery(mech, entities.SpawnEntity("PowerCageHigh", position));
                 Assert.That(mechs.TryInsert(mech, entities.SpawnEntity("MobHuman", position)), Is.True, model);
                 mover.SetVelocityDirection((mech, entities.GetComponent<InputMoverComponent>(mech)), Direction.North, 0, true);
-                spawned.Add((mech, sprintSpeed));
+                spawned.Add((mech, flightSpeed));
             }
         });
-        await pair.RunTicksSync(300);
+        // Pilots switch to flight controls in open space. A walk input alone must not apply thrust.
+        await pair.Server.WaitRunTicks(3);
         await pair.Server.WaitAssertion(() =>
         {
             var entities = pair.Server.EntMan;
+            var physics = entities.System<SharedPhysicsSystem>();
             foreach (var (mech, targetSpeed) in spawned)
             {
-                var actual = entities.GetComponent<PhysicsComponent>(mech).LinearVelocity.Length();
+                var flight = entities.GetComponent<MechSpaceFlightComponent>(mech);
                 var id = entities.GetComponent<MetaDataComponent>(mech).EntityPrototype!.ID;
-                Assert.That(actual, Is.InRange(targetSpeed * 0.95f, MathF.Min(targetSpeed, shuttleLimit) + 0.001f), id);
+                Assert.That(flight.Active, Is.True, id);
+                Assert.That(flight.MaxSpeed, Is.EqualTo(targetSpeed), id);
+                Assert.That(physics.GetMapLinearVelocity(mech).Length(), Is.LessThan(0.001f), id);
+                flight.HeldButtons = ShuttleButtons.StrafeUp;
+            }
+        });
+        var tickRate = pair.Server.ResolveDependency<IGameTiming>().TickRate;
+        await pair.Server.WaitRunTicks((int) Math.Ceiling(tickRate * 2.5));
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var physics = entities.System<SharedPhysicsSystem>();
+            foreach (var (mech, targetSpeed) in spawned)
+            {
+                var actual = physics.GetMapLinearVelocity(mech).Length();
+                var id = entities.GetComponent<MetaDataComponent>(mech).EntityPrototype!.ID;
+                Assert.That(actual, Is.EqualTo(targetSpeed).Within(0.5f), id);
             }
             entities.DeleteEntity(space);
         });
@@ -253,10 +276,13 @@ public sealed class ShuttleMotionRegressionTests
             var entities = pair.Client.EntMan;
             var maps = entities.System<SharedMapSystem>();
             var transforms = entities.System<TransformSystem>();
+            var timing = pair.Client.ResolveDependency<IClientGameTiming>();
             var map = maps.CreateMap(out var mapId);
             var grid = maps.CreateGridEntity(mapId);
-            var observer = entities.SpawnEntity(null, new EntityCoordinates(grid, 2, 2));
-            var item = entities.SpawnEntity(null, new EntityCoordinates(grid, 6, 2));
+            maps.SetTile(grid, new Vector2i(2, 2), new Tile(1));
+            maps.SetTile(grid, new Vector2i(6, 2), new Tile(1));
+            var observer = entities.SpawnEntity(null, new EntityCoordinates(grid, 2.5f, 2.5f));
+            var item = entities.SpawnEntity(null, new EntityCoordinates(grid, 6.5f, 2.5f));
             var eye = entities.AddComponent<EyeComponent>(observer);
             var offset = Angle.Zero;
             if (hasMover)
@@ -268,17 +294,25 @@ public sealed class ShuttleMotionRegressionTests
             }
             var eyes = entities.System<EyeLerpingSystem>();
             eyes.AddEye(observer, eye);
-            transforms.ResetRenderTransforms();
-            transforms.SetLocalRotation(grid, Angle.FromDegrees(90));
-            var renderedAngle = transforms.GetRenderWorldRotation(grid.Owner);
-            Assert.That(Math.Abs(Angle.ShortestDistance(renderedAngle, transforms.GetWorldRotation(grid.Owner)).Theta), Is.GreaterThan(0.01), "Fixture must exercise interpolation between simulation ticks");
-            eyes.FrameUpdate(0);
-            var expected = -(renderedAngle + offset);
-            Assert.That(Math.Abs(Angle.ShortestDistance(eye.Rotation, expected).Theta), Is.LessThan(0.0001));
-            var cameraRotation = eye.Rotation;
-            var visualDelta = cameraRotation.RotateVec(transforms.GetRenderWorldPosition(item) - transforms.GetRenderWorldPosition(observer));
-            var expectedDelta = (-offset).RotateVec(new Vector2(4, 0));
-            Assert.That(Vector2.Distance(visualDelta, expectedDelta), Is.LessThan(0.0001), "Objects on the same rotating grid must keep their screen-relative direction");
+            ClientTransformFrames.QueuePose(entities, timing, grid, new Vector2(1, -0.5f), Angle.FromDegrees(90));
+            foreach (var fraction in new[] { 0.25, 0.75 })
+            {
+                ClientTransformFrames.AtFraction(timing, fraction, () => entities.FrameUpdate(0));
+                var (position, renderedAngle) = transforms.GetWorldPositionRotation(grid);
+                var expectedAngle = Angle.FromDegrees(90 * fraction);
+                Assert.That(Math.Abs(Angle.ShortestDistance(renderedAngle, expectedAngle).Theta), Is.LessThan(0.0001),
+                    "Fixture must render between the last and next replicated transforms.");
+                Assert.That(Vector2.Distance(position, new Vector2(1, -0.5f) * (float) fraction), Is.LessThan(0.0001));
+                var expected = -(renderedAngle + offset);
+                Assert.That(Math.Abs(Angle.ShortestDistance(eye.Rotation, expected).Theta), Is.LessThan(0.0001));
+                Assert.That(Vector2.Distance(eye.Eye!.Position.Position, transforms.GetWorldPosition(observer)), Is.LessThan(0.0001),
+                    "The eye origin must move in the same frame as the observed entity.");
+                var eyeAngle = eye.Rotation;
+                var visualDelta = eyeAngle.RotateVec(transforms.GetWorldPosition(item) - transforms.GetWorldPosition(observer));
+                var expectedDelta = (-offset).RotateVec(new Vector2(4, 0));
+                Assert.That(Vector2.Distance(visualDelta, expectedDelta), Is.LessThan(0.0001),
+                    "Objects on the same rotating grid must keep their screen-relative direction.");
+            }
             entities.DeleteEntity(map);
         });
         await pair.CleanReturnAsync();

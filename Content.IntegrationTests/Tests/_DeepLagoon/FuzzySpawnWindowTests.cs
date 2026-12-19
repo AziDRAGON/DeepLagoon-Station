@@ -1,15 +1,19 @@
 using System.Linq;
 using System.Numerics;
 using Content.Client._DeepLagoon.Spawn;
+using Content.Server.Administration.Managers;
+using Content.Server.Sandbox;
 using Robust.Client.Placement;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.CustomControls;
 using Robust.Shared;
 using Robust.Shared.Configuration;
+using Robust.Shared.GameObjects;
 using Robust.Shared.Input;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
+using Robust.Shared.Placement;
 using EntitySpawnWindow = Content.Client._DeepLagoon.Spawn.EntitySpawnWindow;
 using EntitySpawningUIController = Content.Client._DeepLagoon.Spawn.EntitySpawningUIController;
 using TileSpawnWindow = Content.Client._DeepLagoon.Spawn.TileSpawnWindow;
@@ -74,7 +78,7 @@ public sealed class FuzzySpawnWindowTests
 
         await pair.Client.WaitAssertion(() =>
         {
-            var placement = pair.Client.ResolveDependency<IPlacementManager>();
+            var placement = pair.Client.ResolveDependency<IEntityManager>().System<PlacementSystem>();
             Assert.That(placement.CurrentPermission?.EntityType, Is.EqualTo("FuzzySpawnVisibleTest"));
             Assert.That(placement.CurrentPermission!.IsTile, Is.False);
             window.SearchBar.SetText("", true);
@@ -104,7 +108,7 @@ public sealed class FuzzySpawnWindowTests
             Assert.That(window.TileList.Count, Is.GreaterThan(0));
             // Exact ID search returns this tile first. Selection exercises the real list event.
             window.TileList[0].Selected = true;
-            var placement = pair.Client.ResolveDependency<IPlacementManager>();
+            var placement = pair.Client.ResolveDependency<IEntityManager>().System<PlacementSystem>();
             Assert.That(placement.CurrentPermission?.TileType, Is.EqualTo(tile.TileId));
             Assert.That(placement.CurrentPermission!.IsTile, Is.True);
             Assert.That(window.MirroredButton.Disabled, Is.False);
@@ -116,6 +120,42 @@ public sealed class FuzzySpawnWindowTests
             controller.ToggleWindow();
             Assert.That(window.IsOpen, Is.True);
             controller.CloseWindow();
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task PlacementPermissionRequiresSandboxOrSpawnRights()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.ResolveDependency<IEntityManager>();
+            var session = pair.Server.PlayerMan.Sessions.Single();
+            var sandbox = entities.System<SandboxSystem>();
+            var admins = pair.Server.ResolveDependency<IAdminManager>();
+            if (admins.IsAdmin(session))
+                admins.DeAdmin(session);
+
+            void CheckRequests(bool cancelled, bool alreadyCancelled = false)
+            {
+                foreach (var type in Enum.GetValues<PlacementRequestType>())
+                {
+                    var attempt = new PlacementRequestAttemptEvent(session, type) { Cancelled = alreadyCancelled };
+                    entities.EventBus.RaiseEvent(EventSource.Local, ref attempt);
+                    Assert.That(attempt.Cancelled, Is.EqualTo(cancelled), type.ToString());
+                }
+            }
+
+            CheckRequests(cancelled: true);
+            sandbox.IsSandboxEnabled = true;
+            CheckRequests(cancelled: false);
+            CheckRequests(cancelled: true, alreadyCancelled: true);
+            sandbox.IsSandboxEnabled = false;
+            admins.PromoteHost(session);
+            CheckRequests(cancelled: false);
+            admins.DeAdmin(session);
+            CheckRequests(cancelled: true);
         });
         await pair.CleanReturnAsync();
     }

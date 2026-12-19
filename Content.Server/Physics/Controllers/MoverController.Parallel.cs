@@ -8,7 +8,10 @@ namespace Content.Server.Physics.Controllers;
 
 public sealed partial class MoverController
 {
-    private const int ParallelMovementThreshold = 128;
+    // Collection controls when velocities become visible to later movers. Keep that
+    // boundary independent of the cost of dispatching the calculation to workers.
+    private const int DeferredMovementThreshold = 128;
+    private const int ParallelMovementThreshold = 1024;
     [Dependency] private IParallelManager _movementParallel = default!;
     [Dependency] private IConfigurationManager _movementConfig = default!;
     private readonly List<MobMovementStep> _movementSteps = new();
@@ -27,7 +30,7 @@ public sealed partial class MoverController
     private void BeginParallelMovement(int count)
     {
         _movementSteps.Clear();
-        _collectMovement = _movementConfig.GetCVar(EXCVars.ParallelMoverUpdate) && count >= ParallelMovementThreshold;
+        _collectMovement = _movementConfig.GetCVar(EXCVars.ParallelMoverUpdate) && count >= DeferredMovementThreshold;
     }
 
     private void CompleteParallelMovement(bool measure, out long calculateTicks, out long applyTicks)

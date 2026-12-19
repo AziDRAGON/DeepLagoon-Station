@@ -30699,8 +30699,10 @@
   localizationId: ent-DisposalUnit
   components:
   - type: Sprite
+    granularLayersRendering: true
     layers:
     - state: outlet
+      renderingStrategy: Default
       map:
       - enum.DisposalUnitVisualLayers.Unanchored
       sprite: _DeepLagoon/Bitrunning/WhiteMoon/disposal_6da03ebc8c1b.rsi
@@ -30767,8 +30769,10 @@
   localizationId: ent-DisposalUnit
   components:
   - type: Sprite
+    granularLayersRendering: true
     layers:
     - state: intake
+      renderingStrategy: Default
       map:
       - enum.DisposalUnitVisualLayers.Unanchored
       sprite: _DeepLagoon/Bitrunning/WhiteMoon/disposals_73aa5d404700.rsi

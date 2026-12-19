@@ -1,4 +1,5 @@
 using Content.Server._DeepLagoon.Mapping;
+using Content.Server._DeepLagoon.Performance;
 using Content.Server._DeepLagoon.ShuttleParking;
 using System.Linq;
 using System.Numerics;
@@ -110,6 +111,7 @@ namespace Content.Server.GameTicking
             if (_map.MapExists(DefaultMap))
                 return;
 
+            _gcIndexBeforeLoad = GC.GetGCMemoryInfo().Index;
             AddGamePresetRules();
 
             var maps = new List<GameMapPrototype>();
@@ -365,6 +367,9 @@ namespace Content.Server.GameTicking
             return total;
         }
 
+        // Maps can be preloaded in the lobby, before StartRound is called.
+        private long _gcIndexBeforeLoad;
+
         public void StartRound(bool force = false)
         {
 #if EXCEPTION_TOLERANCE
@@ -457,6 +462,12 @@ namespace Content.Server.GameTicking
             _map.InitializeMap(DefaultMap);
             var mapInitDone = Stopwatch.GetTimestamp();
 
+            // With no lobby the first round may start inside PostInitialize. The engine
+            // already performs its boot collection immediately after that call returns.
+            if (_postInitialized || !_cfg.GetCVar(Robust.Shared.CVars.SysGCCollectStart))
+                RoundStartGc.BeforeSpawn(_cfg.GetCVar(RoundStartGc.ThresholdMiB), _gcIndexBeforeLoad, _sawmill);
+            var gcDone = Stopwatch.GetTimestamp();
+
             SpawnPlayers(readyPlayers, readyPlayerProfiles, force);
             var spawnDone = Stopwatch.GetTimestamp();
 
@@ -478,7 +489,8 @@ namespace Content.Server.GameTicking
                     $"Slow round start: round={RoundId} players={readyPlayers.Count} elapsed_ms={Stopwatch.GetElapsedTime(start, done).TotalMilliseconds:F2} " +
                     $"ready_ms={Stopwatch.GetElapsedTime(start, readyDone).TotalMilliseconds:F2} maps_ms={Stopwatch.GetElapsedTime(readyDone, mapsDone).TotalMilliseconds:F2} " +
                     $"rules_ms={Stopwatch.GetElapsedTime(mapsDone, rulesDone).TotalMilliseconds:F2} map_init_ms={Stopwatch.GetElapsedTime(rulesDone, mapInitDone).TotalMilliseconds:F2} " +
-                    $"spawn_ms={Stopwatch.GetElapsedTime(mapInitDone, spawnDone).TotalMilliseconds:F2} finish_ms={Stopwatch.GetElapsedTime(spawnDone, done).TotalMilliseconds:F2}");
+                    $"gc_ms={Stopwatch.GetElapsedTime(mapInitDone, gcDone).TotalMilliseconds:F2} " +
+                    $"spawn_ms={Stopwatch.GetElapsedTime(gcDone, spawnDone).TotalMilliseconds:F2} finish_ms={Stopwatch.GetElapsedTime(spawnDone, done).TotalMilliseconds:F2}");
             }
 
 #if EXCEPTION_TOLERANCE

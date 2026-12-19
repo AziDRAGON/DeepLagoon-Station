@@ -228,6 +228,7 @@ public sealed partial class SpaceChunkPersistenceTests
             em.System<MetaDataSystem>().SetEntityName(cell, "DL-drone-saved-cell");
             PauseDrone(em, original); // An active, moving drone stays resident; freeze only the fixture.
         });
+        await WaitForDamageEffects(pair, original);
         for (var cycle = 0; cycle < 2; cycle++)
         {
             await pair.Server.WaitAssertion(() =>

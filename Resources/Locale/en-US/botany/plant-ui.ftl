@@ -66,6 +66,7 @@ botany-analyzer-sample = Sample contents
 botany-analyzer-candidate = May mutate into { $plant }.
 botany-analyzer-no-mutations = No mutations.
 botany-analyzer-profile = Plant profile
+botany-analyzer-variety = Variety: { $variety }
 botany-analyzer-source = Sample
 botany-analyzer-produce = Harvested produce
 botany-analyzer-seeds = Seeds

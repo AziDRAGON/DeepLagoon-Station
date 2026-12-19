@@ -89,7 +89,7 @@ public sealed partial class PlantTrayComponent : Component
     /// <summary>
     /// Currently planted plant entity (parented to this tray).
     /// </summary>
-    [ViewVariables, AutoNetworkedField]
+    [DataField, AutoNetworkedField]
     public EntityUid? PlantEntity;
 
     /// <summary>

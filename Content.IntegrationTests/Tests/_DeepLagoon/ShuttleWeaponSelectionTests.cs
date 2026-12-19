@@ -19,7 +19,7 @@ public sealed class ShuttleWeaponSelectionTests
     [Test]
     public async Task CategoryAndAllTogglesPreserveOtherSelectionsAndSavedBindingsKeepAccountAndWeaponIdentity()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true, PreloadClientResources = true });
         await pair.Server.WaitAssertion(() =>
         {
             var serialization = pair.Server.ResolveDependency<ISerializationManager>();

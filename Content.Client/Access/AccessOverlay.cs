@@ -88,7 +88,7 @@ public sealed class AccessOverlay : Overlay
             }
 
             var accessInfoText = textBuffer.ToString();
-            var screenPos = args.ViewportControl.WorldToScreen(_transformSystem.GetRenderWorldPosition((transform.Owner, transform)));
+            var screenPos = args.ViewportControl.WorldToScreen(_transformSystem.GetWorldPosition(transform));
             args.ScreenHandle.DrawString(_font, screenPos, accessInfoText, Color.Gold);
         }
     }

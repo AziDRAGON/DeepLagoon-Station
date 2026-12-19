@@ -39,10 +39,9 @@ Equipment is attached to the immutable database `Profile.Id`, not to a character
 slot or online session. The registry remains active when a user disconnects, ghosts, enters
 either cryostorage implementation, or visits a sleeping apartment. Multiple bodies/characters
 of an account remain separate. Apartment escrow carries its own owner and original return paths.
-Temporary apartment kits and Bitrun avatars are excluded. Implants are restored through the
-implant system; old bodies, wounds, mind entities and old action entity IDs are not restored.
-Implant action charges, enabled/toggled state and remaining cooldown are reapplied to the newly
-created action, so reinstalling an implant does not refill its uses.
+Temporary apartment kits and Bitrun avatars are excluded. The manual crate contains each installed
+subdermal implant in a disposable injector. The recipient chooses when to install it. Saved charges,
+enabled/toggled state and remaining cooldown are reapplied when installation creates a fresh action.
 
 The writer stores each entity independently using the engine serializer. Containment and item
 identity are authoritative outside component snapshots. Reconstruction uses current containment,
@@ -62,11 +61,36 @@ Recovery preserves currently existing runtime prototypes even when map migration
 obsolete for map imports. Genuinely missing prototypes retain their outstanding records while
 other items can be prepared. A deferred claim retries independently of other characters.
 
-Deserialization runs in the lobby before round start. Character joins during an active round
-only transfer already-prepared entities, at most one equipment root per update. Available body
-slots are reused; remaining items are delivered in a named recovery crate. A claim transfers
-entitlements to the new run before materializing them, so another crash during delivery does not
-consume the entitlement. A deleted/recreated character slot does not inherit another profile's claim.
+## Manual character compensation
+
+Startup indexes the last incident. Joining a round never claims character insurance or purchase
+refunds. Interrupted ordinary transactions such as a warehouse withdrawal still complete automatically.
+Shuttle compensation remains separate. With the Spawn admin flag, use the following commands in an
+active round after the source round.
+
+```text
+crashitems list <round> <ckey>
+crashitems give <round> <ckey> <source-profile-id>
+```
+
+Select the original profile shown by list. The recipient must be online and controlling a registered
+character on the same account, outside apartment transit, the apartment and its hub. The server
+stages a crate privately, folds attached suit parts into their control and restores missing parts
+from the control prototype. A discarded control contributes only its prototype. The original items
+and their contents take priority. Ambiguous links stop preparation before a claim is recorded.
+Research disks go in the crate. Eligible cash refunds credit the active character.
+`give` skips identities already present in the current round and reports the number skipped.
+Recoverable contents of a skipped container go in the crate separately. When every record is
+skipped and no refunds are due, the profile remains available for another attempt.
+A durable receipt per scope, source round, account and source profile prevents repeat issuance,
+including to another character. The ordinary claim window ends when the next round ends.
+
+Main round 236 is a one-off exception. Install the verified, read-only SQLite copy as
+`manual-recovery/manual-items-236.db` under the server user-data directory, readable by the game
+service only. Keep the backup separately and verify SHA-256 after copying. The command reads the
+file on demand, starting with the next round. It never credits refunds from this live snapshot.
+The file and the per-profile receipts are independent of normal seven-day journal cleanup. Replacing
+the file does not reset receipts. Keep receipts when migrating the game database.
 
 Unspent research is recorded once per actual research server, not once per linked console.
 Each lost balance produces a disk with the exact saved integer amount. Disk upload consumes the
@@ -82,7 +106,7 @@ through the normal bank channel.
 
 Round end, immediate round restart, scheduled server update, SIGTERM/SIGINT, CTRL+C and console shutdown close the run
 before teardown. Completing or immediately restarting an active round also cancels all outstanding
-crash compensation in that scope, including older incidents and unpublished deliveries for offline
+ordinary crash compensation in that scope, including older incidents and unpublished deliveries for offline
 players. Startup lobby cleanup and ordinary server stops preserve unpublished compensation from
 real crashes. `EntitySystem.Shutdown` deliberately does not mark a run clean, because it can
 also run during fatal teardown.

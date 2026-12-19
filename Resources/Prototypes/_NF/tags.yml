@@ -169,3 +169,6 @@
 
 - type: Tag
   id: NFHotdog
+
+- type: Tag
+  id: WebCocoon

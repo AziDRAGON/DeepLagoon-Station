@@ -64,7 +64,7 @@ public sealed class TradeDeliveryFailureTests
         {
             server.CfgMan.SetCVar(SectorEconomyCVars.Enabled, true);
             server.CfgMan.SetCVar(RecoveryCVars.Enabled, true);
-            server.CfgMan.SetCVar(RecoveryCVars.Scope, "delivery-failure-" + Guid.NewGuid().ToString("N"));
+            server.CfgMan.SetCVar(RecoveryCVars.Scope, "failed-delivery-" + Guid.NewGuid().ToString("N"));
         });
         await PoolManager.WaitUntil(server, () => market.TradeLifecycleReady && recovery.Ready, 3600);
         await server.WaitAssertion(() =>

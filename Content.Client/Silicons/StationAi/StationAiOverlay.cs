@@ -77,7 +77,7 @@ public sealed partial class StationAiOverlay : Overlay
                 _entManager.System<StationAiVisionSystem>().GetView((gridUid, broadphase, grid), worldBounds, _visibleTiles);
             }
 
-            var gridMatrix = xforms.GetRenderWorldMatrix(gridUid);
+            var gridMatrix = xforms.GetWorldMatrix(gridUid);
             var matty =  Matrix3x2.Multiply(gridMatrix, invMatrix);
 
             // Draw visible tiles to stencil

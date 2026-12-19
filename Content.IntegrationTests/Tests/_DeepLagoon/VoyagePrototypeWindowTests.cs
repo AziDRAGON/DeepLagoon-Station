@@ -143,7 +143,7 @@ public sealed class VoyagePrototypeWindowTests
     [Test]
     public async Task NativePrototypeUsesRealAssetsAndClickingASystemOpensItsOrdersAtBothWindowSizes()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true, PreloadClientResources = true });
         VoyagePrototypeWindow window = null!;
         CargoBountyMenu console = null!;
         await pair.Client.WaitAssertion(() =>

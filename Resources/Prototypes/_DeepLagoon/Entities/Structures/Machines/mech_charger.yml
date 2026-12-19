@@ -6,6 +6,11 @@
   placement:
     mode: SnapgridCenter
   components:
+  - type: ContainerContainer
+    containers:
+      machine_board: !type:Container {}
+      machine_parts: !type:Container {}
+      mech-repair: !type:ContainerSlot {}
   - type: Transform
     anchored: true
   - type: Sprite

@@ -189,6 +189,19 @@ public sealed class PlantAnalyzerTests : InteractionTest
         await RunTicks(5);
         await Client.WaitAssertion(() => Assert.That(Read().Chemicals["Aloe"].Float(), Is.EqualTo(1)));
 
+        var wheat = await SpawnTarget("WheatBushel");
+        await Scan(wheat);
+        await Client.WaitAssertion(() =>
+        {
+            var window = UiMan.WindowRoot.Children.OfType<PlantAnalyzerWindow>().Single();
+            var variety = window.FindControl<RichTextLabel>("PlantVariety");
+            Assert.That(window.FindControl<RichTextLabel>("PlantName").GetMessage(),
+                Is.EqualTo(Loc.GetString("ent-WheatBushel")).IgnoreCase);
+            Assert.That(variety.Visible, Is.True);
+            Assert.That(variety.GetMessage(), Is.EqualTo(Loc.GetString("botany-analyzer-variety",
+                ("variety", Loc.GetString("seeds-wheat-name")))));
+        });
+
         var mushroom = await SpawnTarget("FoodSpaceshroom");
         await Scan(mushroom);
         await Client.WaitAssertion(() =>
@@ -199,6 +212,12 @@ public sealed class PlantAnalyzerTests : InteractionTest
             Assert.That(state.Traits, Is.Null);
             Assert.That(state.Chemicals["Nutriment"].Float(), Is.GreaterThanOrEqualTo(3));
             Assert.That(state.Chemicals.ContainsKey("Aloe"), Is.False);
+            var window = UiMan.WindowRoot.Children.OfType<PlantAnalyzerWindow>().Single();
+            Assert.That(window.FindControl<RichTextLabel>("PlantName").GetMessage(),
+                Is.EqualTo(Loc.GetString("ent-FoodSpaceshroom")).IgnoreCase);
+            var variety = window.FindControl<RichTextLabel>("PlantVariety");
+            Assert.That(variety.Visible, Is.False);
+            Assert.That(variety.GetMessage(), Is.Null.Or.Empty);
         });
 
         await Server.WaitAssertion(() =>

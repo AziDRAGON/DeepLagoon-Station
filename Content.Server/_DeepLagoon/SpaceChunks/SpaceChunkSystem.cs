@@ -55,7 +55,9 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     // Keep exactly one scan entry per resident root, even when retirement
     // backpressure prevents the scanner from running for a long time.
     private readonly LinkedList<EntityUid> _scan = new();
-    private readonly HashSet<EntityUid> _moving = new();
+    // Keep the full set in travel order. A body reference is only a shortcut for
+    // resting cargo. Projectiles and grids always go through the normal queries.
+    private readonly Dictionary<EntityUid, PhysicsComponent?> _moving = new();
     private readonly HashSet<EntityUid> _deferredWorldgen = new();
     private readonly Queue<EntityUid> _deferredWorldgenQueue = new();
     private readonly Dictionary<(EntityUid Map, Vector2i Cell), HashSet<Guid>> _coldCells = new();
@@ -100,6 +102,8 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     public override void Initialize()
     {
         UpdatesBefore.Add(typeof(SharedPhysicsSystem));
+        _travelBodies = GetEntityQuery<PhysicsComponent>();
+        _travelTransforms = GetEntityQuery<TransformComponent>();
         EntityManager.EntityInitialized += OnInitialized;
         EntityManager.EntityDeleted += OnDeleted;
         EntityManager.EntityDirtied += OnChanged;
@@ -180,7 +184,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
                 if (Transform(batch.Staging).ChildCount == 0)
                 {
                     _staging.Remove(batch.Staging);
-                    EntityManager.System<StagedMapDeletionSystem>().Queue(batch.Staging);
+                    EntityManager.System<StagedMapDeletionSystem>().QueueSpaceStagingMap(batch.Staging);
                 }
                 else
                     Log.Warning($"Retained non-empty space retirement map {batch.Staging} for region {batch.Region.Id}.");
@@ -190,7 +194,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     private void Track(EntityUid uid)
     {
         if (Enabled && HasComp<Content.Shared.Projectiles.ProjectileComponent>(uid) && TryComp<TransformComponent>(uid, out var shot) &&
-            shot.MapUid is { } shotMap && World(shotMap)) { _moving.Add(uid); return; }
+            shot.MapUid is { } shotMap && World(shotMap)) { _moving[uid] = null; return; }
         if (!Enabled || TerminatingOrDeleted(uid) || _retiring.Contains(uid) || HasComp<MapComponent>(uid) ||
             HasComp<AudioComponent>(uid) || HasComp<Content.Shared.Projectiles.ProjectileComponent>(uid) || HasComp<WorldChunkComponent>(uid) || !TryComp<TransformComponent>(uid, out var xform) ||
             xform.MapUid is not { } map || xform.ParentUid != map || !World(map))
@@ -209,9 +213,12 @@ public sealed partial class SpaceChunkSystem : EntitySystem
             _roots.Add(uid, added);
             AddCellMember(uid, added);
         }
-        if (TryComp<PhysicsComponent>(uid, out var physics) && physics.LinearVelocity.LengthSquared() > .0001f) _moving.Add(uid);
-        else _moving.Remove(uid);
+        if (_travelBodies.TryComp(uid, out var physics) && physics.LinearVelocity.LengthSquared() > .0001f)
+            _moving[uid] = HasComp<MapGridComponent>(uid) ? null : physics;
+        else
+            _moving.Remove(uid);
     }
+
     private void AddCellMember(EntityUid uid, Root root)
     {
         if (!_residentCells.TryGetValue((root.Map, root.Cell), out var members)) _residentCells[(root.Map, root.Cell)] = members = new();
@@ -273,7 +280,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
             _scan.AddLast(node);
             if (!EligibleRoot(uid, root.Map) || Demanded(root.Map, Bounds(uid))) { root.Idle = _clock.RealTime; continue; }
             if (_clock.RealTime - root.Idle < TimeSpan.FromSeconds(Math.Max(10f, _cfg.GetCVar(SpaceChunkCVars.IdleSeconds)))) continue;
-            var work = _work = new Work(uid, root.Map) { Bounds = Bounds(uid) };
+            var work = _work = new Work(uid, root.Map) { Bounds = Bounds(uid), LooseMaterialsOnly = IsLooseMaterialStack(uid) };
             work.Steps = Capture(work).GetEnumerator(); break;
         }
     }
@@ -343,7 +350,7 @@ public sealed partial class SpaceChunkSystem : EntitySystem
     {
         if (_cold.Count == 0 || !TryComp<WorldChunkComponent>(chunk, out var world)) return false;
         var area = Box2.CenteredAround(WorldGen.ChunkToWorldCoordsCentered(world.Coordinates), new Vector2(WorldGen.ChunkSize));
-        if (AreaReady(world.Map, area)) return false;
+        if (AreaReady(world.Map, area, allowUnloadedMaterials: false)) return false;
         if (_deferredWorldgen.Add(chunk)) _deferredWorldgenQueue.Enqueue(chunk); return true;
     }
     private void ResumeWorldgen()

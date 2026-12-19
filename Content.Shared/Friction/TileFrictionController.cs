@@ -23,7 +23,7 @@ namespace Content.Shared.Friction
         [Dependency] private ITileDefinitionManager _tileDefinitionManager = default!;
         [Dependency] private SharedGravitySystem _gravity = default!;
         [Dependency] private SharedMoverController _mover = default!;
-        private SharedMapSystem _map => Robust.Shared.IoC.IoCManager.Resolve<Robust.Shared.GameObjects.IEntityManager>().System<SharedMapSystem>();
+        [Dependency] private SharedMapSystem _map = default!;
 
         private EntityQuery<TileFrictionModifierComponent> _frictionQuery;
         private EntityQuery<TransformComponent> _xformQuery;
@@ -60,12 +60,11 @@ namespace Content.Shared.Friction
                 var uid = ent.Owner;
                 var body = ent.Comp1;
 
-                // Only apply friction when it's not a mob (or the mob doesn't have control)
-                // We may want to instead only apply friction to dynamic entities and not mobs ever.
-                if (prediction && !body.Predict || _mover.UseMobMovement(uid))
+                // Stationary bodies need no damping update, even if a mover controls them.
+                if (body.LinearVelocity == Vector2.Zero && body.AngularVelocity == 0f)
                     continue;
 
-                if (body.LinearVelocity.Equals(Vector2.Zero) && body.AngularVelocity.Equals(0f))
+                if (prediction && !body.Predict || _mover.UseMobMovement(uid))
                     continue;
 
                 // AwakeBodies can still contain movers on a paused expedition map.

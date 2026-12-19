@@ -18,11 +18,11 @@ public sealed partial class ThrownItemVisualizerSystem : EntitySystem
     {
         base.Initialize();
 
-        SubscribeLocalEvent<ThrownItemComponent, AfterAutoHandleStateEvent>(OnAutoHandleState);
+        SubscribeLocalEvent<ThrownItemComponent, ThrownItemStateAppliedEvent>(OnStateApplied);
         SubscribeLocalEvent<ThrownItemComponent, ComponentShutdown>(OnShutdown);
     }
 
-    private void OnAutoHandleState(EntityUid uid, ThrownItemComponent component, ref AfterAutoHandleStateEvent args)
+    private void OnStateApplied(EntityUid uid, ThrownItemComponent component, ref ThrownItemStateAppliedEvent args)
     {
         if (!TryComp<SpriteComponent>(uid, out var sprite) || !component.Animate)
             return;

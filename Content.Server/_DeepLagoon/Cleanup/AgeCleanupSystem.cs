@@ -134,7 +134,8 @@ public sealed partial class AgeCleanupSystem : EntitySystem
         var staged = EntityManager.System<StagedMapDeletionSystem>();
         if (!staged.IsPending(uid) && !MetaData(uid).EntityPaused && IsDue(uid) && CleanupEnt(uid) &&
             !HasComp<NpcDroneCleanupComponent>(uid)) return;
-        if (_tracked.Contains(uid) || HasComp<NpcDroneCleanupComponent>(uid) || IsSpaceDebris(uid))
+        if (_tracked.Contains(uid) || HasComp<NpcDroneCleanupComponent>(uid) || IsSpaceDebris(uid) ||
+            (MetaData(uid).EntityPaused && IsLooseOrgan(uid)))
             Schedule(uid);
     }
 
