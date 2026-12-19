@@ -5,6 +5,7 @@ using System.Reflection;
 using Content.Server._DeepLagoon.Apartments;
 using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Server._DeepLagoon.Loadouts;
+using Content.Server._NF.CryoSleep;
 using Content.Server.Mind;
 using Content.Server.Players.PlayTimeTracking;
 using Content.Server.Preferences.Managers;
@@ -159,7 +160,20 @@ public sealed class ApartmentHubGearTests
             pair.Server.PlayerMan.SetAttachedEntity(session, original);
             uniform = e.SpawnEntity("ClothingUniformJumpsuitColorBlue", station.GridCoords);
             Assert.That(e.System<InventorySystem>().TryEquip(original, uniform, "jumpsuit", force: true), Is.True);
-            Assert.That(e.System<ApartmentHubSystem>().Travel(original, stationGate), Is.Null);
+            var transport = e.System<ApartmentHubSystem>();
+            var central = e.SpawnEntity(null, MapCoordinates.Nullspace);
+            e.EnsureComponent<StationMemberComponent>(station.Grid.Owner).Station = central;
+            var job = e.EnsureComponent<PlayerJobComponent>(original);
+            // A contractor from a station without a gate still falls back to the central group.
+            job.SpawnStation = e.SpawnEntity(null, MapCoordinates.Nullspace);
+            Assert.That(transport.Group(original), Is.EqualTo("central"));
+            Assert.That(transport.Travel(original, stationGate), Does.Contain("назначения недоступен"));
+            Assert.That(e.GetComponent<TransformComponent>(original).GridUid, Is.EqualTo(station.Grid.Owner));
+            Assert.That(e.System<InventorySystem>().TryGetSlotEntity(original, "jumpsuit", out var kept), Is.True);
+            Assert.That(kept, Is.EqualTo(uniform));
+
+            job.SpawnStation = central;
+            Assert.That(transport.Travel(original, stationGate), Is.Null);
             Assert.That(e.System<SharedContainerSystem>().TryGetContainingContainer(uniform, out var escrow), Is.True);
             escrowOwner = escrow.Owner;
         });
