@@ -15,10 +15,12 @@ using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.Utility;
 using Robust.Shared.Enums;
+using Robust.Shared.Graphics.RSI;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 using Robust.Shared.Localization;
+using Tattoo = Content.Shared._DeepLagoon.Tattoos.Tattoo;
 
 namespace Content.Client.Lobby.UI;
 
@@ -27,11 +29,33 @@ public sealed partial class HumanoidProfileEditor
     public Func<TguiData>? SetupState;
     public Func<string, TguiActionData, bool>? SetupAction;
     public void RefreshTguiSetup() => PublishTguiProfile();
+
+    private bool _previewRequirementsChanged;
+
+    internal void RefreshTguiRequirements()
+    {
+        _personalLoadoutEditor.InvalidateTguiAvailability();
+        if (!UsingNativeEditor)
+        {
+            _previewRequirementsChanged = true;
+            PublishTguiProfile();
+        }
+    }
+
+    internal bool UsingNativeEditor => _profileWeb?.UsingNative == true;
+    internal event Action? EditorRendererChanged;
     private TguiPanel? _profileWeb;
     private TguiEditorHost? _tguiHost;
     private HumanoidCharacterProfile? _publishedTguiProfile;
     private bool _publishedTguiDirty;
     private bool _publishedTguiClothes;
+    private bool _tguiSlotsOpen;
+    private TguiData? _publishedEditorState;
+    private sealed record SlotPreview(HumanoidCharacterProfile Profile, EntityUid Doll, string Mode, string? Job,
+        (string? Slot, string? Hand) Filters, TguiData Fields);
+    private SlotPreview? _slotPreview;
+    private readonly Queue<string> _pendingIcons = new();
+    private const int IconsPerFrame = 12;
     private bool _publishedTattoosBanned;
     private CharacterEditorWindow? EditorWindow
     {
@@ -53,64 +77,135 @@ public sealed partial class HumanoidProfileEditor
     private readonly Content.Client._DeepLagoon.Tattoos.TattooEditorData _tattooEditor = new();
     private string _tattooStatus = "";
     private bool _tattooFileBusy;
+    private int _tattooImportRevision;
+
+    // A retry can reach the client after the first drawing was already accepted.
+    // Both attempts originate from the same uncommitted slot in the same draft.
+    internal static bool MatchesTattooSlot(TguiActionData args, int draft, int count) =>
+        args.TryInt("draftId", out var source) && source == draft &&
+        args.TryInt("expectedCount", out var expected) && expected == count;
+
+    // Keep an empty template out of the profile and undo history until the
+    // artwork or imported file has actually been accepted.
+    private bool PrepareTattoo(TguiActionData args, List<Tattoo> current, out List<Tattoo> next)
+    {
+        if (!MatchesTattooSlot(args, _draftId, current.Count))
+        {
+            next = current;
+            PublishTguiProfile();
+            return false;
+        }
+        if (Content.Client._DeepLagoon.Tattoos.TattooEditorData.TryApply("tattoo-add", args, current, out next, out _tattooStatus)
+            && current.Count < Tattoo.MaxTattoos
+            && _entManager.TryGetComponent<HumanoidAppearanceComponent>(PreviewDummy, out var humanoid)
+            && Content.Shared._DeepLagoon.Tattoos.TattooBody.Allows(humanoid, next[^1].BodyPart, _prototypeManager))
+            return true;
+
+        if (string.IsNullOrEmpty(_tattooStatus)) _tattooStatus = "Выбранная область недоступна.";
+        PublishTguiProfile();
+        return false;
+    }
 
     private async void HandleTattooBake(TguiActionData args)
     {
-        if (Profile == null || args.String("recipe") is not { } recipe
-            || !Content.Client._DeepLagoon.Tattoos.TattooEditorData.TryApply("tattoo-transform", args, Profile.Appearance.Tattoos, out var next, out _tattooStatus)
-            || next.FirstOrDefault(t => t.Id == args.String("id")) is not { } basis) return;
-        var slot = CharacterSlot; var original = Profile;
+        if (Profile == null || args.String("recipe") is not { } recipe) return;
+        List<Tattoo> next;
+        Tattoo basis;
+        if (args.String("id") == "local")
+        {
+            if (!PrepareTattoo(args, Profile.Appearance.Tattoos, out next)) return;
+            basis = next[^1];
+            if (!args.TryFloat("x", out var x) || !args.TryFloat("y", out var y)
+                || !args.TryFloat("scale", out var scale) || !args.TryFloat("rotation", out var rotation)
+                || !args.TryFloat("opacity", out var opacity)) return;
+            basis.X = x; basis.Y = y; basis.Scale = scale; basis.Rotation = rotation; basis.Opacity = opacity;
+            if (!basis.IsValid()) return;
+        }
+        else
+        {
+            if (!Content.Client._DeepLagoon.Tattoos.TattooEditorData.TryApply("tattoo-transform", args, Profile.Appearance.Tattoos, out next, out _tattooStatus)
+                || next.FirstOrDefault(t => t.Id == args.String("id")) is not { } existing) return;
+            basis = existing;
+        }
+        var slot = CharacterSlot;
+        var original = Profile;
+        var draft = _draftId;
         _tattooFileBusy = true; _tattooStatus = "Сервер подтверждает рисунок…"; PublishTguiProfile();
         try
         {
             var result = await IoCManager.Resolve<IEntityManager>().System<Content.Client._DeepLagoon.Tattoos.TattooArtworkSystem>().Authorize(basis, recipe);
-            if (Disposed || (_profileWeb == null && _nativeTattoos == null) || Profile != original || CharacterSlot != slot
-                || _requirements.TattoosBanned || !_cfgManager.GetCVar(Content.Shared._DeepLagoon.Tattoos.TattooCVars.Enabled)) return;
+            if (Disposed || (_profileWeb == null && _nativeTattoos == null) || Profile == null ||
+                CharacterSlot != slot || _draftId != draft) return;
+            if (!AllowDraftTattoos || !CharacterDraftHistory.SameEditableFields(original, Profile))
+            {
+                _tattooStatus = "Настройки или персонаж изменились. Подтвердите рисунок ещё раз.";
+                return;
+            }
             var appearance = Profile.Appearance.Clone(); next[next.FindIndex(t => t.Id == basis.Id)] = result;
             _appearanceRedo = null;
             appearance.Tattoos = next; Profile = Profile.WithCharacterAppearance(appearance);
             _tattooStatus = ""; ReloadProfilePreview(); SetDirty();
         }
-        catch (Exception e) { _tattooStatus = e.Message; }
+        catch (Exception e) { if (_draftId == draft) _tattooStatus = e.Message; }
         finally { _tattooFileBusy = false; if (_profileWeb != null && CharacterSlot == slot) PublishTguiProfile(); }
     }
 
-    private async void HandleTattooFileAction(string action, Content.Shared._DeepLagoon.Tattoos.Tattoo template)
+    private async void HandleTattooFileAction(string action, Tattoo template, bool create = false)
     {
+        if (Profile == null) return;
+        var original = Profile;
+        var draft = _draftId;
         var slot = CharacterSlot; _tattooFileBusy = true; _tattooStatus = "Выбор PNG…"; PublishTguiProfile();
         try
         {
             if (action == "tattoo-export")
-                _tattooStatus = await Content.Client._DeepLagoon.Tattoos.TattooFileDialogs.Export(template);
+            {
+                var status = await Content.Client._DeepLagoon.Tattoos.TattooFileDialogs.Export(template);
+                if (_draftId == draft) _tattooStatus = status;
+            }
             else
             {
                 var result = await Content.Client._DeepLagoon.Tattoos.TattooFileDialogs.Import(template);
-                if (Disposed || (_profileWeb == null && _nativeTattoos == null) || Profile == null || CharacterSlot != slot) return;
+                if (Disposed || (_profileWeb == null && _nativeTattoos == null) || Profile == null ||
+                    CharacterSlot != slot || _draftId != draft) return;
                 _tattooStatus = result.Status;
                 if (result.Tattoo == null) return;
                 if (_requirements.TattoosBanned || !_cfgManager.GetCVar(Content.Shared._DeepLagoon.Tattoos.TattooCVars.Enabled)
-                    || !Profile.Appearance.Tattoos.Any(t => t.ContentEquals(template)))
+                    || (create ? !CharacterDraftHistory.SameEditableFields(original, Profile) || Profile.Appearance.Tattoos.Count >= Tattoo.MaxTattoos
+                        : !Profile.Appearance.Tattoos.Any(t => t.ContentEquals(template))))
                 { _tattooStatus = "Настройки или рисунок изменились. Повторите загрузку PNG."; return; }
                 var appearance = Profile.Appearance.Clone();
-                appearance.Tattoos[appearance.Tattoos.FindIndex(t => t.Id == template.Id)] = result.Tattoo;
+                if (create)
+                    appearance.Tattoos.Add(result.Tattoo);
+                else
+                    appearance.Tattoos[appearance.Tattoos.FindIndex(t => t.Id == template.Id)] = result.Tattoo;
                 _appearanceRedo = null;
                 Profile = Profile.WithCharacterAppearance(appearance); ReloadProfilePreview(); SetDirty();
             }
         }
-        finally { _tattooFileBusy = false; if (_profileWeb != null && CharacterSlot == slot) PublishTguiProfile(); }
+        finally
+        {
+            _tattooFileBusy = false;
+            // Cancelling a native picker may finish before a busy state was published.
+            if (create && _draftId == draft) _tattooImportRevision++;
+            if (_profileWeb != null && CharacterSlot == slot) PublishTguiProfile();
+        }
     }
     private readonly Control _editorSettingsTab = new();
     private CharacterEditorAppearance _editorAppearance = new();
     private readonly Dictionary<string, string> _companyWebImages = new();
     private string? _catalogKey;
-    private static readonly HashSet<string> CatalogFields = new()
-    {
-        "tabs", "speciesOptions", "sexOptions", "genderOptions", "spawnOptions", "hairOptions", "beardOptions",
-        "markingOptions", "departments", "traits", "traitGroups", "companyOptions"
-    };
     private readonly Dictionary<Control, bool> _nativeTabVisibility = new();
     private Control? _nativeSpriteParent;
     private bool _clothesBeforeMarkings;
+
+    internal void StartEditorDocument()
+    {
+        if (_tguiMode == "native" || _profileWeb is not { VisibleInTree: true, UsingNative: false } panel)
+            return;
+        panel.Web.Visible = true;
+        panel.Web.AttachVisibleDocument();
+    }
 
     private void InitializeTguiEditor()
     {
@@ -118,6 +213,9 @@ public sealed partial class HumanoidProfileEditor
         _editorAppearance.Load(_resManager);
         TabContainer.AddChild(_editorSettingsTab);
         _profileWeb = new TguiPanel(suspendWhenHidden: true, inheritChatAppearance: false, showWindowControls: false, forceTgui: true) { Name = "CharacterTgui" };
+        // One already presented editor can reuse its local document during the lobby.
+        _profileWeb.Web.ReuseEditorDocument = true;
+        Markings.DeferNativeLists = true;
         _profileWeb.OnAction += (action, payload) => HandleTguiProfileAction(action, payload);
         _personalLoadoutEditor.TguiMode = true;
         _nativeSpriteParent = SpriteView.Parent;
@@ -135,9 +233,10 @@ public sealed partial class HumanoidProfileEditor
         SpriteView.MouseFilter = MouseFilterMode.Ignore;
         TabContainer.Orphan();
         TabContainer.Visible = false;
-        _tguiHost = new TguiEditorHost(TabContainer, _profileWeb, SpriteView);
+        _tguiHost = new TguiEditorHost(TabContainer, _profileWeb, SpriteView,
+            _entManager.System<Robust.Client.GameObjects.SpriteSystem>());
         EditorColumn.AddChild(_tguiHost);
-        _profileWeb.SetNativeFallback(RestoreNativeEditor);
+        _profileWeb.SetNativeFallback(RestoreNativeEditor, onForcedWebFailure: true);
         _profileWeb.SetTguiRestore(RestoreTguiEditor);
         TabContainer.OnTabChanged += SelectTguiTab;
         SelectTguiTab(TabContainer.CurrentTab);
@@ -148,7 +247,11 @@ public sealed partial class HumanoidProfileEditor
         _catalogKey = null;
         _selectionCatalogKey = null;
         _tguiImages.Reset();
+        _pendingIcons.Clear();
+        _profilePortrait = null;
+        _hairPreviewKey = "";
         _personalLoadoutEditor.ResetTguiCache();
+        _previewRequirementsChanged = true;
         _companyWebImages.Clear();
         UserInterfaceManager.DeferAction(() => { if (!Disposed) PublishTguiProfile(); });
     }
@@ -157,7 +260,14 @@ public sealed partial class HumanoidProfileEditor
     protected override void Dispose(bool disposing)
     {
         if (disposing) _prototypeManager.PrototypesReloaded -= ReloadTguiCatalog;
-        if (disposing) { CloseColorPicker(); CloseCatalog(); CloseBackpackEditor(); }
+        if (disposing)
+        {
+            ClearStage();
+            ReleasePreviewDummy();
+            CloseColorPicker();
+            CloseCatalog();
+            CloseBackpackEditor();
+        }
         if (disposing && _tguiHost is { Parent: null })
         {
             _tguiHost.Dispose();
@@ -170,10 +280,23 @@ public sealed partial class HumanoidProfileEditor
         if (_tguiHost?.Parent == null || _profileWeb == null) return;
         CloseCatalog();
         CloseBackpackEditor();
+        Markings.DeferNativeLists = false;
         UpdateMarkings();
         UpdateHairPickers();
         UpdateCMarkingsHair();
         UpdateCMarkingsFacialHair();
+        ClearStage();
+        UnfinishedDrawing = false;
+        _tguiSlotsOpen = false;
+        ClearSlotPicker();
+        _slotPreview = null;
+        _publishedEditorState = null;
+        _pendingIcons.Clear();
+        SpriteView.Visible = true;
+        SpriteView.SetSize = new System.Numerics.Vector2(232, 320);
+        SpriteView.Scale = new System.Numerics.Vector2(7);
+        SpriteView.Stretch = Robust.Client.UserInterface.Controls.SpriteView.StretchMode.None;
+        SpriteView.Margin = new Thickness(4);
         _profileWeb.Visible = false;
         TabContainer.Orphan();
         SpriteView.Orphan();
@@ -184,13 +307,32 @@ public sealed partial class HumanoidProfileEditor
         foreach (var (control, visible) in _nativeTabVisibility) control.Visible = visible;
         IdentityNative.Visible = ProfileHighlight.Visible = ShowClothes.Visible = PreviewColumn.Visible = true;
         _personalLoadoutEditor.TguiMode = false;
+        // The web editor deliberately does not construct the native slot buttons.
+        _previewEquipmentProfile = null;
         TabContainer.OnTabChanged -= SelectTguiTab;
+        if (_tguiMode == "markings") ShowClothes.SetClickPressed(_clothesBeforeMarkings);
+        _tguiMode = "native";
+        for (var i = 0; i < TabContainer.ChildCount; i++)
+        {
+            if (TabContainer.GetChild(i) != _editorSettingsTab) continue;
+            if (TabContainer.CurrentTab == i) TabContainer.CurrentTab = 0;
+            TabContainer.SetTabVisible(i, false);
+            break;
+        }
+        RefreshJobs();
+        RefreshTraits();
+        RefreshSavedItems();
+        UpdateJobPriorities();
         InitializeNativeExtras();
+        InvalidateMeasure();
+        if (Profile != null) ReloadPreview();
+        EditorRendererChanged?.Invoke();
     }
 
     private void RestoreTguiEditor()
     {
         if (_tguiHost == null || _profileWeb == null) return;
+        Markings.DeferNativeLists = true;
         TabContainer.Orphan();
         SpriteView.Orphan();
         for (var tab = 0; tab < TabContainer.ChildCount; tab++)
@@ -204,14 +346,18 @@ public sealed partial class HumanoidProfileEditor
             TabContainer.CurrentTab = 0;
         IdentityNative.Visible = ProfileHighlight.Visible = ShowClothes.Visible = PreviewColumn.Visible = false;
         TabContainer.Visible = false;
+        for (var i = 0; i < TabContainer.ChildCount; i++)
+            if (TabContainer.GetChild(i) == _editorSettingsTab) TabContainer.SetTabVisible(i, true);
         _tguiHost.AddChild(TabContainer);
         _tguiHost.AddChild(SpriteView);
         EditorColumn.AddChild(_tguiHost);
         _profileWeb.Visible = true;
         _personalLoadoutEditor.TguiMode = true;
+        _personalLoadoutEditor.ResetTguiCache();
         TabContainer.OnTabChanged += SelectTguiTab;
         _publishedTguiProfile = null;
         SelectTguiTab(TabContainer.CurrentTab);
+        EditorRendererChanged?.Invoke();
     }
 
     private string TguiTabMode(int tab)
@@ -232,6 +378,7 @@ public sealed partial class HumanoidProfileEditor
         CloseCatalog();
         var wasMarkings = _tguiMode == "markings";
         _tguiMode = TguiTabMode(tab);
+        if (_tguiMode != "markings") UnfinishedDrawing = false;
         if (_tguiMode != "equipment") CloseBackpackEditor();
         if (_tguiMode == "markings" && !wasMarkings)
         {
@@ -244,7 +391,6 @@ public sealed partial class HumanoidProfileEditor
             ShowClothes.SetClickPressed(_clothesBeforeMarkings);
             ReloadPreview();
         }
-        if (_tguiHost != null) _tguiHost.MarkingsLayout = _tguiMode == "markings";
         _profileWeb.Visible = _tguiMode != "native";
         _tguiHost?.InvalidateArrange();
         PublishTguiProfile();
@@ -258,6 +404,20 @@ public sealed partial class HumanoidProfileEditor
             _tguiPublishPending = false;
             FlushTguiProfile();
         }
+        // A fast scroll or changing the gallery angle can expose dozens of new
+        // RSI layers at once. Do not decode a whole page before handling input.
+        if (_pendingIcons.Count != 0)
+        {
+            if (_profileWeb is { VisibleInTree: true, UsingNative: false } && Profile != null)
+            {
+                var batch = new string[Math.Min(_pendingIcons.Count, IconsPerFrame)];
+                for (var i = 0; i < batch.Length; ++i)
+                    batch[i] = _pendingIcons.Dequeue();
+                SendIconBatch(_profileWeb, batch);
+            }
+            else
+                _pendingIcons.Clear();
+        }
         _tguiRefresh -= args.DeltaSeconds;
         if (_tguiRefresh > 0) return;
         _tguiRefresh = 0.2f;
@@ -266,7 +426,8 @@ public sealed partial class HumanoidProfileEditor
             UpdateSpeechBarkControls();
         if (_profileWeb == null || !_profileWeb.VisibleInTree) return;
         var bonus = _entManager.System<Content.Shared._DeepLagoon.DiscordLink.SharedDiscordBoostSystem>().GetLoadoutPointBonus(_playerManager.LocalSession);
-        if (!ReferenceEquals(Profile, _publishedTguiProfile) || IsDirty != _publishedTguiDirty || ShowClothes.Pressed != _publishedTguiClothes || bonus != _publishedSupporterBonus || bubbleAccess != _publishedSpeechBubbleAccess || _requirements.TattoosBanned != _publishedTattoosBanned)
+        if (!ReferenceEquals(Profile, _publishedTguiProfile) || IsDirty != _publishedTguiDirty || ShowClothes.Pressed != _publishedTguiClothes || bonus != _publishedSupporterBonus || bubbleAccess != _publishedSpeechBubbleAccess || _requirements.TattoosBanned != _publishedTattoosBanned
+            || (Profile != null && _personalLoadoutEditor.PreviewSettingsChanged()))
             PublishTguiProfile();
     }
 
@@ -274,6 +435,20 @@ public sealed partial class HumanoidProfileEditor
 
     private void FlushTguiProfile()
     {
+        if (_tguiMode != "native" && Profile != null)
+        {
+            var changed = _personalLoadoutEditor.UpdatePreviewSettings();
+            if (changed || _previewRequirementsChanged)
+                _slotPreview = null;
+            if ((changed || _previewRequirementsChanged) && ShowClothes.Pressed && _entManager.EntityExists(PreviewDummy))
+            {
+                _previewEquipmentProfile = null;
+                ReloadPreview();
+            }
+            _previewRequirementsChanged = false;
+        }
+        TrackDraft();
+        RefreshStage();
         RefreshNativeExtras();
         PublishCatalog();
         if (_libraryWindow != null)
@@ -288,19 +463,88 @@ public sealed partial class HumanoidProfileEditor
         if (_tguiMode != "native")
         {
             var catalogKey = $"{_tguiMode}|{Profile?.Species.Id}|{Profile?.Sex}|{Profile?.UnrestrictedMarkings}|{TabContainer.ChildCount}|{_publishedSupporterBonus}|{IoCManager.Resolve<ILocalizationManager>().DefaultCulture?.Name}";
-            if (catalogKey != _catalogKey)
-            {
-                _catalogKey = catalogKey;
-                _profileWeb.SetStaticData(CreateTguiProfileState(_tguiMode).SelectFields(CatalogFields).ToString());
-            }
-            _profileWeb.SetIncrementalState("CharacterEditor", CreateTguiProfileState(_tguiMode, includeCatalogs: false));
+            PublishProfileState(_profileWeb, _tguiMode, catalogKey, ref _catalogKey);
         }
     }
 
-    /// <summary>Current draft state; saving still uses LobbyUIController and server preferences.</summary>
-    public TguiData CreateTguiProfileState(string mode, bool includeCatalogs = true)
+    // Split the static catalogue as it is built. Computing the complete profile again here
+    // would repeat the loadout, tattoo, portrait and slot work on the first frame of each tab.
+    private void PublishProfileState(TguiPanel panel, string mode, string key, ref string? lastKey, string? kind = null)
     {
-        var data = new TguiData().String("mode", mode).Bool("available", Profile != null)
+        var catalog = key != lastKey ? new TguiData() : null;
+        var state = BuildProfileState(mode, catalog != null, catalog, splitEquipment: true);
+        if (catalog != null)
+        {
+            panel.SetStaticData(catalog.ToString());
+            lastKey = key;
+        }
+        if (kind != null)
+        {
+            panel.SetIncrementalState("CharacterCatalog", state.String("kind", kind));
+            return;
+        }
+        IncludeSlotPreview(state);
+        PublishEditorState(state);
+    }
+
+    private void PublishEditorState(TguiData state)
+    {
+        _publishedEditorState = state;
+        _profileWeb!.SetIncrementalState("CharacterEditor", WithSlotPicker(state));
+    }
+
+    // Retain the two immutable fields on this tab until an input changes. Closing is
+    // local and rotations do not walk the loadout or re-encode all the sprite layers.
+    private bool CanReuseSlotPreview() => _slotPreview is { } saved
+        && ReferenceEquals(saved.Profile, Profile) && saved.Doll == PreviewDummy
+        && saved.Mode == _tguiMode && saved.Job == JobOverride?.ID
+        && saved.Filters == _personalLoadoutEditor.PreviewFilters;
+
+    private void IncludeSlotPreview(TguiData state)
+    {
+        if (!CanReuseSlotPreview())
+            _slotPreview = null;
+
+        if (_slotPreview == null && _tguiSlotsOpen && Profile is { } profile)
+        {
+            RefreshPersonalLoadouts();
+            var fields = new TguiData()
+                .Array("previewSlots", _personalLoadoutEditor.CreateTguiSlots(PreviewDummy))
+                .Array("previewHands", _personalLoadoutEditor.CreateTguiHands());
+            _slotPreview = new SlotPreview(profile, PreviewDummy, _tguiMode, JobOverride?.ID,
+                _personalLoadoutEditor.PreviewFilters, fields);
+        }
+        if (_slotPreview != null)
+            state.Include(_slotPreview.Fields);
+    }
+
+    private void OpenSlotPreview()
+    {
+        // A pending change owns the next publication. Do not mix its doll with
+        // an older draft, or replay the old catalogue while changing tabs.
+        if (_tguiPublishPending || _previewRequirementsChanged || _personalLoadoutEditor.PreviewSettingsChanged()
+            || !ReferenceEquals(_publishedTguiProfile, Profile) || _publishedEditorState == null
+            || _profileWeb == null || _tguiMode == "native")
+        {
+            PublishTguiProfile();
+            return;
+        }
+
+        if (CanReuseSlotPreview()) return;
+        var state = _publishedEditorState.Snapshot();
+        IncludeSlotPreview(state);
+        PublishEditorState(state);
+    }
+
+    /// <summary>Current draft state; saving still uses LobbyUIController and server preferences.</summary>
+    public TguiData CreateTguiProfileState(string mode, bool includeCatalogs = true) =>
+        BuildProfileState(mode, includeCatalogs, null);
+
+    private TguiData BuildProfileState(string mode, bool includeCatalogs, TguiData? catalog, bool splitEquipment = false)
+    {
+        var data = splitEquipment && mode == "equipment" && Profile != null
+            ? _personalLoadoutEditor.CreateTguiState(split: true) : new TguiData();
+        data.String("mode", mode).Bool("available", Profile != null)
             .Bool("maximized", EditorWindow?.Maximized == true).Bool("dirty", IsDirty).Bool("showClothes", ShowClothes.Pressed).Bool("libraryOpen", _libraryWindow != null);
         data.Bool("colorPickerOpen", _colorWindow != null).Object("colorPickerResult", _colorPickerResult)
             .Array("combinedMarkingCategories", _combineMarkings.Select(key => new TguiData().String("id", key)))
@@ -310,6 +554,13 @@ public sealed partial class HumanoidProfileEditor
         data.Bool("extendedHeadshot", _entManager.System<Content.Shared._DeepLagoon.DiscordLink.SharedDiscordBoostSystem>().GetSupporterTier(_playerManager.LocalSession) >= 2);
         if (SetupState != null) data.Object("setup", SetupState());
         if (Profile is not { } p) return data;
+        data.Bool("faceEquipment", HasFaceEquipment())
+            .Number("rotation", (int)_previewRotation);
+        data.Bool("canUndo", !_tattooFileBusy && _draft.CanMove(false, AllowDraftTattoos))
+            .Bool("canRedo", !_tattooFileBusy && _draft.CanMove(true, AllowDraftTattoos))
+            .Bool("editorBusy", _tattooFileBusy)
+            .Number("draftId", _draftId).Number("pendingSlot", _pendingSlot ?? -1)
+            .Array("changes", _draftChanges);
         data.Bool("canUndoAppearance", !_tattooFileBusy && _appearanceBaseline != null
                 && (!SameAppearanceSelection(p.Appearance, _appearanceBaseline) || !_combineMarkings.SetEquals(_appearanceBaselineCombine)))
             .Bool("canRedoAppearance", !_tattooFileBusy && _appearanceRedo != null
@@ -318,9 +569,15 @@ public sealed partial class HumanoidProfileEditor
         if (mode == "voice") data.Object("speechBarks", BuildSpeechBarkData()).Array("speechBarkVoices", SpeechBarkOptions());
         data.Bool("canUsePlantigradeLegs", _prototypeManager.Index(p.Species).PlantigradeSprites != null)
             .Bool("plantigradeLegs", p.Appearance.PlantigradeLegs);
-        data.Array("previewSlots", _personalLoadoutEditor.CreateTguiSlots(PreviewDummy));
-        data.Array("previewHands", _personalLoadoutEditor.CreateTguiHands());
-        if (includeCatalogs) data.Array("tabs", Enumerable.Range(0, TabContainer.ChildCount)
+        data.String("previewJob", (JobOverride ?? _controller.GetPreferredJob(p)).LocalizedName);
+        // Standalone snapshots include the inventory. Live panels attach it only on demand.
+        if (!splitEquipment && (mode == "equipment" || _tguiSlotsOpen))
+        {
+            data.Array("previewSlots", _personalLoadoutEditor.CreateTguiSlots(PreviewDummy));
+            data.Array("previewHands", _personalLoadoutEditor.CreateTguiHands());
+        }
+        catalog ??= data;
+        if (includeCatalogs) catalog.Array("tabs", Enumerable.Range(0, TabContainer.ChildCount)
             .Where(i => TabContainer.GetChild(i) != _nativeBody?.Parent && TabContainer.GetChild(i) != _nativeTattoos?.Parent)
             .Select(i => new TguiData().Number("id", i)
             .String("name", Loc.GetString("dl-character-editor-tab-" + TguiTabMode(i)))
@@ -338,22 +595,27 @@ public sealed partial class HumanoidProfileEditor
         }
         if (mode == "equipment")
         {
-            data.Object("equipment", _personalLoadoutEditor.CreateTguiState());
+            if (!splitEquipment)
+                data.Object("equipment", _personalLoadoutEditor.CreateTguiState());
             if (_backpackEditorOpen)
                 data.Object("backpack", _personalLoadoutEditor.CreateTguiBackpack(() => _controller.LoadProfileEntity(p, JobOverride, false)));
         }
         if (mode == "markings")
         {
-            data.Object("tattooEditor", _tattooEditor.Build(PreviewDummy, p.Appearance.Tattoos, _tattooStatus).Bool("fileBusy", _tattooFileBusy));
+            data.Object("tattooEditor", _tattooEditor.Build(PreviewDummy, p.Appearance.Tattoos, _tattooStatus)
+                .Bool("fileBusy", _tattooFileBusy).Number("draftId", _draftId).Number("importRevision", _tattooImportRevision));
             data.Array("markings", MarkingSelectionData());
-            if (includeCatalogs) data.Array("markingOptions", MarkingOptionData());
+            if (includeCatalogs) catalog.Array("markingOptions", MarkingOptionData());
         }
-        data.Bool("traitsValid", TraitSelection.Evaluate(p, _prototypeManager, _cfgManager, TraitSelection.PreferredJob(p)).Valid);
+        var status = TraitSelection.Evaluate(p, _prototypeManager, _cfgManager, TraitSelection.PreferredJob(p));
+        data.Bool("traitsValid", status.Valid);
         var species = _prototypeManager.Index(p.Species);
-        if (mode == "appearance") data.String("hairPreviewImage", HairPreviewImage());
+        data.String("profilePortrait", ProfilePortrait());
+        if (mode == "appearance") AddHairPreviews(data);
         data.String("name", p.Name).Number("age", p.Age).String("species", p.Species.Id)
             .String("speciesName", Loc.GetString(species.Name))
             .String("customSpeciesName", p.CustomSpeciesName)
+            .Number("maxNameLength", HumanoidCharacterProfile.MaxNameLength)
             .Number("maxCustomSpeciesNameLength", HumanoidCharacterProfile.MaxCustomSpeciesNameLength)
             .Bool("markingSpeciesRestricted", !p.UnrestrictedMarkings && p.Species.Id != "Synth")
             .Number("sex", (int)p.Sex).Number("gender", (int)p.Gender)
@@ -361,6 +623,7 @@ public sealed partial class HumanoidProfileEditor
             .String("spawnLabel", Loc.GetString("dl-character-spawn-location"))
             .String("spawnHint", Loc.GetString("dl-character-spawn-location-hint"))
             .Number("height", p.Appearance.Height).Number("width", p.Appearance.Width)
+            .Number("originalHeight", _draft.Original?.Appearance.Height ?? p.Appearance.Height)
             .String("hairStyle", p.Appearance.HairStyleId).String("beardStyle", p.Appearance.FacialHairStyleId)
             .String("hairColor", p.Appearance.HairColor.ToHexNoAlpha()).String("beardColor", p.Appearance.FacialHairColor.ToHexNoAlpha())
             .String("eyeColor", p.Appearance.EyeColor.ToHexNoAlpha()).String("skinColor", p.Appearance.SkinColor.ToHexNoAlpha())
@@ -374,7 +637,7 @@ public sealed partial class HumanoidProfileEditor
             .Number("unavailable", (int)p.PreferenceUnavailable).String("company", p.Company);
         if (mode == "appearance" && includeCatalogs)
         {
-            data.Array("speciesOptions", _species.Select(s => Choice(s.ID, Loc.GetString(s.Name))))
+            catalog.Array("speciesOptions", _species.Select(s => Choice(s.ID, Loc.GetString(s.Name))))
                 .Array("sexOptions", species.Sexes.Select(s => Choice(((int)s).ToString(), Loc.GetString($"humanoid-profile-editor-sex-{s.ToString().ToLowerInvariant()}-text"))))
                 .Array("genderOptions", Enum.GetValues<Gender>().Select(g => Choice(((int)g).ToString(), Loc.GetString($"humanoid-profile-editor-pronouns-{g.ToString().ToLowerInvariant()}-text"))))
                 .Array("spawnOptions", new[]
@@ -386,7 +649,7 @@ public sealed partial class HumanoidProfileEditor
         }
         else if (mode == "jobs")
         {
-            if (includeCatalogs) data.Array("departments", _prototypeManager.EnumeratePrototypes<DepartmentPrototype>().Where(d => !d.EditorHidden)
+            if (includeCatalogs) catalog.Array("departments", _prototypeManager.EnumeratePrototypes<DepartmentPrototype>().Where(d => !d.EditorHidden)
                 .OrderBy(d => Loc.GetString(d.Name)).Select(d => new TguiData().String("id", d.ID).String("name", Loc.GetString(d.Name))
                     .Array("jobs", d.Roles.Select(id => _prototypeManager.Index(id)).Where(j => j.SetPreference)
                         .OrderBy(j => j.LocalizedName).Select(JobData))));
@@ -400,16 +663,15 @@ public sealed partial class HumanoidProfileEditor
         }
         else if (mode == "traits")
         {
-            var status = TraitSelection.Evaluate(p, _prototypeManager, _cfgManager, TraitSelection.PreferredJob(p));
             if (includeCatalogs)
             {
-                data.Array("traitGroups", new[]
+                catalog.Array("traitGroups", new[]
                 {
                     Choice("speech", Loc.GetString("trait-category-speech")),
                     Choice("physical", Loc.GetString("trait-category-physical")),
                     Choice("quirks", Loc.GetString("trait-category-quirks"))
                 });
-                data.Array("traits", _prototypeManager.EnumeratePrototypes<TraitPrototype>()
+                catalog.Array("traits", _prototypeManager.EnumeratePrototypes<TraitPrototype>()
                     .Where(t => !t.Disabled).OrderBy(t => Loc.GetString(t.Name)).Select(TguiTraitData));
             }
             else
@@ -426,7 +688,7 @@ public sealed partial class HumanoidProfileEditor
         else if (mode == "company")
         {
             var companies = _prototypeManager.EnumeratePrototypes<CompanyPrototype>().Where(c => !c.Disabled && _companyManager.IsAllowed(c.ID));
-            if (includeCatalogs) data.Array("companyOptions", companies.OrderBy(c => c.ID == "None" ? "" : c.Name).Select(c => Choice(c.ID, c.Name)
+            if (includeCatalogs) catalog.Array("companyOptions", companies.OrderBy(c => c.ID == "None" ? "" : c.Name).Select(c => Choice(c.ID, c.Name)
                 .String("descriptionHtml", WebChatMessageFormatter.ToHtml(FormattedMessage.FromMarkupPermissive(string.IsNullOrEmpty(c.Description) ? "" : Loc.GetString(c.Description))))
                 .String("image", CompanyDataImage(c)).String("wikiUrl", IoCManager.Resolve<WikiRoutingConfiguration>().Read().Resolve(new[] { "company:" + c.ID }, WikiRoutingConfiguration.External(c.WikiUrl)))));
             if (_prototypeManager.TryIndex<CompanyPrototype>(p.Company, out var company))
@@ -473,23 +735,27 @@ public sealed partial class HumanoidProfileEditor
     private IEnumerable<TguiData> HairChoices(bool beard)
     {
         if (Profile == null) yield break;
-        yield return Choice(beard ? HairStyles.DefaultFacialHairStyle : HairStyles.DefaultHairStyle, beard ? "Без бороды" : "Без волос");
+        var empty = beard ? HairStyles.DefaultFacialHairStyle : HairStyles.DefaultHairStyle;
+        yield return Choice(empty, beard ? "Без бороды" : "Без волос");
         var category = beard ? MarkingCategories.FacialHair : MarkingCategories.Hair;
-        foreach (var marking in _markingManager.MarkingsByCategoryAndSpecies(category, Profile.Species, Profile.UnrestrictedMarkings).Values
-                     .Where(m => _markingManager.CanBeApplied(Profile.Species, Profile.Sex, m, _prototypeManager, Profile.UnrestrictedMarkings))
-                     .OrderBy(m => Loc.GetString($"marking-{m.ID}")))
-            if (marking.ID != (beard ? HairStyles.DefaultFacialHairStyle : HairStyles.DefaultHairStyle))
-                yield return Choice(marking.ID, Loc.GetString($"marking-{marking.ID}")).String("iconId", "marking/" + marking.ID);
+        var choices = _markingManager.MarkingsByCategoryAndSpecies(category, Profile.Species, Profile.UnrestrictedMarkings).Values
+            .Where(m => m.ID != empty && _markingManager.CanBeApplied(Profile.Species, Profile.Sex, m, _prototypeManager, Profile.UnrestrictedMarkings))
+            .Select(m => (m.ID, Name: Loc.GetString($"marking-{m.ID}")))
+            .OrderBy(m => m.Name);
+        foreach (var (id, name) in choices)
+            yield return Choice(id, name).String("iconId", "marking/" + id);
     }
 
     private TguiData JobData(JobPrototype job)
     {
-        return JobDynamicData(job).String("id", job.ID).String("name", job.LocalizedName).String("description", job.LocalizedDescription);
+        return JobDynamicData(job).String("id", job.ID).String("name", job.LocalizedName).String("description", job.LocalizedDescription)
+            .String("icon", _tguiImages.Frame(_prototypeManager.Index(job.Icon).Icon))
+            .Bool("hasCatalog", _personalLoadoutEditor.HasTguiRoleCatalog(job.ID));
     }
 
     private TguiData JobDynamicData(JobPrototype job)
     {
-        var allowed = _requirements.IsAllowed(job, (HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter, out var reason);
+        var allowed = _requirements.IsAllowed(job, CharacterDraftHistory.Selected(_preferencesManager.Preferences), out var reason);
         return new TguiData().Bool("allowed", allowed).String("reason", reason?.ToString() ?? "")
             .Number("priority", (int)(Profile?.JobPriorities.GetValueOrDefault(job.ID, JobPriority.Never) ?? JobPriority.Never));
     }
@@ -506,6 +772,8 @@ public sealed partial class HumanoidProfileEditor
 
         return TguiTraitState(trait).String("id", trait.ID).String("name", Loc.GetString(trait.Name))
             .String("description", trait.Description is { } description ? Loc.GetString(description) : "")
+            .String("categoryId", trait.Category?.Id)
+            .Bool("gearAccess", trait.Requirements.Any(r => r.Kind == TraitRequirementKind.RestrictedGear && !r.Inverted))
             .String("category", trait.Category is { } category && _prototypeManager.TryIndex(category, out var cat)
                 ? Loc.GetString(cat.Name) : Loc.GetString("humanoid-profile-editor-traits-default-category"))
             .String("group", group)
@@ -553,7 +821,20 @@ public sealed partial class HumanoidProfileEditor
     /// <summary>All web actions edit the same draft and use the existing save/import/export handlers.</summary>
     public bool HandleTguiProfileAction(string action, string payload)
     {
+        var handled = ApplyTguiAction(action, payload);
+        // Keep separate edits in one update tick distinct. The publish path also catches
+        // changes completed asynchronously by the portrait and tattoo editors.
+        TrackDraft(action);
+        if (handled && action == "marking-combine")
+            _draft.SyncCombined(_combineMarkings);
+        return handled;
+    }
+
+    private bool ApplyTguiAction(string action, string payload)
+    {
         if (!TguiActionData.TryParse(payload, out var args)) return false;
+        // The native fallback and separate catalog windows have their own lifetime.
+        if (args!.TryInt("_editor", out var editor) && editor != _profileWeb?.Web.Presentation) return false;
         if (action == "window-maximize")
         {
             if (EditorWindow is not { } window || !bool.TryParse(args!.String("value"), out var maximized)) return false;
@@ -571,20 +852,25 @@ public sealed partial class HumanoidProfileEditor
         }
         if (action.StartsWith("color-picker-", StringComparison.Ordinal)) return HandleColorPicker(action, args!);
         if (action == "preview-bounds")
-        {
-            if (_tguiMode != "markings" || !args!.TryFloat("x", out var x) || !args.TryFloat("y", out var y)
-                || !args.TryFloat("width", out var width) || !args.TryFloat("height", out var height)
-                || width <= 0 || height <= 0) return false;
-            _tguiHost?.SetPreviewBounds(new System.Numerics.Vector2(x, y), new System.Numerics.Vector2(width, height));
-            return true;
-        }
+            return ArrangeStage(args!);
         if (action.StartsWith("tattoo-", StringComparison.Ordinal)
             && action != "tattoo-preview-direction" && action != "tattoo-remove" && action != "tattoo-clear" && action != "tattoo-export"
             && !_cfgManager.GetCVar(Content.Shared._DeepLagoon.Tattoos.TattooCVars.Enabled))
         { _tattooStatus = "Нанесение татуировок выключено в настройках."; PublishTguiProfile(); return false; }
         if (action is "tattoo-export" or "tattoo-import")
         {
-            if (_tattooFileBusy || Profile?.Appearance.Tattoos.FirstOrDefault(t => t.Id == args!.String("id")) is not { } selectedTattoo) return false;
+            if (_tattooFileBusy || Profile == null) return false;
+            if (action == "tattoo-import" && args!.String("id") == "local")
+            {
+                if (!PrepareTattoo(args, Profile.Appearance.Tattoos, out var prepared))
+                {
+                    _tattooImportRevision++;
+                    return false;
+                }
+                HandleTattooFileAction(action, prepared[^1], create: true);
+                return true;
+            }
+            if (Profile.Appearance.Tattoos.FirstOrDefault(t => t.Id == args!.String("id")) is not { } selectedTattoo) return false;
             HandleTattooFileAction(action, selectedTattoo.Clone()); return true;
         }
         if (_tattooFileBusy && action.StartsWith("tattoo-", StringComparison.Ordinal)) return false;
@@ -595,7 +881,12 @@ public sealed partial class HumanoidProfileEditor
             args = completed; action = "tattoo-bake";
         }
         if (action == "icons") return _profileWeb != null && SendTguiIcons(_profileWeb, args!);
-        if (action.StartsWith("setup/", StringComparison.Ordinal)) { var accepted = SetupAction?.Invoke(action[6..], args!) ?? false; PublishTguiProfile(); return accepted; }
+        if (action.StartsWith("setup/", StringComparison.Ordinal))
+        {
+            var accepted = NavigateSetup(action[6..], args!);
+            PublishTguiProfile();
+            return accepted;
+        }
         if (Profile == null) return false;
         var value = args!.String("value") ?? "";
         var species = _prototypeManager.Index(Profile.Species);
@@ -627,6 +918,18 @@ public sealed partial class HumanoidProfileEditor
             var result = equipmentAction.StartsWith("backpack-", StringComparison.Ordinal)
                 ? HandleBackpackEditorAction(equipmentAction, args)
                 : _personalLoadoutEditor.HandleTguiAction(equipmentAction, args);
+            if (result && equipmentAction == "job" && args.String("open") == "true")
+            {
+                for (var i = 0; i < TabContainer.ChildCount; i++)
+                {
+                    if (TabContainer.GetChild(i) != _personalLoadoutEditor)
+                        continue;
+
+                    TabContainer.CurrentTab = i;
+                    break;
+                }
+            }
+
             PublishTguiProfile();
             return result;
         }
@@ -699,6 +1002,7 @@ public sealed partial class HumanoidProfileEditor
                 _editorAppearance = new CharacterEditorAppearance();
                 _editorAppearance.Save(_resManager); break;
             case "select-tab":
+                if (UnfinishedDrawing || _tattooFileBusy) return false;
                 if (!args.TryInt("value", out var selectedTab) || selectedTab < 0 || selectedTab >= TabContainer.ChildCount) return false;
                 TabContainer.CurrentTab = selectedTab; break;
             case "character-card":
@@ -726,7 +1030,8 @@ public sealed partial class HumanoidProfileEditor
                         : (existingPreview.Id, existingPreview.Image, status);
                     if (CharacterSlot == slot)
                     {
-                        if (Profile != null && id.Length > 0) Profile = Profile.WithHeadshotId(id);
+                        if (error.Length == 0 && id.Length > 0)
+                            TryRefreshServerFields();
                         PublishTguiProfile();
                     }
                 }, action == "headshot-add", value); break;
@@ -758,7 +1063,17 @@ public sealed partial class HumanoidProfileEditor
             case "name": if (value.Length > HumanoidCharacterProfile.MaxNameLength) return false; SetName(value); break;
             case "random-name": RandomizeName(); break;
             case "random-all": RandomizeEverything(); break;
-            case "save": if (!IsDirty || !TraitSelection.Evaluate(Profile, _prototypeManager, _cfgManager, TraitSelection.PreferredJob(Profile)).Valid) return false; Save?.Invoke(); break;
+            case "save":
+                if (!CanSaveDraft) return false;
+                Save?.Invoke();
+                break;
+            case "draft-drawing":
+                if (!args.TryInt("draftId", out var draft) || draft != _draftId) return false;
+                UnfinishedDrawing = _tguiMode == "markings" && value == "true";
+                return true;
+            case "draft-end": _draft.EndGroup(); return true;
+            case "draft-undo": return MoveDraft(false);
+            case "draft-redo": return MoveDraft(true);
             case "reset": ResetToDefault(); break;
             case "import": ImportProfile(); break;
             case "export": ExportProfile(); break;
@@ -783,13 +1098,31 @@ public sealed partial class HumanoidProfileEditor
                 if (!args.TryInt("value", out var turn) || turn is not (-1 or 1)) return false;
                 _previewRotation = (Direction)(((int)_previewRotation + (turn < 0 ? 6 : 2)) % 8);
                 SetPreviewRotation(_previewRotation); break;
+            case "preview-slots":
+                _tguiSlotsOpen = value == "true";
+                if (_tguiSlotsOpen)
+                    OpenSlotPreview();
+                else if (_pickerFields != null || _picker != null)
+                {
+                    ClearSlotPicker();
+                    if (!_tguiPublishPending && _publishedEditorState != null && _profileWeb != null)
+                        PublishEditorState(_publishedEditorState);
+                }
+                return true;
+            case "preview-choices":
+            case "preview-choices-close":
+            case "preview-equip":
+                return HandleSlotPicker(action, args);
             case "preview-slot":
+                RefreshPersonalLoadouts();
                 if (!_personalLoadoutEditor.SelectTguiSlot(PreviewDummy, value)) return false;
                 break;
             case "preview-hand":
+                RefreshPersonalLoadouts();
                 if (!_personalLoadoutEditor.SelectTguiHand(value, _tguiMode == "equipment")) return false;
                 break;
             case "preview-slot-remove":
+                RefreshPersonalLoadouts();
                 if (!_personalLoadoutEditor.RemoveTguiSlot(PreviewDummy, value)) return false;
                 break;
             case "species":
@@ -862,7 +1195,7 @@ public sealed partial class HumanoidProfileEditor
                 SetDirty(); break;
             case "job":
                 if (args.String("id") is not { } jobId || !_prototypeManager.TryIndex<JobPrototype>(jobId, out var job) || !job.SetPreference ||
-                    !_requirements.IsAllowed(job, (HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter, out _) ||
+                    !_requirements.IsAllowed(job, CharacterDraftHistory.Selected(_preferencesManager.Preferences), out _) ||
                     !args.TryInt("value", out var priority) || !Enum.IsDefined((JobPriority)priority)) return false;
                 if ((JobPriority)priority == JobPriority.High)
                     foreach (var (id, previous) in Profile.JobPriorities.ToArray())
@@ -875,11 +1208,11 @@ public sealed partial class HumanoidProfileEditor
                 if (args.String("id") is not { } traitId || !_prototypeManager.TryIndex<TraitPrototype>(traitId, out var trait)) return false;
                 if (Profile.TraitPreferences.Contains(trait.ID)) Profile = Profile.WithoutTraitPreference(trait.ID, _prototypeManager);
                 else { if (!CanSelectTguiTrait(trait)) return false; Profile = Profile.WithTraitPreference(trait.ID, _prototypeManager); }
-                RefreshTraits(); RefreshAppearanceAccess(); SetDirty(); break;
-            case "clear-traits": Profile = Profile.WithoutAllTraitPreferences(); RefreshTraits(); RefreshAppearanceAccess(); SetDirty(); break;
+                RefreshTraits(); RefreshAppearanceAccess(); break;
+            case "clear-traits": Profile = Profile.WithoutAllTraitPreferences(); RefreshTraits(); RefreshAppearanceAccess(); break;
             case "company":
                 if (!_prototypeManager.TryIndex<CompanyPrototype>(value, out var company) || company.Disabled || !_companyManager.IsAllowed(company.ID)) return false;
-                Profile = Profile.WithCompany(value); UpdateCompanyControls(); SetDirty(); break;
+                Profile = Profile.WithCompany(value); UpdateCompanyControls(); ReloadPreview(); break;
             case "species-guide":
                 OnSpeciesInfoButtonPressed(null!); break;
             case "job-guide":
@@ -957,20 +1290,50 @@ public sealed partial class HumanoidProfileEditor
     private bool SendTguiIcons(TguiPanel target, TguiActionData args)
     {
         if (args.String("ids") is not { } ids || Profile == null) return false;
-        var icons = new List<TguiData>();
-        foreach (var id in ids.Split(',').Distinct().Take(100))
+        var keys = ids.Split(',').Distinct().Take(100);
+        // A detached editor may still own a standalone catalogue window.
+        // Its requests must not depend on the editor receiving FrameUpdate.
+        if (target != _profileWeb)
+            SendIconBatch(target, keys);
+        else
         {
-            if (id.StartsWith("marking/", StringComparison.Ordinal) &&
-                _markingManager.Markings.TryGetValue(id[8..], out var marking))
+            foreach (var key in keys)
+            {
+                // A stale request is retried by useIcon only if still visible.
+                if (_pendingIcons.Count >= 256)
+                    _pendingIcons.Dequeue();
+                _pendingIcons.Enqueue(key);
+            }
+        }
+        return true;
+    }
+
+    private void SendIconBatch(TguiPanel target, IEnumerable<string> keys)
+    {
+        var icons = new List<TguiData>();
+        foreach (var id in keys)
+        {
+            var direction = id.StartsWith("side/", StringComparison.Ordinal) ? RsiDirection.East
+                : id.StartsWith("back/", StringComparison.Ordinal) ? RsiDirection.North : RsiDirection.South;
+            var key = direction == RsiDirection.South ? id : id[5..];
+            if (key.StartsWith("marking/", StringComparison.Ordinal) &&
+                _markingManager.Markings.TryGetValue(key[8..], out var marking))
+            {
+                // Request only the visible directions.
                 icons.Add(new TguiData().String("id", id).Array("layers", marking.Sprites.Select(sprite =>
-                    new TguiData().String("url", _tguiImages.Frame(sprite)).String("color", "#ffffff"))));
+                {
+                    var url = direction != RsiDirection.South && sprite is SpriteSpecifier.Rsi rsi
+                        ? _tguiImages.DirectionalFrame(rsi.RsiPath, rsi.RsiState, direction)
+                        : _tguiImages.Frame(sprite);
+                    return new TguiData().String("url", url).String("color", "#ffffff");
+                })));
+            }
             else if (id.StartsWith("item/", StringComparison.Ordinal) && _prototypeManager.TryIndex<EntityPrototype>(id[5..], out _))
                 icons.Add(new TguiData().String("id", id).Array("layers", _tguiImages.Item(id[5..])));
             else
                 icons.Add(new TguiData().String("id", id).Array("layers", Enumerable.Empty<TguiData>()));
         }
         target.Web.Send("update", new TguiData().Object("data", new TguiData().Object("iconBatch", new TguiData().Array("icons", icons))).ToString());
-        return true;
     }
 
 }

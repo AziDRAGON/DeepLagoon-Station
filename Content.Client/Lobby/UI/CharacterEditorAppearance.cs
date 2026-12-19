@@ -17,8 +17,8 @@ public sealed class CharacterEditorAppearance
     };
     private readonly Dictionary<string, float> _numbers = new()
     {
-        ["fontSize"] = 13, ["lineHeight"] = 1.2f, ["fontWeight"] = 400,
-        ["letterSpacing"] = 0, ["borderRadius"] = 6, ["chatBgAnimOpacity"] = 0.5f,
+        ["fontSize"] = 15, ["lineHeight"] = 1.2f, ["fontWeight"] = 400,
+        ["letterSpacing"] = 0, ["borderRadius"] = 2, ["chatBgAnimOpacity"] = 0.5f,
     };
     private readonly Dictionary<string, bool> _flags = new() { ["smoothScroll"] = false, ["hoverEffect"] = false };
 
@@ -63,7 +63,7 @@ public sealed class CharacterEditorAppearance
         if (!_text.ContainsKey(key) || value.Length > 100) return false;
         var valid = key switch
         {
-            "theme" => value is "light" or "dark" or "default",
+            "theme" => value is "light" or "dark" or "default" or "lagoon" or "steel" or "amber",
             "chatBgAnimation" => value is "none" or "cosmos" or "nebula" or "matrix" or "aurora" or "pulse" or "waves" or "fireflies" or "sakura" or "gradient" or "rain" or "embers",
             "textGlow" => value is "none" or "subtle" or "strong",
             "fontFamily" => value.Length > 0 && value.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-'),

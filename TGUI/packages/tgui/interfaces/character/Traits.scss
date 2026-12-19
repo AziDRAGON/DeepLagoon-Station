@@ -1,0 +1,283 @@
+.CharacterEditor.Graphite {
+  .GraphiteScroll[data-page=traits] {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+
+  .GraphiteTraitPane {
+    height: 100%;
+    container: traits / size;
+  }
+
+  .GraphiteTraits {
+    --line: color-mix(in srgb, var(--fg) 10%, var(--panel));
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    font-variant-numeric: tabular-nums;
+
+    .GraphiteAction {
+      min-height: 32px;
+      font-size: .92em;
+      padding: 5px 10px;
+      white-space: nowrap;
+      gap: 5px;
+      .GraphiteIcon { width: 16px; height: 16px; }
+    }
+
+    .GraphiteTraitSidebar, .GraphiteTraitList, .GraphiteTraitTools {
+      overflow: auto;
+      overscroll-behavior: contain;
+      overflow-anchor: none;
+      scroll-behavior: auto;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted) 55%, transparent) transparent;
+    }
+
+    .GraphiteTraitTools {
+      flex: none;
+      max-height: 38%;
+      padding-bottom: 12px;
+      .GraphiteTraitReason { margin-top: 6px; }
+    }
+    .GraphiteTraitFunds, .GraphiteTraitFind {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .GraphiteTraitFunds {
+      margin-bottom: 9px;
+      > div {
+        display: flex;
+        align-items: center;
+        flex: 1;
+        gap: 12px;
+        font-size: .9em;
+        color: var(--muted);
+      }
+      div span + span { padding-left: 12px; border-left: 1px solid var(--edge); }
+      b { display: inline-block; font-size: 1.15em; color: var(--accent); white-space: nowrap; margin-left: 4px; }
+    }
+    .GraphiteTraitFind {
+      min-height: 38px;
+      > button span { margin-right: -2px; }
+      .GraphiteSearch input[type=search] { padding: 5px 0; border: 0; background: none; }
+      .GraphiteSearch button { padding: 0; border: 0; background: transparent; width: 22px; min-height: 24px; }
+    }
+
+    .GraphiteTraitCatalog {
+      display: grid;
+      grid-template-columns: clamp(148px, 28%, 238px) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      flex: 1;
+      min-height: 0;
+      border-top: 1px solid var(--edge);
+    }
+    .GraphiteTraitSidebar {
+      background: color-mix(in srgb, var(--input) 30%, var(--panel));
+      padding: 5px 7px 5px 0;
+      border-right: 1px solid var(--edge);
+      scrollbar-gutter: stable;
+      .GraphiteKicker { padding: 9px 10px; }
+      small { flex: none; white-space: nowrap; }
+    }
+    .GraphiteTraitSidebar button, .GraphiteTraitRow {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 41px;
+      gap: 7px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+      box-shadow: none;
+      padding: 8px 15px;
+      text-align: left;
+      font: inherit;
+      font-weight: 500;
+      line-height: 1.35;
+      color: var(--fg);
+      background: transparent;
+      > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      cursor: pointer;
+      &:hover { background: var(--raised); }
+      &[aria-selected=true] {
+        color: var(--fg); background: var(--raised); font-weight: 650;
+      }
+      &[aria-pressed=true] {
+        color: var(--accent);
+        background: var(--selected);
+        box-shadow: inset 3px 0 var(--accent);
+        small { color: inherit; }
+      }
+    }
+    .GraphiteTraitSidebar button {
+      font-size: .95em;
+      min-height: 40px;
+      padding: 6px 9px;
+      small { margin: 0; }
+    }
+
+    .GraphiteTraitResults {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 5px 8px 5px 15px;
+        border-bottom: 1px solid var(--edge);
+        background: var(--surface);
+        strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .EmbeddedSelect { min-height: 29px; padding: 4px 7px; font-size: .9em; }
+        .GraphiteTraitOrder { flex: none; }
+        .GraphiteTraitCategory { display: none; }
+      }
+    }
+    .GraphiteTraitList {
+      margin: 0;
+      list-style: none;
+      padding: 0;
+      flex: 1;
+      scrollbar-gutter: stable;
+      .GraphiteIcon { width: 16px; height: 16px; color: var(--accent); }
+      b { color: var(--muted); font-weight: 500; }
+      .is-gain { color: var(--fg); font-weight: 700; }
+
+      .GraphiteTraitRow:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+      .is-cost { color: var(--danger); }
+      .GraphiteTraitMore { width: 100%; }
+      .GraphiteTraitEmpty { padding: 16px; color: var(--muted); }
+    }
+
+    .GraphiteTraitEntry {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+      gap: 5px;
+      padding-right: 5px;
+      .GraphiteTraitRow {
+        min-width: 0;
+        border: 0;
+        > span:nth-child(2) { width: 16px; }
+        b { min-width: 2em; text-align: right; }
+        small { display: block; }
+      }
+      .trait-apply {
+        width: 8.3em;
+        padding-inline: 5px;
+        min-height: 28px;
+      }
+    }
+  }
+
+  .GraphiteTraitTip {
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+    p { white-space: pre-line; margin: 6px 0 0; }
+    small { display: block; margin-top: 3px; font-size: .92em; }
+    position: fixed;
+    pointer-events: none;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    padding: 11px 14px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--r);
+    box-shadow: 0 6px 25px #0007;
+    color: var(--fg);
+    font-size: clamp(13px, 1em, 16px);
+    overflow: hidden;
+    header { display: flex; align-items: center; gap: 6px; flex: none; }
+    strong { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    header .GraphiteAction { width: 25px; min-height: 25px; padding: 2px; }
+    &.is-pinned {
+      pointer-events: auto;
+      .GraphiteTraitFull {
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding: 2px 6px 2px 2px;
+        scrollbar-width: thin;
+      }
+      .GraphiteTraitGear { align-self: flex-start; margin-top: 6px; min-height: 26px; padding: 3px 6px; }
+    }
+    > div { overflow: hidden; }
+    > small { flex: none; }
+    > small:last-child { margin-top: 8px; color: var(--accent); }
+    @media (max-height: 500px) {
+      padding: 6px 9px;
+      font-size: 13px;
+      line-height: 1.25;
+      > small:last-child { display: none; }
+    }
+  }
+  .GraphiteTraitReason { color: var(--danger); }
+
+  @container traits (max-width: 705px) {
+    .GraphiteTraits .GraphiteTraitFunds button:last-child span { display: none; }
+    .GraphiteTraits .GraphiteTraitFunds button:last-child { padding-inline: 7px; }
+  }
+  @container traits (max-width: 605px) {
+    .GraphiteTraits .GraphiteTraitFunds > div { gap: 6px; }
+    .GraphiteTraits .GraphiteTraitFunds div span + span { padding-left: 6px; }
+    .GraphiteTraits .GraphiteTraitSidebar button { font-size: 13px; padding-inline: 6px; }
+    .GraphiteTraits .GraphiteTraitRow { padding-inline: 10px; }
+  }
+  @container traits (max-width: 610px) {
+    .GraphiteTraits .GraphiteTraitEntry .trait-apply {
+      width: 6.3em;
+      font-size: 12px;
+      .GraphiteIcon { display: none; }
+    }
+  }
+  @container traits (max-width: 486px) {
+    .GraphiteTraits {
+      .GraphiteTraitFunds button span { display: none; }
+      .GraphiteTraitFunds button { padding-inline: 6px; }
+      .GraphiteTraitSidebar, .GraphiteTraitResults > header strong { display: none; }
+      .GraphiteTraitCatalog { grid-template-columns: minmax(0, 1fr); }
+      .GraphiteTraitResults > header {
+        gap: 4px;
+        padding: 4px 0;
+        background: none;
+        .GraphiteTraitCategory { display: inline-flex; flex: 1; }
+        .EmbeddedSelect { gap: 4px; padding: 4px 5px; font-size: 13px; }
+      }
+      .GraphiteTraitFind > button span { display: none; }
+      .GraphiteTraitFind { min-height: 32px; }
+    }
+  }
+  @container traits (max-height: 620px) {
+    .GraphiteTraits {
+      .GraphiteTraitTools { padding-bottom: 7px; }
+      .GraphiteTraitFunds { margin-bottom: 5px; }
+      .GraphiteTraitRow, .GraphiteTraitSidebar button { min-height: 36px; padding-block: 6px; }
+    }
+  }
+  @container traits (max-height: 440px) or (max-width: 385px) {
+    .GraphiteTraits {
+      .GraphiteTraitTools { font-size: 13px; padding-bottom: 4px; }
+      .GraphiteTraitFunds { gap: 4px; margin-bottom: 4px; }
+      .GraphiteTraitFunds b { margin: 0; }
+      .GraphiteTraitFind, .GraphiteAction { min-height: 27px; }
+      .GraphiteTraitFind input[type=search] { font-size: 13px; }
+    }
+  }
+  @container traits (max-height: 310px) {
+    .GraphiteTraits {
+      .GraphiteTraitRow, .GraphiteTraitSidebar button { min-height: 30px; }
+      .GraphiteTraitRow { font-size: 13px; }
+    }
+  }
+  @container traits (max-width: 330px) {
+    .GraphiteTraits .GraphiteTraitFunds span { display: grid; }
+    .GraphiteTraits .GraphiteTraitEntry .GraphiteTraitRow { padding-inline: 5px; gap: 3px; font-size: 13px; }
+    .GraphiteTraits .GraphiteTraitFind > button { padding-inline: 5px; }
+  }
+}

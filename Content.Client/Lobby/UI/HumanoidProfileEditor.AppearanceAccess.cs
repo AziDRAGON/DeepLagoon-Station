@@ -14,6 +14,7 @@ public sealed partial class HumanoidProfileEditor
         UpdateHairPickers();
         UpdateCMarkingsHair();
         UpdateCMarkingsFacialHair();
-        ReloadProfilePreview();
+        // A trait can also grant or revoke equipment on the preview doll.
+        ReloadPreview();
     }
 }

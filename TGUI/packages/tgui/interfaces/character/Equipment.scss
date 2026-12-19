@@ -1,0 +1,319 @@
+.CharacterEditor.Graphite {
+  .GraphiteScroll[data-page=equipment] {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+    padding-top: 0;
+  }
+  .GraphiteEquipmentPane { height: 100%; }
+  .EquipmentBrowser {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    --kit-gap: clamp(6px, .75vw, 12px);
+    --kit-line: color-mix(in srgb, var(--edge) 62%, var(--panel));
+    .KitTop, .KitCategories, .EquipmentBrowser__results {
+      min-height: 0;
+      overflow: auto;
+      overflow-anchor: none;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scroll-behavior: auto;
+    }
+    .KitTop {
+      display: grid;
+      flex: 0 0 auto;
+      max-height: 57%;
+      gap: var(--kit-gap);
+      padding-block: 4px var(--kit-gap);
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: max-content;
+    }
+    .KitToolbar, .KitGate, .KitBudget, .KitSearch, .KitPageTitle, .KitCategories button, .KitRow, .KitPick {
+      display: flex;
+      align-items: center;
+      gap: var(--kit-gap);
+      min-width: 0;
+    }
+    .KitToolbar {
+      border-bottom: 1px solid var(--edge);
+      .GraphiteAction { --button: 31px; font-size: .9em; }
+      .KitPack { margin-left: auto; }
+      .is-square { border-color: transparent; background: transparent; }
+    }
+    .EquipmentBrowser__scopes {
+      display: flex;
+      align-self: stretch;
+      flex-wrap: wrap;
+      gap: 0 clamp(8px, 1.25vw, 22px);
+      min-width: 0;
+      button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 41px;
+        padding: 6px 1px;
+        white-space: nowrap;
+        color: var(--muted);
+        font: inherit;
+        font-weight: 550;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        &[aria-pressed=true], &:hover { color: var(--accent); border-color: currentColor; }
+      }
+    }
+    .KitBudget {
+      .EmbeddedSelect {
+        flex: 1 1 140px;
+        min-width: 70px;
+        padding: 9px;
+        text-align: left;
+        span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      }
+      > span { display: grid; line-height: 1.3; }
+      b { font-weight: 620; color: var(--accent); font-variant-numeric: tabular-nums; }
+      .KitJobs {
+        border: none;
+        color: var(--muted);
+        background: transparent;
+        font-size: .92em;
+        padding-inline: 5px;
+      }
+    }
+    .KitGate {
+      color: var(--gold);
+      padding: 6px 8px;
+      border: 1px solid color-mix(in srgb, currentColor 32%, var(--panel));
+      background: color-mix(in srgb, currentColor 8%, var(--panel));
+      font-size: .94em;
+      &[data-ready=true] { color: var(--accent); }
+      .GraphiteAction {
+        margin-left: auto; flex: none; font-size: .92em;
+        min-height: 29px; padding: 5px 8px; background: var(--input); color: inherit;
+      }
+    }
+    .KitSearch {
+      .GraphiteSearch { flex: 1 1 0; min-width: 0; margin: 0; }
+      > .GraphiteAction { align-self: stretch; font-size: .93em; white-space: nowrap; gap: 5px; }
+    }
+    .KitLibrary {
+      display: grid;
+      flex: 1 1 0;
+      min-height: 0;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      border-top: 1px solid var(--edge);
+      &[data-grouped=true] { grid-template-columns: clamp(164px, 29%, 238px) minmax(0, 1fr); }
+    }
+    .KitScopeMenu, .KitCategoryMenu { display: none; }
+    .KitCategories {
+      scrollbar-gutter: stable;
+      padding: 7px 6px 8px 0;
+      border-right: 1px solid var(--edge);
+      .GraphiteKicker { padding: 10px 11px 12px; }
+      button {
+        text-align: left;
+        justify-content: space-between;
+        border: 0;
+        border-bottom: 1px solid var(--kit-line);
+        background: transparent;
+        color: var(--fg);
+        padding: 8px 10px;
+        width: 100%;
+        min-height: 43px;
+        font: inherit;
+        font-size: .94em;
+        font-weight: 500;
+        line-height: 1.35;
+        span { overflow-wrap: anywhere; min-width: 0; }
+        small { flex: none; white-space: nowrap; font-size: .9em; font-weight: 400; font-variant-numeric: tabular-nums; }
+        &:hover { background-color: var(--raised); }
+        &[aria-pressed=true] {
+          color: var(--accent);
+          background: var(--selected);
+          box-shadow: inset 3px 0 var(--accent);
+          small { color: inherit; }
+        }
+      }
+    }
+    .KitPage {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      .EmbeddedSelect { width: calc(100% - 14px); margin: 7px; }
+    }
+    .KitPageTitle {
+      justify-content: space-between;
+      background: var(--surface);
+      border-bottom: 1px solid var(--edge);
+      padding: 11px 14px;
+      min-height: 43px;
+      max-height: 32%;
+      overflow-y: auto;
+      strong { font-weight: 620; }
+      small { flex: none; }
+    }
+    .EquipmentBrowser__results {
+      flex: 1;
+      scrollbar-gutter: stable;
+      > div > .GraphiteAction { display: flex; width: 100%; margin-top: 5px; }
+    }
+    .EquipmentBrowser__grid { display: block; margin: 0; }
+    .KitEmpty { padding: 16px; display: grid; gap: var(--kit-gap); color: var(--muted); }
+    .KitRow {
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--kit-line);
+      gap: 0;
+      padding-right: 6px;
+      &[data-chosen=true] { background: var(--selected); box-shadow: inset 2px 0 var(--accent); }
+      &:hover { background-color: var(--raised); }
+      .EquipmentBrowser__sprite {
+        width: 44px;
+        height: 44px;
+        flex: none;
+        display: grid;
+        place-items: center;
+        background-color: color-mix(in srgb, var(--fg) 5%, transparent);
+        margin: 0;
+        color: var(--muted);
+      }
+      .KitMore { background: transparent; color: var(--muted); border-color: transparent; width: 29px; }
+      .KitMore:hover { color: var(--fg); border-color: var(--edge); }
+    }
+    .KitPick {
+      flex: 1 1 0;
+      min-height: 62px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+      font-size: .96em;
+      line-height: 1.33;
+      padding: 8px 8px 8px 13px;
+      .KitItemName { display: grid; gap: 3px; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+      strong { font-weight: 550; }
+      > svg, .KitPrice { color: var(--muted); }
+      .KitPrice { white-space: nowrap; font-size: .92em; font-variant-numeric: tabular-nums; }
+      &:disabled { cursor: default; opacity: 1; }
+      &:disabled strong { color: var(--muted); }
+      .KitWarning { color: var(--gold); }
+      &[aria-pressed=true] > svg, &[aria-pressed=true] strong { color: var(--accent); }
+    }
+    .EquipmentBrowser__traitLinks {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      padding: 0 6px 8px 12px;
+      gap: 6px;
+      .GraphiteAction { max-width: 100%; min-height: 30px; text-align: left; font-size: .88em; padding: 4px 8px; }
+    }
+    .EquipmentBrowser__modal {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--kit-gap);
+      max-height: 100%;
+      color: var(--fg);
+      background: var(--panel);
+      border-color: var(--edge);
+      border-radius: var(--r);
+      header, footer { align-items: center; margin: 0; flex-wrap: wrap; }
+      header strong { flex: 1 1 90px; }
+      input[type=text], textarea { width: 100%; margin-top: 5px; }
+      .KitCosts { display: grid; grid-template-columns: 1fr auto; gap: var(--kit-gap); }
+      .KitCosts strong { text-align: right; color: var(--accent); }
+    }
+  }
+
+  @container (max-width: 680px) {
+    .EquipmentBrowser {
+      .KitToolbar .KitPack { width: 32px; padding: 4px; }
+      .KitPack span, .KitJobs span, .KitBudget .KitMoney { display: none; }
+      .EquipmentBrowser__scopes { gap: 0 12px; }
+      .EquipmentBrowser__scopes button { font-size: .9em; }
+      .KitRow .EquipmentBrowser__sprite { width: 36px; height: 36px; }
+      .KitPick { padding-inline: 9px 5px; min-height: 55px; }
+    }
+  }
+  @container (max-width: 610px) {
+    .EquipmentBrowser {
+      .KitLibrary[data-grouped=true] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+      .KitCategories, .KitPageTitle { display: none; }
+      .KitCategoryMenu { display: inline-flex; margin-block: 6px; width: 100%; padding-block: 5px; }
+      .KitCategoryMenu > span:first-child { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+    }
+  }
+  @container (max-width: 540px) {
+    .EquipmentBrowser {
+      --kit-gap: 6px;
+      .EquipmentBrowser__scopes button { font-size: 13px; min-height: 33px; }
+      .EquipmentBrowser__scopes .GraphiteIcon, .KitSearch > .GraphiteAction span { display: none; }
+      .KitBudget > span { font-size: 13px; }
+      .KitBudget > span small { font-size: 12px; }
+      .KitGate { padding: 4px; font-size: 13px; }
+      .KitBudget .EmbeddedSelect { font-size: 13px; padding: 5px 6px; }
+    }
+  }
+  @container (max-width: 415px) {
+    .EquipmentBrowser {
+      .EquipmentBrowser__scopes { gap: 0 7px; }
+      .EquipmentBrowser__scopes button { font-size: 12px; padding: 3px 0; }
+      .KitToolbar, .KitBudget { gap: 3px; }
+      .KitBudget { flex-wrap: wrap; }
+      .KitBudget > span { min-width: 0; }
+      .KitBudget small { white-space: normal; }
+      .KitBudget .KitJobs { padding: 3px; }
+      .KitBudget b { white-space: nowrap; }
+      .KitBudget .EmbeddedSelect { flex-basis: 86px; }
+      .KitToolbar .GraphiteAction { --button: 26px; padding: 3px; }
+      .KitGate > svg { display: none; }
+      .KitGate .GraphiteAction { max-width: 40%; padding: 4px; }
+      .KitPick { font-size: 13px; min-height: 46px; padding: 6px; }
+      .KitPick .EquipmentBrowser__sprite { width: 30px; height: 30px; }
+      .KitMore { min-width: 24px; }
+      .KitSearch > .GraphiteAction { padding-inline: 6px; }
+      .KitPick .KitPrice { font-size: 12px; white-space: normal; }
+      .KitRow .KitMore { width: 23px; padding: 2px; min-width: 0; }
+      .KitToolbar .KitPack { width: 26px; }
+      .KitPick > .GraphiteIcon { width: 15px; height: 15px; }
+    }
+  }
+  @container (max-width: 384px) {
+    .EquipmentBrowser {
+      .EquipmentBrowser__scopes { display: none; }
+      .KitToolbar .KitScopeMenu { display: inline-flex; flex: 1; padding: 4px 6px; font-size: 13px; }
+      .KitBudget > span { display: block; }
+      .KitBudget > span small { display: none; }
+      .KitBudget > span b::after { content: ' очк.'; font-weight: 400; }
+      .KitGate > span { overflow-wrap: anywhere; min-width: 0; }
+      .KitGate .GraphiteAction { white-space: normal; }
+    }
+  }
+  @media (max-height: 450px) {
+    .EquipmentBrowser {
+      .KitTop { grid-template-columns: minmax(0, 1fr) auto; }
+      .KitToolbar, .KitBudget { grid-column: 1 / -1; }
+      .KitGate { grid-column: 2; grid-row: 3; padding: 0; border: 0; }
+      .KitGate > span, .KitGate > svg { display: none; }
+      .KitGate .GraphiteAction { max-width: 100%; height: 100%; padding-inline: 5px; }
+      .KitSearch { grid-column: 1; grid-row: 3; }
+      .KitBudget + .KitSearch { grid-column: 1 / -1; }
+    }
+  }
+  @media (max-height: 605px) {
+    .EquipmentBrowser {
+      --kit-gap: 4px;
+      --button: 29px;
+      .KitTop { padding-top: 2px; max-height: 52%; }
+      .KitCategoryMenu { margin-block: 3px; padding-block: 3px; min-height: 27px; }
+      .KitToolbar .GraphiteAction { --button: 27px; }
+      .EquipmentBrowser__scopes button { min-height: 29px; padding-block: 3px; }
+      .KitBudget .EmbeddedSelect { padding-block: 4px; }
+      .KitSearch .GraphiteSearch { min-height: 29px; padding-block: 3px; }
+      .KitGate { padding-block: 3px; }
+      .KitGate .GraphiteAction { min-height: 24px; padding-block: 2px; }
+    }
+  }
+}

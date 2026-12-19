@@ -1,0 +1,127 @@
+.CharacterEditor.Graphite .GraphiteScroll[data-page=markings] {
+  display: flex;
+  flex-direction: column;
+  > .GraphiteSub { flex: none; }
+
+  .GraphiteMarkings {
+    display: flex;
+    flex: 1 0 auto;
+    gap: 14px;
+    .GraphiteMarkingBrowser, .GraphiteMarkingSelection {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 8px;
+    }
+    .GraphiteMarkingBrowser {
+      flex: 1;
+      container: marking-browser / inline-size;
+      > .GraphiteRow { flex-wrap: nowrap; }
+      .GraphiteSearch input { min-height: calc(var(--button) - 2px); }
+      [aria-expanded=true] { border-color: var(--accent); color: var(--accent); }
+    }
+    .GraphiteMarkingFilters {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+      gap: 6px;
+      small { margin: 0; grid-column: 1 / -1; }
+    }
+    .GraphiteMarkingCategories {
+      display: flex; flex-wrap: wrap; gap: 4px;
+      overflow-y: auto; scrollbar-width: thin; max-height: clamp(72px, 14vh, 132px);
+      .GraphiteAction { min-height: 30px; padding: .36em .64em; font-size: .93em; }
+      .EmbeddedSelect { display: none; width: 100%; }
+    }
+    @container marking-browser (max-width: 430px) {
+      .GraphiteMarkingCategories .GraphiteAction { display: none; }
+      .GraphiteMarkingCategories .EmbeddedSelect { display: inline-flex; }
+      .GraphiteRow > .GraphiteAction > span { display: none; }
+    }
+    @container marking-browser (max-width: 330px) {
+      .GraphiteMarkingFilters { grid-template-columns: minmax(0, 1fr) auto; }
+      .GraphiteMarkingFilters .EmbeddedSelect { grid-column: 1; }
+      .GraphiteMarkingFilters .GraphiteAction { grid-column: 2; grid-row: 1; }
+      .GraphiteSearch small { display: none; }
+    }
+    .CharacterEditor__catalogContent, .CharacterEditor__selectedMarkings {
+      flex: 1 0 auto; height: 0; min-height: 160px;
+      overflow-y: auto; overflow-anchor: none; scrollbar-width: thin;
+      scrollbar-gutter: stable; padding: 0 4px 0 0;
+    }
+    .GraphiteMarkingGroup {
+      + .GraphiteMarkingGroup { margin-top: 8px; }
+      > header {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        flex-wrap: wrap; min-height: 32px; border-bottom: 1px solid var(--edge);
+        label {
+          display: flex; align-items: center; gap: 6px; min-height: 28px;
+          font-size: .9em; cursor: pointer; color: var(--muted);
+          &:hover, &:has(:checked) { color: var(--accent); }
+        }
+        input { flex: none; width: 17px; height: 17px; margin: 0; }
+      }
+      .CharacterEditor__tiles {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr));
+        > button {
+          display: flex; flex-direction: column; align-items: center;
+          position: relative; gap: 3px; padding: 4px 5px 8px;
+          color: var(--fg); background: var(--surface);
+          border: 1px solid var(--edge); border-radius: var(--r);
+          font-size: .93em; line-height: 1.2; text-wrap: balance;
+          &:hover { background: var(--raised); border-color: var(--muted); }
+          &[aria-pressed=true] {
+            background: var(--selected); color: var(--accent);
+            border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+          }
+          > svg { position: absolute; top: 4px; right: 4px; }
+        }
+        .CharacterEditor__sprite {
+          margin: 0; height: 80px; width: min(100%, 80px);
+        }
+      }
+    }
+    .GraphiteMarkingSelection {
+      width: clamp(258px, 29cqw, 352px);
+      border-left: 1px solid var(--edge); padding-left: 12px;
+      > header {
+        flex-wrap: nowrap; gap: 4px;
+        > .GraphiteAction:first-child {
+          flex: 1; background: transparent; padding: 4px; border: 0;
+          justify-content: flex-start;
+          &[aria-expanded=false] svg { transform: rotate(-90deg); }
+        }
+      }
+      .CharacterEditor__selectedMarkings { min-height: 110px; }
+      .CharacterEditor__selectedCategory:first-child { margin: 0; }
+      .CharacterEditor__markingRow {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        background: var(--surface); border-radius: var(--r);
+        border-color: var(--accent); gap: 7px;
+        .CharacterEditor__markingActions {
+          grid-area: 1 / 2;
+          .Button { min-width: 26px; min-height: 28px; padding: 4px; }
+        }
+        .CharacterEditor__markingSide, .CharacterEditor__markingColorSettings { grid-column: 1 / -1; }
+        .CharacterEditor__markingSide .EmbeddedSelect { flex: 1; }
+        .CharacterEditor__markingColors:empty, .CharacterEditor__markingColorSettings:has(.CharacterEditor__markingColors:only-child:empty) {
+          display: none;
+        }
+      }
+    }
+  }
+  .GraphiteMarkings[data-collapsed=true] {
+    flex-direction: column; gap: 6px;
+    .GraphiteMarkingSelection { width: auto; padding-left: 0; border-left: 0; }
+  }
+  @container (max-width: 820px) {
+    .GraphiteMarkings {
+      flex-direction: column; gap: 8px;
+      .GraphiteMarkingBrowser { flex: 1 0 auto; }
+      .GraphiteMarkingSelection {
+        width: auto; padding-left: 0; border-left: 0; gap: 4px;
+        border-top: 1px solid var(--edge); padding-top: 4px;
+        .CharacterEditor__selectedMarkings { flex: none; height: clamp(110px, 18vh, 200px); }
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ public sealed partial class TguiPanel : Control
 {
     public static bool Enabled => WebUiCVars.UseTgui(IoCManager.Resolve<IConfigurationManager>().GetCVar(WebUiCVars.InterfaceStyle));
     private Action? _nativeFallback;
+    private bool _fallbackOnForcedWebFailure;
     private Action? _tguiRestore;
     private bool _webSwitchBlocked;
     private Button? _styleButton;
@@ -68,12 +69,22 @@ public sealed partial class TguiPanel : Control
     public bool CanCloseNative() => _native?.CanClose() ?? true;
 
     /// <summary>Existing windows keep their typed native controls and state owners.</summary>
-    public void SetNativeFallback(Action fallback) => _nativeFallback = fallback;
+    public void SetNativeFallback(Action fallback, bool onForcedWebFailure = false)
+    {
+        _nativeFallback = fallback;
+        _fallbackOnForcedWebFailure = onForcedWebFailure;
+    }
 
-    public void SwitchToNative()
+    internal static bool AllowsNativeSwitch(bool forceTgui, bool webFailed, bool fallbackOnForcedFailure)
+        => !forceTgui || (webFailed && fallbackOnForcedFailure);
+
+    public void SwitchToNative() => SwitchToNative(webFailed: false);
+
+    private void SwitchToNative(bool webFailed)
     {
         if (Disposed || _usingNative) return;
-        if (_forceTgui) { _failure.Visible = true; return; }
+        if (!AllowsNativeSwitch(_forceTgui, webFailed, _fallbackOnForcedWebFailure))
+        { _failure.Visible = true; return; }
         EndWindowDrag();
         ClearConsoleKeys();
         _usingNative = true;
@@ -129,7 +140,7 @@ public sealed partial class TguiPanel : Control
         Web.Sending += (type, payload) =>
         {
             if (_usingNative && _native != null) { _native.Receive(type, payload); return; }
-            if (type != "update" || Web.ReuseDocument && _nativeFallback != null) return;
+            if (type != "update" || (Web.ReuseDocument || Web.ReuseEditorDocument) && _nativeFallback != null) return;
             if (_nativeUpdates.Count >= 8) _nativeUpdates.Dequeue();
             _nativeUpdates.Enqueue(payload);
         };
@@ -140,7 +151,7 @@ public sealed partial class TguiPanel : Control
         retry.OnPressed += _ => { _failure.Visible = false; Web.Reload(); };
         _failure.AddChild(retry);
         AddChild(_failure);
-        Web.Failed += SwitchToNative;
+        Web.Failed += () => SwitchToNative(webFailed: true);
         Web.Ready += () => _failure.Visible = false;
         Web.Ready += Publish;
         // A hidden document may outlive the bounded outgoing queue. Replay the

@@ -74,11 +74,13 @@ public sealed partial class WebViewLifetimeTest
             {
                 var resources = new PackagedTguiResources(webRoot);
                 CefRuntime.RegisterSchemeHandlerFactory("res", "deeplagoon", resources);
+                var editor = Environment.GetEnvironmentVariable("DEEPLAGOON_CEF_EDITOR") == "1";
+                var reopened = new List<long>();
                 var elapsed = new List<long>();
                 for (var i = 0; i < 8; i++)
                 {
                     resources.Requests.Clear();
-                    var client = new SmokeClient(live);
+                    var client = new SmokeClient(live, editor);
                     var info = CefWindowInfo.Create();
                     info.SetAsWindowless(IntPtr.Zero, false);
                     var watch = Stopwatch.StartNew();
@@ -92,13 +94,60 @@ public sealed partial class WebViewLifetimeTest
                         Assert.That(resources.Requests, Does.Contain(message), string.Join(", ", resources.Requests));
                     }
                     WaitFor("ready");
-                    browser.GetMainFrame().ExecuteJavaScript(
-                        """window.update(JSON.stringify({type:"update",payload:{replaceData:true,config:{interface:"DeepLagoonDemo",presentation:1,status:2,window:{key:"test",fancy:false}},data:{count:42}}}));""", "", 1);
-                    WaitFor("health/presented");
-                    if (i > 0) elapsed.Add(watch.ElapsedMilliseconds);
-                    browser.GetMainFrame().ExecuteJavaScript(
-                        """if(document.body.textContent.includes("Value received from the server: 42")) Byond.topic({type:"act/rendered"});""", "", 1);
-                    WaitFor("act/rendered");
+                    if (editor)
+                    {
+                        void ShowEditor(int id)
+                        {
+                            browser.GetMainFrame().ExecuteJavaScript(
+                                $$$"""
+                                window.update(JSON.stringify({type:"update",payload:{
+                                  replaceData:true,replaceStaticData:true,resetPartialData:true,static_data:{},
+                                  config:{interface:"CharacterEditor",presentation:{{{id}}},status:2,window:{key:"test",fancy:false}},
+                                  data:{mode:"appearance",available:true,name:"Пилот {{{id}}}",age:27,speciesName:"Человек",
+                                    height:1,width:1,sex:0,gender:0,draftId:{{{id}}},tabs:[{mode:"appearance",name:"Основное",id:0}],
+                                    setup:{characters:[]}}
+                                }}));
+                                """, "", 1);
+                            WaitFor("health/presented");
+                            if (i > 0) (id == 1 ? elapsed : reopened).Add(watch.ElapsedMilliseconds);
+                            var messages = resources.Requests.ToArray();
+                            Assert.That(Array.IndexOf(messages, "act/preview-bounds"),
+                                Is.InRange(0, Array.IndexOf(messages, "health/presented") - 1),
+                                "The native doll must be placed before the editor is revealed");
+                            browser.GetMainFrame().ExecuteJavaScript(
+                                $$"""
+                                if(document.querySelector('.GraphiteProfile b')?.textContent === 'Пилот {{id}}')
+                                    Byond.topic({type:"act/rendered"});
+                                """, "", 1);
+                            WaitFor("act/rendered");
+                            Assert.That(resources.Requests, Does.Not.Contain("health/error"));
+                        }
+
+                        ShowEditor(1);
+                        browser.GetMainFrame().ExecuteJavaScript(
+                            """
+                            window.update(JSON.stringify({type:"suspend"}));
+                            requestAnimationFrame(() => requestAnimationFrame(() => {
+                                if (!document.querySelector('.Graphite')) Byond.topic({type:"act/suspended"});
+                            }));
+                            """, "", 1);
+                        WaitFor("act/suspended");
+                        resources.Requests.Clear();
+                        watch.Restart();
+                        ShowEditor(2);
+                        Assert.That(resources.Requests, Does.Not.Contain("/Web/DeepLagoon/interface.html"));
+                        Assert.That(resources.Requests, Does.Not.Contain("/Web/DeepLagoon/tgui-CharacterEditor.bundle.js"));
+                    }
+                    else
+                    {
+                        browser.GetMainFrame().ExecuteJavaScript(
+                            """window.update(JSON.stringify({type:"update",payload:{replaceData:true,config:{interface:"DeepLagoonDemo",presentation:1,status:2,window:{key:"test",fancy:false}},data:{count:42}}}));""", "", 1);
+                        WaitFor("health/presented");
+                        if (i > 0) elapsed.Add(watch.ElapsedMilliseconds);
+                        browser.GetMainFrame().ExecuteJavaScript(
+                            """if(document.body.textContent.includes("Value received from the server: 42")) Byond.topic({type:"act/rendered"});""", "", 1);
+                        WaitFor("act/rendered");
+                    }
                     Assert.That(resources.Requests, Does.Not.Contain("health/error"));
                     browser.GetHost().CloseBrowser(true);
                     while (live.Count > 0 && watch.ElapsedMilliseconds < 12000) Pump(5);
@@ -106,6 +155,11 @@ public sealed partial class WebViewLifetimeTest
                     browser.Dispose();
                     native.Clear();
                     clients.Clear();
+                }
+                if (editor)
+                {
+                    TestContext.Out.WriteLine("CEF resume-to-presented ms: " + string.Join(", ", reopened));
+                    File.WriteAllText(Path.Combine(output, "tgui-reopened.json"), JsonSerializer.Serialize(reopened));
                 }
                 TestContext.Out.WriteLine("CEF create-to-presented ms: " + string.Join(", ", elapsed));
                 File.WriteAllText(Path.Combine(output, "tgui-times.json"), JsonSerializer.Serialize(elapsed));
@@ -204,15 +258,20 @@ public sealed partial class WebViewLifetimeTest
 
     private sealed class SmokeClient : CefClient
     {
-        private readonly SmokeRender _render = new();
+        private readonly SmokeRender _render;
         private readonly SmokeLifespan _lifetime;
-        public SmokeClient(HashSet<int> live) => _lifetime = new SmokeLifespan(live);
+        public SmokeClient(HashSet<int> live, bool editor = false)
+        {
+            _render = new SmokeRender(editor);
+            _lifetime = new SmokeLifespan(live);
+        }
         protected override CefRenderHandler GetRenderHandler() => _render;
         protected override CefLifeSpanHandler GetLifeSpanHandler() => _lifetime;
     }
-    private sealed class SmokeRender : CefRenderHandler
+    private sealed class SmokeRender(bool editor) : CefRenderHandler
     {
-        protected override void GetViewRect(CefBrowser browser, out CefRectangle rect) => rect = new CefRectangle(0, 0, 32, 32);
+        protected override void GetViewRect(CefBrowser browser, out CefRectangle rect) => rect = editor
+            ? new CefRectangle(0, 0, 1280, 720) : new CefRectangle(0, 0, 32, 32);
         protected override CefAccessibilityHandler GetAccessibilityHandler() => null;
         protected override bool GetScreenInfo(CefBrowser browser, CefScreenInfo screenInfo) => false;
         protected override void OnPopupSize(CefBrowser browser, CefRectangle rect) { }

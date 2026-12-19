@@ -1,0 +1,23 @@
+light_mode unshaded;
+
+// The fixed sky and the rim share the original illustration. Clyde's top is UV.y = 1.
+void fragment() {
+    highp vec3 image = zTexture(UV).rgb;
+    highp float light = zGrayscale(image);
+    highp vec3 sky = mix(vec3(light), image, 0.23) * 0.78;
+    if (light > 0.065) {
+        highp vec2 p = (vec2(UV.x * 0.5, 1.0 - UV.y) - vec2(-0.24679, 1.42491)) / 0.91921;
+        if (dot(p, p) > 1.12) {
+            // Different rates, offsets and quiet intervals, only on existing star pixels.
+            highp vec2 cell = floor(UV * vec2(80.0, 160.0));
+            highp vec3 seed = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
+            seed += dot(seed, seed.yzx + 33.33);
+            highp vec2 noise = fract((seed.xx + seed.yz) * seed.zy);
+            highp float phase = TIME * (1.2 + 2.4 * noise.x) + 6.283185 * noise.y;
+            highp float pulse = 0.5 + 0.5 * sin(phase + 0.8 * sin(phase * 0.43));
+            highp float strength = 0.55 + 0.45 * sin(TIME * 0.77 + 41.0 * noise.y);
+            sky *= 1.0 + smoothstep(0.065, 0.21, light) * (3.3 * pulse * pulse * strength - 0.5);
+        }
+    }
+    COLOR = vec4(sky, 1.0);
+}

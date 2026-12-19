@@ -32,6 +32,7 @@ public sealed partial class PersonalLoadoutEditor
     private readonly Label _jobCount = new();
     private readonly LineEdit _roleName = new() { HorizontalExpand = true };
     private readonly List<JobEntry> _jobEntries = new();
+    private readonly Dictionary<(LoadoutGroupPrototype Group, LoadoutPrototype Item), JobEntry> _jobMetadata = new();
     private RoleLoadout? _jobRole;
     private sealed record JobEntry(LoadoutGroupPrototype Group, LoadoutPrototype Item, string Category);
     public event Action<string?>? JobChanged;
@@ -64,28 +65,52 @@ public sealed partial class PersonalLoadoutEditor
         };
     }
 
+    private RoleLoadout? PreviewJobRole()
+    {
+        if (_profile == null)
+            return null;
+        if (_cachedTguiState != null && ReferenceEquals(_cachedTguiProfile, _profile)
+            && _cachedTguiJob == _job && !AccessSettingsChanged())
+            return _jobRole;
+        return _prototypes.TryIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(_job), out var role)
+            ? ValidatedJobRole(role) : null;
+    }
+
+    private RoleLoadout ValidatedJobRole(RoleLoadoutPrototype prototype)
+    {
+        var role = LobbyUIController.PreviewLoadout(_profile!, prototype.ID, _session, _entities, _prototypes);
+        role.EnsureValid(_profile!, _session, IoCManager.Instance!);
+        return role;
+    }
+
     private void PrepareJobCatalog()
     {
         _jobEntries.Clear();
         _jobRole = null;
-        _equipmentJobs.Clear();
-        _jobSelector.Clear();
-        foreach (var job in _prototypes.EnumeratePrototypes<JobPrototype>().Where(j => j.SetPreference && _prototypes.HasIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(j.ID))).OrderBy(j => j.LocalizedName))
+        if (!TguiMode || _equipmentJobs.Count == 0)
         {
-            var index = _equipmentJobs.Count;
-            _equipmentJobs.Add(job.ID);
-            _jobSelector.AddItem(job.LocalizedName, index);
-            if (job.ID == _job)
-                _jobSelector.SelectId(index);
+            _equipmentJobs.Clear();
+            if (!TguiMode)
+                _jobSelector.Clear();
+            foreach (var job in _prototypes.EnumeratePrototypes<JobPrototype>().Where(j => j.SetPreference && _prototypes.HasIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(j.ID))).OrderBy(j => j.LocalizedName))
+            {
+                var index = _equipmentJobs.Count;
+                _equipmentJobs.Add(job.ID);
+                if (TguiMode) continue;
+                _jobSelector.AddItem(job.LocalizedName, index);
+                if (job.ID == _job)
+                    _jobSelector.SelectId(index);
+            }
         }
-        _jobBalance.Text = Loc.GetString("frontier-loadout-balance", ("balance", BankSystemExtensions.ToSpesoString(_profile!.BankBalance)));
+        if (!TguiMode)
+            _jobBalance.Text = Loc.GetString("frontier-loadout-balance", ("balance", BankSystemExtensions.ToSpesoString(_profile!.BankBalance)));
         _roleName.Visible = false;
         if (_prototypes.TryIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(_job), out var proto))
         {
-            _jobRole = _profile.GetLoadoutOrDefault(proto.ID, _session, _profile.Species, _entities, _prototypes).Clone();
-            _jobRole.EnsureValid(_profile, _session, IoCManager.Instance!);
+            _jobRole = ValidatedJobRole(proto);
             _roleName.Visible = proto.CanCustomizeName;
-            _roleName.Text = _jobRole.EntityName ?? string.Empty;
+            if (!TguiMode)
+                _roleName.Text = _jobRole.EntityName ?? string.Empty;
             foreach (var groupId in proto.Groups)
             {
                 var group = _prototypes.Index(groupId);
@@ -94,12 +119,21 @@ public sealed partial class PersonalLoadoutEditor
                 var ids = group.Loadouts.Concat(group.Subgroups.SelectMany(id => _prototypes.Index(id).Loadouts)).Distinct();
                 foreach (var id in ids)
                 {
-                    if (!_prototypes.TryIndex(id, out var item) || _jobRole.IsHidden(_profile, _session, id, IoCManager.Instance!))
+                    if (!_prototypes.TryIndex(id, out var item) || _jobRole.IsHidden(_profile!, _session, id, IoCManager.Instance!))
                         continue;
-                    _jobEntries.Add(new JobEntry(group, item, JobCategory(group, item)));
+                    // The category can inspect several nested equipment prototypes.
+                    // Visibility above still depends on the current draft.
+                    if (!TguiMode || !_jobMetadata.TryGetValue((group, item), out var entry))
+                    {
+                        entry = new JobEntry(group, item, JobCategory(group, item));
+                        if (TguiMode) _jobMetadata[(group, item)] = entry;
+                    }
+                    _jobEntries.Add(entry);
                 }
             }
         }
+        if (TguiMode)
+            return;
         var cost = _jobRole == null ? 0 : JobCost(_jobRole);
         _jobCost.Text = Loc.GetString("frontier-loadout-cost", ("cost", BankSystemExtensions.ToSpesoString(cost)));
         _jobPoints.Visible = _jobRole?.Points != null;
@@ -182,13 +216,37 @@ public sealed partial class PersonalLoadoutEditor
                 : 0);
     }
 
-    private bool CanSelectJob(RoleLoadout role, JobEntry entry, out FormattedMessage? reason)
+    private bool CanSelectJob(RoleLoadout role, JobEntry entry, out FormattedMessage? reason,
+        long? currentCost = null, string? targetSlot = null)
     {
-        var profile = _entities.System<PersonalLoadoutSystem>().RemovePersonalConflicts(_profile!, entry.Item);
-        if (!role.CanSelect(profile, _session, entry.Group.ID, entry.Item, IoCManager.Instance!, out reason))
+        var system = _entities.System<PersonalLoadoutSystem>();
+        var profile = system.RemovePersonalConflicts(_profile!, entry.Item);
+        // Shared validation rejects a whole kit overridden by personal clothing.
+        // A quick choice must not discard that clothing in another unequipped slot.
+        if (targetSlot != null && !ReferenceEquals(profile, _profile) && role.UnequippedSlots.Count > 0 &&
+            system.GetSelections(_profile!).Any(choice => _prototypes.TryIndex(choice.Prototype, out var item) &&
+                system.Conflicts(_profile!, item, entry.Item, choice.Customization?.Slot) &&
+                system.PersonalSlot(_profile!, item, choice.Customization?.Slot) is { } slot &&
+                slot != targetSlot && role.UnequippedSlots.Contains(slot)))
+        {
+            reason = FormattedMessage.FromUnformatted(Loc.GetString("dl-loadout-replaced"));
+            return false;
+        }
+
+        if (targetSlot != null && role.UnequippedSlots.Count > 0 && entry.Item.PointsCost > 0)
+        {
+            // CanSelect restores the whole kit. Recalculate available points after
+            // displacement and only restore the slot that ToggleJob will change.
+            var trial = JobTrial(role, entry.Group, entry.Item, targetSlot);
+            trial.SelectedLoadouts[entry.Group.ID].RemoveAll(choice => choice.Prototype.Id == entry.Item.ID);
+            trial.EnsureValid(profile, _session, IoCManager.Instance!);
+            if (!trial.IsValid(profile, _session, entry.Item.ID, IoCManager.Instance!, out reason))
+                return false;
+        }
+        else if (!role.CanSelect(profile, _session, entry.Group.ID, entry.Item, IoCManager.Instance!, out reason))
             return false;
 
-        if (!CanAffordJob(role, entry.Group, entry.Item))
+        if (!CanAffordJob(role, entry.Group, entry.Item, currentCost, targetSlot))
         {
             reason = FormattedMessage.FromUnformatted(Loc.GetString("dl-loadout-insufficient-balance"));
             return false;
@@ -198,21 +256,50 @@ public sealed partial class PersonalLoadoutEditor
         return true;
     }
 
-    private bool CanAffordJob(RoleLoadout role, LoadoutGroupPrototype group, LoadoutPrototype item)
+    private bool CanAffordJob(RoleLoadout role, LoadoutGroupPrototype group, LoadoutPrototype item,
+        long? currentCost = null, string? targetSlot = null)
     {
         if (group.MaxLimit < 1 || !role.SelectedLoadouts.TryGetValue(group.ID, out var choices))
             return false;
         if (item.Price <= 0)
             return true;
 
+        // A restored slot may affect the cost of other groups. Keep the full
+        // trial for that case and for actual clicks, including backpack actions.
+        if (currentCost != null && role.UnequippedSlots.Count == 0)
+            return ProjectedJobCost(currentCost.Value, group, choices, item, _prototypes) <= _profile!.BankBalance;
+
+        return JobCost(JobTrial(role, group, item, targetSlot)) <= _profile!.BankBalance;
+    }
+
+    private RoleLoadout JobTrial(RoleLoadout role, LoadoutGroupPrototype group, LoadoutPrototype item, string? targetSlot)
+    {
         var candidate = role.Clone();
-        if (choices.All(choice => choice.Prototype.Id != item.ID))
+        if (candidate.SelectedLoadouts[group.ID].All(choice => choice.Prototype.Id != item.ID))
             candidate.AddLoadout(group.ID, item.ID, _prototypes);
 
         var system = _entities.System<PersonalLoadoutSystem>();
-        if (candidate.UnequippedSlots.Count > 0)
+        if (targetSlot != null)
+            candidate.UnequippedSlots.Remove(targetSlot);
+        else if (candidate.UnequippedSlots.Count > 0)
             candidate.UnequippedSlots.ExceptWith(system.EditableSlots(_profile!).Where(slot => system.UsesSlot(item, slot)).Select(slot => slot.Name));
-        return JobCost(candidate) <= _profile!.BankBalance;
+        return candidate;
+    }
+
+    internal static long ProjectedJobCost(long current, LoadoutGroupPrototype group, List<Loadout> choices,
+        LoadoutPrototype item, IPrototypeManager prototypes)
+    {
+        foreach (var choice in choices)
+            if (choice.Prototype.Id == item.ID)
+                return current;
+
+        // AddLoadout evicts the oldest entries when a group is full. Only
+        // this group's contribution changes if no equipment slots are empty.
+        var displaced = Math.Max(0, choices.Count + 1 - group.MaxLimit);
+        for (var i = 0; i < displaced; i++)
+            if (prototypes.TryIndex(choices[i].Prototype, out var old))
+                current -= Math.Max(0, old.Price);
+        return current + Math.Max(0, item.Price);
     }
 
     private string JobCategory(LoadoutGroupPrototype group, LoadoutPrototype item)

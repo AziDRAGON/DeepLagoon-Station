@@ -37,13 +37,26 @@ public sealed class TguiData
         append(builder);
         return Raw(key, builder.Append(']').ToString());
     }
-    private TguiData Raw(string key, string value)
+    // Reuse already quoted fields without joining a snapshot or serializing its arrays again.
+    internal void Include(TguiData fields)
+    {
+        EnsureWritable();
+        foreach (var (key, field) in fields._fields)
+            _fields[key] = field;
+    }
+
+    private void EnsureWritable()
     {
         if (_shared)
         {
             _fields = new Dictionary<string, string>(_fields);
             _shared = false;
         }
+    }
+
+    private TguiData Raw(string key, string value)
+    {
+        EnsureWritable();
         _fields[key] = GameWebView.Quote(key) + ":" + value;
         return this;
     }

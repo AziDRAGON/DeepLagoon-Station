@@ -47,7 +47,11 @@ const root = path.resolve(__dirname, '../../Resources/Web/DeepLagoon');
     assert(await page.evaluate(()=>window.__sent.some(m=>m.type==='act/physiology'&&m.payload.id==='pregnancy'&&m.payload.value===1)));
     const tolerance=panel.getByRole('spinbutton',{name:labels.tolerance,exact:true});await tolerance.fill('175');
     assert(await page.evaluate(()=>window.__sent.some(m=>m.type==='act/physiology'&&m.payload.id==='tolerance'&&m.payload.value===175)));
-    await panel.getByRole('combobox',{name:labels.penis,exact:true}).click();await page.getByRole('option',{name:'Гиперчувствительность',exact:true}).click();
+    const picker=panel.getByRole('combobox',{name:labels.penis,exact:true});
+    // Let the scroll event settle before opening the dropdown. Scrolling dismisses it.
+    await picker.scrollIntoViewIfNeeded();
+    await picker.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await picker.click();await page.getByRole('option',{name:'Гиперчувствительность',exact:true}).click();
     assert(await page.evaluate(()=>window.__sent.some(m=>m.type==='act/physiology'&&m.payload.id==='penis'&&m.payload.value===1)));
     for(const width of [1100,800,480,420]){
       await page.setViewportSize({width,height:760});assert.equal(await panel.evaluate(e=>e.scrollWidth>e.clientWidth),false);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

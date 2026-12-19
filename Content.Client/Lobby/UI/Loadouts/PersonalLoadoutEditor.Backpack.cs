@@ -49,6 +49,7 @@ public sealed partial class PersonalLoadoutEditor
     {
         if (_profile == null || !_prototypes.TryIndex<JobPrototype>(_job, out var job))
             return new TguiData();
+        PrepareAccess(_profile);
         if (!ReferenceEquals(_profile, _backpackPreviewProfile) || _job != _backpackPreviewJob)
             BuildBackpackPreview(job, createPreview);
         return _backpackState ??= BuildBackpackState();
@@ -59,7 +60,8 @@ public sealed partial class PersonalLoadoutEditor
         CloseBackpackPreview(keepContainer: true);
         _backpackPreviewProfile = _profile;
         _backpackPreviewJob = _job;
-        PrepareJobCatalog();
+        if (_cachedTguiState == null || !ReferenceEquals(_profile, _cachedTguiProfile) || _job != _cachedTguiJob)
+            PrepareJobCatalog();
         if (_jobRole == null)
             return;
 
@@ -181,14 +183,13 @@ public sealed partial class PersonalLoadoutEditor
                 Add(content, item, entry.Group, entry.Category, canSelect, allowed, reason?.ToString());
         }
 
-        var system = _entities.System<PersonalLoadoutSystem>();
-        var personal = GetRole();
-        foreach (var item in system.Catalogue(profile, _job, _session))
+        var budget = BudgetFor(GetRole());
+        foreach (var item in PersonalCatalogue())
         {
             if (item.PersonalItems.Count == 0 || !Enumerable.Range(0, item.PersonalItems.Count).All(i => equipment.IsBackpackItem(item, i)))
                 continue;
-            var allowed = system.CanUse(item, profile, _job, _session, out var reason);
-            var canSelect = allowed && CanAffordPersonal(item, personal);
+            var (allowed, reason) = AccessFor(item);
+            var canSelect = allowed && budget.CanAfford(item);
             var category = PersonalCategory(item);
             for (var i = 0; i < item.PersonalItems.Count; i++)
                 Add(PersonalLoadoutEquipSystem.GetBackpackItem(item, i), item, null, category, canSelect, allowed, reason);
@@ -238,6 +239,9 @@ public sealed partial class PersonalLoadoutEditor
 
     public bool HandleTguiBackpackAction(string action, TguiActionData args)
     {
+        // The next publication will rebuild the picker with the current permissions.
+        if (action == "backpack-add" && AccessSettingsChanged())
+            return false;
         if (_profile == null || _jobRole == null || _backpackPreview == null ||
             !ReferenceEquals(_profile, _backpackPreviewProfile) || _job != _backpackPreviewJob ||
             args.String("key") is not { } key || key.Length > 512)

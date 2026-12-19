@@ -4,7 +4,7 @@ const modes = ['none', 'cosmos', 'nebula', 'matrix', 'aurora', 'pulse',
   'waves', 'fireflies', 'sakura', 'gradient', 'rain', 'embers'];
 let root, viewport, animation = 'none', opacity = 0.5;
 let cleared = [], pending = false, lastPayload = '';
-let resizeObserver, mutationObserver;
+let resizeObserver, mutationObserver, stage;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const color = value => {
@@ -19,6 +19,11 @@ const schedule = () => {
   pending = true;
   requestAnimationFrame(() => { pending = false; publish(); });
 };
+
+const bounds = rect => ({
+  left: rect.left / innerWidth, top: rect.top / innerHeight,
+  width: rect.width / innerWidth, height: rect.height / innerHeight,
+});
 
 const publish = () => {
   if (!root || !viewport || !window.__deeplagoonNativeBackground) return;
@@ -38,16 +43,19 @@ const publish = () => {
     background = getComputedStyle(probe).color;
     probe.remove();
   }
-  const rect = viewport.getBoundingClientRect();
   const payload = {
     mode: enabled ? modes.indexOf(animation) : 0,
     opacity, reduced: reducedMotion.matches ? 1 : 0,
     base: color(getComputedStyle(layout || document.body).backgroundColor),
     background: color(background),
-    left: rect.left / innerWidth, top: rect.top / innerHeight,
-    width: rect.width / innerWidth, height: rect.height / innerHeight,
+    ...bounds(viewport.getBoundingClientRect()),
   };
-  if (enabled) {
+  if (stage?.classList.contains('scene-0') && !reducedMotion.matches && innerWidth && innerHeight) {
+    const rect = stage.getBoundingClientRect();
+    if (rect.width && rect.height) payload.orbit = bounds(rect);
+  }
+  root.classList.toggle('Graphite--native-orbit', !!payload.orbit);
+  if (enabled || payload.orbit) {
     for (let node = root; node; node = node.parentElement) {
       node.classList.add('dl-native-background-clear');
       cleared.push(node);
@@ -63,14 +71,18 @@ export const configureNativeChatBackground = (node, scrollNode, mode, intensity)
   if (node !== root || scrollNode !== viewport) {
     resizeObserver?.disconnect();
     mutationObserver?.disconnect();
+    root?.classList.remove('Graphite--native-orbit');
     for (const previous of cleared) previous.classList.remove('dl-native-background-clear');
     cleared = [];
     root = node; viewport = scrollNode;
+    // The equipment dialog has a separate, static stage. Observe only the main one.
+    stage = root?.classList.contains('Graphite') ? root.querySelector('.GraphiteMain > .GraphiteStage') : null;
     lastPayload = '';
     if (root && viewport) {
       resizeObserver = new ResizeObserver(schedule);
       resizeObserver.observe(viewport);
       resizeObserver.observe(root);
+      if (stage) resizeObserver.observe(stage);
       const themeKey = () => {
         const themes = [];
         for (let node = root; node; node = node.parentElement)
@@ -85,12 +97,13 @@ export const configureNativeChatBackground = (node, scrollNode, mode, intensity)
         const lostTransparency = cleared.some(node => !node.classList.contains('dl-native-background-clear'));
         if (theme !== lastTheme || lostTransparency ||
             (animation !== 'none' && window.__deeplagoonNativeBackground && !root.classList.contains('Chat--native-background')) ||
-            records.some(record => record.attributeName === 'style')) schedule();
+            records.some(record => record.attributeName === 'style' || (stage && record.target === stage))) schedule();
         lastTheme = theme;
       });
       for (let node = root; node; node = node.parentElement)
         mutationObserver.observe(node, { attributes: true,
           attributeFilter: node === root ? ['style', 'class'] : ['class'] });
+      if (stage) mutationObserver.observe(stage, { attributes: true, attributeFilter: ['class'] });
     }
   }
   animation = modes.includes(mode) ? mode : 'none';
@@ -102,6 +115,7 @@ export const configureNativeChatBackground = (node, scrollNode, mode, intensity)
 export const clearNativeChatBackground = node => {
   if (!node || node !== root) return;
   animation = 'none';
+  stage = null;
   publish();
   root?.classList.remove('Chat--native-background');
   resizeObserver?.disconnect();

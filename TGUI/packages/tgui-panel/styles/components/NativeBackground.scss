@@ -5,3 +5,9 @@
   animation: none !important;
   will-change: auto !important;
 }
+
+// Keep the editor's shading, controls and preview over the native sky.
+.CharacterEditor.Graphite.Graphite--native-orbit .GraphiteMain > .GraphiteStage.scene-0 {
+  background: transparent;
+  .GraphiteStage__sky { display: none; }
+}

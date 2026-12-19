@@ -181,12 +181,12 @@ namespace Content.Client.Lobby.UI
 
             ResetButton.OnPressed += args =>
             {
-                SetProfile((HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter, _preferencesManager.Preferences?.SelectedCharacterIndex);
+                SetProfile(CharacterDraftHistory.Selected(_preferencesManager.Preferences), _preferencesManager.Preferences?.SelectedCharacterIndex);
             };
 
             SaveButton.OnPressed += args =>
             {
-                Save?.Invoke();
+                if (CanSaveDraft) Save?.Invoke();
             };
 
             #region Left
@@ -568,8 +568,7 @@ namespace Content.Client.Lobby.UI
                     // Debug logging to verify selection
                     //Logger.GetSawmill("client").Debug($"Company changed from {oldCompany} to {companyId}");
 
-                    // Explicitly call SetDirty to update save button state
-                    SetDirty();
+                    ReloadPreview();
                 }
             };
 
@@ -656,6 +655,8 @@ namespace Content.Client.Lobby.UI
         /// </summary>
         public void RefreshTraits()
         {
+            if (!UsingNativeEditor) return;
+
             TraitsList.RemoveAllChildren();
             if (Profile == null) return;
             var status = TraitSelection.Evaluate(Profile, _prototypeManager, _cfgManager, TraitSelection.PreferredJob(Profile));
@@ -664,7 +665,7 @@ namespace Content.Client.Lobby.UI
             foreach (var reason in status.Reasons)
                 TraitsList.AddChild(new Label { Text = reason, FontColorOverride = Color.OrangeRed });
             var clear = new Button { Text = Loc.GetString("humanoid-profile-editor-clear-all-traits-button") };
-            clear.OnPressed += _ => { Profile = Profile.WithoutAllTraitPreferences(); RefreshTraits(); RefreshAppearanceAccess(); SetDirty(); };
+            clear.OnPressed += _ => { Profile = Profile.WithoutAllTraitPreferences(); RefreshTraits(); RefreshAppearanceAccess(); };
             TraitsList.AddChild(clear);
             foreach (var group in _prototypeManager.EnumeratePrototypes<TraitPrototype>().Where(t => !t.Disabled)
                          .OrderBy(t => Loc.GetString(t.Name)).GroupBy(t => t.Category?.Id ?? TraitCategoryPrototype.Default))
@@ -686,7 +687,7 @@ namespace Content.Client.Lobby.UI
                     {
                         Profile = enabled ? Profile.WithTraitPreference(trait.ID, _prototypeManager)
                             : Profile.WithoutTraitPreference(trait.ID, _prototypeManager);
-                        RefreshTraits(); RefreshAppearanceAccess(); SetDirty();
+                        RefreshTraits(); RefreshAppearanceAccess();
                     };
                     container.AddTrait(selector);
                 }
@@ -756,7 +757,7 @@ namespace Content.Client.Lobby.UI
                 selector.Select(Profile?.AntagPreferences.Contains(antag.ID) == true ? 0 : 1);
 
                 var requirements = _entManager.System<SharedRoleSystem>().GetAntagRequirement(antag);
-                if (!_requirements.CheckRoleRequirements(requirements, (HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter, out var reason))
+                if (!_requirements.CheckRoleRequirements(requirements, CharacterDraftHistory.Selected(_preferencesManager.Preferences), out var reason))
                 {
                     selector.LockRequirements(reason);
                     Profile = Profile?.WithAntagPreference(antag.ID, false);
@@ -798,25 +799,8 @@ namespace Content.Client.Lobby.UI
                 return;
             }
 
-            // If we have no selected character to compare against, we're dirty
-            if (_preferencesManager.Preferences?.SelectedCharacter == null)
-            {
-                IsDirty = true;
-                return;
-            }
-
-            // Get the selected character for comparison
-            var selectedCharacter = (HumanoidCharacterProfile)_preferencesManager.Preferences.SelectedCharacter;
-
-            // Check explicitly if company changed
-            if (selectedCharacter.Company != Profile.Company)
-            {
-                IsDirty = true;
-                return;
-            }
-
-            // Check if entire profile matches
-            IsDirty = !selectedCharacter.MemberwiseEquals(Profile);
+            IsDirty = CharacterDraftHistory.Selected(_preferencesManager.Preferences) is not { } selected ||
+                !CharacterDraftHistory.SameProfile(selected, Profile);
         }
 
         /// <summary>
@@ -836,42 +820,57 @@ namespace Content.Client.Lobby.UI
         private string? _previewJob;
         private bool _previewClothes;
 
+        private void ReleasePreviewDummy()
+        {
+            SpriteView.SetEntity(null);
+            if (_entManager.EntityExists(PreviewDummy))
+                _entManager.DeleteEntity(PreviewDummy);
+            PreviewDummy = EntityUid.Invalid;
+            _previewEquipmentProfile = null;
+        }
+
+        // Personal loadouts can depend on traits, employer and demographics even
+        // when the selected item IDs have not changed. Cosmetics alone can reuse the doll.
+        internal static bool SamePreviewEquipment(HumanoidCharacterProfile previous, HumanoidCharacterProfile current)
+        {
+            return previous.Species == current.Species && previous.Sex == current.Sex &&
+                previous.Gender == current.Gender && previous.Age == current.Age &&
+                previous.Company == current.Company && previous.TraitPreferences.SetEquals(current.TraitPreferences) &&
+                (current.TraitPreferences.Count == 0 ||
+                    previous.Appearance.Height == current.Appearance.Height && previous.Appearance.Width == current.Appearance.Width) &&
+                previous.Loadouts.Count == current.Loadouts.Count &&
+                previous.Loadouts.All(x => current.Loadouts.TryGetValue(x.Key, out var role) && x.Value.Equals(role));
+        }
+
         /// <summary>Update the existing doll, rebuilding equipment only when its inputs change.</summary>
         private void ReloadPreview()
         {
             if (Profile == null)
             {
-                _entManager.DeleteEntity(PreviewDummy);
-                PreviewDummy = EntityUid.Invalid;
-                _previewEquipmentProfile = null;
-                SpriteView.SetEntity(null);
+                ReleasePreviewDummy();
                 return;
             }
             var job = (JobOverride ?? _controller.GetPreferredJob(Profile)).ID;
-            if (_entManager.EntityExists(PreviewDummy) && _previewEquipmentProfile is { } previous
-                && previous.Species == Profile.Species && _previewJob == job && _previewClothes == ShowClothes.Pressed
-                && previous.Loadouts.Count == Profile.Loadouts.Count
-                && previous.Loadouts.All(x => Profile.Loadouts.TryGetValue(x.Key, out var current) && x.Value.UnequippedSlots.SetEquals(current.UnequippedSlots) && x.Value.SelectedLoadouts.Count == current.SelectedLoadouts.Count && x.Value.SelectedLoadouts.All(g => current.SelectedLoadouts.TryGetValue(g.Key, out var items) && g.Value.SequenceEqual(items))))
+            // With clothing hidden the doll is determined by the species, even if a
+            // loadout was edited. Turning clothing back on always rebuilds it in full.
+            if (_entManager.EntityExists(PreviewDummy) && _previewEquipmentProfile is { } previous &&
+                _previewJob == job && _previewClothes == ShowClothes.Pressed &&
+                (_previewClothes ? SamePreviewEquipment(previous, Profile) : previous.Species == Profile.Species))
             {
-                // Unselected item customizations still change the catalogue's draft.
                 RefreshPersonalLoadouts();
-                SetDirty();
                 ReloadProfilePreview();
                 _entManager.System<MetaDataSystem>().SetEntityName(PreviewDummy, Profile.Name);
                 return;
             }
             RefreshPersonalLoadouts();
-            _entManager.DeleteEntity(PreviewDummy);
-            PreviewDummy = EntityUid.Invalid;
+            ReleasePreviewDummy();
 
             if (Profile == null || !_prototypeManager.HasIndex(Profile.Species))
                 return;
 
-            PreviewDummy = _controller.LoadProfileEntity(Profile, JobOverride, ShowClothes.Pressed);
+            PreviewDummy = _controller.LoadProfileEntity(CharacterDraftHistory.CopyProfile(Profile), JobOverride, ShowClothes.Pressed);
             ApplyPreviewArousal();
-            _previewEquipmentProfile = Profile.Clone();
-            foreach (var loadout in Profile.Loadouts.Values)
-                _previewEquipmentProfile.SetLoadout(loadout.Clone());
+            _previewEquipmentProfile = CharacterDraftHistory.CopyProfile(Profile);
             _previewJob = job;
             _previewClothes = ShowClothes.Pressed;
             SpriteView.SetEntity(PreviewDummy);
@@ -888,21 +887,25 @@ namespace Content.Client.Lobby.UI
         /// </summary>
         public void ResetToDefault()
         {
-            SetProfile(
-                (HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter,
-                _preferencesManager.Preferences?.SelectedCharacterIndex);
+            BindProfile(
+                CharacterDraftHistory.Selected(_preferencesManager.Preferences),
+                _preferencesManager.Preferences?.SelectedCharacterIndex, keepDraft: true);
         }
 
         /// <summary>
         /// Sets the editor to the specified profile with the specified slot.
         /// </summary>
-        public void SetProfile(HumanoidCharacterProfile? profile, int? slot)
+        public void SetProfile(HumanoidCharacterProfile? profile, int? slot) =>
+            BindProfile(profile, slot, keepDraft: false);
+
+        private void BindProfile(HumanoidCharacterProfile? profile, int? slot, bool keepDraft)
         {
             CloseColorPicker();
             CloseCatalog();
             CloseBackpackEditor();
-            if (slot != CharacterSlot)
+            if (slot != CharacterSlot || profile == null)
             {
+                _personalLoadoutEditor.ResetSlotFilters();
                 _combineMarkings.Clear();
                 _previewGenitalAroused = false;
             }
@@ -910,13 +913,20 @@ namespace Content.Client.Lobby.UI
             StopSpeechBarkPreview();
             CloseSpeechBubblePreview();
             CloseTypingIndicatorPreview();
-            Profile = profile?.Clone();
+            if (keepDraft && profile != null && _draft.Original is { } saved)
+                profile = CharacterDraftHistory.WithServerFields(profile, saved);
+            Profile = profile == null ? null : CharacterDraftHistory.CopyProfile(profile);
             if (Profile != null)
                 Profile.Appearance.BodyFeatures = Content.Shared._DeepLagoon.BodyCustomization.BodyCustomizationCatalog.SanitizeForEditor(Profile.Appearance.BodyFeatures);
             CharacterSlot = slot;
-            ResetAppearanceHistory();
+            if (!keepDraft)
+            {
+                JobOverride = null;
+                ResetAppearanceHistory();
+            }
+            else
+                _appearanceRedo = null;
             IsDirty = false;
-            JobOverride = null;
 
             UpdateNameEdit();
             UpdateFlavorTextEdit();
@@ -940,8 +950,13 @@ namespace Content.Client.Lobby.UI
 
             RefreshAntags();
             RefreshJobs();
-            RefreshLoadouts();
+            // ReloadPreview binds the loadout once the species and role are final.
+            if (Profile == null || UsingNativeEditor)
+                RefreshLoadouts();
             RefreshSpecies();
+            // The refresh can replace an unavailable species and remove incompatible traits.
+            if (!keepDraft)
+                StartDraft(profile);
             RefreshTraits();
             RefreshFlavorText();
             RefreshSavedItems(); // Mono
@@ -989,6 +1004,9 @@ namespace Content.Client.Lobby.UI
                 _savedItemsTab,
                 Loc.GetString("humanoid-profile-editor-saved-items-tab"));
 
+            // TGUI renders the same entities from savedItems without native rows.
+            if (!UsingNativeEditor)
+                return;
             _savedItemsList.AddChild(new Label
             {
                 Text = Loc.GetString("humanoid-profile-editor-saved-items-header"),
@@ -1050,14 +1068,7 @@ namespace Content.Client.Lobby.UI
             if (Profile == null || !_entManager.EntityExists(PreviewDummy))
                 return;
 
-            _entManager.System<HumanoidAppearanceSystem>().LoadProfile(PreviewDummy, Profile);
-            ApplyPreviewArousal();
-            // Loading defaults does not reset an existing scale component, so restore it explicitly.
-            if (_entManager.HasComponent<Content.Shared.Sprite.ScaleVisualsComponent>(PreviewDummy))
-                _entManager.System<Robust.Client.GameObjects.AppearanceSystem>().SetData(PreviewDummy,
-                    Content.Shared.Sprite.ScaleVisuals.Scale,
-                    new Vector2(Profile.Appearance.Width, Profile.Appearance.Height));
-
+            RefreshDoll(PreviewDummy, Profile);
             // Check and set the dirty flag to enable the save/reset buttons as appropriate.
             SetDirty();
         }
@@ -1074,6 +1085,8 @@ namespace Content.Client.Lobby.UI
         /// </summary>
         public void RefreshJobs()
         {
+            if (!UsingNativeEditor) return;
+
             JobList.RemoveAllChildren();
             _jobCategories.Clear();
             _jobPriorities.Clear();
@@ -1171,7 +1184,7 @@ namespace Content.Client.Lobby.UI
                     icon.Texture = _entManager.System<Robust.Client.GameObjects.SpriteSystem>().Frame0(jobIcon.Icon);
                     selector.Setup(items, job.LocalizedName, 200, job.LocalizedDescription, icon, job.Guides, source: "job:" + job.ID);
 
-                    if (!_requirements.IsAllowed(job, (HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter, out var reason))
+                    if (!_requirements.IsAllowed(job, CharacterDraftHistory.Selected(_preferencesManager.Preferences), out var reason))
                     {
                         selector.LockRequirements(reason);
                     }
@@ -1342,7 +1355,8 @@ namespace Content.Client.Lobby.UI
         protected override void EnteredTree()
         {
             base.EnteredTree();
-            ReloadPreview();
+            if (Profile != null && !_entManager.EntityExists(PreviewDummy))
+                ReloadPreview();
         }
 
         private void SetAge(int newAge)
@@ -1694,7 +1708,9 @@ namespace Content.Client.Lobby.UI
 
         private void UpdateHairPickers()
         {
-            if (Profile == null)
+            // Each native picker creates a button and sprite for every style. The web
+            // catalog reads prototypes directly. RestoreNativeEditor fills both on demand.
+            if (Profile == null || _profileWeb != null && !UsingNativeEditor)
             {
                 return;
             }
@@ -1818,7 +1834,7 @@ namespace Content.Client.Lobby.UI
         {
             var oldBank = Profile?.BankBalance ?? HumanoidCharacterProfile.DefaultBalance; // Frontier
             Profile = HumanoidCharacterProfile.Random().WithBankBalance(oldBank); // Frontier: add WithBankBalance(oldBank)
-            SetProfile(Profile, CharacterSlot);
+            BindProfile(Profile, CharacterSlot, keepDraft: true);
             SetDirty();
         }
 
@@ -1848,12 +1864,17 @@ namespace Content.Client.Lobby.UI
             if (_exporting || CharacterSlot == null || Profile == null)
                 return;
 
+            var slot = CharacterSlot;
+            var draft = _draftId;
+            var original = Profile;
             StartExport();
             await using var file = await _dialogManager.OpenFile(new FileDialogFilters(new FileDialogFilters.Group("yml")));
 
-            if (file == null)
+            // The picker can outlive the selected draft or its window.
+            if (Disposed || !VisibleInTree || file == null || CharacterSlot != slot ||
+                _draftId != draft || Profile == null || !CharacterDraftHistory.SameEditableFields(original, Profile))
             {
-                EndExport();
+                if (!Disposed) EndExport();
                 return;
             }
 
@@ -1864,9 +1885,9 @@ namespace Content.Client.Lobby.UI
                 profile = profile
                     .WithBankBalance(oldProfile.BankBalance) // Frontier: no free money (enforce import, don't care about import)
                     .WithPersistentData(oldProfile.Flags, oldProfile.Components, oldProfile.Items); // Mono: no becoming God either
-                SetProfile(profile, CharacterSlot);
+                BindProfile(profile, CharacterSlot, keepDraft: true);
 
-                IsDirty = !profile.MemberwiseEquals(oldProfile);
+                SetDirty();
             }
             catch (Exception exc)
             {
@@ -1883,6 +1904,7 @@ namespace Content.Client.Lobby.UI
             if (Profile == null || _exporting)
                 return;
 
+            var snapshot = CharacterDraftHistory.CopyProfile(Profile);
             StartExport();
             var file = await _dialogManager.SaveFile(new FileDialogFilters(new FileDialogFilters.Group("yml")));
 
@@ -1894,7 +1916,7 @@ namespace Content.Client.Lobby.UI
 
             try
             {
-                var dataNode = _entManager.System<HumanoidAppearanceSystem>().ToDataNode(Profile);
+                var dataNode = _entManager.System<HumanoidAppearanceSystem>().ToDataNode(snapshot);
                 await using var writer = new StreamWriter(file.Value.fileStream);
                 dataNode.Write(writer);
             }
