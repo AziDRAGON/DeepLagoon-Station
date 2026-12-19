@@ -99,7 +99,10 @@ public sealed partial class PuddleSystem
         // A saved deadline can legitimately be zero at the start of a new server clock.
         if (puddle.Comp.DryingStart is not { } start)
         {
-            StartDryingTimer(puddle, delay);
+            // Leave both offsets unset on a pre-init map until MapInit.
+            if (_map.IsInitialized(Transform(puddle).MapUid))
+                StartDryingTimer(puddle, delay);
+
             return;
         }
 
@@ -217,6 +220,12 @@ public sealed partial class PuddleSystem
             puddle.Comp.DryingStart += args.PausedTime;
             puddle.Comp.NextDrying += args.PausedTime;
             Dirty(puddle);
+        }
+        else if (puddle.Comp.DryingDelay is { } delay && LifeStage(puddle) == EntityLifeStage.MapInitialized)
+        {
+            // A legacy grid loaded on a paused staging map can skip MapInit.
+            StartDryingTimer(puddle, delay);
+            return;
         }
 
         // A paused grid can have been loaded, refilled or cleaned.
