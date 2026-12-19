@@ -70,6 +70,20 @@ public sealed class PathfindingBreadcrumbTests
             Assert.That(points[6, 2].Data.Flags.HasFlag(PathfindingBreadcrumbFlag.Door), Is.True);
             Assert.That(points[10, 2].Data.Flags.HasFlag(PathfindingBreadcrumbFlag.Climb), Is.True);
             Assert.That(points[14, 2].Data.IsFreeSpace, Is.True);
+
+            var first = component.Chunks[Vector2i.Zero];
+            var wall = first.Polygons[0].First(poly => (poly.Data.CollisionLayer & (int) CollisionGroup.Impassable) != 0);
+            // Reuse slot zero for an open chunk. Neither the live polygon nor the saved
+            // overlay of the original chunk may alias the batch's scratch space.
+            pathfinding.MarkDirtyNavChunk(world.Grid, component, new Vector2i(1, 1));
+            component.NextUpdate = TimeSpan.Zero;
+            typeof(PathfindingSystem).GetMethod("UpdateGrid", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(pathfinding, new object[] { new ParallelOptions { TaskScheduler = scheduler } });
+            Assert.That(component.DirtyChunks, Is.Empty);
+            Assert.That(first.Points, Is.EqualTo(points));
+            Assert.That(first.Polygons[0], Does.Contain(wall));
+            Assert.That(wall.IsValid(), Is.True);
+            Assert.That(component.Chunks[new Vector2i(1, 1)].Points[2, 2].Data.IsFreeSpace, Is.True);
         });
         await pair.CleanReturnAsync();
     }
@@ -95,7 +109,7 @@ public sealed class PathfindingBreadcrumbTests
                     select new GridPathfindingChunk { Origin = new Vector2i(x, y) }).ToArray();
                 var navigation = entities.System<PathfindingSystem>();
                 var build = typeof(PathfindingSystem).GetMethod("BuildBreadcrumbs", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .CreateDelegate<Action<GridPathfindingChunk, Entity<MapGridComponent>>>(navigation);
+                    .CreateDelegate<Action<GridPathfindingChunk, Entity<MapGridComponent>, int>>(navigation);
                 // An optional private reproduction assembly can supply the old
                 // implementation so random map-init spawns cannot invalidate A/B.
                 var reference = typeof(PathfindingSystem).GetMethod("BuildBreadcrumbsReference", BindingFlags.Instance | BindingFlags.NonPublic)?
@@ -107,11 +121,13 @@ public sealed class PathfindingBreadcrumbTests
                     {
                         var expected = new GridPathfindingChunk { Origin = chunk.Origin };
                         reference(expected, grid);
-                        build(chunk, grid);
-                        for (var x = 0; x < expected.Points.GetLength(0); x++)
-                        for (var y = 0; y < expected.Points.GetLength(1); y++)
+                        build(chunk, grid, 0);
+                        var oldPoints = expected.Points;
+                        var newPoints = chunk.Points;
+                        for (var x = 0; x < oldPoints.GetLength(0); x++)
+                        for (var y = 0; y < oldPoints.GetLength(1); y++)
                         {
-                            if (expected.Points[x, y].Equals(chunk.Points[x, y])) continue;
+                            if (oldPoints[x, y].Equals(newPoints[x, y])) continue;
                             if (differences++ < 10)
                                 TestContext.Out.WriteLine($"NAV_DIFF {chunk.Origin} {x},{y}: old={JsonSerializer.Serialize(expected.Points[x,y], new JsonSerializerOptions { IncludeFields=true })} new={JsonSerializer.Serialize(chunk.Points[x,y], new JsonSerializerOptions { IncludeFields=true })}");
                         }
@@ -127,7 +143,7 @@ public sealed class PathfindingBreadcrumbTests
                     {
                         var before = GC.GetAllocatedBytesForCurrentThread();
                         var started = Stopwatch.GetTimestamp();
-                        build(chunk, grid);
+                        build(chunk, grid, 0);
                         elapsed[i] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
                         allocated += GC.GetAllocatedBytesForCurrentThread() - before;
                         foreach (var point in chunk.Points)
