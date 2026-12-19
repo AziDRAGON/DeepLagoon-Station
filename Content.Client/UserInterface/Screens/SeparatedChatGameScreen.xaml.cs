@@ -34,7 +34,8 @@ public sealed partial class SeparatedChatGameScreen : InGameScreen
         Chat.ChatInput.UseCompactLayout();
         Chat.EnableTguiChat();
         ChatTabsPanel.Visible = false;
-        _chatWidth = Math.Clamp(_chatConfig.GetCVar(WebUiCVars.ChatPanelWidth), 0.15f, 0.55f);
+        var width = _chatConfig.GetCVar(WebUiCVars.ChatPanelWidth);
+        _chatWidth = float.IsFinite(width) ? Math.Clamp(width, 0.15f, 0.55f) : WebUiCVars.ChatPanelWidth.DefaultValue;
         ScreenContainer.OnSplitResized += () =>
         {
             if (_applyingChatWidth || ScreenContainer.Width <= 0) return;
@@ -42,7 +43,13 @@ public sealed partial class SeparatedChatGameScreen : InGameScreen
             ApplyChatWidth();
             ResizeActionContainer();
         };
-        ScreenContainer.OnSplitResizeFinished += () => _chatConfig.SetCVar(WebUiCVars.ChatPanelWidth, _chatWidth);
+        ScreenContainer.OnSplitResizeFinished += () =>
+        {
+            if (_chatConfig.GetCVar(WebUiCVars.ChatPanelWidth) == _chatWidth) return;
+            _chatConfig.SetCVar(WebUiCVars.ChatPanelWidth, _chatWidth);
+            if (Chat.WebChat is { Visible: true })
+                _chatConfig.SaveToFile();
+        };
 
         SetAnchorPreset(ScreenContainer, LayoutPreset.Wide);
         SetAnchorPreset(ViewportContainer, LayoutPreset.Wide);

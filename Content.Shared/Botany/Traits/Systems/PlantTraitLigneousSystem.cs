@@ -1,10 +1,10 @@
-using Content.Shared.Botany.Components;
 using Content.Shared.Botany.Events;
 using Content.Shared.Botany.Systems;
 using Content.Shared.Botany.Traits.Components;
-using Content.Shared.Interaction;
 using Content.Shared.Popups;
+using Content.Shared.Tag;
 using Content.Shared.Tools.Systems;
+using Robust.Shared.Prototypes;
 
 namespace Content.Shared.Botany.Traits.Systems;
 
@@ -14,44 +14,27 @@ public sealed partial class PlantTraitLigneousSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
-        _holderQuery = GetEntityQuery<PlantHolderComponent>();
-        SubscribeLocalEvent<PlantTraitLigneousComponent, InteractUsingEvent>(OnInteractUsing);
         SubscribeLocalEvent<PlantTraitLigneousComponent, PlantHarvestAttemptEvent>(OnHarvestAttempt, before: [typeof(PlantHarvestSystem)]);
     }
 
-    [Dependency] private PlantHarvestSystem _plantHarvest = default!;
-    [Dependency] private PlantHolderSystem _plantHolder = default!;
     [Dependency] private SharedPopupSystem _popup = default!;
     [Dependency] private SharedToolSystem _tool = default!;
+    [Dependency] private TagSystem _tags = default!;
 
-     private EntityQuery<PlantHolderComponent> _holderQuery;
+    private static readonly ProtoId<TagPrototype> Hatchet = "BotanyHatchet";
 
-    private void OnInteractUsing(Entity<PlantTraitLigneousComponent> ent, ref InteractUsingEvent args)
+    public bool CanHarvest(PlantTraitLigneousComponent trait, EntityUid tool)
     {
-        if (args.Handled)
-            return;
-
-        if (!_holderQuery.TryComp(ent.Owner, out var holder))
-            return;
-
-        if (!holder.ReadyForHarvest || _plantHolder.IsDead(ent.Owner))
-            return;
-
-        // Ligneous requires sharp tool.
-        if (!_tool.HasQuality(args.Used, ent.Comp.HarvestToolQuality))
-            return;
-
-        _plantHarvest.TryHandleHarvest(ent.Owner, args.User, args.Used);
-        args.Handled = true;
+        return _tool.HasQuality(tool, trait.HarvestToolQuality)
+            || trait.HarvestToolQuality.Id == "Sawing" && _tags.HasTag(tool, Hatchet);
     }
 
     private void OnHarvestAttempt(Entity<PlantTraitLigneousComponent> ent, ref PlantHarvestAttemptEvent args)
     {
-        if (args.Used is { } used
-            && _tool.HasQuality(used, ent.Comp.HarvestToolQuality))
+        if (args.Cancelled || args.Used is { } used && CanHarvest(ent.Comp, used))
             return;
 
-        _popup.PopupCursor(Loc.GetString("plant-component-ligneous-cant-harvest-message"), args.User);
+        _popup.PopupPredictedCursor(Loc.GetString("plant-component-ligneous-cant-harvest-message"), args.User);
         args.Cancelled = true;
     }
 }

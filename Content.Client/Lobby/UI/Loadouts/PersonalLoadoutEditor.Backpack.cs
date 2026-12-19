@@ -159,8 +159,8 @@ public sealed partial class PersonalLoadoutEditor
                         .Bool("canSelect", true).Bool("transfer", true).String("categoryName", "Переложить из другого контейнера"))));
     }
 
-    private static string TargetContainer(string key, string? origin, Dictionary<string, BackpackItemPlacement> layout) =>
-        layout.TryGetValue(key, out var placement) ? placement.Container ?? "" : origin ?? "";
+    private string TargetContainer(string key, string? origin, Dictionary<string, BackpackItemPlacement> layout) =>
+        _backpackContents.TryGetPlacement(key, origin, layout, out var placement) ? placement.Container ?? "" : origin ?? "";
 
     private void BuildBackpackCatalog(PersonalLoadoutEquipSystem equipment, Dictionary<string, BackpackItemPlacement> layout)
     {

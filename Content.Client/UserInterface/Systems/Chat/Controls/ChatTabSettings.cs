@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Content.Client._DeepLagoon.WebUI;
 using Content.Shared.Chat;
 using Robust.Shared.Serialization.Markdown;
 using Robust.Shared.Serialization.Markdown.Mapping;
@@ -22,6 +23,7 @@ public sealed class ChatTabsSettings
     public int SelectedIndex { get; set; }
     public ChatAppearanceSettings Appearance { get; set; } = new();
     public string WebState { get; set; } = "";
+    internal ChatComposerLayout? Composer { get; set; }
     public List<string> PinnedEmotes { get; set; } = new();
 
     public string Serialize()
@@ -42,6 +44,8 @@ public sealed class ChatTabsSettings
             { "Appearance", Appearance.ToYaml() },
             { "WebState", WebState }
         };
+        if (Composer is { } composer)
+            root.Add("Composer", composer.Serialize());
         var pinned = new YamlSequenceNode();
         foreach (var id in PinnedEmotes.Take(24)) pinned.Add(id);
         root.Add("PinnedEmotes", pinned);
@@ -91,7 +95,9 @@ public sealed class ChatTabsSettings
             settings.SelectedIndex = Math.Clamp(settings.SelectedIndex, 0, settings.Tabs.Count - 1);
             if (root.TryGet<MappingDataNode>("Appearance", out var appearance))
                 settings.Appearance = ChatAppearanceSettings.FromYaml(appearance);
-            if (root.TryGet<ValueDataNode>("WebState", out var webState) && webState.Value.Length <= 8192)
+            if (root.TryGet<ValueDataNode>("Composer", out var composer))
+                settings.Composer = ChatComposerLayout.Parse(composer.Value);
+            if (root.TryGet<ValueDataNode>("WebState", out var webState) && webState.Value.Length <= TguiChunkAssembler.MaxSettingsLength)
                 settings.WebState = webState.Value;
             return settings;
         }

@@ -64,9 +64,7 @@ public sealed class ApartmentHubSystem : EntitySystem
         var gates = EntityQueryEnumerator<ApartmentHubGateComponent>();
         while (gates.MoveNext(out var target, out var gate))
         {
-            if (!gate.Station || !Allows(uid, gate)) continue;
-            if (TryComp<PlayerJobComponent>(uid, out var job) && job.SpawnStation is { } station &&
-                _stations.GetOwningStation(target) != station) continue;
+            if (!gate.Station || !Allows(uid, gate) || !MatchesSpawnStation(uid, target)) continue;
             if (gate.Route.Length != 0) args.Tags.Add("DLApartmentHub_" + gate.Route);
         }
     }
@@ -78,6 +76,11 @@ public sealed class ApartmentHubSystem : EntitySystem
     private bool Allows(EntityUid body, ApartmentHubGateComponent gate) =>
         TryComp<MindContainerComponent>(body, out var mind) && _jobs.MindTryGetJob(mind.Mind, out var job) &&
         (gate.Companies.Contains(job.AssignedCompany.Id) || gate.Jobs.Contains(job.ID));
+
+    // The hub door and both directions of travel must agree on the station for shared jobs.
+    private bool MatchesSpawnStation(EntityUid body, EntityUid stationGate) =>
+        !TryComp<PlayerJobComponent>(body, out var job) || job.SpawnStation is not { } station ||
+        _stations.GetOwningStation(stationGate) == station;
 
     /// <summary>Original station disambiguates civilian jobs shared by Central and Zvezda.</summary>
     public string? Group(EntityUid body)
@@ -131,6 +134,8 @@ public sealed class ApartmentHubSystem : EntitySystem
     private bool TryDestination(EntityUid body, EntityUid source, ApartmentHubGateComponent gate, out EntityUid destination)
     {
         destination = default;
+        if (gate.Station && !MatchesSpawnStation(body, source)) return false;
+
         EntityUid? found = null;
         var gates = EntityQueryEnumerator<ApartmentHubGateComponent, TransformComponent>();
         while (gates.MoveNext(out var uid, out var candidate, out var transform))
@@ -139,10 +144,7 @@ public sealed class ApartmentHubSystem : EntitySystem
                 candidate.Route != gate.Route || !ValidGate(uid)) continue;
             if (candidate.Station)
             {
-                if (!Allows(body, candidate)) continue;
-                // A shared civilian job must return to its actual station, not an arbitrary outpost.
-                if (TryComp<PlayerJobComponent>(body, out var job) && job.SpawnStation is { } station &&
-                    _stations.GetOwningStation(uid) != station) continue;
+                if (!Allows(body, candidate) || !MatchesSpawnStation(body, uid)) continue;
             }
             else if (!HasComp<ApartmentHubComponent>(transform.GridUid)) continue;
             if (found != null) return false;

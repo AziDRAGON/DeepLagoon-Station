@@ -125,7 +125,10 @@ public sealed class EmptySlotCustomizationTests
             Assert.That(childKey, Does.StartWith(boxKey + "/contents/"));
             Assert.That(editor.HandleTguiProfileAction("equipment/backpack-remove", JsonSerializer.Serialize(new { key = childKey })), Is.True);
             Assert.That(editor.Profile!.Loadouts["JobContractor"].BackpackLayout[childKey].Removed, Is.True);
-            _ = editor.CreateTguiProfileState("equipment");
+            using var removedChild = JsonDocument.Parse(editor.CreateTguiProfileState("equipment").ToString());
+            var catalogEntry = removedChild.RootElement.GetProperty("backpack").GetProperty("catalog").EnumerateArray()
+                .Single(entry => entry.GetProperty("key").GetString() == childKey);
+            Assert.That(catalogEntry.GetProperty("canSelect").GetBoolean(), Is.True);
             Assert.That(editor.HandleTguiProfileAction("equipment/backpack-container", "{\"key\":\"\"}"), Is.True);
             _ = editor.CreateTguiProfileState("equipment");
             Assert.That(editor.HandleTguiProfileAction("equipment/backpack-remove", JsonSerializer.Serialize(new { key = boxKey })), Is.True);
@@ -133,6 +136,8 @@ public sealed class EmptySlotCustomizationTests
             using var removedBox = JsonDocument.Parse(editor.CreateTguiProfileState("equipment").ToString());
             Assert.That(removedBox.RootElement.GetProperty("backpack").GetProperty("containers").EnumerateArray()
                 .Any(entry => entry.GetProperty("key").GetString() == boxKey), Is.False);
+            Assert.That(removedBox.RootElement.GetProperty("backpack").GetProperty("catalog").EnumerateArray()
+                .Any(entry => entry.GetProperty("key").GetString() == childKey), Is.False);
             ui.WindowRoot.Children.OfType<CharacterEditorWindow>().Single().CloseConfirmed();
         });
         await pair.CleanReturnAsync();
