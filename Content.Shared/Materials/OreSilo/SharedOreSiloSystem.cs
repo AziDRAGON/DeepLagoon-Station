@@ -121,18 +121,19 @@ public abstract partial class SharedOreSiloSystem : EntitySystem
         if (args.LocalOnly)
             return;
 
-        if (ent.Comp.Silo is not { } silo)
+        if (ent.Comp.Silo is not { } silo || !TryComp<MaterialStorageComponent>(silo, out var storage))
             return;
 
         if (!CanTransmitMaterials(silo, ent))
             return;
 
-        var materials = _materialStorage.GetStoredMaterials(silo);
+        var materials = _materialStorage.GetStoredMaterials((silo, storage), localOnly: true);
 
         foreach (var (mat, amount) in materials)
         {
-            // Don't supply materials that they don't usually have access to.
-            if (!_materialStorage.IsMaterialWhitelisted((args.Entity, args.Entity), mat))
+            // Only advertise stock that both inventories can actually use.
+            if (!_materialStorage.IsMaterialWhitelisted((args.Entity, args.Entity), mat) ||
+                !_materialStorage.IsMaterialWhitelisted((silo, storage), mat))
                 continue;
 
             var existing = args.Materials.GetOrNew(mat);
@@ -153,9 +154,15 @@ public abstract partial class SharedOreSiloSystem : EntitySystem
 
         foreach (var (mat, amount) in args.Materials)
         {
-            if (!_materialStorage.TryChangeMaterialAmount(silo, mat, amount, materialStorage))
+            // Withdraw from the silo first, leaving only the unpaid part for the machine.
+            var transfer = amount < 0
+                ? Math.Max(amount, -_materialStorage.GetMaterialAmount(silo, mat, materialStorage, localOnly: true))
+                : amount;
+            if (transfer == 0 ||
+                !_materialStorage.TryChangeMaterialAmount(silo, mat, transfer, materialStorage, localOnly: true))
                 continue;
-            args.Materials[mat] = 0;
+
+            args.Materials[mat] = amount - transfer;
         }
     }
 
