@@ -70,7 +70,7 @@ public sealed class VendingMachineTguiTests
     [Test]
     public async Task ChemVendShowsReagentLabelsAndColoredFullJugs()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var entities = pair.Client.EntMan;
@@ -111,7 +111,7 @@ public sealed class VendingMachineTguiTests
     [Test]
     public async Task VendingCataloguesAndIconsDoNotSpawnGameplayEntities()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, Destructive = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var entities = pair.Client.ResolveDependency<IEntityManager>();

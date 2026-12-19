@@ -446,9 +446,7 @@ public sealed class CrashRecoveryIntegrationTests
             Assert.That(Saved(apartmentDisk).Profile, Is.EqualTo(1));
             Assert.That(Saved(secondDisk).Profile, Is.EqualTo(2));
             Assert.That(e.HasComponent<RecoveryIdentityComponent>(temporaryBag), Is.False);
-            // Native anatomy can also register a Bone item while the body is discovered.
-            // Check the five explicit gear objects without racing that separate body scan.
-            Assert.That(snapshot.Assets.Where(a => a.Kind == "item" && a.Prototype != "Bone").Select(a => a.Prototype),
+            Assert.That(snapshot.Assets.Where(a => a.Kind == "item").Select(a => a.Prototype),
                 Is.EquivalentTo(new[] { "ClothingBackpack", "ClothingBackpack", "ResearchDisk", "ResearchDisk", "ResearchDisk" }));
             var research = snapshot.Assets.Single(a => a.Kind == "research");
             Assert.That(research.Amount, Is.EqualTo(47382));

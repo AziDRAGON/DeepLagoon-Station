@@ -69,7 +69,6 @@
       - PhysicalComposition
       - MobState
       - SpaceGarbage
-      - Log # Frontier
       - Cartridge # Frontier: PDA app cartriges
       tags:
       - Trash

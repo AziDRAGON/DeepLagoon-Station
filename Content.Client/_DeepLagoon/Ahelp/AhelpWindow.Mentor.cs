@@ -27,7 +27,13 @@ public sealed partial class AhelpWindow
                 Ask("Переназначить", AhelpAction.Reassign, "Игровое имя нового ментора");
                 if (!mine)
                 {
-                    Ask("Завершить без LC", AhelpAction.Resolve, "Причина завершения");
+                    if (ticket.ReviewReply != 0)
+                    {
+                        Ask("Завершить с выплатой 1 LC", AhelpAction.ReviewPay, "Причина выплаты", ticket.ReviewReply);
+                        Ask("Завершить без LC", AhelpAction.ReviewClose, "Причина завершения", ticket.ReviewReply);
+                    }
+                    else
+                        Ask("Завершить без LC", AhelpAction.Resolve, "Причина завершения");
                     if (ticket.Assignee != null) Ask("Отстранить", AhelpAction.Suspend, "Причина отстранения ментора");
                 }
             }
@@ -50,11 +56,12 @@ public sealed partial class AhelpWindow
             row.AddChild(button);
         }
 
-        void Ask(string label, AhelpAction action, string prompt)
+        void Ask(string label, AhelpAction action, string prompt, long reviewReply = 0)
         {
             _toolbar.AddChild(Button(label, () =>
             {
                 _reasonAction = action;
+                _reasonReviewReply = reviewReply;
                 _reason.Clear();
                 _reason.PlaceHolder = prompt + " · Enter для подтверждения";
                 _reason.Visible = true;

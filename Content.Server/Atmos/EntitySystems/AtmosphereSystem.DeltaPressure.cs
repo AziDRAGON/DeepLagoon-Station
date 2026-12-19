@@ -21,16 +21,65 @@ public sealed partial class AtmosphereSystem
     /// </summary>
     public const int DeltaPressurePreAllocateLength = 1000;
 
-    /// <summary>
-    /// Processes a singular entity, determining the pressures it's experiencing and applying damage based on that.
-    /// </summary>
-    /// <param name="ent">The entity to process.</param>
-    /// <param name="gridAtmosComp">The <see cref="GridAtmosphereComponent"/> that belongs to the entity's GridUid.</param>
-    private void ProcessDeltaPressureEntity(Entity<DeltaPressureComponent> ent, GridAtmosphereComponent gridAtmosComp)
-    {
-        if (!_random.Prob(ent.Comp.RandomDamageChance))
-            return;
+    private const int MinimumParallelDeltaPressureCount = 64;
+    private DeltaPressureWork[] _deltaPressureWork = [];
 
+    private struct DeltaPressureWork(int entityIndex, Vector2i position)
+    {
+        public readonly int EntityIndex = entityIndex;
+        public readonly Vector2i Position = position;
+        public (float Pressure, float Delta) Result;
+    }
+
+    private void ProcessDeltaPressureBatch(GridAtmosphereComponent atmosphere, int start, int count)
+    {
+        var entities = atmosphere.DeltaPressureEntities;
+        var batchSize = Math.Max(1, DeltaPressureParallelBatchSize);
+        var parallelThreshold = Math.Max(MinimumParallelDeltaPressureCount, 2L * batchSize);
+        if (count <= parallelThreshold || _parallel.ParallelProcessCount <= 1)
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                var entity = entities[i];
+                if (!_random.Prob(entity.Comp.RandomDamageChance))
+                    continue;
+
+                var (pressure, delta) = CalculateDeltaPressure(atmosphere, entity.Comp.CurrentPosition);
+                EnqueueDeltaPressureDamage(entity, atmosphere, pressure, delta);
+            }
+            return;
+        }
+
+        if (_deltaPressureWork.Length < count)
+            Array.Resize(ref _deltaPressureWork, count);
+
+        var selected = 0;
+        for (var i = start; i < start + count; i++)
+        {
+            var component = entities[i].Comp;
+            if (_random.Prob(component.RandomDamageChance))
+                _deltaPressureWork[selected++] = new DeltaPressureWork(i, component.CurrentPosition);
+        }
+
+        // ProcessNow is a barrier. Tile data is read-only until it returns, and each worker writes one result slot.
+        var job = new DeltaPressureParallelJob(atmosphere, _deltaPressureWork, batchSize);
+        if (selected > parallelThreshold)
+            _parallel.ProcessNow(job, selected);
+        else
+        {
+            for (var i = 0; i < selected; i++)
+                job.Execute(i);
+        }
+
+        for (var i = 0; i < selected; i++)
+        {
+            ref var work = ref _deltaPressureWork[i];
+            EnqueueDeltaPressureDamage(entities[work.EntityIndex], atmosphere, work.Result.Pressure, work.Result.Delta);
+        }
+    }
+
+    private static (float Pressure, float Delta) CalculateDeltaPressure(GridAtmosphereComponent gridAtmosComp, Vector2i position)
+    {
         /*
          To make our comparisons a little bit faster, we take advantage of SIMD-accelerated methods
          in the NumericsHelpers class.
@@ -43,7 +92,7 @@ public sealed partial class AtmosphereSystem
 
         GetBulkTileAtmospherePressures(
             gridAtmosComp,
-            ent.Comp.CurrentPosition,
+            position,
             pressures);
 
         Span<float> opposingGroupA = stackalloc float[DeltaPressurePairCount];
@@ -76,10 +125,7 @@ public sealed partial class AtmosphereSystem
             maxDelta = MathF.Max(maxDelta, opposingGroupA[i]);
         }
 
-        EnqueueDeltaPressureDamage(ent,
-            gridAtmosComp,
-            maxPressure,
-            maxDelta);
+        return (maxPressure, maxDelta);
     }
 
     /// <summary>
@@ -172,18 +218,14 @@ public sealed partial class AtmosphereSystem
     }
 
     /// <summary>
-    /// Job for solving DeltaPressure entities in parallel.
-    /// Batches are given some index to start from, so each thread can simply just start at that index
-    /// and process the next n entities in the list.
+    /// Calculates pressure without reading entity components or mutating the grid.
     /// </summary>
-    /// <param name="system">The AtmosphereSystem instance.</param>
     /// <param name="atmosphere">The GridAtmosphereComponent to work with.</param>
-    /// <param name="startIndex">The index in the DeltaPressureEntities list to start from.</param>
+    /// <param name="work">Prepared positions and per-index result slots.</param>
     /// <param name="cvarBatchSize">The batch size to use for this job.</param>
     private sealed class DeltaPressureParallelJob(
-        AtmosphereSystem system,
         GridAtmosphereComponent atmosphere,
-        int startIndex,
+        DeltaPressureWork[] work,
         int cvarBatchSize)
         : IParallelRobustJob
     {
@@ -191,15 +233,8 @@ public sealed partial class AtmosphereSystem
 
         public void Execute(int index)
         {
-            // The index is relative to the startIndex (because we can pause and resume computation),
-            // so we need to add it to the startIndex.
-            var actualIndex = startIndex + index;
-
-            if (actualIndex >= atmosphere.DeltaPressureEntities.Count)
-                return;
-
-            var ent = atmosphere.DeltaPressureEntities[actualIndex];
-            system.ProcessDeltaPressureEntity(ent, atmosphere);
+            ref var item = ref work[index];
+            item.Result = CalculateDeltaPressure(atmosphere, item.Position);
         }
     }
 

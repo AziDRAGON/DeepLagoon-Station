@@ -56,7 +56,7 @@ public sealed partial class CEZLevelDebugOverlay : Overlay
             if (gridNet.NetworkId == string.Empty)
                 continue;
 
-            var gridWorldPos = _transform.GetRenderWorldPosition((gridXform.Owner, gridXform));
+            var gridWorldPos = _transform.GetWorldPosition(gridXform);
             var gridScreenPos = args.ViewportControl?.WorldToScreen(gridWorldPos) ?? Vector2.Zero;
             if (gridScreenPos == Vector2.Zero)
                 continue;
@@ -70,7 +70,7 @@ public sealed partial class CEZLevelDebugOverlay : Overlay
 
     private void DrawEntityDebug(in OverlayDrawArgs args, EntityUid uid, CEZPhysicsComponent component)
     {
-        var worldPos = _transform.GetRenderWorldPosition(uid);
+        var worldPos = _transform.GetWorldPosition(uid);
         var screenPos = args.ViewportControl?.WorldToScreen(worldPos) ?? Vector2.Zero;
 
         if (screenPos == Vector2.Zero)

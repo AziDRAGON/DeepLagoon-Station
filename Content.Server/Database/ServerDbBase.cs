@@ -2254,7 +2254,8 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
         public async Task DepositSafetyDepositBoxItems(
             Guid boxId,
             List<string> entityDataList,
-            CancellationToken cancel = default)
+            CancellationToken cancel = default,
+            string? nickname = null)
         {
             await using var db = await GetDb(cancel);
 
@@ -2263,7 +2264,10 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
                 .FirstOrDefaultAsync(b => b.BoxId == boxId, cancel);
 
             if (box == null)
-                return;
+                throw new InvalidOperationException($"Safety deposit box {boxId} no longer exists.");
+
+            if (entityDataList.Any(string.IsNullOrWhiteSpace))
+                throw new ArgumentException("Safety deposit box snapshots cannot be empty.", nameof(entityDataList));
 
             // Clear existing items
             db.DbContext.WayfarerSafetyDepositBoxItem.RemoveRange(box.Items);
@@ -2282,6 +2286,8 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
             // Clear LastWithdrawn since the box is now safely stored
             box.LastWithdrawn = null;
             box.LastWithdrawnRoundId = null;
+            if (!string.IsNullOrEmpty(nickname))
+                box.Nickname = nickname;
 
             await db.DbContext.SaveChangesAsync(cancel);
         }
@@ -2303,27 +2309,28 @@ INSERT INTO player_round (players_id, rounds_id) VALUES ({players[player]}, {id}
             await db.DbContext.SaveChangesAsync(cancel);
         }
 
-        public async Task ClearSafetyDepositBoxItems(
+        public async Task<bool> ClearSafetyDepositBoxItems(
             Guid boxId,
             int roundId,
             CancellationToken cancel = default)
         {
             await using var db = await GetDb(cancel);
+            await using var transaction = await db.DbContext.Database.BeginTransactionAsync(cancel);
 
-            var box = await db.DbContext.WayfarerSafetyDepositBox
-                .Include(b => b.Items)
-                .FirstOrDefaultAsync(b => b.BoxId == boxId, cancel);
+            var withdrawnAt = DateTime.UtcNow;
+            var claimed = await db.DbContext.WayfarerSafetyDepositBox
+                .Where(box => box.BoxId == boxId && box.LastWithdrawn == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(box => box.LastWithdrawn, withdrawnAt)
+                    .SetProperty(box => box.LastWithdrawnRoundId, roundId), cancel);
+            if (claimed == 0)
+                return false;
 
-            if (box == null)
-                return;
-
-            db.DbContext.WayfarerSafetyDepositBoxItem.RemoveRange(box.Items);
-
-            // Set LastWithdrawn to indicate the box is now in the world
-            box.LastWithdrawn = DateTime.UtcNow;
-            box.LastWithdrawnRoundId = roundId;
-
-            await db.DbContext.SaveChangesAsync(cancel);
+            await db.DbContext.WayfarerSafetyDepositBoxItem
+                .Where(item => item.Box.BoxId == boxId)
+                .ExecuteDeleteAsync(cancel);
+            await transaction.CommitAsync(cancel);
+            return true;
         }
 
         public async Task<int> DeleteStaleSafetyDepositBoxes(

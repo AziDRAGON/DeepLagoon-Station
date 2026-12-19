@@ -45,6 +45,12 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class GridEditorTests
 {
+    // Standalone grid exports deliberately have no parent map. The loader supplies one.
+    private static Robust.Shared.EntitySerialization.MapLoadOptions GridLoadOptions() => new()
+    {
+        DeserializationOptions = new Robust.Shared.EntitySerialization.DeserializationOptions { LogOrphanedGrids = false }
+    };
+
     private static object DraftFor(ServerEditor editor, ICommonSession player, EntityUid? grid = null)
     {
         var drafts = (IDictionary) typeof(ServerEditor).GetField("_drafts", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(editor)!;
@@ -353,10 +359,7 @@ public sealed class GridEditorTests
             Assert.Throws<System.IO.InvalidDataException>(() => editor.ExportDraft(player, Guid.NewGuid(), plan));
             var yaml = editor.ExportDraft(player, token, plan);
             Assert.That(yaml, Does.Not.Contain("gridEditorIds"));
-            var loadOptions = new Robust.Shared.EntitySerialization.MapLoadOptions
-            {
-                DeserializationOptions = new Robust.Shared.EntitySerialization.DeserializationOptions { LogOrphanedGrids = false }
-            };
+            var loadOptions = GridLoadOptions();
             using (var reader = new System.IO.StringReader(yaml))
             {
                 Assert.That(entities.System<MapLoaderSystem>().TryLoadGeneric(reader, "preserved-draft", out var loaded, loadOptions), Is.True);
@@ -551,7 +554,7 @@ public sealed class GridEditorTests
             var yaml = editor.Export(player, token, false, out var error);
             Assert.That(yaml, Is.Not.Null, error);
             using var reader = new System.IO.StringReader(yaml!);
-            Assert.That(entities.System<MapLoaderSystem>().TryLoadGeneric(reader, "renamed-grid", out var loaded), Is.True);
+            Assert.That(entities.System<MapLoaderSystem>().TryLoadGeneric(reader, "renamed-grid", out var loaded, GridLoadOptions()), Is.True);
             Assert.That(entities.GetComponent<MetaDataComponent>(loaded!.Grids.Single().Owner).EntityName, Is.EqualTo(renamed));
             pair.Server.ResolveDependency<IAdminManager>().DeAdmin(player);
             typeof(ServerEditor).GetMethod("RenameGrid", flags)!.Invoke(editor,
@@ -629,7 +632,7 @@ public sealed class GridEditorTests
             var yaml = editor.Export(player, token, false, out var error);
             Assert.That(yaml, Is.Not.Null, error);
             using var reader = new System.IO.StringReader(yaml!);
-            Assert.That(entities.System<MapLoaderSystem>().TryLoadGeneric(reader, "grid-settings", out var loaded), Is.True);
+            Assert.That(entities.System<MapLoaderSystem>().TryLoadGeneric(reader, "grid-settings", out var loaded, GridLoadOptions()), Is.True);
             var loadedGrid = loaded!.Grids.Single().Owner;
             Assert.That(salvage.GridExpeditionsEnabled(loadedGrid), Is.True);
             Assert.That(entities.System<TagSystem>().HasTag(loadedGrid, ShipTargetingSystem.IgnoreGridTag), Is.True);
@@ -724,13 +727,13 @@ public sealed class GridEditorTests
             Assert.That(editor.SourcePath(grid), Is.EqualTo("Resources/Maps/Test/empty.yml"));
             var manual=map.CreateGridEntity(mapId);
             Assert.That(editor.SourcePath(manual), Is.Empty, "Sharing a world map must not invent file provenance");
-            Assert.That(loader.TryLoadGenericTracked(new ResPath("/Maps/Test/floor3x3.yml"), out var second), Is.True);
+            Assert.That(loader.TryLoadGenericTracked(new ResPath("/Maps/Test/floor3x3.yml"), out var second, GridLoadOptions()), Is.True);
             Assert.That(editor.SourcePath(second!.Grids.Single().Owner), Is.EqualTo("Resources/Maps/Test/floor3x3.yml"));
             Assert.That(editor.SourcePath(grid), Is.EqualTo("Resources/Maps/Test/empty.yml"));
             using var text=new System.IO.StringWriter();Assert.That(loader.TrySaveGrid(grid,text),Is.True);
             Assert.That(text.ToString(), Does.Not.Contain("GridMapSource"), "Provenance must never be embedded in exported map YAML");
             using var reader=new System.IO.StringReader(text.ToString());
-            Assert.That(loader.TryLoadGeneric(reader,"uploaded-map",out var uploaded),Is.True);
+            Assert.That(loader.TryLoadGeneric(reader,"uploaded-map",out var uploaded, GridLoadOptions()),Is.True);
             Assert.That(editor.SourcePath(uploaded!.Grids.Single().Owner),Is.Empty);
             var player=pair.Server.PlayerMan.Sessions.Single();pair.Server.ResolveDependency<IAdminManager>().PromoteHost(player);
             Assert.That(editor.Open(player,grid),Does.Contain("открыт"));
@@ -749,7 +752,7 @@ public sealed class GridEditorTests
     [Test]
     public async Task MapperSpriteOriginAndPipeRoutingPortsMatchNativePrototypes()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var images = new Content.Client._DeepLagoon.WebUI.TguiSpriteImages();
@@ -802,7 +805,7 @@ public sealed class GridEditorTests
     [Test]
     public async Task MapperImagesUseNativeDirectionalFramesAndRuntimePipeLayers()
     {
-        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, PreloadClientResources = true });
         await pair.Client.WaitAssertion(() =>
         {
             var prototypes = pair.Client.ResolveDependency<IPrototypeManager>();

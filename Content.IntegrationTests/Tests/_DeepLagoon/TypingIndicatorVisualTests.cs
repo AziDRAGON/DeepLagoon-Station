@@ -39,7 +39,7 @@ public sealed class TypingIndicatorVisualTests
                 layer = sprite.LayerMapGet(TypingIndicatorLayers.Base);
                 Assert.That(sprite[layer].RsiState.Name, Is.EqualTo(state));
                 Assert.That(sprite[layer].AutoAnimated, Is.False);
-                Assert.That(inventory.TryUnequip(uid, "ears", out _, silent: true, force: true), Is.True);
+                Assert.That(inventory.TryUnequip(uid, "ears", out _, silent: true, force: true, reparent: false), Is.True);
                 appearance.FrameUpdate(0);
                 layer = sprite.LayerMapGet(TypingIndicatorLayers.Base);
                 Assert.That(sprite[layer].RsiState, Is.EqualTo(defaultState));

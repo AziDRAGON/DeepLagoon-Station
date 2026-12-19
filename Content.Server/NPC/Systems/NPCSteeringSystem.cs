@@ -1,6 +1,5 @@
 using System.Numerics;
 using System.Threading;
-using System.Threading.Tasks;
 using Content.Server.Administration.Managers;
 using Content.Server.DoAfter;
 using Content.Server.Gravity;
@@ -315,22 +314,17 @@ public sealed partial class NPCSteeringSystem : SharedNPCSteeringSystem
 
             var index = npcs.Count;
 
-            var options = new ParallelOptions
-            {
-                MaxDegreeOfParallelism = 1,
-            };
-
             var curTime = _timing.CurTime;
 
             _activeSteeringCount = 0;
 
-            Parallel.For(0, index, options, i =>
+            for (var i = 0; i < index; i++)
             {
                 var (uid, steering, mover, xform) = npcs[i];
 
                 Steer(uid, steering, mover, xform,
                     frameTime, curTime);
-            });
+            }
 
             ActiveSteeringGauge.Set(_activeSteeringCount);
 
@@ -429,7 +423,7 @@ public sealed partial class NPCSteeringSystem : SharedNPCSteeringSystem
             return;
         }
 
-        Interlocked.Increment(ref _activeSteeringCount);
+        _activeSteeringCount++;
 
         var agentRadius = steering.Radius;
         var worldPos = _transform.GetWorldPosition(xform);

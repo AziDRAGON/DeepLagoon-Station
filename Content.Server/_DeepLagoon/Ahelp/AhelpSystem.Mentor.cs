@@ -194,7 +194,7 @@ public sealed partial class AhelpSystem
     }
 
     private async Task<AhelpStore.Result> MentorAction(Guid ticketId, Guid actor, string name, MentorAccess access,
-        AhelpAction action, string reason, string origin, long assignment, bool fromDiscord = false)
+        AhelpAction action, string reason, string origin, long assignment, bool fromDiscord = false, long reviewReply = 0)
     {
         var ticket = await Task.Run(() => Store.Get(ticketId));
         if (ticket is not { Mentor: true }) return new("forbidden");
@@ -202,11 +202,12 @@ public sealed partial class AhelpSystem
         if (ticket.Player != actor && discord != null && discord == _identity.AhelpDiscordId(ticket.Player))
             return new("forbidden");
         var assigned = ticket.Assignee is { } helper ? _identity.AhelpDiscordId(helper) : null;
-        if (ticket.Assignee is { } target && action is AhelpAction.Accept or AhelpAction.Suspend)
+        if (ticket.Assignee is { } target && action is AhelpAction.Accept or AhelpAction.Suspend or AhelpAction.ReviewPay)
         {
             var role = await AccessFor(target);
             if (action == AhelpAction.Suspend && role == MentorAccess.Lead ||
-                action == AhelpAction.Accept && (role == MentorAccess.None || assigned != null && assigned == discord))
+                (action is AhelpAction.Accept or AhelpAction.ReviewPay) &&
+                (role == MentorAccess.None || assigned != null && assigned == discord))
                 return new("forbidden");
         }
         if (action == AhelpAction.Forward)
@@ -227,7 +228,7 @@ public sealed partial class AhelpSystem
             replacementName = user.Username;
         }
         var result = await Task.Run(() => Store.MentorChange(ticketId, actor, name, access, action, reason,
-            origin, Now, assignment, assigned, replacement, replacementName, discord: fromDiscord));
+            origin, Now, assignment, assigned, replacement, replacementName, discord: fromDiscord, reviewReply: reviewReply));
         if (action == AhelpAction.Suspend && result.Applied && ticket.Assignee is { } suspended)
         {
             _mentorSessions.Remove(suspended);

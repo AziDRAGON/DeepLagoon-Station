@@ -98,9 +98,11 @@ public sealed partial class FTLAntiCollisionSystem : EntitySystem
 
         // Find nearby grids
         var nearbyGrids = new List<(EntityUid Entity, float Distance)>();
-        foreach (var otherGrid in _mapManager.FindGridsIntersecting(mapId, new Box2(
+        var intersecting = new List<Entity<MapGridComponent>>();
+        _mapManager.FindGridsIntersecting(mapId, new Box2(
             shuttlePosition - new Vector2(range, range),
-            shuttlePosition + new Vector2(range, range))))
+            shuttlePosition + new Vector2(range, range)), ref intersecting);
+        foreach (var otherGrid in intersecting)
         {
             // Skip self
             if (otherGrid.Owner == shuttle)
@@ -217,7 +219,9 @@ public sealed partial class FTLAntiCollisionSystem : EntitySystem
             .Translated(position - _transform.GetWorldPosition(shuttle)).Enlarged(MinimumSafeDistance);
 
         // Check for grids in the area
-        foreach (var otherGrid in _mapManager.FindGridsIntersecting(mapId, bounds))
+        var intersecting = new List<Entity<MapGridComponent>>();
+        _mapManager.FindGridsIntersecting(mapId, bounds, ref intersecting);
+        foreach (var otherGrid in intersecting)
         {
             // Skip self
             if (otherGrid.Owner == shuttle)

@@ -256,7 +256,7 @@ public sealed partial class DragDropSystem : SharedDragDropSystem
             dragSprite.DrawDepth = (int) DrawDepth.Overlays;
             if (!dragSprite.NoRotation)
             {
-                _transformSystem.SetWorldRotationNoLerp(_dragShadow.Value, _transformSystem.GetRenderWorldRotation(_draggedEntity.Value));
+                _transformSystem.SetWorldRotationNoLerp(_dragShadow.Value, _transformSystem.GetWorldRotation(_draggedEntity.Value));
             }
 
             // drag initiated
@@ -565,7 +565,7 @@ public sealed partial class DragDropSystem : SharedDragDropSystem
             // Stay relative to the cursor's map, including across FTL map changes.
             // Grid traversal is disabled on this visual-only prototype.
             _transformSystem.SetCoordinates(_dragShadow.Value, _transformSystem.ToCoordinates(mousePos));
-            _transformSystem.SnapRenderTransform(_dragShadow.Value);
+            Transform(_dragShadow.Value).LerpParent = EntityUid.Invalid;
         }
     }
 }

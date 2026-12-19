@@ -266,6 +266,11 @@
   id: WeaponTurretM25
   parent: [BaseWeaponTurretM25, ConstructibleMachine]
   components:
+  - type: ContainerContainer
+    containers:
+      ballistic-ammo: !type:Container {}
+      machine_board: !type:Container {}
+      machine_parts: !type:Container {}
   - type: Machine
     board: WeaponTurretM25Circuitboard
   - type: ShipRepairable

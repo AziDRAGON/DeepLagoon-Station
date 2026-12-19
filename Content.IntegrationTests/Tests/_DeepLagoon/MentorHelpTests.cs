@@ -56,6 +56,11 @@ public sealed class MentorHelpTests
             Assert.That(((BoxContainer) Field("_sidebar")).Visible, Is.False);
             Load(ticket with { Player = actor, Assignee = author, Answered = false }, MentorAccess.None);
             Assert.That(Actions(), Does.Not.Contain("Помогло · +1 LC ментору"));
+            Load(ticket with { ReviewReply = 4 }, MentorAccess.Lead);
+            Assert.That(Actions(), Does.Not.Contain("Завершить с выплатой 1 LC"));
+            Load(ticket with { Assignee = Guid.NewGuid(), ReviewReply = 4 }, MentorAccess.Lead);
+            Assert.That(Actions(), Does.Contain("Завершить с выплатой 1 LC").And.Contain("Завершить без LC"));
+            Assert.That(((Button) Field("_mentorReviewQueue")).Visible, Is.True);
             Load(ticket, MentorAccess.Lead);
             var closed = false;
             panel.TicketClosed += () => closed = true;
@@ -188,8 +193,9 @@ public sealed class MentorHelpTests
         await pair.CleanReturnAsync();
     }
 
-    [Test]
-    public async Task AcceptancePaysTheAssignedWalletOnceAfterRelayCompletion()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MentorPaymentReachesTheAssignedWalletOnceAfterRelayCompletion(bool reviewed)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, Destructive = true });
         var server = pair.Server;
@@ -209,10 +215,15 @@ public sealed class MentorHelpTests
         store.Send(ticket, author, "Player", user.UserId, "Mentor", false, false,
             "Answer", "mentor-answer", 3, mentor: true, access: MentorAccess.Mentor);
         var balance = await database.GetLagoonCoinsAsync(user);
-        store.MentorChange(ticket, author, "Player", MentorAccess.None, AhelpAction.Accept, "", "mentor-accept", 4, claim);
+        var closingAt = reviewed ? 86403 : 4;
+        var closing = reviewed
+            ? store.MentorChange(ticket, Guid.NewGuid(), "Lead", MentorAccess.Lead, AhelpAction.ReviewPay, "Reviewed answer",
+                "mentor-review", closingAt, claim, reviewReply: store.MarkMentorReviews(closingAt).Single().Event!.Ticket.ReviewReply)
+            : store.MentorChange(ticket, author, "Player", MentorAccess.None, AhelpAction.Accept, "", "mentor-accept", closingAt, claim);
+        Assert.That(closing.Event!.Ticket.Status, Is.EqualTo(AhelpStatus.Closing));
         Assert.That(store.Rewards(), Is.Empty);
-        store.Complete(ticket, 5);
-        store.Complete(ticket, 6);
+        store.Complete(ticket, closingAt + 1, closing.Event.Id);
+        store.Complete(ticket, closingAt + 2, closing.Event.Id);
         await server.WaitAssertion(() => typeof(AhelpSystem).GetMethod("Maintain", flags)!.Invoke(system, null));
         await PoolManager.WaitUntil(server, () => store.Rewards().Length == 0, 600);
         Assert.That(await database.GetLagoonCoinsAsync(user), Is.EqualTo(balance + 1));

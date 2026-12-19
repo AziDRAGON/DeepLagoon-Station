@@ -8,14 +8,16 @@ public sealed partial class SpaceChunkSystem
 {
     private readonly Stack<EntityUid> _retirementCheck = new();
 
-    private bool OriginalOnExpectedMap(EntityUid root, Region region)
+    private string? OriginalRetirementProblem(EntityUid root, Region region)
     {
         if (!_retiringBatches.TryGetValue(root, out var batch))
-            return Transform(root).ParentUid == region.Map;
+            return Transform(root).ParentUid == region.Map ? null : "родитель отличается от исходной карты";
         if (!batch.Ready || batch.Region != region)
-            return false;
+            return "не подтверждена принадлежность к готовой выгрузке";
         var map = batch.Staging.IsValid() ? batch.Staging : region.Map;
-        return Transform(root).ParentUid == map && (!batch.Staging.IsValid() || _staging.Contains(map));
+        if (batch.Staging.IsValid() && !_staging.Contains(map))
+            return "служебная карта не зарегистрирована";
+        return Transform(root).ParentUid == map ? null : "родитель отличается от ожидаемой карты выгрузки";
     }
 
     // Both incremental retirement and the administrative fast path pass here.
@@ -25,7 +27,7 @@ public sealed partial class SpaceChunkSystem
     {
         if (!_retiringBatches.TryGetValue(root, out var batch))
             return !_retiring.Contains(root) || !ProtectedOriginal(root);
-        if (!OriginalOnExpectedMap(root, batch.Region) || !MetaData(root).EntityPaused ||
+        if (OriginalRetirementProblem(root, batch.Region) != null || !MetaData(root).EntityPaused ||
             ProtectedOriginal(root))
             return false;
 

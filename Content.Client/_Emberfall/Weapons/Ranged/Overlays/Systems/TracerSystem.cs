@@ -70,7 +70,7 @@ public sealed partial class TracerSystem : EntitySystem
             }
             // Sample after interpolation, once per displayed frame. Prediction
             // rollback must not append old tick positions to a visible trail.
-            var position = _transform.GetRenderWorldPosition((uid, xform));
+            var position = _transform.GetWorldPosition(xform);
             if (positions.Count == 0 || positions[^1] != position)
                 positions.Add(position);
             while (positions.Count > 2 &&

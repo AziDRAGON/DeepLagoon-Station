@@ -83,7 +83,7 @@ public sealed class NutritionMovementTest : MovementTest
     {
         var transforms = CEntMan.System<TransformSystem>();
         transforms.FrameUpdate(TickPeriod);
-        return transforms.GetRenderWorldPosition(CPlayer).X;
+        return transforms.GetWorldPosition(CPlayer).X;
     }
 
     private void SetNeeds(float hunger, float thirst)

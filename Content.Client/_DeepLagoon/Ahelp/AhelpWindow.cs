@@ -50,7 +50,9 @@ public sealed partial class AhelpWindow : FancyWindow
     private MentorAccess _access;
     private bool MentorQueue => Mentor && _access != MentorAccess.None;
     private AhelpAction _reasonAction = AhelpAction.Reject;
+    private long _reasonReviewReply;
     private readonly Button? _leadQueue;
+    private readonly Button? _mentorReviewQueue;
     private readonly BoxContainer _mentorPanel = new() { HorizontalExpand = false, VerticalExpand = true };
     private readonly BoxContainer _body = new() { VerticalExpand = true, HorizontalExpand = true, SeparationOverride = 8 };
     private readonly BoxContainer _sidebar = new() { Orientation = BoxContainer.LayoutOrientation.Vertical, MinWidth = 235, MaxWidth = 235, SeparationOverride = 5 };
@@ -172,6 +174,8 @@ public sealed partial class AhelpWindow : FancyWindow
                 filters.AddChild(Button("Своё", () => FocusPlayer(Guid.Empty)));
                 _leadQueue = Button("Все в работе", () => { _filter = 2; PopulateQueue(); });
                 _sidebar.AddChild(_leadQueue);
+                _mentorReviewQueue = Button("На проверке", () => { _filter = 4; PopulateQueue(); });
+                _sidebar.AddChild(_mentorReviewQueue);
             }
             _sidebar.AddChild(filters);
             _sidebar.AddChild(_search);
@@ -201,7 +205,7 @@ public sealed partial class AhelpWindow : FancyWindow
         {
             if (!string.IsNullOrWhiteSpace(_reason.Text) && _reason.Text.Length <= AhelpLimits.Text)
             {
-                Mutate(_reasonAction, _reason.Text);
+                Mutate(_reasonAction, _reason.Text, reviewReply: _reasonReviewReply);
                 _reason.Clear();
                 _reason.Visible = false;
             }
@@ -447,7 +451,8 @@ public sealed partial class AhelpWindow : FancyWindow
             if (Mentor && ticket.Player == _actor) continue;
             if (_filter == 0 && ticket.Status != AhelpStatus.New ||
                 _filter == 1 && ticket.Assignee != _actor ||
-                _filter == 2 && ticket.Status == AhelpStatus.New)
+                _filter == 2 && (ticket.Status == AhelpStatus.New || Mentor && ticket.ReviewReply != 0) ||
+                _filter == 4 && (ticket.Status != AhelpStatus.Claimed || ticket.ReviewReply == 0))
                 continue;
             if (!ticket.PlayerName.Contains(filter, StringComparison.OrdinalIgnoreCase) && !ticket.Number.ToString().Contains(filter))
                 continue;
@@ -455,6 +460,7 @@ public sealed partial class AhelpWindow : FancyWindow
             var claim = Mentor && ticket.Player == Guid.Empty;
             var label = claim ? $"Взять #{ticket.Number} · {age} мин" : $"#{ticket.Number} {ticket.PlayerName} · {age} мин";
             if (ticket.Escalated) label = "⚑ " + label;
+            if (ticket.Status == AhelpStatus.Claimed && ticket.ReviewReply != 0) label += " · Нет ответа 24 ч";
             if (ticket.AssigneeName != null) label += $" · {ticket.AssigneeName}";
             if (ticket.Unread) label = "● " + label;
             _rows.AddChild(Button(label, () =>
@@ -473,7 +479,12 @@ public sealed partial class AhelpWindow : FancyWindow
             }));
         }
         if (Mentor && _rows.ChildCount == 0)
-            _rows.AddChild(WrappedText(_filter == 0 ? "Новых обращений пока нет." : "Обращений в работе нет.", Color.Gray));
+            _rows.AddChild(WrappedText(_filter switch
+            {
+                0 => "Новых обращений пока нет.",
+                4 => "Обращений на проверке нет.",
+                _ => "Обращений в работе нет.",
+            }, Color.Gray));
     }
 
     private bool CanWrite => !_historyMode && _round.Length > 0 &&
@@ -492,7 +503,8 @@ public sealed partial class AhelpWindow : FancyWindow
         if (Mentor)
         {
             _leadQueue!.Visible = _access == MentorAccess.Lead;
-            if (_access != MentorAccess.Lead && _filter == 2) _filter = 0;
+            _mentorReviewQueue!.Visible = _leadQueue.Visible;
+            if (_access != MentorAccess.Lead && _filter is 2 or 4) _filter = 0;
         }
         _navigation.Visible = _isAdmin && !_historyMode;
         var historyList = _historyMode && _ticket == Guid.Empty;
@@ -535,6 +547,7 @@ public sealed partial class AhelpWindow : FancyWindow
         _header.Text = _selected is { } ticket
             ? $"#{ticket.Number} · {ticket.PlayerName} · {Status(ticket.Status)}" +
               (ticket.AssigneeName == null ? "" : $" · {ticket.AssigneeName}") +
+              (ticket.Status == AhelpStatus.Claimed && ticket.ReviewReply != 0 ? " · Нет ответа 24 ч" : "") +
               (ticket.Escalated ? " · Приглашён главный ментор" : "")
             : _target == Guid.Empty ? (_isAdmin ? "Тикеты ahelp" : "Новое обращение")
             : _players.SessionsDict.GetValueOrDefault(new NetUserId(_target))?.Name ?? "Игрок";
@@ -1025,6 +1038,7 @@ public sealed partial class AhelpWindow : FancyWindow
     private static string Error(string error) => error switch
     {
         "assignment_changed" => "Ответственный изменился. Проверьте последнее сообщение.",
+        "review_changed" => "Обращение изменилось. Проверьте переписку и состояние тикета.",
         "already_forwarded" => "Переписка уже передана администрации.",
         "rate_limited" => "Слишком много запросов.",
         "already_claimed" => "Тикет уже взят.",
@@ -1097,7 +1111,7 @@ public sealed partial class AhelpWindow : FancyWindow
 
     private void SendDraft() => Mutate(AhelpAction.Send, _draft.Text);
 
-    private void Mutate(AhelpAction action, string text = "", string file = "", byte[]? data = null)
+    private void Mutate(AhelpAction action, string text = "", string file = "", byte[]? data = null, long reviewReply = 0)
     {
         if (_historyMode || action != AhelpAction.Send && _operation != Guid.Empty || text.Length > AhelpLimits.Text ||
             action == AhelpAction.Send && (!CanWrite || (data == null && string.IsNullOrWhiteSpace(text))))
@@ -1109,12 +1123,14 @@ public sealed partial class AhelpWindow : FancyWindow
         }
         _readId = default;
         _reading = _older = false;
+        var assignment = Mentor ? _selected?.Assignment ?? 0 : 0;
         var same = _retryRequest is { } prior && prior.Action == action && prior.Ticket == _ticket &&
-            prior.Player == _target && prior.Text == text && prior.File == file && ReferenceEquals(data, _retryBytes);
+            prior.Player == _target && prior.Text == text && prior.File == file && prior.Assignment == assignment &&
+            prior.ReviewReply == reviewReply && ReferenceEquals(data, _retryBytes);
         var id = same ? _retryRequest!.Operation : Guid.NewGuid();
         var request = new AhelpRequest(action, _ticket, _target, id, text, _isAdmin && _staff.Pressed,
             !_isAdmin || _sound.Pressed, file, data?.Length ?? 0, round: _round, mentor: Mentor,
-            assignment: Mentor ? _selected?.Assignment ?? 0 : 0);
+            assignment: assignment, reviewReply: reviewReply);
         StopTyping();
         if (action != AhelpAction.Send)
         {

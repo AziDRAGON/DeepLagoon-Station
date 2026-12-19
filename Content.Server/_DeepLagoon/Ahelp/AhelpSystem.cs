@@ -399,7 +399,8 @@ public sealed partial class AhelpSystem : EntitySystem
             }
             else if (request.Mentor)
             {
-                result = await MentorAction(request.Ticket, actor, name, access, request.Action, text, origin, request.Assignment);
+                result = await MentorAction(request.Ticket, actor, name, access, request.Action, text, origin, request.Assignment,
+                    reviewReply: request.ReviewReply);
             }
             else if (request.Action == AhelpAction.Close && (!admin || target == actor))
             {
@@ -511,7 +512,7 @@ public sealed partial class AhelpSystem : EntitySystem
             return;
         if (entry.Kind == "finished")
             SendResult(player, entry);
-        else if (!entry.Line.Staff)
+        else if (!entry.Line.Staff && entry.Kind != "review_due")
             Reply(player, new AhelpNotice(ticket.Id, entry.Id, false, publicReply && sound, false, mentor: ticket.Mentor));
     }
 
@@ -532,7 +533,8 @@ public sealed partial class AhelpSystem : EntitySystem
             _ => entry.Line.Author == Guid.Empty ? $"закрыт. {entry.Line.Text}" : "закрыт",
         };
         var message = $"Тикет {(entry.Ticket.Mentor ? "MHelp" : "ahelp")} #{entry.Ticket.Number} {outcome}";
-        if (entry.Ticket.Mentor && entry.Ticket.Status == AhelpStatus.Closed)
+        if (entry.Ticket.Mentor && (entry.Ticket.Status == AhelpStatus.Closed ||
+            entry.Ticket.Status == AhelpStatus.Resolved && entry.Line.Author != entry.Ticket.Player))
             message += ". " + entry.Line.Text;
         Reply(session, new AhelpNotice(entry.Ticket.Id, entry.Id, false, false, false, message, entry.Ticket.Mentor));
         _chat.DispatchServerMessage(session, message, suppressLog: true);
@@ -578,6 +580,8 @@ public sealed partial class AhelpSystem : EntitySystem
         {
             foreach (var expired in await Task.Run(() => Store.ExpireAttachments(Now - 120)))
                 Publish(expired, sound: false);
+            foreach (var review in await Task.Run(() => Store.MarkMentorReviews(Now)))
+                Publish(review, sound: false);
             var cutoff = Now - Math.Max(1, _config.GetCVar(CCVars.AhelpReminderSeconds));
             var admins = _admins.ActiveAdmins.Where(CanHelp).ToArray();
             if (admins.Length != 0 && _timing.RealTime >= _nextReminder &&

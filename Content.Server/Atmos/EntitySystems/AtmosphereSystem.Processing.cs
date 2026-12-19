@@ -497,13 +497,7 @@ namespace Content.Server.Atmos.EntitySystems
                 var remaining = count - atmosphere.DeltaPressureCursor;
                 var toProcess = Math.Min(batchSize, remaining);
 
-                var job = new DeltaPressureParallelJob(
-                    this,
-                    atmosphere,
-                    atmosphere.DeltaPressureCursor,
-                    DeltaPressureParallelBatchSize);
-
-                _parallel.ProcessNow(job, toProcess);
+                ProcessDeltaPressureBatch(atmosphere, atmosphere.DeltaPressureCursor, toProcess);
 
                 atmosphere.DeltaPressureCursor += toProcess;
 
@@ -517,9 +511,9 @@ namespace Content.Server.Atmos.EntitySystems
             var timeCheck2 = 0;
             while (atmosphere.DeltaPressureDamageResults.TryDequeue(out var result))
             {
-                PerformDamage(result.Ent,
-                    result.Pressure,
-                    result.DeltaPressure);
+                // A pause or an earlier damage event can remove a later entity from this grid.
+                if (!result.Ent.Comp.Deleted && result.Ent.Comp.GridUid == ent.Owner && !TerminatingOrDeleted(result.Ent))
+                    PerformDamage(result.Ent, result.Pressure, result.DeltaPressure);
 
                 if (timeCheck2++ < LagCheckIterations)
                     continue;

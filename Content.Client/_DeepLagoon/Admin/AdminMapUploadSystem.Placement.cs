@@ -209,7 +209,7 @@ public sealed partial class AdminMapUploadSystem
         var query = AllEntityQuery<AdminMapMissingPrototypeComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out _, out var xform))
         {
-            var matrix = transformSystem.GetRenderWorldMatrix(uid);
+            var matrix = transformSystem.GetWorldMatrix(uid);
             if (_preview is { } placement && previewMap != null && xform.MapUid == previewMap &&
                 TryComp<TransformComponent>(destinationMap, out var destination) && destination.MapID == args.MapId)
             {

@@ -7,6 +7,7 @@ using Content.Server.Preferences.Managers;
 using Content.Server._NF.Bank;
 using Content.Server._DeepLagoon.Apartments;
 using Content.Server._DeepLagoon.Bitrunning;
+using Content.Shared._Shitmed.Medical.Surgery.Traumas.Components;
 using Content.Shared.GameTicking;
 using Content.Shared.Item;
 using Content.Shared.Body.Part;
@@ -346,7 +347,10 @@ public sealed partial class CrashRecoverySystem : EntitySystem
 
     private bool Protectable(EntityUid uid) => !HasComp<ApartmentChameleonGearComponent>(uid)
         && !HasComp<BitrunVirtualEntityComponent>(uid) && !HasComp<BitrunAvatarComponent>(uid)
-        && (HasComp<RecoveryPreservedAnatomyComponent>(uid) || HasComp<SubdermalImplantComponent>(uid) || HasComp<ItemComponent>(uid) && !HasComp<BodyPartComponent>(uid) && !HasComp<OrganComponent>(uid)
+        && (HasComp<RecoveryPreservedAnatomyComponent>(uid) || HasComp<SubdermalImplantComponent>(uid)
+            || HasComp<ItemComponent>(uid) && !HasComp<BodyPartComponent>(uid) && !HasComp<OrganComponent>(uid)
+                // Woundable parts generate their own bones. Loose bones are still ordinary items.
+                && !(TryComp<BoneComponent>(uid, out var bone) && bone.BoneWoundable == Transform(uid).ParentUid)
             || HasComp<OrganComponent>(uid) && HasComponentNamed(uid, "Cybernetics")
             || HasComp<BodyPartComponent>(uid) && HasComponentNamed(uid, "Cybernetics"));
 

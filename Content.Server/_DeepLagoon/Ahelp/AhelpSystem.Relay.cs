@@ -33,7 +33,7 @@ public sealed partial class AhelpSystem
         string Request = "", bool AdminRole = false, bool Staff = false, string Text = "", string File = "",
         byte[]? Data = null, bool Drain = false, bool Wait = false, string Media = "", bool Active = true,
         int Part = 0, long Start = 0, long End = 0, bool Mentor = false, long Assignment = 0,
-        string[]? Mentors = null, string[]? Leads = null);
+        string[]? Mentors = null, string[]? Leads = null, long ReviewReply = 0);
 
     private void RegisterRelay() => _status.AddHandler(HandleRelay);
 
@@ -247,7 +247,7 @@ public sealed partial class AhelpSystem
                 var assignee = current?.Assignee is { } id ? _identity.AhelpDiscordId(id) : null;
                 return new { ticket = current, author, assignee };
             case "complete":
-                Publish(await Task.Run(() => Store.Complete(request.Ticket, Now)));
+                Publish(await Task.Run(() => Store.Complete(request.Ticket, Now, request.Event)));
                 return new { ok = true };
         }
 
@@ -301,13 +301,16 @@ public sealed partial class AhelpSystem
                 "escalate" => AhelpAction.Escalate,
                 "close" => AhelpAction.Close,
                 "finish" => AhelpAction.Resolve,
+                "reviewpay" => AhelpAction.ReviewPay,
+                "reviewclose" => AhelpAction.ReviewClose,
                 "suspend" => AhelpAction.Suspend,
                 "reassign" => AhelpAction.Reassign,
                 "forward" => AhelpAction.Forward,
                 _ => (AhelpAction?) null,
             };
             if (mentorAction == null) return new { error = "invalid_request" };
-            result = await MentorAction(ticket.Id, uid, name, access, mentorAction.Value, request.Text.Trim(), origin, request.Assignment, fromDiscord: true);
+            result = await MentorAction(ticket.Id, uid, name, access, mentorAction.Value, request.Text.Trim(), origin, request.Assignment,
+                fromDiscord: true, reviewReply: request.ReviewReply);
         }
         else if (request.Action == "send")
         {

@@ -47,8 +47,8 @@ public sealed class JointVisualsOverlay : Overlay
             var texture = spriteSystem.Frame0(visuals.Sprite);
             var width = texture.Width / (float) EyeManager.PixelsPerMeter;
 
-            var posA = Vector2.Transform(visuals.OffsetA, xformSystem.GetRenderWorldMatrix((xform.Owner, xform)));
-            var posB = Vector2.Transform(visuals.OffsetB, xformSystem.GetRenderWorldMatrix((otherXform.Owner, otherXform)));
+            var posA = Vector2.Transform(visuals.OffsetA, xformSystem.GetWorldMatrix(xform));
+            var posB = Vector2.Transform(visuals.OffsetB, xformSystem.GetWorldMatrix(otherXform));
             var diff = (posB - posA);
             var length = diff.Length();
 

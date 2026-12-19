@@ -65,7 +65,7 @@ public sealed partial class ClickableSystem : EntitySystem
 
         drawDepth = sprite.DrawDepth;
         renderOrder = sprite.RenderOrder;
-        var (spritePos, spriteRot) = _transforms.GetRenderWorldPositionRotation((transform.Owner, transform));
+        var (spritePos, spriteRot) = _transforms.GetWorldPositionRotation(transform);
         var spriteBB = sprite.CalculateRotatedBoundingBox(spritePos, spriteRot, eye.Rotation);
         bottom = Matrix3Helpers.CreateRotation(eye.Rotation).TransformBox(spriteBB).Bottom;
 

@@ -7,9 +7,15 @@ using Content.Server.DeviceLinking.Systems;
 using Content.Server.Shuttles.Components;
 using Content.Server.StationEvents.Components;
 using Content.Server.Worldgen.Components.Debris;
+using Content.Shared.Chemistry.Components;
+using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.Mind.Components;
 using Content.Shared.Damage;
+using Content.Shared.Item;
+using Content.Shared.Materials;
+using Content.Shared.Stacks;
 using Robust.Shared.Audio.Components;
+using Robust.Shared.Containers;
 using Robust.Shared.EntitySerialization;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -41,6 +47,7 @@ public sealed partial class SpaceChunkSystem
         public required Owned[] Ownership;
         public required Link[] Lifecycle;
         public required EntityUid[] RetiringRoots;
+        public bool LooseMaterialsOnly;
         public TimeSpan Retry;
     }
     private sealed class Work(EntityUid seed, EntityUid map)
@@ -50,7 +57,7 @@ public sealed partial class SpaceChunkSystem
         public readonly List<EntityUid> Linked = new();
         public readonly Dictionary<EntityUid, (GameTick Tick, int Children, EntityUid Parent)> Stamps = new();
         public IEnumerator<bool>? Steps;
-        public bool Watching, Changed, Committed, Batched;
+        public bool Watching, Changed, Committed, Batched, LooseMaterialsOnly;
         public Box2 Bounds;
         public Task<Region>? Write;
         public Task? Preparation;
@@ -59,6 +66,32 @@ public sealed partial class SpaceChunkSystem
         public Task? Verification;
     }
     private readonly Queue<EntityUid> _wake = new();
+
+    private bool IsLooseMaterialStack(EntityUid uid)
+    {
+        if (!HasComp<StackComponent>(uid) || !HasComp<MaterialComponent>(uid) || !HasComp<ItemComponent>(uid) ||
+            HasSpaceGraphLinks(uid) || !TryComp(uid, out TransformComponent? transform) || transform.Anchored)
+            return false;
+
+        // Metal sheets store their composition in a private solution entity.
+        // It travels with the stack and contributes no other world object.
+        var children = transform.ChildEnumerator;
+        while (children.MoveNext(out var child))
+        {
+            if (!TryComp(child, out TransformComponent? childTransform) || childTransform.ChildCount != 0 ||
+                HasSpaceGraphLinks(child) || !HasComp<ContainedSolutionComponent>(child) ||
+                !TryComp<SolutionComponent>(child, out var solution) || solution.Solution.Name is not { } name ||
+                !EntityManager.System<SharedContainerSystem>().TryGetContainer(uid, $"solution@{name}", out var container) ||
+                container is not ContainerSlot slot || slot.ContainedEntity != child)
+                return false;
+        }
+        return true;
+    }
+
+    private bool HasSpaceGraphLinks(EntityUid uid) =>
+        HasComp<MapGridComponent>(uid) || HasComp<JointComponent>(uid) || HasComp<DockingComponent>(uid) ||
+        HasComp<LinkedLifecycleGridParentComponent>(uid) || HasComp<LinkedLifecycleGridChildComponent>(uid) ||
+        HasComp<OwnedDebrisComponent>(uid);
 
     private EntityUid RootOf(EntityUid uid, EntityUid map)
     {
@@ -82,7 +115,8 @@ public sealed partial class SpaceChunkSystem
             foreach (var root in members)
                 if (root != work.Seed && EligibleRoot(root, work.Map) && _roots.TryGetValue(root, out var state) &&
                     !state.CaptureAlone &&
-                    _clock.RealTime - state.Idle >= TimeSpan.FromSeconds(Math.Max(10f, _cfg.GetCVar(SpaceChunkCVars.IdleSeconds))))
+                    _clock.RealTime - state.Idle >= TimeSpan.FromSeconds(Math.Max(10f, _cfg.GetCVar(SpaceChunkCVars.IdleSeconds))) &&
+                    IsLooseMaterialStack(root) == work.LooseMaterialsOnly)
                 { work.Batched = true; todo.Push(root); if (++added >= 31) break; }
         }
         var types = new HashSet<Type>();
@@ -129,6 +163,7 @@ public sealed partial class SpaceChunkSystem
             if (TryComp<LinkedLifecycleGridChildComponent>(uid, out var childLink)) Include(childLink.LinkedUid);
             yield return true;
         }
+        work.LooseMaterialsOnly = work.LooseMaterialsOnly && work.Roots.All(IsLooseMaterialStack);
         if (Demanded(work.Map, work.Bounds)) throw new OperationCanceledException("Space graph became visible.");
         if (work.Roots.Count > 64 || Cells(work.Bounds).Take(4097).Count() > 4096)
             throw new InvalidOperationException("Space graph exceeds the bounded publication footprint.");
@@ -194,7 +229,7 @@ public sealed partial class SpaceChunkSystem
             Id = id, Map = work.Map, Bounds = work.Bounds, File = file, Hash = "", Alias = alias, Count = work.Graph.Count,
             Roots = work.Roots.Select(uid => writer.YamlUidMap[uid]).ToArray(), RetiringRoots = work.Roots.ToArray(),
             OriginallyPaused = work.Graph.Where(uid => !work.PausedByUs.Contains(uid)).Select(uid => writer.YamlUidMap[uid]).ToArray(),
-            Ownership = ownership.ToArray(), Lifecycle = lifecycle.ToArray(),
+            Ownership = ownership.ToArray(), Lifecycle = lifecycle.ToArray(), LooseMaterialsOnly = work.LooseMaterialsOnly,
         };
         var write = work.Write = Task.Run(() =>
         {
@@ -328,9 +363,8 @@ public sealed partial class SpaceChunkSystem
     }
     private void IsolateOriginals(Work work, RetirementBatch batch)
     {
-        // Paused grids on a live map still adopt items spawned at their map
-        // coordinates. Isolate a connected hull before starting any deletion.
-        if (!work.Roots.Any(root => HasComp<MapGridComponent>(root))) return;
+        // A live grid can take a paused item as it crosses the item's position.
+        // Move every verified original off the live map before queued deletion.
         batch.Staging = _maps.CreateMap(out var id, runMapInit: false);
         _staging.Add(batch.Staging);
         _maps.SetPaused(id, true);

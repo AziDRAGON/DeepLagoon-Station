@@ -148,8 +148,7 @@ namespace Content.Client.Gameplay
             // Find all the entities intersecting our click
             var spriteTree = _entityManager.EntitySysManager.GetEntitySystem<SpriteTreeSystem>();
             var transforms = _entityManager.System<TransformSystem>();
-            var clickBounds = transforms.GetRenderCullingBounds(coordinates.MapId,
-                Box2.CenteredAround(coordinates.Position, new Vector2(1, 1)));
+            var clickBounds = Box2.CenteredAround(coordinates.Position, new Vector2(1, 1));
             var entities = spriteTree.QueryAabb(coordinates.MapId, clickBounds);
 
             // Check the entities against whether or not we can click them

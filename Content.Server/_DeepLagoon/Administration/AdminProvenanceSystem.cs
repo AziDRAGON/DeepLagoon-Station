@@ -40,21 +40,23 @@ public sealed class AdminProvenanceSystem : EntitySystem
             !_admins.IsAdmin(player))
             return;
 
-        var entity = ev.EditedEntity;
-        RecordSpawn(entity, player);
-
-        // A console spawn raises the same event inside its execution context.
-        if (_console.ExecutingSession == null &&
-            !TerminatingOrDeleted(entity) &&
-            TryComp<StackComponent>(entity, out var stack) &&
-            stack.StackTypeId.Id == "Credit" && stack.Count > 0)
+        foreach (var (entity, _) in ev.Entities)
         {
-            _cashProvenance.EnsureProvenance(entity).Portions.Add(new AdminCashPortion
+            RecordSpawn(entity, player);
+
+            // A console spawn raises the same event inside its execution context.
+            if (_console.ExecutingSession == null &&
+                !TerminatingOrDeleted(entity) &&
+                TryComp<StackComponent>(entity, out var stack) &&
+                stack.StackTypeId.Id == "Credit" && stack.Count > 0)
             {
-                Spawner = player.UserId,
-                Name = player.Name,
-                Units = stack.Count,
-            });
+                _cashProvenance.EnsureProvenance(entity).Portions.Add(new AdminCashPortion
+                {
+                    Spawner = player.UserId,
+                    Name = player.Name,
+                    Units = stack.Count,
+                });
+            }
         }
     }
 

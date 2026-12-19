@@ -28,6 +28,7 @@
       toggleable-clothing: !type:Container
       cell_slot: !type:ContainerSlot
       core-container: !type:ContainerSlot
+      mod-modules: !type:Container {}
   - type: UserInterface
     interfaces:
       enum.ModRadialKey.Key:
@@ -106,6 +107,7 @@
       toggleable-clothing: !type:Container
       cell_slot: !type:ContainerSlot
       core-container: !type:ContainerSlot
+      mod-modules: !type:Container {}
   - type: UserInterface
     interfaces:
       enum.StorageUiKey.Key:

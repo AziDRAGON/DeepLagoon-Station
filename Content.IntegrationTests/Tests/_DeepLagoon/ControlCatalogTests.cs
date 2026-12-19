@@ -19,11 +19,22 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class ControlCatalogTests
 {
+    private static string? Summary(StoredShuttle? ship)
+    {
+        if (ship == null)
+            return null;
+        // The parking trigger stores the same JSON without the large grid payload.
+        var summary = JsonSerializer.SerializeToNode(ship)!.AsObject();
+        summary.Remove(nameof(StoredShuttle.Grid));
+        return summary.ToJsonString();
+    }
+
     private static Dictionary<string, object?> Row(Guid owner, Guid id, int category, StoredShuttle? ship = null) => new()
     {
         ["id"] = id.ToString(), ["owner"] = owner.ToString(), ["category"] = category,
         ["ship"] = ship == null ? null : JsonSerializer.Serialize(ship), ["phase"] = ship == null ? "empty" : "stored",
-        ["operation"] = "", ["character"] = -1, ["paid"] = 0, ["preserve_upgrades"] = 0, ["redemption_price"] = 0
+        ["operation"] = "", ["character"] = -1, ["paid"] = 0, ["preserve_upgrades"] = 0, ["redemption_price"] = 0,
+        ["summary"] = Summary(ship)
     };
 
     [Test]

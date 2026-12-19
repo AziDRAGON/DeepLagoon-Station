@@ -37,6 +37,21 @@ class PrepareEngineTests(unittest.TestCase):
 
     @patch.object(setup, "find_git", return_value="git")
     @patch.object(setup.subprocess, "run")
+    def test_submodule_fetch_retry_is_bounded_and_keeps_the_same_pins(self, run, _):
+        error = subprocess.CalledProcessError(128, "git")
+        run.side_effect = [error, None, None]
+        setup.prepare(self.root)
+        self.assertEqual(run.call_args_list[0], run.call_args_list[1])
+        self.assertIn("fetch", run.call_args_list[2].args[0])
+
+        run.reset_mock()
+        run.side_effect = [error, error]
+        with self.assertRaises(subprocess.CalledProcessError):
+            setup.prepare(self.root)
+        self.assertEqual(run.call_count, 2)
+
+    @patch.object(setup, "find_git", return_value="git")
+    @patch.object(setup.subprocess, "run")
     def test_submodule_or_fetch_failure_stops_ci(self, run, _):
         error = subprocess.CalledProcessError(1, "git")
         for results, count in (([error], 1), ([None, error], 2)):

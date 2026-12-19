@@ -22,6 +22,10 @@ public sealed partial class UndergroundRequisitionsSystem : EntitySystem
         // Loaded mapInit entities receive neither a new MapInitEvent nor the late-component startup path.
         // Add only the missing products. Preserve balances, discounts and purchases of other stock.
         if (!_tags.HasTag(uid, "UndergroundVoucherVendor") || !TryComp<StoreComponent>(uid, out var comp)) return;
+        // A fresh store builds its catalog at MapInit. Only backfill an existing catalog
+        // or a marker added to an already initialized entity.
+        if (comp.FullListingsCatalog.Count == 0 && MetaData(uid).EntityLifeStage != EntityLifeStage.MapInitialized)
+            return;
         foreach (var listing in new[]
         {
             "UplinkUndergroundShipVoucher", "UplinkUndergroundShipVoucherHydra",

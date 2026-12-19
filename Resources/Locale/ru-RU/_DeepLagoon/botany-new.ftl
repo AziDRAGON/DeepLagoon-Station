@@ -42,8 +42,8 @@ botany-ui-warnings-none = Предупреждений нет.
 botany-ui-unit-cycles = циклов
 
 mutation-plant-description-kudzu = Растение необычно [color=crimson]тонкое и быстро растёт[/color].
-mutation-plant-description-ligneous = Сбор острым инструментом (одревеснение).
-mutation-plant-description-scream = Выглядит встревоженным.
+mutation-plant-description-ligneous = Стебель одревеснел; для сбора нужен острый инструмент.
+mutation-plant-description-scream = Растение выглядит встревоженным.
 mutation-plant-description-unviable = Растение [color=crimson]увядает и выглядит больным[/color].
 mutation-plant-description-seedless = Урожай [color=crimson]без семян[/color].
 mutation-plant-description-sampled = С этого растения уже взяли образец.
@@ -54,15 +54,15 @@ mutation-plant-noun-unviable = нежизнеспособность
 mutation-plant-noun-seedless = отсутствие семян
 mutation-plant-noun-sampled = следы среза
 
-plant-component-plant-success-popup = Вы сажаете {$seedNoun} растения «{$seedName}».
-plant-component-already-seeded-popup = В {$name} уже что-то посажено!
-plant-component-something-already-growing-message = Здесь растёт [color=limegreen]{$seedName}[/color].
-plant-component-dead-plant-matter-message = Растение [color=crimson]погибло[/color].
 plant-component-something-already-growing-low-health-message = Растение [color=crimson]{ $healthState }[/color].
 plant-component-plant-old-adjective = стареет и вянет
 plant-component-plant-unhealthy-adjective = нездорово
+plant-component-plant-success-popup = Вы сажаете {$seedNoun} растения «{$seedName}».
+plant-component-already-seeded-popup = В {$name} уже что-то посажено!
+plant-component-something-already-growing-message = Здесь растёт [color=limegreen]{$seedName}[/color].
+plant-component-dead-plant-matter-message = Растение полно [color=crimson]мёртвых тканей[/color].
 plant-component-ligneous-cant-harvest-message = Стебель слишком твёрдый для сбора голыми руками.
-plant-component-improper-heat-warning = [color=orange]Температура[/color] вне нормы.
+plant-component-improper-heat-warning = Растению не подходит [color=orange]температура[/color].
 plant-component-improper-pressure-warning = [color=lightblue]Давление[/color] вне нормы.
 plant-component-missing-gas-warning = Не хватило [color=skyblue]газа[/color].
 plant-component-toxins-high-warning = Избыток [color=mediumpurple]токсинов[/color].

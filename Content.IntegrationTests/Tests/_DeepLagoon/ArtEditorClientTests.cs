@@ -49,6 +49,8 @@ public sealed class ArtEditorClientTests
         await pair.Server.WaitAssertion(() =>
         {
             user = entities.SpawnEntity("MobHuman", map.GridCoords);
+            // Keep the artist conscious on the vacuum test grid during long editing sessions.
+            entities.EnsureComponent<Content.Shared.Damage.Components.GodmodeComponent>(user);
             pair.Server.PlayerMan.SetAttachedEntity(pair.Server.PlayerMan.Sessions.Single(), user);
             canvas = entities.SpawnEntity("DLArtCanvas", map.GridCoords);
             tool = entities.SpawnEntity("CrayonBlue", map.GridCoords);
@@ -100,7 +102,15 @@ public sealed class ArtEditorClientTests
                     && state.Result > 0 && state.Status == expectedStatus);
                 if (!complete) await Task.Delay(20);
             }
-            Assert.That(complete, Is.True, expectedStatus);
+            if (!complete)
+                await pair.Server.WaitAssertion(() =>
+                {
+                    Assert.That(entities.GetComponent<ArtCanvasComponent>(canvas).Artist, Is.EqualTo(user));
+                    Assert.That(entities.System<SharedHandsSystem>().IsHolding(user, tool, out _), Is.True);
+                    Assert.That(entities.System<Robust.Server.GameObjects.UserInterfaceSystem>()
+                        .TryGetUiState<ArtEditorState>(canvas, ArtUiKey.Key, out var state), Is.True);
+                    Assert.Fail($"Expected {expectedStatus}, received {state!.Status} with result {state.Result} at revision {state.Revision}");
+                });
         }
         try
         {

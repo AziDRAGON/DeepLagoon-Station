@@ -104,17 +104,39 @@ def discover_fixtures(output):
     return fixtures
 
 
+def automated_cases(root):
+    """NUnit stores Explicit on the fixture, parameterized method or individual case."""
+    if root.get("runstate") == "Explicit":
+        return
+    if root.tag == "test-case":
+        # Keep ignored and invalid cases in the report. NUnit owns their outcome.
+        yield root.attrib["fullname"]
+    for child in root:
+        yield from automated_cases(child)
+
+
+def discover_cases(args, env):
+    target = Path(args.target).resolve()
+    if target.suffix == ".csproj":
+        target = Path(subprocess.check_output(
+            ["dotnet", "msbuild", args.target, "-getProperty:TargetPath", "-nologo",
+             f"-p:Configuration={args.configuration}"], env=env, text=True, encoding="utf-8-sig").strip())
+    dump = target.parent / "Dump" / f"D_{target.name}.dump"
+    dump.unlink(missing_ok=True)
+    subprocess.run(["dotnet", "test", args.target, "--no-build", "--configuration", args.configuration,
+                    "--list-tests", "--", "NUnit.DisplayName=FullName", "NUnit.DumpXmlTestDiscovery=true"],
+                   env=env, stdout=subprocess.DEVNULL, check=True)
+    # Fail closed on missing discovery data. Running an all-Explicit selection
+    # can cause the adapter to start the entire assembly in one process.
+    return "\n".join(sorted(automated_cases(ET.parse(dump).getroot())))
+
+
 def test_batches(args, env):
     selected = {name: expression for name, expression in filters().items()
                 if not args.group or args.group == name}
-    fixtures = {}
-    if FIXTURE_GROUPS.intersection(selected):
-        discovery = subprocess.run(
-            ["dotnet", "test", args.target, "--no-build", "--configuration", args.configuration,
-             "--list-tests", "--", "NUnit.DisplayName=FullName"],
-            env=env, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=True)
-        fixtures = discover_fixtures(discovery.stdout)
-    names = list(dict.fromkeys(line.strip() for line in discovery.stdout.splitlines()
+    discovered = discover_cases(args, env)
+    fixtures = discover_fixtures(discovered)
+    names = list(dict.fromkeys(line.strip() for line in discovered.splitlines()
                               if line.strip().startswith("Content.IntegrationTests.")
                               and "ShipyardTest" not in line and MANUAL_FIXTURE not in line
                               and not any(name in line for name in MANUAL_TESTS)))

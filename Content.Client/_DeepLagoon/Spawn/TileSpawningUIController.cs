@@ -9,6 +9,7 @@ using Robust.Client.Graphics;
 using Robust.Client.Placement;
 using Robust.Client.Placement.Modes;
 using Robust.Client.ResourceManagement;
+using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.CustomControls;
 using Robust.Shared.Enums;
@@ -21,9 +22,9 @@ using static Robust.Client.UserInterface.Controls.BaseButton;
 
 namespace Content.Client._DeepLagoon.Spawn;
 
-public sealed partial class TileSpawningUIController : UIController, IOnStateExited<GameplayState>
+public sealed partial class TileSpawningUIController : UIController, IOnStateExited<GameplayState>, IOnSystemChanged<PlacementSystem>
 {
-    [Dependency] private IPlacementManager _placement = default!;
+    [UISystemDependency] private readonly PlacementSystem _placement = default!;
     [Dependency] private IResourceCache _resources = default!;
     [Dependency] private ITileDefinitionManager _tiles = default!;
 
@@ -40,9 +41,21 @@ public sealed partial class TileSpawningUIController : UIController, IOnStateExi
     {
         DebugTools.Assert(_init == false);
         _init = true;
-        _placement.PlacementChanged += ClearTileSelection;
-        _placement.DirectionChanged += OnDirectionChanged;
-        _placement.MirroredChanged += OnMirroredChanged;
+    }
+
+    public void OnSystemLoaded(PlacementSystem system)
+    {
+        system.PlacementChanged += ClearTileSelection;
+        system.DirectionChanged += OnDirectionChanged;
+        system.MirroredChanged += OnMirroredChanged;
+    }
+
+    public void OnSystemUnloaded(PlacementSystem system)
+    {
+        system.PlacementChanged -= ClearTileSelection;
+        system.DirectionChanged -= OnDirectionChanged;
+        system.MirroredChanged -= OnMirroredChanged;
+        DisposeWindow();
     }
 
     private void StartTilePlacement(int tileType)
@@ -89,6 +102,9 @@ public sealed partial class TileSpawningUIController : UIController, IOnStateExi
 
     public void ToggleWindow()
     {
+        if (_placement == null)
+            return;
+
         EnsureWindow();
 
         if (_window!.IsOpen)
@@ -123,7 +139,9 @@ public sealed partial class TileSpawningUIController : UIController, IOnStateExi
         BuildTileList();
     }
 
-    public void OnStateExited(GameplayState state)
+    public void OnStateExited(GameplayState state) => DisposeWindow();
+
+    private void DisposeWindow()
     {
         CloseWindow();
         if (_window != null)

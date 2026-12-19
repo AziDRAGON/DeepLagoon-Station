@@ -10,12 +10,10 @@ using System.Collections.Generic;
 using Content.Server.Database;
 using Content.Server.GameTicking;
 using Content.Server.Mind;
-using Content.Server.Objectives.Components;
 using Content.Server.Preferences.Managers;
 using Content.Shared.GameTicking;
 using Content.Shared._DeepLagoon.Currency;
 using Content.Shared.Mind;
-using Content.Shared.Objectives.Components;
 using Content.Shared.Preferences;
 using Content.Shared.Database;
 using Content.Shared.Roles;
@@ -256,9 +254,8 @@ public sealed class LagoonCoinIntegrationTests
             var mind = entities.System<MindSystem>().GetOrCreateMind(player.UserId);
             entities.System<MindSystem>().TransferTo(mind.Owner, mob, mind: mind.Comp);
             entities.System<SharedRoleSystem>().MindAddRole(mind.Owner, "MindRoleTraitor", mind.Comp, silent: true);
-            var objective = entities.SpawnEntity(null, MapCoordinates.Nullspace);
-            entities.EnsureComponent<ObjectiveComponent>(objective);
-            entities.EnsureComponent<FreeObjectiveComponent>(objective);
+            // A completed free objective with a real issuer and icon for the character info UI.
+            var objective = entities.SpawnEntity("WizardDemonstrateObjective", MapCoordinates.Nullspace);
             mind.Comp.Objectives.Add(objective);
             entities.EventBus.RaiseEvent(EventSource.Local, new RoundEndedEvent(123, TimeSpan.FromMinutes(30)));
             entities.EventBus.RaiseEvent(EventSource.Local, new RoundEndedEvent(123, TimeSpan.FromMinutes(30)));

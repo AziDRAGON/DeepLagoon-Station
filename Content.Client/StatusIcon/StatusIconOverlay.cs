@@ -50,7 +50,7 @@ public sealed partial class StatusIconOverlay : Overlay
 
             var bounds = comp.Bounds ?? sprite.Bounds;
 
-            var worldPos = _transform.GetRenderWorldPosition((xform.Owner, xform));
+            var worldPos = _transform.GetWorldPosition(xform);
 
             if (!bounds.Translated(worldPos).Intersects(args.WorldAABB))
                 continue;

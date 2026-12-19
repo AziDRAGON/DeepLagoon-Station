@@ -97,7 +97,7 @@ public sealed class CharacterEditorPreferencesTests
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.PersonalLoadoutsEnabled), Is.True);
             var entities = pair.Client.ResolveDependency<IEntityManager>();
             var prototypes = pair.Client.ResolveDependency<IPrototypeManager>();
             var system = entities.System<PersonalLoadoutSystem>();

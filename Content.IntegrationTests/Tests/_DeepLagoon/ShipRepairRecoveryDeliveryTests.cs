@@ -34,8 +34,11 @@ public sealed class ShipRepairRecoveryDeliveryTests : InteractionTest
             var lost = new RecoveryAsset(Guid.NewGuid(), 1, user, 123, 1, "WallShuttle", RecoveryLocation.Carried, null, [], "");
             var kept = lost with { Identity = Guid.NewGuid(), YamlId = 2, Prototype = "Screwdriver" };
             var bundleType = type.GetNestedType("Bundle", flags)!;
+            // The interaction server runs without optional insurance. Its transaction journal still delivers claims.
+            var incident = new RecoveryIncident(new RecoveryRun(Guid.NewGuid(), "recovering", DateTime.UtcNow),
+                [], [], TransactionsOnly: true);
             var bundle = bundleType.GetConstructors(flags).Single().Invoke(new object[]
-                { new RecoveryIncident(new RecoveryRun(Guid.NewGuid(), "recovering", DateTime.UtcNow), [], []), user, 123, new[] { lost, kept } });
+                { incident, user, 123, new[] { lost, kept } });
             bundleType.GetField("Body", flags)!.SetValue(bundle, SPlayer);
             bundleType.GetField("Claim", flags)!.SetValue(bundle, Task.FromResult(new RecoveryClaim(0, [lost, kept])));
             bundleType.GetField("Acknowledgement", flags)!.SetValue(bundle, Task.CompletedTask);

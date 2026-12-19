@@ -293,7 +293,7 @@ public sealed partial class MeleeWeaponSystem : SharedMeleeWeaponSystem
 
     private MapCoordinates GetAimOrigin(EntityUid attacker, MapCoordinates mousePos)
     {
-        var renderedAttacker = _transform.GetRenderMapCoordinates((attacker, Transform(attacker)));
+        var renderedAttacker = _transform.GetMapCoordinates(Transform(attacker));
         var eyePosition = _eyeManager.CurrentEye.Position;
 
         // If the camera is following this actor, use the same origin the

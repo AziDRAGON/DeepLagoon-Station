@@ -28,8 +28,18 @@ public sealed partial class AgeCleanupSystem
     private void OnOrganParentChanged(Entity<OrganComponent> ent, ref EntParentChangedMessage args)
     {
         // A new drop starts a fresh continuous ten minutes, not the age since the organ spawned.
-        if (IsLooseOrgan(ent) && !HasComp<AgeCleanupComponent>(ent))
-            Mark(ent, AgeCleanupKind.LooseOrgan, TimeSpan.FromMinutes(10));
+        if (!IsLooseOrgan(ent) || HasComp<AgeCleanupComponent>(ent))
+            return;
+
+        // A map being authored has no running clock. Defer the timer to the first
+        // active cleanup pass, without writing runtime state into the map.
+        if (TryComp<MapComponent>(args.Transform.MapUid, out var map) && !map.MapInitialized)
+        {
+            Schedule(ent);
+            return;
+        }
+
+        Mark(ent, AgeCleanupKind.LooseOrgan, TimeSpan.FromMinutes(10));
     }
 
     private bool IsLooseOrgan(EntityUid uid)

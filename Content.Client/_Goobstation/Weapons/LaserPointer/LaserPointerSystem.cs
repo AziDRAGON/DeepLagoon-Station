@@ -66,7 +66,12 @@ public sealed partial class LaserPointerSystem : SharedLaserPointerSystem
                 hovered = screen.GetDamageableClickedEntity(mousePos.Value);
         }
 
-        Vector2? dir = mousePos == null ? null : LaserPointerRenderCoordinates.ToSimulationDirection(_transform, (player, xform), mousePos.Value.Position);
+        var eye = _eye.CurrentEye;
+        var followingEye = TryComp<EyeComponent>(player, out var avatarEye) && ReferenceEquals(eye, avatarEye.Eye) &&
+            (avatarEye.Target == null || avatarEye.Target == player) ? eye.Position : (MapCoordinates?) null;
+        Vector2? dir = mousePos is { } target
+            ? LaserPointerRenderCoordinates.ToSimulationDirection(_transform, (player, xform), target, followingEye)
+            : null;
 
         foreach (var held in _hands.EnumerateHeld(player, hands))
         {

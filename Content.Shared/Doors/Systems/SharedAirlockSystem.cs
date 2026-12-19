@@ -163,17 +163,22 @@ public abstract partial class SharedAirlockSystem : EntitySystem
             Audio.PlayPvs(sound, ent);
     }
 
-    public void SetAutoCloseDelayModifier(AirlockComponent component, float value)
+    public void SetAutoCloseDelayModifier(Entity<AirlockComponent> airlock, float value)
     {
-        if (component.AutoCloseDelayModifier.Equals(value))
+        if (airlock.Comp.AutoCloseDelayModifier.Equals(value))
             return;
 
-        component.AutoCloseDelayModifier = value;
+        airlock.Comp.AutoCloseDelayModifier = value;
+        Dirty(airlock);
     }
 
-    public void SetSafety(AirlockComponent component, bool value)
+    public void SetSafety(Entity<AirlockComponent> airlock, bool value)
     {
-        component.Safety = value;
+        if (airlock.Comp.Safety == value)
+            return;
+
+        airlock.Comp.Safety = value;
+        Dirty(airlock);
     }
 
     public bool CanChangeState(EntityUid uid, AirlockComponent component)

@@ -37,7 +37,7 @@ public sealed class BugreportRegressionTests
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         await pair.Client.WaitAssertion(() =>
         {
-            pair.Client.ResolveDependency<IConfigurationManager>().SetCVar(CCVars.PersonalLoadoutsEnabled, true);
+            Assert.That(pair.Client.ResolveDependency<IConfigurationManager>().GetCVar(CCVars.PersonalLoadoutsEnabled), Is.True);
             var entities = pair.Client.EntMan;
             var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
             var dummy = entities.SpawnEntity("MobHumanDummy", MapCoordinates.Nullspace);
