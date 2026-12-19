@@ -214,7 +214,8 @@ public sealed partial class TargetSeekingSystem : EntitySystem
             if (seekingComp.SeekingDisabled)
                 continue;
 
-            if (seekingComp.TrackDelay > 0f)
+            // At 30 Hz, three truncated frame times leave just under one TimeSpan tick of a 0.1 s delay.
+            if (seekingComp.TrackDelay > 1f / TimeSpan.TicksPerSecond)
             {
                 seekingComp.TrackDelay -= frameTime;
                 continue;
