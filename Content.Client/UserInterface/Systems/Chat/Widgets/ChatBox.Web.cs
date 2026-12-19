@@ -40,7 +40,7 @@ public partial class ChatBox
             MinHeight = 120
         };
         _webPreferences = IoCManager.Resolve<IClientPreferencesManager>();
-        _webPreferences.OnServerDataLoaded += RestoreWebSettings;
+        _webPreferences.OnServerDataLoaded += LoadWebProfile;
         _webChat.Message += (type, payload) =>
         {
             if (type == "act/compose") { Focus(); return; }
@@ -77,8 +77,16 @@ public partial class ChatBox
         };
     }
 
+    private void LoadWebProfile()
+    {
+        // Discard any transient layout used before the current account was loaded.
+        _cachedWebSettings = null;
+        RestoreWebSettings();
+    }
+
     private void RestoreWebSettings()
     {
+        _composer?.Fit();
         if (_webChat?.IsReady != true) return;
         var settings = CurrentWebSettings();
         if (!string.IsNullOrEmpty(settings.WebState))
@@ -145,7 +153,7 @@ public partial class ChatBox
     private void DisposeWebSettings()
     {
         if (_webPreferences != null)
-            _webPreferences.OnServerDataLoaded -= RestoreWebSettings;
+            _webPreferences.OnServerDataLoaded -= LoadWebProfile;
     }
 
     private void PushWebMessage(ChatMessage message)

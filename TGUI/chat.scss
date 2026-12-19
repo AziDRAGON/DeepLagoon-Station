@@ -16,9 +16,12 @@
 .EmoteBar__row { display: flex; gap: 2px; min-width: 0; }
 .EmoteBar__row > :first-child { flex: 1; min-width: 0; white-space: normal; }
 
-.ChatSettingsResize {display:flex;flex-direction:column;max-height:calc(100vh - 110px);min-height:100px;
+.ChatSettingsResize {display:flex;flex-direction:column;max-height:max(32px, calc(100vh - 110px));
   &__contents {flex:1;min-height:0;overflow:auto;}
-  &__grip {height:12px;flex-shrink:0;cursor:ns-resize;touch-action:none;background:repeating-linear-gradient(90deg,#8893a8 0 3px,transparent 3px 7px) center/70px 3px no-repeat #303744;border-top:1px solid #62677f;}
+  &__bar {display:flex;flex-shrink:0;height:18px;background:#303744;border-top:1px solid #62677f;}
+  &__grip {flex:1;cursor:ns-resize;touch-action:none;background:repeating-linear-gradient(90deg,#8893a8 0 3px,transparent 3px 7px) center/70px 3px no-repeat;}
+  &__reset {width:26px;cursor:pointer;background:transparent;color:#c3d2e8;border:0;padding:0;line-height:1;}
+  &__reset:hover {color:white;background:#465065;}
 }
 .LobbyStatus.Chat[class] {min-height:0;padding:8px 10px;flex-shrink:0;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;strong{width:100%;}}
 

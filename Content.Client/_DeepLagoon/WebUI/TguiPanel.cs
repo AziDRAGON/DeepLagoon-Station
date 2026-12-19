@@ -105,6 +105,9 @@ public sealed partial class TguiPanel : Control
     private BaseWindow? _dragWindow;
     private ScreenCoordinates _dragPointer;
     private Vector2 _dragOrigin;
+    private Vector2? _resizeOrigin;
+    internal float ResizeGripSize { get; init; }
+    internal event Action? WindowDragFinished;
     private bool _dragging;
     private string _chatAppearance = "{}";
     private string? _chatSettings;
@@ -251,20 +254,24 @@ public sealed partial class TguiPanel : Control
             FloatingWindow() is not { } window || TguiWindowControls.IsMaximized(window)) return;
         var pointer = _input.MouseScreenPosition;
         // Color wheels, sliders, selections and scrollbars own drags in the body.
-        if (pointer.Position.Y / UIScale - GlobalPosition.Y > 52) return;
+        var local = pointer.Position / UIScale - GlobalPosition;
+        var resize = ResizeGripSize > 0 && window.Resizable &&
+            local.X >= Width - ResizeGripSize && local.Y >= Height - ResizeGripSize;
+        if (!resize && local.Y > 52) return;
         for (var hit = UserInterfaceManager.MouseGetControl(pointer); hit != null; hit = hit.Parent)
         {
             if (hit != this) continue;
-            BeginWindowDrag(window, pointer);
+            BeginWindowDrag(window, pointer, resize);
             break;
         }
     }
 
-    private void BeginWindowDrag(BaseWindow window, ScreenCoordinates pointer)
+    private void BeginWindowDrag(BaseWindow window, ScreenCoordinates pointer, bool resize)
     {
         _dragWindow = window;
         _dragPointer = pointer;
         _dragOrigin = window.Position;
+        _resizeOrigin = resize ? window.SetSize : null;
         _dragging = false;
     }
 
@@ -283,6 +290,12 @@ public sealed partial class TguiPanel : Control
                 if (!window.Disposed && window.Parent != null) window.MoveToFront();
             });
         }
+        if (_resizeOrigin is { } size)
+        {
+            var available = Vector2.Max(window.MinSize, window.Parent.Size - window.Position);
+            window.SetSize = Vector2.Clamp(size + delta, window.MinSize, available);
+            return;
+        }
         LayoutContainer.SetPosition(window, Vector2.Clamp(_dragOrigin + delta,
             Vector2.Zero, Vector2.Max(Vector2.Zero, window.Parent!.Size - window.Size)));
     }
@@ -293,6 +306,9 @@ public sealed partial class TguiPanel : Control
         if (_dragging)
         {
             Web.SetWindowDragging(false);
+            if (window is { Parent: not null } &&
+                (_resizeOrigin is { } size ? window.SetSize != size : window.Position != _dragOrigin))
+                WindowDragFinished?.Invoke();
             // Mouse-up bindings and CEF can change focus after the first-chance
             // handler. Restore both native keyboard/text input and DOM focus
             // after that processing, without stealing it from another window.

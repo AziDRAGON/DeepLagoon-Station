@@ -81,7 +81,7 @@ export const ChatComposer = () => {
   };
   return <div className="ChatComposer__stage">
     <section className={'ChatComposer' + (emote ? ' ChatComposer--emote' : '')} aria-label="Ввод сообщения">
-      <header>
+      <header title="Перетащите, чтобы переместить окно" onMouseDown={event => event.preventDefault()}>
         <div><strong>{emote ? 'Описать действие' : 'Написать сообщение'}</strong></div>
       </header>
       <div className="ChatComposer__channel"><span>Канал</span><Dropdown
@@ -120,7 +120,11 @@ export const ChatComposer = () => {
           }
         }} />
       <footer><small>{text.length}/{data.maxLength}</small>
+        <button type="button" className="ChatComposer__reset" title="Вернуть исходные размер и положение окна"
+          onMouseDown={event => event.preventDefault()} onClick={() => act('resetLayout')}>Сбросить окно</button>
         <Button icon="paper-plane" disabled={!text.trim()} onClick={() => dispatch('submit')}>Отправить</Button></footer>
+      <div className="ChatComposer__grip" title="Потяните за угол, чтобы изменить размер"
+        onMouseDown={event => event.preventDefault()} />
     </section>
   </div>;
 };
