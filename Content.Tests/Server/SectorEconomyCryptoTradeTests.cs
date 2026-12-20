@@ -99,14 +99,16 @@ public sealed partial class SectorEconomyTests
         {
             await EconomyOperations.Deal(db, deal, 1);
             Assert.That((await EconomyOperations.Deal(db, deal, 2)).Applied, Is.False);
+            Assert.That((await EconomyOperations.Board(db, _user, profile)).Deliveries, Has.Length.EqualTo(1));
             await ExchangeOperations.ChangePassword(db, _user, 0, new(buyer.Address, profile, "market-secret", "new-secret"));
         }
         await CloseCycle(cycle); await ExpireCycle(); await ExpireCycle();
         Assert.That(await TradeWalletBalance(_user, "goida", buyer.Address), Is.EqualTo(877));
         Assert.That(await TradeWalletBalance(seller.User, "goida", supplier.Address), Is.EqualTo(123));
+        Assert.That((await BeginCycle()).Id, Is.Not.EqualTo(cycle));
         await using var check = new SqliteServerDbContext(_options);
         Assert.That((await EconomyOperations.Read(check, _user, 0)).Bank, Is.EqualTo(800000));
-        Assert.That((await EconomyOperations.Board(check, _user, profile)).Deliveries, Has.Length.EqualTo(1));
+        Assert.That((await EconomyOperations.Board(check, _user, profile)).Deliveries, Is.Empty);
     }
 
     [Test]

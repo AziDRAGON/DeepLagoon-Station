@@ -17,7 +17,7 @@ public sealed class TradeCycleLifecycleTests
     { tasks.BlockWaitOnTask(task); return task.GetAwaiter().GetResult(); }
 
     [Test]
-    public async Task StartupCleanupKeepsListingsButTheRealEndEventCommitsTheirClosure()
+    public async Task StartupCleanupKeepsListingsAndDeliveriesButTheRealEndEventClosesBoth()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         var server = pair.Server;
@@ -37,12 +37,20 @@ public sealed class TradeCycleLifecycleTests
             var create = new TradeCreate(Guid.NewGuid(), session.UserId.UserId, account.Profile, false,
                 item.Prototype, item.Name, "Survives startup cleanup", 1, 10, new(), item, null) { Cycle = cycle };
             Complete(tasks, db.CreateTradeOfferAsync(create, SectorEconomySystem.UtcNow));
+            var recall = create with { Operation = Guid.NewGuid() };
+            Complete(tasks, db.CreateTradeOfferAsync(recall, SectorEconomySystem.UtcNow));
+            var delivery = Complete(tasks, db.CancelTradeOfferAsync(session.UserId.UserId, account.Profile, recall.Operation,
+                Guid.NewGuid(), SectorEconomySystem.UtcNow)).Delivery;
             e.EventBus.RaiseEvent(EventSource.Local, new RoundRestartCleanupEvent());
-            Assert.That(Complete(tasks, db.ReadTradeBoardAsync(session.UserId.UserId, account.Profile)).Offers, Has.Length.EqualTo(1));
+            var board = Complete(tasks, db.ReadTradeBoardAsync(session.UserId.UserId, account.Profile));
+            Assert.That(board.Offers, Has.Length.EqualTo(1));
+            Assert.That(board.Deliveries.Single().Id, Is.EqualTo(delivery));
             Assert.That(market.TradeCycleIdentity, Is.EqualTo(cycle));
             e.EventBus.RaiseEvent(EventSource.Local, new RoundEndedEvent(213, TimeSpan.FromDays(7)));
             Assert.That(market.TradeLifecycleReady, Is.False);
-            Assert.That(Complete(tasks, db.ReadTradeBoardAsync(session.UserId.UserId, account.Profile)).Offers, Is.Empty);
+            board = Complete(tasks, db.ReadTradeBoardAsync(session.UserId.UserId, account.Profile));
+            Assert.That(board.Offers, Is.Empty);
+            Assert.That(board.Deliveries, Is.Empty);
             var state = Complete(tasks, db.BeginTradeCycleAsync(false));
             Assert.That(state.Id, Is.EqualTo(cycle));
             Assert.That(state.Closed, Is.True, "The marker must be durable before the round-end event returns.");

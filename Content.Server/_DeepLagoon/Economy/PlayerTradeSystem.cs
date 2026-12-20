@@ -80,7 +80,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         public EntityCoordinates Original;
         public bool Committed, Busy, Payment;
         public EntityUid[] Entities = [];
-        public Guid Delivery, Lease;
+        public Guid Cycle, Delivery, Lease;
         public RecoveryExternal? Recovery;
         public NetUserId? Counterparty;
         public int CounterpartySlot = -1;
@@ -170,7 +170,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                 if (!_bank.BeginExchangePayment(session.UserId)) { Status(session, console, "busy"); return; }
                 payment = true;
             }
-            work = new Work { Session = session, Access = access, Apply = () => Task.CompletedTask, Query = request, Payment = payment };
+            work = new Work { Session = session, Access = access, Apply = () => Task.CompletedTask, Query = request, Payment = payment, Cycle = _tradeCycle };
             work.ToTelepad = UsesTelepad(console);
             if (work.ToTelepad && (request.Action is TradeAction.PurchaseBasket or TradeAction.Claim || request.Action == TradeAction.Deal && request.Item == null) && !_cargo.HasMarketTelepad(console))
                 throw new InvalidOperationException("telepad_unavailable");
@@ -381,6 +381,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         work.Busy = true;
         try
         {
+            if (DropClosedDelivery(work)) return;
             if (work.ToTelepad && work.Delivery != Guid.Empty && !work.Issued && !ReserveDeliveryPad(work))
                 throw new InvalidOperationException("telepad_busy");
             if (!work.Committed)
@@ -400,6 +401,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                     var account = await _db.ReadEconomyAccountAsync(work.Session.UserId.UserId, work.Access.Slot);
                     if (account.Profile != work.Access.Profile || !SameCharacter(work)) return;
                 }
+                if (DropClosedDelivery(work)) return;
                 if (work.ToTelepad && (work.ReceivingPad is not { } target || !_cargo.ValidMarketArrival(target, work.Lease)))
                     throw new InvalidOperationException("telepad_unavailable");
                 _recovery.AcceptExternalDelivery(work.Recovery, work.Entities);
@@ -428,9 +430,10 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         {
             ReleaseDeliveryPad(work, false);
         }
-        catch (Exception e) when (work.Delivery != Guid.Empty && !work.Committed && !work.DeliveryConfirmationStarted)
+        catch (Exception e) when (work.Delivery != Guid.Empty && !work.Committed &&
+                                  (!work.DeliveryConfirmationStarted || e is InvalidOperationException { Message: "round_closed" or "delivery_missing" }))
         {
-            // Loading only reserves the durable item. No issuance acknowledgement has been sent yet.
+            // Discard the staged entity only before confirmation or after an explicit database rejection.
             await RejectUnissuedDelivery(work, e);
         }
         catch (Exception e) when (!work.Committed && IsRejection(e))

@@ -11,13 +11,14 @@ public static partial class EconomyOperations
 {
     private const string TradeCycleId = "economy:trade-cycle:v1";
 
-    /// <summary>Reuses the durable cycle after a crash. A completed cycle can open only after all returns were settled.</summary>
+    /// <summary>Reuses the durable cycle after a crash and finishes settlement before opening a new market.</summary>
     public static async Task<TradeCycle> BeginTradeCycle(ServerDbContext db, bool allowNew, CancellationToken cancel = default)
     {
         await using var tx = await db.Database.BeginTransactionAsync(cancel);
         await Lock(db, cancel);
         var (row, cycle) = await Load<TradeCycle>(db, TradeCycleId, Guid.Empty, cancel);
-        var pending = await db.LagoonEconomyRecords.AnyAsync(r => r.Id.StartsWith(OfferPrefix), cancel);
+        var pending = await db.LagoonEconomyRecords.AnyAsync(r => r.Id.StartsWith(OfferPrefix), cancel)
+            || cycle.DiscardUnclaimed && await db.LagoonEconomyRecords.AnyAsync(r => r.Id.StartsWith(DeliveryPrefix), cancel);
         if (cycle.Id == Guid.Empty)
         {
             cycle.Id = Guid.NewGuid();
@@ -31,7 +32,7 @@ public static partial class EconomyOperations
         }
         else if (cycle.Closed && allowNew && !pending)
             cycle = new() { Id = Guid.NewGuid() };
-        cycle.PendingOffers = pending;
+        cycle.PendingSettlement = pending;
         row.Data = JsonSerializer.Serialize(cycle);
         await db.SaveChangesAsync(cancel);
         await tx.CommitAsync(cancel);
@@ -39,8 +40,8 @@ public static partial class EconomyOperations
     }
 
     /// <summary>
-    /// Commits the end marker and makes every old listing untradeable in one small transaction.
-    /// Existing bounded expiry processing performs durable, idempotent refunds/returns afterwards.
+    /// Commits the end marker and disables trading and collection before settlement.
+    /// Bounded expiry processing refunds orders and removes unclaimed item snapshots.
     /// </summary>
     public static async Task<TradeCycle> CloseTradeCycle(ServerDbContext db, Guid expected, CancellationToken cancel = default)
     {
@@ -52,6 +53,7 @@ public static partial class EconomyOperations
         if (!cycle.Closed)
         {
             cycle.Closed = true;
+            cycle.DiscardUnclaimed = true;
             foreach (var listing in await db.LagoonEconomyRecords.Where(r => r.Id.StartsWith(OfferPrefix)).ToListAsync(cancel))
             {
                 var offer = JsonSerializer.Deserialize<TradeOffer>(listing.Data)!;
@@ -66,16 +68,41 @@ public static partial class EconomyOperations
         return cycle;
     }
 
-    private static async Task RequireTradeCycle(ServerDbContext db, Guid expected, CancellationToken cancel)
+    private static async Task<TradeCycle?> ReadTradeCycle(ServerDbContext db, CancellationToken cancel)
     {
         var json = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id == TradeCycleId).Select(r => r.Data).SingleOrDefaultAsync(cancel);
-        if (json == null)
+        return json == null ? null : JsonSerializer.Deserialize<TradeCycle>(json);
+    }
+
+    private static async Task RequireTradeCycle(ServerDbContext db, Guid expected, CancellationToken cancel)
+    {
+        var cycle = await ReadTradeCycle(db, cancel);
+        if (cycle == null)
         {
             if (expected != Guid.Empty) throw new InvalidOperationException("round_closed");
             return; // Compatibility with existing standalone database callers.
         }
-        var cycle = JsonSerializer.Deserialize<TradeCycle>(json)!;
         if (cycle.Closed || expected != Guid.Empty && cycle.Id != expected)
             throw new InvalidOperationException("round_closed");
+    }
+
+    private static async Task DiscardUnclaimedDeliveries(ServerDbContext db, CancellationToken cancel)
+    {
+        if (await ReadTradeCycle(db, cancel) is not { Closed: true, DiscardUnclaimed: true } closed)
+            return;
+
+        await using var tx = await db.Database.BeginTransactionAsync(cancel);
+        await Lock(db, cancel);
+        if ((await ReadTradeCycle(db, cancel))?.Id != closed.Id)
+            return;
+
+        var ids = await db.LagoonEconomyRecords.Where(r => r.Id.StartsWith(DeliveryPrefix))
+            .OrderBy(r => r.Id).Select(r => r.Id).Take(20).ToArrayAsync(cancel);
+        if (ids.Length == 0)
+            return;
+
+        var keys = ids.Concat(ids.Select(id => DeliveryItemPrefix + id[DeliveryPrefix.Length..])).ToArray();
+        await db.LagoonEconomyRecords.Where(r => keys.Contains(r.Id)).ExecuteDeleteAsync(cancel);
+        await tx.CommitAsync(cancel);
     }
 }

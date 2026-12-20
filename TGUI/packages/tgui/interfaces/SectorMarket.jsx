@@ -65,7 +65,7 @@ export const SectorMarket = () => {
       {[['catalog', t.board], ['create', t.create], ['mine', t.mine], ['delivery', `${t.deliveries || ''} (${deliveries.length})`], ...(local.available ? [['local', t.local]] : []), ['basket', t.basket]].filter(([key]) => !data.readOnly || key === 'catalog').map(([key, name]) =>
         <button key={key} role="tab" aria-selected={section === key} onClick={() => act('section', { value: key })}>{name}</button>)}
     </nav>
-    {section !== 'local' && (data.statusKey !== 'ready' || data.hasError) && data.status && <div className="SectorMarket__status" role="status">{data.status}</div>}
+    {section !== 'local' && (!data.readOnly || data.statusKey !== 'ready' || data.hasError) && data.status && <div className="SectorMarket__status" role="status">{data.status}</div>}
     {section === 'local' && <>
       <div className="SectorMarket__search"><input aria-label={t.search} placeholder={t.search} value={local.search || ''} maxLength={100} onChange={event => act('localSearch', { value: event.target.value })} />
         <button aria-pressed={!!data.cards} onClick={() => act('layout', { value: 'cards' })}>{t.cards}</button><button aria-pressed={!data.cards} onClick={() => act('layout', { value: 'list' })}>{t.list}</button></div>
