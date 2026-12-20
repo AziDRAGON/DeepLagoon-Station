@@ -386,6 +386,19 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
     # b7aefefcb pages grids server-side using the existing full and delta component states.
     "Robust.Server/GameStates/PvsSystem.GridBudget.cs",
     "Robust.Server.IntegrationTests/GameStates/PvsGridBudgetTest.cs",
+    # 53a9aedfc preallocates component storage and adds server stream pooling and opt-in GC settings.
+    "Robust.Shared/Prototypes/EntityPrototype.cs",
+    "Robust.Shared/Prototypes/EntitySpawnPlan.cs",
+    "Robust.Server/Robust.Server.csproj",
+    # Reuse native position deltas only when valid for the recipient's ACK baseline.
+    "Robust.Server/GameStates/PvsSystem.PositionDeltas.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsDelayedAckTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsExplicitResetRetryTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsFragmentLossTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsPositionDeltaTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsRecoveryTest.cs",
+    "Robust.Shared.IntegrationTests/GameState/PvsMovingGridTests.cs",
+    "Robust.Shared.IntegrationTests/Networking/FragmentPacingConfigurationTest.cs",
 })
 
 # Explicit local development only; never accepted as release metadata.
