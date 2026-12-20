@@ -123,14 +123,29 @@ namespace Content.Client.Popups
                     ? "#C62828"
                     : "#AEABC4";
 
-                var wrappedMessage = $"[font size={fontsize}][color={fontcolor}]{message}[/color][/font]";
-                var chatMsg = new ChatMessage(ChatChannel.Emotes, message, wrappedMessage, GetNetEntity(EntityUid.Invalid), null);
+                var chatText = type == PopupType.Summary
+                    ? Loc.GetString("dl-ore-magnet-summary", ("items", message))
+                    : message;
+                var wrappedMessage = $"[font size={fontsize}][color={fontcolor}]{chatText}[/color][/font]";
+                var chatMsg = new ChatMessage(ChatChannel.Emotes, chatText, wrappedMessage, GetNetEntity(EntityUid.Invalid), null);
                 _uiManager.GetUIController<ChatUIController>().ProcessChatMessage(chatMsg);
             }
             // WD EDIT END
 
             var popupData = new WorldPopupData(message, type, coordinates, entity);
-            if (_aliveWorldLabels.TryGetValue(popupData, out var existingLabel))
+            if (type == PopupType.Summary && entity != null)
+            {
+                // A new batch supersedes the previous list at this source, even if its contents changed.
+                foreach (var previous in _aliveWorldLabels.Keys)
+                {
+                    if (previous.Type != type || previous.Entity != entity)
+                        continue;
+
+                    _aliveWorldLabels.Remove(previous);
+                    break;
+                }
+            }
+            else if (_aliveWorldLabels.TryGetValue(popupData, out var existingLabel))
             {
                 WrapAndRepeatPopup(existingLabel, popupData.Message);
                 return;

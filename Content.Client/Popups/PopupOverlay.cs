@@ -101,7 +101,7 @@ public sealed class PopupOverlay : Overlay
 
             var renderPos = _transform.ToRenderMapCoordinates(popup.InitialPos);
             var pos = Vector2.Transform(renderPos.Position, matrix);
-            _controller.DrawPopup(popup, worldHandle, pos, scale);
+            _controller.DrawPopup(popup, worldHandle, pos, scale, args.ViewportBounds);
         }
     }
 }
