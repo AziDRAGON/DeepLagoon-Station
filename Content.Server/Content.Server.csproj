@@ -8,6 +8,12 @@
     <WarningsAsErrors>RA0032;nullable</WarningsAsErrors>
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
+  <!-- Opt in as a pair. Setting HeapCount disables DATAS. The 24 MiB Gen0
+       budget was profiled with eight server heaps during repeated grid loads. -->
+  <ItemGroup Condition="'$(OutputType)' == 'Exe' and '$(DeepLagoonFixedServerGC)' == 'true'">
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="8" />
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="25165824" />
+  </ItemGroup>
   <Import Project="../MSBuild/Content.props" />
   <PropertyGroup Condition="Exists('$(DeepLagoonEngineRoot)/Robust.Shared/EntitySerialization/Systems/MapLoaderSystem.IncrementalEntity.cs') and Exists('$(DeepLagoonEngineRoot)/Robust.Shared/EntitySerialization/EntitySerializer.Runtime.cs')">
     <DefineConstants>$(DefineConstants);DEEPLAGOON_ENGINE_INCREMENTAL_ENTITY_LOAD</DefineConstants>

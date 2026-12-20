@@ -43,7 +43,7 @@ namespace Content.Server.Decals
         private static readonly Vector2 _boundsMinExpansion = new(0.01f, 0.01f);
         private static readonly Vector2 _boundsMaxExpansion = new(1.01f, 1.01f);
 
-        private UpdatePlayerJob _updateJob;
+        private UpdatePlayerJob _updateJob = default!;
         private List<ICommonSession> _sessions = new();
 
         private static readonly TimeSpan VisibilityUpdateInterval = TimeSpan.FromSeconds(0.2);
@@ -497,6 +497,9 @@ namespace Content.Server.Decals
             if (PvsEnabled)
             {
                 _sessions.Clear();
+                var nowTicks = _timing.CurTime.Ticks;
+                var intervalTicks = VisibilityUpdateInterval.Ticks;
+                var intervalStart = nowTicks / intervalTicks * intervalTicks;
 
                 foreach (var session in _playerManager.Sessions)
                 {
@@ -506,14 +509,13 @@ namespace Content.Server.Decals
                     if (!_visibilityUpdates.TryGetValue(session, out var schedule))
                         schedule = NewVisibilitySchedule();
 
-                    var now = _timing.CurTime;
-                    if (!changed && now < schedule.Next)
+                    if (!changed && nowTicks < schedule.Next.Ticks)
                         continue;
 
                     _sessions.Add(session);
-                    var next = now.Ticks / VisibilityUpdateInterval.Ticks * VisibilityUpdateInterval.Ticks + schedule.Phase.Ticks;
-                    if (next <= now.Ticks)
-                        next += VisibilityUpdateInterval.Ticks;
+                    var next = intervalStart + schedule.Phase.Ticks;
+                    if (next <= nowTicks)
+                        next += intervalTicks;
                     _visibilityUpdates[session] = (TimeSpan.FromTicks(next), schedule.Phase);
                 }
 
@@ -692,13 +694,13 @@ namespace Content.Server.Decals
         /// <summary>
         /// Updates per-player data for decals.
         /// </summary>
-        private record struct UpdatePlayerJob : IParallelRobustJob
+        private sealed class UpdatePlayerJob : IParallelRobustJob
         {
             public int BatchSize => 2;
 
-            public DecalSystem System;
+            public required DecalSystem System;
 
-            public List<ICommonSession> Sessions;
+            public required List<ICommonSession> Sessions;
 
             public void Execute(int index)
             {

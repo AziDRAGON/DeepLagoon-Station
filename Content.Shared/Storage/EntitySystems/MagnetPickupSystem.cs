@@ -43,6 +43,11 @@ public sealed partial class MagnetPickupSystem : EntitySystem
     private const int MaxEntitiesToInsert = 15; // Frontier
 
     private EntityQuery<PhysicsComponent> _physicsQuery;
+    // Keep dense industrial searches from making every portable bag clear a large table.
+    private HashSet<EntityUid> _nearby = new();
+    private HashSet<EntityUid> _industrialNearby = new();
+    private uint _nextIndustrialPhase;
+    private uint _nextPortablePhase;
 
     public override void Initialize()
     {
@@ -62,7 +67,10 @@ public sealed partial class MagnetPickupSystem : EntitySystem
 
     private void OnMagnetMapInit(EntityUid uid, MagnetPickupComponent component, MapInitEvent args)
     {
-        component.NextScan = _timing.CurTime;
+        // A map load can initialize hundreds of magnets in one tick. Give consecutive
+        // machines distinct scan ticks even if their entity IDs have a common stride.
+        var phase = component.RestrictToMiningAndOwnGrid ? _nextIndustrialPhase++ : _nextPortablePhase++;
+        component.NextScan = _timing.CurTime + _timing.TickPeriod * (phase % Math.Max(1u, _timing.TickRate));
     }
 
 
@@ -208,9 +216,18 @@ public sealed partial class MagnetPickupSystem : EntitySystem
 
             // Many loose stacks can belong to the same protected deck. Forget it after this scan.
             EntityUid? rejectedGrid = null;
-            foreach (var near in _lookup.GetEntitiesInRange(
-                         uid, comp.Range,
-                         LookupFlags.Dynamic | LookupFlags.Sundries))
+            var nearby = comp.RestrictToMiningAndOwnGrid ? _industrialNearby : _nearby;
+            nearby.Clear();
+            _lookup.GetEntitiesInRange(uid, comp.Range, nearby, LookupFlags.Dynamic | LookupFlags.Sundries);
+            // Do not permanently retain an exceptional debris field.
+            if (nearby.Count > 8192)
+            {
+                if (comp.RestrictToMiningAndOwnGrid)
+                    _industrialNearby = new();
+                else
+                    _nearby = new();
+            }
+            foreach (var near in nearby)
             {
                 if (count >= MaxEntitiesToInsert)
                     break;

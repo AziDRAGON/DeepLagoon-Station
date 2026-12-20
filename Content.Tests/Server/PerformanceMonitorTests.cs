@@ -23,6 +23,29 @@ public sealed class PerformanceMonitorTests
     }
 
     [Test]
+    public void ObservedPauseMustFitTheMeasuredInterval()
+    {
+        static TimeSpan Ms(int value) => TimeSpan.FromMilliseconds(value);
+        Assert.That(PerformanceMonitorSystem.MaxPauseInInterval(Ms(6), [Ms(242)]), Is.Zero);
+        Assert.That(PerformanceMonitorSystem.MaxPauseInInterval(Ms(6), [Ms(5), Ms(3)]), Is.Zero);
+        Assert.That(PerformanceMonitorSystem.MaxPauseInInterval(Ms(8), [Ms(5), Ms(3)]), Is.EqualTo(5));
+        Assert.That(PerformanceMonitorSystem.MaxPauseInInterval(Ms(12), [Ms(4)]), Is.EqualTo(4));
+        Assert.That(PerformanceMonitorSystem.MaxPauseInInterval(Ms(2), []), Is.Zero);
+    }
+
+    [Test]
+    public void StalledCounterAndCatchUpAreNotWindowRates()
+    {
+        var stalled = false;
+        const long mib = 1048576;
+        Assert.That(PerformanceMonitorSystem.AllocationRate(0, 0, 5, 0, ref stalled), Is.Zero);
+        Assert.That(PerformanceMonitorSystem.AllocationRate(0, 0, 5, 7, ref stalled), Is.Negative);
+        Assert.That(PerformanceMonitorSystem.AllocationRate(0, 0, 5, 0, ref stalled), Is.Negative);
+        Assert.That(PerformanceMonitorSystem.AllocationRate(0, 1000 * mib, 5, 6, ref stalled), Is.Negative);
+        Assert.That(PerformanceMonitorSystem.AllocationRate(1000 * mib, 1010 * mib, 5, 2, ref stalled), Is.EqualTo(2));
+    }
+
+    [Test]
     public void LatestTpsKeepsSamplingWithoutJournalOrViewers()
     {
         var monitor = new PerformanceMonitorSystem();
