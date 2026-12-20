@@ -16,6 +16,7 @@ namespace Content.Server.Atmos.EntitySystems
     {
         [Dependency] private FirelockSystem _firelockSystem = default!;
 
+        private readonly GasMixture _equalizeTransfer = new();
         private readonly TileAtmosphereComparer _monstermosComparer = new();
 
         private readonly TileAtmosphere?[] _equalizeTiles = new TileAtmosphere[Atmospherics.MonstermosHardTileLimit];
@@ -637,7 +638,9 @@ namespace Content.Server.Atmos.EntitySystems
                     FinalizeEqNeighbors(ent, tile, transferDirections);
 
                 otherTile.MonstermosInfo[i.ToOppositeDir()] = 0;
-                Merge(otherTile.Air, tile.Air.Remove(amount));
+                // All recursive calls have returned. Merge consumes the scratch synchronously.
+                tile.Air.RemoveInto(amount, _equalizeTransfer);
+                Merge(otherTile.Air, _equalizeTransfer);
                 InvalidateVisuals(ent, tile);
                 InvalidateVisuals(ent, otherTile);
                 ConsiderPressureDifference(ent, tile, direction, amount);

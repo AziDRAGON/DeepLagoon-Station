@@ -87,7 +87,7 @@
 
 - type: entity
   parent: BaseWeaponTurret
-  id: BaseWeaponBallisticTurret
+  id: BaseWeaponBallisticTurretChassis
   description: A ballistic machine gun auto-turret.
   name: ballistic turret
   abstract: true
@@ -95,9 +95,6 @@
   - type: ContainerContainer
     containers:
       ballistic-ammo: !type:Container
-  - type: Battery
-    maxCharge: 2000
-    startingCharge: 2000
   - type: Gun
     fireRate: 6
     projectileSpeed: 55
@@ -110,6 +107,17 @@
     - FullAuto
     soundGunshot:
       path: /Audio/Weapons/Guns/Gunshots/gun_sentry.ogg
+
+# Turrets with a finite magazine inherit the chassis only. Both providers
+# handle TakeAmmoEvent, so combining them would fire two rounds per shot.
+- type: entity
+  parent: BaseWeaponBallisticTurretChassis
+  id: BaseWeaponBallisticTurret
+  abstract: true
+  components:
+  - type: Battery
+    maxCharge: 2000
+    startingCharge: 2000
   - type: ProjectileBatteryAmmoProvider
     proto: Cartridge635x40mmCaseless
     fireCost: 25

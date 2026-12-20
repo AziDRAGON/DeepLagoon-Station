@@ -1,0 +1,203 @@
+- type: construction
+  id: DLBouquetMixed
+  name: construction-recipe-DLBouquetMixed-name
+  description: construction-recipe-DLBouquetMixed-description
+  graph: DLBouquets
+  startNode: start
+  targetNode: mixed
+  category: construction-category-misc
+  objectType: Item
+  icon:
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+    state: "mixed"
+
+- type: construction
+  id: DLBouquetSunflower
+  name: construction-recipe-DLBouquetSunflower-name
+  description: construction-recipe-DLBouquetSunflower-description
+  graph: DLBouquets
+  startNode: start
+  targetNode: sunflower
+  category: construction-category-misc
+  objectType: Item
+  icon:
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+    state: "sunflower"
+
+- type: construction
+  id: DLBouquetPoppy
+  name: construction-recipe-DLBouquetPoppy-name
+  description: construction-recipe-DLBouquetPoppy-description
+  graph: DLBouquets
+  startNode: start
+  targetNode: poppy
+  category: construction-category-misc
+  objectType: Item
+  icon:
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+    state: "poppy"
+
+- type: construction
+  id: DLBouquetRose
+  name: construction-recipe-DLBouquetRose-name
+  description: construction-recipe-DLBouquetRose-description
+  graph: DLBouquets
+  startNode: start
+  targetNode: rose
+  category: construction-category-misc
+  objectType: Item
+  icon:
+    sprite: _DeepLagoon/Objects/Decorations/bouquets.rsi
+    state: "rose"
+
+- type: construction
+  id: DLGarlandMulticolor
+  name: construction-recipe-DLGarlandMulticolor-name
+  description: construction-recipe-DLGarlandMulticolor-description
+  graph: DLGarlands
+  startNode: start
+  targetNode: multicolor
+  category: construction-category-misc
+  objectType: Item
+  icon:
+    sprite: _DeepLagoon/Objects/Decorations/garlands.rsi
+    state: "on"
+
+- type: construction
+  id: DLGarlandYellow
+  name: construction-recipe-DLGarlandYellow-name
+  description: construction-recipe-DLGarlandYellow-description
+  graph: DLGarlands
+  startNode: start
+  targetNode: yellow
+  category: construction-category-misc
+  objectType: Item
+  icon:
+    sprite: _DeepLagoon/Objects/Decorations/garlands.rsi
+    state: "yellow"
+
+- type: constructionGraph
+  id: DLBouquets
+  start: start
+  graph:
+  - node: start
+    edges:
+    - to: mixed
+      steps:
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+        doAfter: 2
+    - to: sunflower
+      steps:
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+        doAfter: 2
+    - to: poppy
+      steps:
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+        doAfter: 2
+    - to: rose
+      steps:
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+      - tag: Flower
+        name: dl-bouquet-flower
+        icon: { sprite: Objects/Specific/Hydroponics/poppy.rsi, state: produce }
+        doAfter: 2
+  - node: mixed
+    entity: DLBouquetMixed
+  - node: sunflower
+    entity: DLBouquetSunflower
+  - node: poppy
+    entity: DLBouquetPoppy
+  - node: rose
+    entity: DLBouquetRose
+
+- type: constructionGraph
+  id: DLGarlands
+  start: start
+  graph:
+  - node: start
+    edges:
+    - to: multicolor
+      steps:
+      - material: Cable
+        amount: 3
+      - tag: LightBulb
+        name: dl-garland-bulb
+        icon: { sprite: Objects/Power/light_bulb.rsi, state: normal }
+        doAfter: 2
+    - to: yellow
+      steps:
+      - material: Cable
+        amount: 3
+      - tag: LightBulb
+        name: dl-garland-bulb
+        icon: { sprite: Objects/Power/light_bulb.rsi, state: normal }
+        doAfter: 2
+  - node: multicolor
+    entity: DLGarlandMulticolor
+  - node: yellow
+    entity: DLGarlandYellow

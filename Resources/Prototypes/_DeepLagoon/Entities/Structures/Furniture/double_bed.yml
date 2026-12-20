@@ -1,0 +1,30 @@
+- type: entity
+  id: DoubleBed
+  parent: Bed
+  name: double bed
+  description: A bed for two. Resting here provides extremely slow healing.
+  components:
+  - type: Sprite
+    sprite: _DeepLagoon/Bitrunning/WhiteMoon/bed_3be764477a1e.rsi
+    state: bed_double
+  - type: Strap
+    size: 200
+    buckleSlotOffsets:
+    - "0,0.21875"
+    - "0,-0.21875"
+  - type: Construction
+    graph: bed
+    node: doublebed
+  - type: Destructible
+    thresholds:
+    - trigger:
+        !type:DamageTrigger
+        damage: 75
+      behaviors:
+      - !type:DoActsBehavior
+        acts: ["Destruction"]
+      - !type:SpawnEntitiesBehavior
+        spawn:
+          SheetSteel1:
+            min: 2
+            max: 4

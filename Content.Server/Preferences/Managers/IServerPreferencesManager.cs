@@ -14,6 +14,7 @@ namespace Content.Server.Preferences.Managers
         Task LoadData(ICommonSession session, CancellationToken cancel);
         void FinishLoad(ICommonSession session);
         void SendPreferences(ICommonSession session);
+        void ChangePrivateAccess(NetUserId user, string item, bool grant);
         void OnClientDisconnected(ICommonSession session);
 
         bool TryGetCachedPreferences(NetUserId userId, [NotNullWhen(true)] out PlayerPreferences? playerPreferences);

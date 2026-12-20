@@ -6,6 +6,7 @@ using Content.Client.Inventory;
 using Content.Client.Lobby.UI;
 using Content.Client.Players.PlayTimeTracking;
 using Content.Client.Station;
+using Content.Shared._DeepLagoon.Loadouts;
 using Content.Shared._Mono.Company;
 using Content.Shared.CCVar;
 using Content.Shared.Clothing;
@@ -506,7 +507,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         {
             var loadout = PreviewLoadout(profile, LoadoutSystem.GetJobPrototype(job.ID),
                 _playerManager.LocalSession, EntityManager, _prototypeManager);
-            GiveDummyLoadout(dummy, loadout);
+            GiveDummyLoadout(dummy, loadout, profile.BankBalance);
         }
     }
 
@@ -518,21 +519,30 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         return _prototypeManager.Index<JobPrototype>(SharedGameTicker.PreferredEquipmentJob(profile));
     }
 
-    public void GiveDummyLoadout(EntityUid uid, RoleLoadout? roleLoadout)
+    // Both the doll and the hand picker spend the preview budget in spawn order.
+    // Leave unaffordable selections in the draft in case the balance recovers.
+    internal static IEnumerable<(ProtoId<LoadoutGroupPrototype> Group, LoadoutPrototype Item, PersonalLoadoutCustomization? Customization)>
+        AffordableJobItems(RoleLoadout role, long balance, IPrototypeManager prototypes, PersonalLoadoutSystem system)
     {
-        if (roleLoadout == null)
-            return;
-
-        foreach (var group in roleLoadout.SelectedLoadouts.Values)
+        var groups = prototypes.Index(role.Role).Groups;
+        foreach (var (group, choices) in role.SelectedLoadouts.OrderBy(entry => groups.IndexOf(entry.Key)))
         {
-            foreach (var loadout in group)
+            foreach (var choice in choices)
             {
-                if (!_prototypeManager.TryIndex(loadout.Prototype, out var loadoutProto))
+                if (!prototypes.TryIndex(choice.Prototype, out var item) || item.Price > balance ||
+                    system.FullyUnequipped(item, role.UnequippedSlots))
                     continue;
-
-                _spawn.EquipStartingGear(uid, loadoutProto, customization: loadout.Customization, unequippedSlots: roleLoadout.UnequippedSlots);
+                balance -= Math.Max(0, item.Price);
+                yield return (group, item, choice.Customization);
             }
         }
+    }
+
+    private void GiveDummyLoadout(EntityUid uid, RoleLoadout role, long balance)
+    {
+        var system = EntityManager.System<PersonalLoadoutSystem>();
+        foreach (var (_, item, customization) in AffordableJobItems(role, balance, _prototypeManager, system))
+            _spawn.EquipStartingGear(uid, item, customization: customization, unequippedSlots: role.UnequippedSlots);
     }
 
     /// <summary>
@@ -667,14 +677,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         {
             DebugTools.Assert(job != null);
 
-            GiveDummyJobClothes(dummyEnt, humanoid, job);
-
-            if (_prototypeManager.HasIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(job.ID)))
-            {
-                var loadout = PreviewLoadout(humanoid, LoadoutSystem.GetJobPrototype(job.ID),
-                    _playerManager.LocalSession, EntityManager, _prototypeManager);
-                GiveDummyLoadout(dummyEnt, loadout);
-            }
+            GiveDummyJobClothesLoadout(dummyEnt, job, humanoid);
         }
 
         if (humanoid != null && jobClothes)

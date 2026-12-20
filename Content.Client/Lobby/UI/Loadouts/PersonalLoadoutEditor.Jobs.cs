@@ -222,12 +222,12 @@ public sealed partial class PersonalLoadoutEditor
         var system = _entities.System<PersonalLoadoutSystem>();
         var profile = system.RemovePersonalConflicts(_profile!, entry.Item);
         // Shared validation rejects a whole kit overridden by personal clothing.
-        // A quick choice must not discard that clothing in another unequipped slot.
-        if (targetSlot != null && !ReferenceEquals(profile, _profile) && role.UnequippedSlots.Count > 0 &&
+        // A quick choice must not discard personal clothing in any other slot.
+        if (targetSlot != null && !ReferenceEquals(profile, _profile) &&
             system.GetSelections(_profile!).Any(choice => _prototypes.TryIndex(choice.Prototype, out var item) &&
                 system.Conflicts(_profile!, item, entry.Item, choice.Customization?.Slot) &&
                 system.PersonalSlot(_profile!, item, choice.Customization?.Slot) is { } slot &&
-                slot != targetSlot && role.UnequippedSlots.Contains(slot)))
+                slot != targetSlot))
         {
             reason = FormattedMessage.FromUnformatted(Loc.GetString("dl-loadout-replaced"));
             return false;

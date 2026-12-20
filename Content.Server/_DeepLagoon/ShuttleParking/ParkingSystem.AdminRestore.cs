@@ -20,6 +20,9 @@ public sealed partial class ParkingSystem
     internal Task<ParkingStore.AdminRestoreSource[]> FindAdminRestoreSources(Guid owner, string selector)
         => _store.FindAdminRestoreSources(owner, selector);
 
+    internal Task<ParkingStore.AdminRestoreSource[]> ReadAdminRestoreSources(Guid owner)
+        => _store.ReadAdminRestoreSources(owner);
+
     internal async Task<ParkingStore.AdminRestoreResult> AdminRestoreShuttle(
         ParkingStore.AdminRestoreSource source, string actor, Func<bool> canApply)
     {

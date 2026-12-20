@@ -280,6 +280,7 @@ public sealed partial class PersonalLoadoutEditor
             var jobItem = args.String("jobItem") == "true";
             var entry = _jobEntries.FirstOrDefault(entry => entry.Item.ID == id && entry.Group.ID == args.String("group"));
             if (!_prototypes.TryIndex<LoadoutPrototype>(id, out var item) || (jobItem ? entry == null || _jobRole == null : item.PersonalItems.Count == 0)) return false;
+            if (!_entities.System<PersonalLoadoutSystem>().HasAccess(item, _session)) return false;
             var target = jobItem ? _jobRole!.Clone() : GetRole();
             var custom = target.Customizations.GetValueOrDefault(id) ?? target.SelectedLoadouts.Values.SelectMany(items => items).FirstOrDefault(choice => choice.Prototype.Id == id)?.Customization ?? new PersonalLoadoutCustomization();
             var color = action == "paint" ? args.String("value") : custom.Color;

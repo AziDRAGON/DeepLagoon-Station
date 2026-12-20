@@ -247,8 +247,10 @@ public sealed class TradeCycle
 {
     public Guid Id { get; set; }
     public bool Closed { get; set; }
+    // Missing on cycles closed before unclaimed deliveries began expiring.
+    public bool DiscardUnclaimed { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool PendingOffers { get; set; }
+    public bool PendingSettlement { get; set; }
 }
 public sealed record TradeDeal(Guid Operation, Guid User, int Profile, Guid Offer, TradeItem? Item, RecoveryRemoval? Recovery)
 {

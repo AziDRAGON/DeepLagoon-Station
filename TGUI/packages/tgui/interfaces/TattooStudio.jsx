@@ -33,7 +33,9 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
   const [draft, setDraft] = useState(null), [version, refresh] = useState(0), [status, setStatus] = useState('');
   const [partSwitch, setPartSwitch] = useState(null);
   const pendingPart = useRef(null);
-  const [editing, setEditing] = useState(false), [loading, setLoading] = useState(false), [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false), [loading, setLoading] = useState(false);
+  const [saveState, setSaveState] = useState('idle');
+  const saving = saveState !== 'idle';
   const [view, setView] = useState(initialView);
   const viewRef = useRef(view); viewRef.current = view;
   const opened = useRef(false), autoEditId = useRef('');
@@ -42,30 +44,30 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
   const tattoo = blank || tattoos.find(t => t.id === selected && t.part === part && t.direction === direction);
   const currentTattooId = useRef(tattoo?.id); currentTattooId.current = tattoo?.id;
   const body = parts.find(p => p.id === part);
-  const blocked = !!data.disabled || !!data.pending || !!data.fileBusy || loading || saving || !!(data.machine && body?.covered);
+  const busy = !!data.disabled || !!data.pending || !!data.fileBusy || loading || saveState === 'sending' || !!(data.machine && body?.covered);
+  // A late reply can still commit the submitted layers. Retry or discard the
+  // same drawing after a timeout, without accepting edits that reply would erase.
+  const blocked = busy || saving;
   const image = body?.frames?.find(f => f.direction === direction)?.image;
   const previewImage = body?.frames?.find(f => f.direction === direction)?.previewImage;
   const transformKey = tattoo ? [tattoo.id, tattoo.x, tattoo.y, tattoo.scale, tattoo.rotation, tattoo.opacity].join('/') : '';
   const update = () => refresh(v => v + 1);
   useEffect(() => {
     if (work.current && !tattoos.some(t => t.id === work.current.id)) {
-      work.current = null; gesture.current = null; setDraft(null); setEditing(false); setSaving(false); setStatus('');
+      work.current = null; gesture.current = null; setDraft(null); setEditing(false); setSaveState('idle'); setStatus('');
     }
   }, [tattoos]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; work.current = null; }; }, []);
   useEffect(() => {
-    if (!saving || data.fileBusy) return;
+    if (saveState !== 'sending' || data.fileBusy) return;
     const timer = setTimeout(() => {
       const importing = pendingSlot.current?.importing;
-      // The client may have committed the drawing before its reply reached the UI.
-      // Keep listening for that ID while allowing a retry of the same blank.
-      if (pendingSlot.current) pendingSlot.current.expired = true;
-      setSaving(false);
+      setSaveState('retry');
       setStatus(importing ? 'Нет ответа при загрузке PNG. Попробуйте ещё раз.'
         : 'Не получено подтверждение. Повторите завершение рисунка.');
     }, 30000);
     return () => clearTimeout(timer);
-  }, [saving, data.fileBusy]);
+  }, [saveState, data.fileBusy]);
   useEffect(() => { if (!saving) setTransform(tattoo ? { x: tattoo.x, y: tattoo.y, scale: tattoo.scale, rotation: tattoo.rotation, opacity: tattoo.opacity } : defaults); }, [transformKey]);
   useEffect(() => {
     if (!expectedNew.current || !tattoos.length) return;
@@ -90,22 +92,22 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
       if (added && !request.ids.has(added.id) && added.part === blank?.part && added.direction === blank.direction) {
         pendingSlot.current = null;
         work.current = null;
-        setSelected(added.id); setBlank(null); setSaving(false); setEditing(false);
+        setSelected(added.id); setBlank(null); setSaveState('idle'); setEditing(false);
         setStatus(request.importing ? '' : 'Рисунок завершён. Слои и история объединены.');
         if (pendingPart.current) {
           const next = pendingPart.current; pendingPart.current = null; setPartSwitch(null); switchPart(next);
         }
       } else if (request.importing || data.status || data.disabled) {
         pendingSlot.current = null;
-        setSaving(false);
+        setSaveState('idle');
         setStatus(data.status || '');
       }
       return;
     }
     if (saving && tattoo && tattoo.strokes.length === 0 && tattoo.artworkProof && tattoo.artworkProof !== work.current?.savedProof) {
-      work.current = null; setSaving(false); setEditing(false); setStatus('Рисунок завершён. Слои и история объединены.');
+      work.current = null; setSaveState('idle'); setEditing(false); setStatus('Рисунок завершён. Слои и история объединены.');
       if (pendingPart.current) { const next = pendingPart.current; pendingPart.current = null; setPartSwitch(null); switchPart(next); }
-    } else if (saving && data.status && !data.pending && !data.fileBusy) { setSaving(false); setStatus(data.status); }
+    } else if (saving && data.status && !data.pending && !data.fileBusy) { setSaveState('idle'); setStatus(data.status); }
   }, [tattoos, data.pending, data.fileBusy, data.status, data.importRevision, data.disabled, saving]);
 
   const bitmap = png => {
@@ -171,6 +173,7 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
 
   const resetDrawing = () => {
     pendingSlot.current = null;
+    setSaveState('idle');
     setBlank(null);
     setStatus('');
     work.current = null; gesture.current = null; setDraft(null); setEditing(false);
@@ -270,16 +273,15 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
     if (!from.length) return; to.push({ layers: cloneLayers(w.layers), active: w.active });
     const state = from.pop(); w.layers = state.layers; w.active = state.active; update();
   };
-  const waiting = pendingSlot.current && !pendingSlot.current.expired;
   const newSlot = blank && { part, direction, draftId: blank.draftId, expectedCount: blank.expectedCount };
   const pendingRequest = importing => {
     pendingSlot.current = { source: data, ids: new Set((data.tattoos || []).map(item => item.id)), importing };
   };
   const upload = () => {
-    if (blocked || waiting || gesture.current) return;
+    if (busy || gesture.current) return;
     if (blank) {
       pendingRequest(true);
-      setSaving(true);
+      setSaveState('sending');
     }
     act('tattoo-import', blank ? { id: blank.id, ...newSlot } : { id: tattoo.id });
   };
@@ -290,7 +292,7 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
       act('tattoo-bake-chunk', { id, index, count, text: payload.slice(index * 4000, (index + 1) * 4000) });
   };
   const finish = () => {
-    if (!work.current || blocked || waiting || gesture.current || (blank && (!hasSpace || !changed))) return;
+    if (!work.current || busy || gesture.current || (blank && (!hasSpace || !changed))) return;
     const [normal, luminous] = flatten(work.current.layers);
     const n = encodeBitmap(normal), g = encodeBitmap(luminous);
     if (blank && !n && !g) { setStatus('В рисунке нет видимых чернил. Проверьте слои.'); return; }
@@ -301,7 +303,7 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
     if (recipe.length > 240000 || work.current.layers.reduce((sum, l) => sum + l.strokes.reduce((n, s) => n + s.points.length, 0), 0) > 16384) {
       setStatus('Слишком много штрихов. Отмените последние штрихи, завершите рисунок и продолжите редактирование.'); return;
     }
-    work.current.savedProof = tattoo.artworkProof; setSaving(true); setStatus('Запекание…');
+    work.current.savedProof = tattoo.artworkProof; setSaveState('sending'); setStatus('Запекание…');
     if (blank) pendingRequest(false);
     bake(tattoo.id, recipe);
   };
@@ -321,7 +323,7 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
   };
   const strokePoint = (p, options) => options.pixel ? p.map(v => clamp(v, 0, 1)) : designPoint(p);
   const begin = e => {
-    if (!mask.current || waiting) return;
+    if (!mask.current || saving) return;
     if (e.button === 1 || e.button === 2 || e.altKey) {
       e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
       gesture.current = { pointerId: e.pointerId, kind: 'pan', start: screenPosition(e), view: viewRef.current }; return;
@@ -372,7 +374,7 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
   };
   const w = editing ? work.current : null, active = w?.layers[w.active];
   const changeLayer = callback => { checkpoint(); callback(); update(); };
-  const importPng = <button type="button" disabled={!tattoo || blocked || (blank ? !hasSpace || changed : editing)}
+  const importPng = <button type="button" disabled={!tattoo || busy || (blank ? !hasSpace || changed : editing)}
     onClick={upload}>Загрузить PNG</button>;
   const locations = <>
     <div className="TattooStudio__locations">
@@ -391,8 +393,8 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
   </>;
   const finishTools = <>
     {!editing ? <button type="button" disabled={!tattoo || blocked} onClick={() => startEditing()}>Редактировать рисунок</button> : <>
-      <button type="button" disabled={blocked || (blank && (!changed || !hasSpace))} onClick={finish}>Завершить рисунок</button>
-      <button type="button" disabled={blocked} onClick={() => { resetDrawing();
+      <button type="button" disabled={busy || (blank && (!changed || !hasSpace))} onClick={finish}>Завершить рисунок</button>
+      <button type="button" disabled={busy} onClick={() => { resetDrawing();
         setTransform({ x: tattoo.x, y: tattoo.y, scale: tattoo.scale, rotation: tattoo.rotation, opacity: tattoo.opacity }); update(); }}>Отбросить изменения</button>
     </>}
   </>;
@@ -496,9 +498,9 @@ export const TattooEditor = ({ data = {}, act, active: editorActive = true, onUn
     </>}
     {partSwitch && <div className="TattooStudio__switch" role="alertdialog" aria-label="Смена области татуировки"><div>
       <p>В рисунке есть несохранённые изменения. Сохранить их перед сменой области?</p>
-      <button disabled={saving || blocked} onClick={() => { pendingPart.current = partSwitch; finish(); }}>Сохранить и перейти</button>
-      <button disabled={saving} onClick={() => { const next = partSwitch; pendingPart.current = null; setPartSwitch(null); switchPart(next); }}>Отбросить изменения</button>
-      <button disabled={saving || blocked} onClick={() => { pendingPart.current = null; setPartSwitch(null); }}>Остаться</button>
+      <button disabled={busy} onClick={() => { pendingPart.current = partSwitch; finish(); }}>Сохранить и перейти</button>
+      <button disabled={saveState === 'sending'} onClick={() => { const next = partSwitch; pendingPart.current = null; setPartSwitch(null); switchPart(next); }}>Отбросить изменения</button>
+      <button disabled={busy} onClick={() => { pendingPart.current = null; setPartSwitch(null); }}>Остаться</button>
     </div></div>}
   </div>;
 };

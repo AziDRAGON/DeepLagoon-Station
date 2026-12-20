@@ -165,16 +165,35 @@ namespace Content.Shared.Atmos
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public GasMixture RemoveRatio(float ratio)
         {
-            switch (ratio)
+            var removed = new GasMixture(Volume) { Temperature = Temperature };
+            if (ratio <= 0)
+                return removed;
+            TransferRatio(ratio, removed);
+            return removed;
+        }
+
+        /// <summary>Like Remove, but writes into a separate mutable scratch mixture.</summary>
+        public void RemoveInto(float amount, GasMixture removed)
+        {
+            if (removed.Immutable || ReferenceEquals(this, removed))
+                throw new ArgumentException("Expected a separate mutable mixture.", nameof(removed));
+            Array.Clear(removed.ReactionResults);
+            removed.Volume = MathF.Max(0, Volume);
+            removed.Temperature = Temperature;
+            var ratio = amount / TotalMoles;
+            if (ratio <= 0)
             {
-                case <= 0:
-                    return new GasMixture(Volume){Temperature = Temperature};
-                case > 1:
-                    ratio = 1;
-                    break;
+                Array.Clear(removed.Moles);
+                return;
             }
 
-            var removed = new GasMixture(Volume) { Temperature = Temperature };
+            TransferRatio(ratio, removed);
+        }
+
+        private void TransferRatio(float ratio, GasMixture removed)
+        {
+            if (ratio > 1)
+                ratio = 1;
 
             Moles.CopyTo(removed.Moles.AsSpan());
             NumericsHelpers.Multiply(removed.Moles, ratio);
@@ -192,8 +211,6 @@ namespace Content.Shared.Atmos
                 if (otherMoles < Atmospherics.GasMinMoles || float.IsNaN(otherMoles))
                     removed.Moles[i] = 0;
             }
-
-            return removed;
         }
 
         public GasMixture RemoveVolume(float vol)

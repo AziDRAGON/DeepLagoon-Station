@@ -95,18 +95,24 @@ public sealed partial class ShuttleConsoleSystem
 
     private void OnHullEntityTerminating(EntityUid uid, TransformComponent component, ref EntityTerminatingEvent args)
     {
-        if (component.GridUid is { } grid && HasComp<ShuttleComponent>(grid) && HullEntityKind(uid) != 0)
+        // A grid terminates before its children. Do not recreate the history
+        // released by OnHullShutdown while those children are being removed.
+        if (component.GridUid is not { } grid || !HasComp<ShuttleComponent>(grid) || TerminatingOrDeleted(grid))
+            return;
+
+        var kind = HullEntityKind(uid);
+        if (kind == 0)
+            return;
+
+        if (component.Anchored && TryComp<MapGridComponent>(grid, out var mapGrid))
+            RecordHullName(grid, uid, _mapSystem.GetTileRef(grid, mapGrid, component.Coordinates).GridIndices, kind);
+        _dirtyHullGrids.Add(grid);
+        if (component.Anchored && HasComp<FireControllableComponent>(uid))
         {
-            if (component.Anchored && TryComp<MapGridComponent>(grid, out var mapGrid))
-                RecordHullName(grid, uid, _mapSystem.GetTileRef(grid, mapGrid, component.Coordinates).GridIndices, HullEntityKind(uid));
-            _dirtyHullGrids.Add(grid);
-            if (component.Anchored && HasComp<FireControllableComponent>(uid) && !TerminatingOrDeleted(grid))
-            {
-                if (!_destroyedWeapons.TryGetValue(grid, out var weapons))
-                    _destroyedWeapons.Add(grid, weapons = new());
-                weapons.Add(component.LocalPosition);
-                EntityManager.System<FireControlSystem>().QueueGridConsoleUiUpdates(grid);
-            }
+            if (!_destroyedWeapons.TryGetValue(grid, out var weapons))
+                _destroyedWeapons.Add(grid, weapons = new());
+            weapons.Add(component.LocalPosition);
+            EntityManager.System<FireControlSystem>().QueueGridConsoleUiUpdates(grid);
         }
     }
 
@@ -119,7 +125,7 @@ public sealed partial class ShuttleConsoleSystem
 
     private void OnHullTileChanged(ref TileChangedEvent args)
     {
-        if (!HasComp<ShuttleComponent>(args.Entity))
+        if (!HasComp<ShuttleComponent>(args.Entity) || TerminatingOrDeleted(args.Entity))
             return;
         var baseline = GetHullBaseline(args.Entity);
         _dirtyHullGrids.Add(args.Entity);
@@ -145,7 +151,7 @@ public sealed partial class ShuttleConsoleSystem
     private void RecordHullEntity(EntityUid uid)
     {
         var xform = Transform(uid);
-        if (xform.GridUid is not { } grid || !HasComp<ShuttleComponent>(grid)
+        if (xform.GridUid is not { } grid || !HasComp<ShuttleComponent>(grid) || TerminatingOrDeleted(grid)
             || !TryComp<MapGridComponent>(grid, out var mapGrid))
             return;
         var kind = HullEntityKind(uid);
@@ -154,8 +160,9 @@ public sealed partial class ShuttleConsoleSystem
             _dirtyHullGrids.Add(grid);
             if (xform.Anchored)
             {
-                GetHullBaseline(grid).Record(_mapSystem.GetTileRef(grid, mapGrid, xform.Coordinates).GridIndices, kind);
-                RecordHullName(grid, uid, _mapSystem.GetTileRef(grid, mapGrid, xform.Coordinates).GridIndices, kind);
+                var tile = _mapSystem.GetTileRef(grid, mapGrid, xform.Coordinates).GridIndices;
+                GetHullBaseline(grid).Record(tile, kind);
+                RecordHullName(grid, uid, tile, kind);
             }
         }
     }
@@ -169,7 +176,7 @@ public sealed partial class ShuttleConsoleSystem
 
     private ShuttleHullState? GetHullState(EntityUid? grid)
     {
-        if (grid is not { } uid || !HasComp<ShuttleComponent>(uid))
+        if (grid is not { } uid || !HasComp<ShuttleComponent>(uid) || TerminatingOrDeleted(uid))
             return null;
         if (_hullStates.TryGetValue(uid, out var cached) && !_dirtyHullGrids.Contains(uid))
             return cached;

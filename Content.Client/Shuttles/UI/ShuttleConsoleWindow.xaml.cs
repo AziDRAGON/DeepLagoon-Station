@@ -21,6 +21,7 @@ public sealed partial class ShuttleConsoleWindow : FancyWindow,
 
     public event Action<MapCoordinates, Angle>? RequestFTL;
     public event Action<NetEntity, Angle>? RequestBeaconFTL;
+    public event Action? RequestFinishExpedition;
 
     // Mono
     public event Action<MapCoordinates, Angle>? RequestAutopilot;
@@ -59,6 +60,7 @@ public sealed partial class ShuttleConsoleWindow : FancyWindow,
         {
             RequestBeaconFTL?.Invoke(ent, angle);
         };
+        MapContainer.RequestFinishExpedition += () => RequestFinishExpedition?.Invoke();
 
         // Mono
         MapContainer.RequestAutopilot += (coords, angle) =>

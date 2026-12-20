@@ -8,6 +8,9 @@ public sealed record PerformanceMonitorSample(double Time, double WindowSeconds,
     double AllocatedMiBPerSecond, double GcPauseMs, double? TickMs, double? SimulationMs, double? PhysicsMs,
     double? GameStateMs, double SummaryWindowSeconds, double SummaryAgeSeconds)
 {
+    // Null for old journals. A tick can span multiple GCs, so sampled pauses are a lower bound.
+    public double? MaxObservedGcPauseMs { get; init; }
+    public int? GcCollections { get; init; }
     public double? PvsWaitMs { get; init; }
     public double? PvsSerializeMs { get; init; }
     public double? PvsSendMs { get; init; }

@@ -79,10 +79,10 @@ class EngineSyncTests(unittest.TestCase):
         self.assertFalse(sync_engine.prepare(self.root)["changed"])
         self.assertEqual("", self.git(self.root, "status", "--porcelain"))
 
-    def test_network_digest_is_checked_on_the_candidate_before_checkout(self):
-        path = "Robust.Shared/Network/Messages/MsgState.cs"
+    def test_reviewed_source_digest_is_checked_on_the_candidate_before_checkout(self):
+        path = "Robust.Shared/Upload/SharedNetworkResourceManager.cs"
         digest = hashlib.sha256(b"reviewed\n").hexdigest()
-        with patch.dict(compatibility.REVIEWED_NETWORK_SOURCES, {path: digest}):
+        with patch.dict(compatibility.REVIEWED_SOURCE_SHA256, {path: digest}):
             approved = self.commit(path, "reviewed\n")
             self.assertEqual(sync_engine.prepare(self.root)["engine_commit"], approved)
             self.git(self.root, "add", "RobustToolbox")

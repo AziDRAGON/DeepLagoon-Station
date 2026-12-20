@@ -26,5 +26,8 @@ namespace Content.Server.Bed.Components
         public TimeSpan NextHealTime = TimeSpan.Zero; //Next heal
 
         [DataField] public EntityUid? SleepAction;
+
+        [DataField]
+        public Dictionary<EntityUid, EntityUid> OccupantSleepActions = new();
     }
 }

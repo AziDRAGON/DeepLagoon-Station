@@ -36,6 +36,16 @@ public sealed partial class PersonalLoadoutSystem : EntitySystem
     {
         reason = string.Empty;
         failed = null;
+        if (!HasAccess(prototype, session))
+        {
+            reason = Loc.GetString("dl-loadout-private");
+            return false;
+        }
+        if (prototype.PersonalPrivate && session != null && _issued.Contains((session.UserId, prototype.ID)))
+        {
+            reason = Loc.GetString("dl-private-loadout-already-issued");
+            return false;
+        }
         if (!HasCompatibleSlots(profile, prototype))
         {
             reason = Loc.GetString("dl-loadout-incompatible-species-slots");

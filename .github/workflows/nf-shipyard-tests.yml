@@ -2,16 +2,23 @@ name: Build & Run Shipyard Tests
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, closed]
     branches: [ "main" ]
     paths:
+      - "Resources/SharedMaps/_DeepLagoon/Shuttles/**/*.yml"
+      - "Resources/Prototypes/_DeepLagoon/Shipyard/**/*.yml"
       - "Resources/SharedMaps/_Mono/Shuttles/**/*.yml" # Ship grids, Mono - set to mono files
       - "Resources/Prototypes/_Mono/Shipyard/**/*.yml" # Shipyard prototypes, Mono - set to mono files
       - "Content.IntegrationTests/Tests/_NF/ShipyardTests.cs" # Shipyard tests
       - "Resources/Prototypes/Entities/**/*.yml" # Mono Change, run when an entity may have changed price
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    if: github.event.pull_request.draft == false
+    if: github.event.action != 'closed' && github.event.pull_request.draft == false
     strategy:
       matrix:
         os: [ubuntu-latest]
@@ -58,7 +65,7 @@ jobs:
       run: dotnet test --no-build --configuration DebugOpt Content.IntegrationTests/Content.IntegrationTests.csproj --filter FullyQualifiedName~ShipyardTest -- NUnit.ConsoleOut=0 NUnit.MapWarningTo=Failed
   ci-success:
     name: Build & Run Shipyard Tests
-    if: always()
+    if: ${{ !cancelled() && github.event.action != 'closed' && needs.build.result != 'skipped' }}
     needs:
       - build
     runs-on: ubuntu-latest

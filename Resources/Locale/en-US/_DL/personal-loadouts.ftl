@@ -13,6 +13,7 @@ dl-loadout-heirloom = Family heirloom
 dl-loadout-customize-save = Apply customization
 dl-loadout-heirloom-examine = This is a cherished family heirloom.
 dl-loadout-requirement = Requirement: { $requirement }
+dl-loadout-private = You do not have access to this private item.
 dl-loadout-condition-trait = Requires the trait “{ $trait }”
 dl-loadout-condition-company = { $restriction } company: { $values }.
 dl-loadout-condition-sex = { $restriction } sex: { $values }.

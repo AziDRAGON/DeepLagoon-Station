@@ -124,6 +124,16 @@ const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
     }, data);
     await publish(state);
     await page.getByRole('button', { name: 'Внешность', exact: true }).waitFor();
+    const ageInput = page.getByRole('spinbutton', { name: 'Возраст' });
+    await ageInput.fill('25.0');
+    await ageInput.blur();
+    assert.equal(await page.locator('.GraphiteStatus.is-changed').count(), 0);
+    assert.equal(await page.evaluate(() => window.__sent.some(m => m.type === 'act/age')), false);
+    await ageInput.fill('26');
+    await ageInput.blur();
+    await page.waitForFunction(() => window.__sent.some(m => m.type === 'act/age' && m.payload.value === 26));
+    await publish({ ...state, age: 26 });
+    await page.locator('.GraphiteSaved').waitFor();
     assert.equal(await page.evaluate(() => window.__sent.filter(m => m.type === 'act/icons').length), 0,
       'Basics must not request hair icons');
     await page.getByRole('button', { name: 'Внешность', exact: true }).click();

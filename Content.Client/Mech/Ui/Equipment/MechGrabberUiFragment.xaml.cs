@@ -24,12 +24,12 @@ public sealed partial class MechGrabberUiFragment : BoxContainer
         ItemList.Clear();
         foreach (var id in state.Contents)
         {
-            var ent = _entity.GetEntity(id);
-
-            if (!_entity.TryGetComponent<MetaDataComponent>(ent, out var meta))
+            if (!_entity.TryGetEntity(id, out var ent) ||
+                !_entity.TryGetComponent<MetaDataComponent>(ent.Value, out var meta))
                 continue;
 
-            ItemList.AddItem(meta.EntityName).OnSelected += _ => OnEjectAction?.Invoke(ent);
+            var uid = ent.Value;
+            ItemList.AddItem(meta.EntityName).OnSelected += _ => OnEjectAction?.Invoke(uid);
         }
     }
 }

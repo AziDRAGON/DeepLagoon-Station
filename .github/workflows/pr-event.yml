@@ -1,0 +1,15 @@
+name: PR metadata event
+run-name: PR ${{ github.event.number }} ${{ github.event.action }}
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review, review_requested]
+
+# Forks get no credentials. The follow-up workflow reads PR data from GitHub.
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PR metadata event received"

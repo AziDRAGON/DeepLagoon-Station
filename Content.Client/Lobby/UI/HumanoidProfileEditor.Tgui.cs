@@ -210,6 +210,7 @@ public sealed partial class HumanoidProfileEditor
     private void InitializeTguiEditor()
     {
         _prototypeManager.PrototypesReloaded += ReloadTguiCatalog;
+        _preferencesManager.PrivateLoadoutsChanged += RefreshPrivateLoadouts;
         _editorAppearance.Load(_resManager);
         TabContainer.AddChild(_editorSettingsTab);
         _profileWeb = new TguiPanel(suspendWhenHidden: true, inheritChatAppearance: false, showWindowControls: false, forceTgui: true) { Name = "CharacterTgui" };
@@ -256,12 +257,34 @@ public sealed partial class HumanoidProfileEditor
         UserInterfaceManager.DeferAction(() => { if (!Disposed) PublishTguiProfile(); });
     }
 
+    private void RefreshPrivateLoadouts()
+    {
+        if (Profile == null || Disposed)
+            return;
+        var system = _entManager.System<Content.Shared._DeepLagoon.Loadouts.PersonalLoadoutSystem>();
+        system.RemoveInaccessible(Profile, _playerManager.LocalSession);
+        _draft.RemoveInaccessible(system, _playerManager.LocalSession);
+        _slotPreview = null;
+        _publishedEditorState = null;
+        _profilePortrait = null;
+        _previewRequirementsChanged = true;
+        _personalLoadoutEditor.ResetTguiCache();
+        _personalLoadoutEditor.CloseBackpackPreview();
+        _previewEquipmentProfile = null;
+        RefreshPersonalLoadouts();
+        ReloadPreview();
+        SetDirty();
+        DescribeDraft();
+        PublishTguiProfile();
+    }
+
     [Obsolete("Controls should only be removed from UI tree instead of being disposed")]
     protected override void Dispose(bool disposing)
     {
         if (disposing) _prototypeManager.PrototypesReloaded -= ReloadTguiCatalog;
         if (disposing)
         {
+            _preferencesManager.PrivateLoadoutsChanged -= RefreshPrivateLoadouts;
             ClearStage();
             ReleasePreviewDummy();
             CloseColorPicker();

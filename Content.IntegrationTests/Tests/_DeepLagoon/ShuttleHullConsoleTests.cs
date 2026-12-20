@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Content.Server.Atmos.EntitySystems;
@@ -19,6 +20,36 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class ShuttleHullConsoleTests
 {
+    [Test]
+    public async Task DeletingShuttleDoesNotRebuildHullHistoryFromChildEvents()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = false });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var maps = entities.System<SharedMapSystem>();
+            var console = entities.System<ShuttleConsoleSystem>();
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var names = (System.Collections.IDictionary) typeof(ShuttleConsoleSystem)
+                .GetField("_hullEntityNames", flags)!.GetValue(console)!;
+            var dirty = (HashSet<EntityUid>) typeof(ShuttleConsoleSystem)
+                .GetField("_dirtyHullGrids", flags)!.GetValue(console)!;
+            maps.CreateMap(out var mapId);
+            var floor = new Tile(pair.Server.ResolveDependency<ITileDefinitionManager>()["Plating"].TileId);
+            for (var i = 0; i < 8; i++)
+            {
+                var grid = maps.CreateGridEntity(mapId);
+                maps.SetTile(grid, Vector2i.Zero, floor);
+                Spawn(entities, grid.Owner, "Thruster", 0);
+                Assert.That(names.Contains(grid.Owner), Is.True, "Live shuttle must record the thruster");
+                entities.DeleteEntity(grid.Owner);
+                Assert.That(names.Contains(grid.Owner), Is.False, "Deleted shuttle retained its children's names");
+                Assert.That(dirty.Contains(grid.Owner), Is.False, "Deleted shuttle queued for a hull refresh");
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task NamedLossAndResetUseCurrentShipAsBaselineForEveryConsole()
     {

@@ -258,31 +258,75 @@ public partial class SharedBodySystem
                 continue;
 
             var (targetType, targetSymmetry) = ConvertTargetBodyPart(target);
-            if (GetBodyChildrenOfType(entity, targetType, symmetry: targetSymmetry) is { } part)
-            {
-                if (canEvade && TryEvadeDamage(entity, GetEvadeChance(targetType)))
-                    continue;
+            if (canEvade && TryEvadeDamage(entity, GetEvadeChance(targetType)))
+                continue;
 
-                var partId = part.FirstOrDefault().Id;
-                var maySever = canSever && (originFlag != DamageableSystem.DamageOriginFlag.Explosion || partId == explosionSeverTarget);
-                var localScale = partMultiplier * (blastScales?.GetValueOrDefault(target, 1f) ?? 1f);
-                var damageResult = Damageable.TryChangeDamage(partId, damage * localScale, ignoreResistances,
-                    canSever: maySever, originFlag: originFlag, tool: tool, armorPenetration: armorPenetration, targetPart: target);
-                if (damageResult != null && damageResult.GetTotal() != 0)
+            if (!TryFindDamagePart(entity, targetType, targetSymmetry, out var partId))
+                continue;
+            var maySever = canSever && (originFlag != DamageableSystem.DamageOriginFlag.Explosion || partId == explosionSeverTarget);
+            var localScale = partMultiplier * (blastScales?.GetValueOrDefault(target, 1f) ?? 1f);
+            var damageResult = Damageable.TryChangeDamage(partId, damage * localScale, ignoreResistances,
+                canSever: maySever, originFlag: originFlag, tool: tool, armorPenetration: armorPenetration, targetPart: target);
+            if (damageResult != null && damageResult.GetTotal() != 0)
+            {
+                landed = true;
+                if (affectedParts != null && damageResult.GetTotal() > 0)
                 {
-                    landed = true;
-                    if (affectedParts != null && damageResult.GetTotal() > 0)
-                    {
-                        if (affectedParts.TryGetValue(partId, out var previous))
-                            affectedParts[partId] = previous + damageResult;
-                        else
-                            affectedParts.Add(partId, damageResult);
-                    }
+                    if (affectedParts.TryGetValue(partId, out var previous))
+                        affectedParts[partId] = previous + damageResult;
+                    else
+                        affectedParts.Add(partId, damageResult);
                 }
             }
         }
 
         return landed;
+    }
+
+    // Cache only slot names. Damage callbacks can sever a limb between two hits, so each
+    // target must still resolve the current tree in GetBodyPartChildren traversal order.
+    private readonly Dictionary<string, string> _damageSlotNames = new();
+
+    private bool TryFindDamagePart(EntityUid entity, BodyPartType type, BodyPartSymmetry? symmetry,
+        out EntityUid result)
+    {
+        result = default;
+        return TryComp<BodyComponent>(entity, out var body) &&
+               body.RootContainer?.ContainedEntity is { } root &&
+               FindInPart(root, type, symmetry, out result);
+    }
+
+    private bool FindInPart(EntityUid uid, BodyPartType type, BodyPartSymmetry? symmetry, out EntityUid result)
+    {
+        result = default;
+        if (!TryComp<BodyPartComponent>(uid, out var part))
+            return false;
+        if (part.PartType == type && (symmetry == null || part.Symmetry == symmetry))
+        {
+            result = uid;
+            return true;
+        }
+
+        foreach (var slot in part.Children.Keys)
+        {
+            if (!_damageSlotNames.TryGetValue(slot, out var name))
+            {
+                name = GetPartSlotContainerId(slot);
+                if (_damageSlotNames.Count < 256)
+                    _damageSlotNames.Add(slot, name);
+            }
+
+            if (!Containers.TryGetContainer(uid, name, out var container))
+                continue;
+            var children = container.ContainedEntities;
+            for (var i = 0; i < children.Count; i++)
+            {
+                if (FindInPart(children[i], type, symmetry, out result))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnDamageChanged(Entity<BodyPartComponent> partEnt, ref DamageChangedEvent args)

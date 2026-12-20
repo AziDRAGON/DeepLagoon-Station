@@ -1,6 +1,7 @@
 using System.Linq;
 using Content.Shared._Mono.Company;
 using Content.Shared.Preferences;
+using Content.Shared._DeepLagoon.Loadouts;
 using Robust.Client;
 using Robust.Client.Player;
 using Robust.Shared.Network;
@@ -20,6 +21,9 @@ namespace Content.Client.Lobby
         [Dependency] private IBaseClient _baseClient = default!;
         [Dependency] private IPlayerManager _playerManager = default!;
 
+        [Dependency] private IEntityManager _entities = default!;
+        private NetUserId? _accessUser;
+        public event Action? PrivateLoadoutsChanged;
         public event Action? OnServerDataLoaded;
         public event Action<bool>? OnChatPanelSaved;
         private int _chatPanelRevision;
@@ -37,6 +41,7 @@ namespace Content.Client.Lobby
 
         public void Initialize()
         {
+            _netManager.RegisterNetMessage<MsgPrivateLoadouts>(HandlePrivateLoadouts);
             _netManager.RegisterNetMessage<MsgPreferencesAndSettings>(HandlePreferencesAndSettings);
             _netManager.RegisterNetMessage<MsgUpdateCharacter>();
             _netManager.RegisterNetMessage<MsgSelectCharacter>();
@@ -48,13 +53,34 @@ namespace Content.Client.Lobby
                     OnChatPanelSaved?.Invoke(msg.Success);
             });
 
+            // Initialize is raised after the entity systems have already shut down.
+            _baseClient.PlayerLeaveServer += (_, _) =>
+            {
+                if (_accessUser is { } user)
+                    _entities.System<PersonalLoadoutSystem>().ForgetAccess(user);
+            };
             _baseClient.RunLevelChanged += BaseClientOnRunLevelChanged;
+        }
+
+        private void HandlePrivateLoadouts(MsgPrivateLoadouts message)
+        {
+            if (_playerManager.LocalSession is not { } session)
+                return;
+            var system = _entities.System<PersonalLoadoutSystem>();
+            _accessUser = session.UserId;
+            system.SetAccess(session.UserId, message.Items);
+            if (Preferences == null)
+                return;
+            foreach (var profile in Preferences.Characters.Values.OfType<HumanoidCharacterProfile>())
+                system.RemoveInaccessible(profile, session);
+            PrivateLoadoutsChanged?.Invoke();
         }
 
         private void BaseClientOnRunLevelChanged(object? sender, RunLevelChangedEventArgs e)
         {
             if (e.NewLevel == ClientRunLevel.Initialize)
             {
+                _accessUser = null;
                 Settings = default!;
                 Preferences = default!;
             }

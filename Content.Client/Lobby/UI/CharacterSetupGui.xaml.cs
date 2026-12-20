@@ -76,8 +76,22 @@ namespace Content.Client.Lobby.UI
         protected override void EnteredTree()
         {
             base.EnteredTree();
+            _cfg.OnValueChanged(CCVars.SeeOwnNotes, OnSeeOwnNotesChanged);
             if (_editor.UsingNativeEditor)
                 RefreshEditorHeader();
+        }
+
+        protected override void ExitedTree()
+        {
+            _cfg.UnsubValueChanged(CCVars.SeeOwnNotes, OnSeeOwnNotesChanged);
+            base.ExitedTree();
+        }
+
+        private void OnSeeOwnNotesChanged(bool allowed)
+        {
+            AdminRemarksButton.Visible = allowed;
+            if (!_editor.UsingNativeEditor)
+                _editor.RefreshTguiSetup();
         }
 
         private void OpenRules() =>

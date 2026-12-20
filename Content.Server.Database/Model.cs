@@ -19,6 +19,7 @@ namespace Content.Server.Database
         {
         }
 
+        public DbSet<PrivateLoadoutChange> PrivateLoadoutChanges { get; set; } = null!;
         public DbSet<Preference> Preference { get; set; } = null!;
         public DbSet<ArchivedArtwork> ArchivedArtworks { get; set; } = null!;
         public DbSet<LagoonCoinOperation> LagoonCoinOperations { get; set; } = null!;
@@ -56,6 +57,8 @@ namespace Content.Server.Database
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<PrivateLoadoutChange>().HasKey(p => new { p.Item, p.Revision });
+            modelBuilder.Entity<PrivateLoadoutChange>().HasIndex(p => new { p.UserId, p.Item, p.Revision });
             modelBuilder.Entity<LagoonEconomyRecord>().HasKey(p => p.Id);
             modelBuilder.Entity<LagoonEconomyRecord>().Property(p => p.Id).HasMaxLength(200);
             modelBuilder.Entity<LagoonEconomyRecord>().HasIndex(p => p.UserId);

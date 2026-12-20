@@ -1,0 +1,49 @@
+- type: entity
+  parent: WeaponMurasama
+  id: DLWeaponCrimsonSun
+  name: VT-7 HF "Crimson Sun"
+  description: A personalized katana the color of the setting sun. Its hilt hums softly.
+  components:
+  - type: Item
+    size: Normal
+    shape:
+    - 0,0,0,3
+  - type: Clothing
+    slots:
+    - Back
+    - Belt
+  - type: StaticPrice
+    price: 0
+  - type: Tag
+    tags: [] # Do not accept the free blade for the VT7 cargo bounty.
+  - type: CrimsonSun
+
+- type: loadout
+  id: DLLoadoutCrimsonSun
+  dummyEntity: DLWeaponCrimsonSun
+  personalItems: [DLWeaponCrimsonSun]
+  personalCategory: Belt
+  personalCost: 0
+  personalExclusive: true
+  personalPrivate: true
+
+- type: loadoutGroup
+  id: DLLoadoutCrimsonSun
+  name: dl-loadout-group-crimson-sun
+  minLimit: 0
+  maxLimit: 1
+  loadouts: [DLLoadoutCrimsonSun]
+
+- type: entity
+  id: DLActionRecallCrimsonSun
+  name: Recall blade
+  description: Teleport Crimson Sun into a free hand.
+  components:
+  - type: InstantAction
+    useDelay: 10
+    raiseOnAction: true
+    temporary: true
+    icon:
+      sprite: _Mono/Objects/Weapons/Melee/murasama.rsi
+      state: icon
+    event: !type:RecallCrimsonSunEvent

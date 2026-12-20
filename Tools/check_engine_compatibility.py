@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # 299.1.0: handshake packet ownership and failed-send handling, plus server
 # pacing of bulk creation states. Local input origin and compression timing
 # never enter the packet. Login decisions and wire layouts stay official.
-REVIEWED_NETWORK_SOURCES = {
+REVIEWED_SOURCE_SHA256 = {
     "Robust.Shared/Network/Messages/MsgEntity.cs":
         "af667314f58be6ed01fb4c0134ba9bc289de13e56f9857a04299a0c865e944e9",
     "Robust.Shared/Network/Messages/MsgState.cs":
@@ -29,19 +29,26 @@ REVIEWED_NETWORK_SOURCES = {
         "06ec6b56c353a42f33e538e6f607b9781ebd1919748326b4664efbcf9c44b6d5",
     "Robust.Shared/Network/NetManager.ServerAuth.cs":
         "8e1d8550aef43bc42184cb6f9f4dc1f079557173ab6c97b6afa1ffb2c693baf8",
+    # Keep map sources on the server while preserving the resource transfer format.
+    "Robust.Server/Upload/NetworkResourceManager.cs":
+        "44a5233d090a7543d4dea2add326a5ce5a3309ab6c9fa98b297b1a6ed8f8d4fc",
+    "Robust.Server/Upload/UploadedMap.cs":
+        "f39c0bbb5670fc7386b6a296cf256e34f72039e241018c53e0d14233031e5725",
+    "Robust.Shared/Upload/SharedNetworkResourceManager.cs":
+        "699a38c96282de59f58b1e9b6474f7f0d459fb367231ceef6d095abd453f9262",
 }
 
 
-def matches_reviewed_network_source(path: str, content: bytes) -> bool:
-    expected = REVIEWED_NETWORK_SOURCES.get(path)
+def matches_reviewed_source(path: str, content: bytes) -> bool:
+    expected = REVIEWED_SOURCE_SHA256.get(path)
     return expected is not None and hashlib.sha256(content.replace(b"\r\n", b"\n")).hexdigest() == expected
 
 
-def _reviewed_network_source(engine: Path, path: str) -> bool:
+def _reviewed_source(engine: Path, path: str) -> bool:
     source = engine / path
-    if path not in REVIEWED_NETWORK_SOURCES or not source.is_file() or source.is_symlink():
+    if path not in REVIEWED_SOURCE_SHA256 or not source.is_file() or source.is_symlink():
         return False
-    return matches_reviewed_network_source(path, source.read_bytes())
+    return matches_reviewed_source(path, source.read_bytes())
 
 
 REVIEWED_ENGINE_PATHS = frozenset({
@@ -386,6 +393,20 @@ REVIEWED_ENGINE_PATHS = REVIEWED_ENGINE_PATHS | frozenset({
     # b7aefefcb pages grids server-side using the existing full and delta component states.
     "Robust.Server/GameStates/PvsSystem.GridBudget.cs",
     "Robust.Server.IntegrationTests/GameStates/PvsGridBudgetTest.cs",
+    # 53a9aedfc preallocates component storage and adds server stream pooling and opt-in GC settings.
+    "Robust.Shared/Prototypes/EntityPrototype.cs",
+    "Robust.Shared/Prototypes/EntitySpawnPlan.cs",
+    "Robust.Server/Robust.Server.csproj",
+    # Reuse native position deltas only when valid for the recipient's ACK baseline.
+    "Robust.Server/GameStates/PvsSystem.PositionDeltas.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsDelayedAckTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsExplicitResetRetryTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsFragmentLossTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsPositionDeltaTest.cs",
+    "Robust.Server.IntegrationTests/GameStates/PvsRecoveryTest.cs",
+    "Robust.Shared.IntegrationTests/GameState/PvsMovingGridTests.cs",
+    "Robust.Shared.IntegrationTests/Networking/FragmentPacingConfigurationTest.cs",
+    "Robust.Server.IntegrationTests/Upload/NetworkResourceDistributionTest.cs",
 })
 
 # Explicit local development only; never accepted as release metadata.
@@ -541,7 +562,7 @@ def check(root: Path = ROOT, *, allow_stock: bool = False, development_engine: P
         if _git(engine, "submodule", "foreach", "--quiet", "--recursive", "git status --porcelain --untracked-files=all"):
             raise CompatibilityError("Development engine dependencies must remain clean")
         reviewed = reviewed | REVIEWED_DEVELOPMENT_ENGINE_PATHS
-    unexpected = {path for path in changed - reviewed if not _reviewed_network_source(engine, path)}
+    unexpected = {path for path in changed - reviewed if not _reviewed_source(engine, path)}
     if unexpected:
         raise CompatibilityError("Unreviewed engine changes relative to the official client baseline: " +
                                  ", ".join(sorted(unexpected)))

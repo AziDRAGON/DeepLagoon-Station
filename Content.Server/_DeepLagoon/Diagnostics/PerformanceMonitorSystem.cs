@@ -63,6 +63,11 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
     private uint _previousSampleTick;
     private long _previousAllocated;
     private TimeSpan _previousPause;
+    private TimeSpan _lastObservedPause;
+    private int _previousCollections;
+    private double _maxObservedPause;
+    private long _observedGcIndex;
+    private bool _allocationCounterStalled;
     private volatile bool _listening;
     private int _queuedSummaries, _detailLevel;
     private long _droppedSummaries;
@@ -89,7 +94,9 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
         _previousSample = _clock.RealTime.TotalSeconds;
         _previousSampleTick = _clock.CurTick.Value;
         _previousAllocated = GC.GetTotalAllocatedBytes(false);
-        _previousPause = GC.GetTotalPauseDuration();
+        _observedGcIndex = GC.GetGCMemoryInfo().Index;
+        _previousCollections = GC.CollectionCount(0);
+        _lastObservedPause = _previousPause = GC.GetTotalPauseDuration();
         Subs.CVar(_configuration, PerformanceMonitorCVars.SampleInterval, value =>
         { _sampleInterval = float.IsFinite(value) ? Math.Clamp(value, 1, 60) : 5; _nextSample = _clock.RealTime + TimeSpan.FromSeconds(_sampleInterval); }, true);
         Subs.CVar(_configuration, PerformanceMonitorCVars.JournalEnabled, value =>
@@ -184,6 +191,23 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
     public override void Update(float frameTime)
     {
         foreach (var viewer in _viewers.ToArray()) viewer.PollHistory();
+        if (_listening)
+        {
+            var total = GC.GetTotalPauseDuration();
+            if (total != _lastObservedPause)
+            {
+                var intervalPause = total - _lastObservedPause;
+                _lastObservedPause = total;
+                // Multiple collections may finish between ticks. Only the last one is available.
+                var info = GC.GetGCMemoryInfo();
+                if (info.Index != _observedGcIndex)
+                {
+                    _observedGcIndex = info.Index;
+                    _maxObservedPause = Math.Max(_maxObservedPause,
+                        MaxPauseInInterval(intervalPause, info.PauseDurations));
+                }
+            }
+        }
         if (_clock.RealTime < _nextSample) return;
         _nextSample = _clock.RealTime + TimeSpan.FromSeconds(_sampleInterval);
         var now = _clock.RealTime.TotalSeconds;
@@ -197,7 +221,10 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
         if (!_listening)
         {
             _previousAllocated = GC.GetTotalAllocatedBytes(false);
-            _previousPause = GC.GetTotalPauseDuration();
+            _lastObservedPause = _previousPause = GC.GetTotalPauseDuration();
+            _previousCollections = GC.CollectionCount(0);
+            _maxObservedPause = 0;
+            _allocationCounterStalled = false;
             return;
         }
         if (_round != _ticker.RoundId)
@@ -225,7 +252,9 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
     private void Sample(double now, double window, double tps)
     {
         var allocated = GC.GetTotalAllocatedBytes(false);
-        var pause = GC.GetTotalPauseDuration();
+        var collections = GC.CollectionCount(0);
+        var collectionCount = Math.Max(0, collections - _previousCollections);
+        var pause = _lastObservedPause;
         var summaryAge = _summaryAt == 0 ? double.PositiveInfinity : Stopwatch.GetElapsedTime(_summaryAt).TotalSeconds;
         var summaryWindow = _summary.GetValueOrDefault("window_s");
         var fresh = summaryAge <= Math.Max(10, summaryWindow * 2.5);
@@ -233,14 +262,17 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
         double? Pvs(string key) => fresh && _summary.TryGetValue(key, out var value) ? value : null;
         var sample = new PerformanceMonitorSample(_utcBase + now, window, tps,
             GC.GetTotalMemory(false) / 1048576d, Environment.WorkingSet / 1048576d,
-            Math.Max(0, allocated - _previousAllocated) / 1048576d / window,
+            AllocationRate(_previousAllocated, allocated, window, collectionCount, ref _allocationCounterStalled),
             Math.Max(0, (pause - _previousPause).TotalMilliseconds), durations.Tick, durations.Simulation,
             durations.Physics, durations.GameState, summaryWindow, double.IsFinite(summaryAge) ? summaryAge : -1)
-        { PvsWaitMs = Pvs("pvs_wait_previous_avg_ms"), PvsSerializeMs = Pvs("pvs_serialize_avg_ms"), PvsSendMs = Pvs("pvs_send_avg_ms"),
+        { GcCollections = collectionCount, MaxObservedGcPauseMs = _maxObservedPause > 0 ? _maxObservedPause : null,
+            PvsWaitMs = Pvs("pvs_wait_previous_avg_ms"), PvsSerializeMs = Pvs("pvs_serialize_avg_ms"), PvsSendMs = Pvs("pvs_send_avg_ms"),
             Entities = EntityManager.EntityCount, CleanupCandidates = _cleanup.TrackedCount };
         _history.Enqueue(sample);
         while (_history.Count > 720) _history.Dequeue();
         if (_journalEnabled) _journal.Record(_round, sample);
+        _previousCollections = collections;
+        _maxObservedPause = 0;
         _previousAllocated = allocated;
         _previousPause = pause;
         _latestPhases = _phases.Select(pair => new PerformanceMonitorPhase(pair.Key,
@@ -248,6 +280,31 @@ public sealed partial class PerformanceMonitorSystem : EntitySystem
             .OrderByDescending(phase => phase.TotalMs).Take(32).ToArray();
         if (_journalEnabled) _journal.Phases(_round, sample.Time, _latestPhases);
         _phases.Clear();
+    }
+
+    // A background GC may publish durations from before this interval. If its pauses
+    // cannot fit the measured delta, we cannot attribute them to the current sample.
+    internal static double MaxPauseInInterval(TimeSpan intervalPause, ReadOnlySpan<TimeSpan> durations)
+    {
+        var max = TimeSpan.Zero;
+        foreach (var duration in durations)
+        {
+            if (duration > intervalPause)
+                return 0;
+            intervalPause -= duration;
+            if (duration > max)
+                max = duration;
+        }
+        return max.TotalMilliseconds;
+    }
+
+    // The approximate counter can stay flat across many collections and then catch up.
+    // Neither interval has a usable rate. Avoid suspending all threads for a precise read.
+    internal static double AllocationRate(long previous, long current, double window, int collections, ref bool stalled)
+    {
+        var recovering = stalled;
+        stalled = current < previous || current == previous && (collections > 0 || recovering);
+        return stalled || recovering ? -1 : (current - previous) / 1048576d / window;
     }
 
     public static double MeasureTps(uint previous, uint current, double seconds)

@@ -1089,6 +1089,9 @@ namespace Content.Server.GameTicking
             // Move everybody currently in the server to lobby.
             foreach (var player in _playerManager.Sessions)
             {
+                if (!LobbyEnabled && _pendingDirectJoins.Contains(player))
+                    continue;
+
                 PlayerJoinLobby(player);
             }
 
@@ -1118,6 +1121,10 @@ namespace Content.Server.GameTicking
             _startingEquipmentReviews.Clear();
             foreach (var session in _playerManager.Sessions)
             {
+                // These sessions will spawn after the new map and their user data are ready.
+                if (_pendingDirectJoins.Contains(session))
+                    continue;
+
                 _playerGameStatuses[session.UserId] = LobbyEnabled || !DiscordAdmission.CanEnterRound(session) ? PlayerGameStatus.NotReadyToPlay : PlayerGameStatus.ReadyToPlay;
             }
         }

@@ -17,6 +17,7 @@ const messages = [];
 const errors = []; let bakeChunks = [];
 let exportedTattoo;
 let acceptNewImport = false;
+let delayBake = false, releaseBake;
 let testInterface = 'TattooStudio';
 const server = http.createServer((request, response) => {
   if (request.url === '/') {
@@ -69,6 +70,11 @@ const server = http.createServer((request, response) => {
       assert.equal(args.index, bakeChunks.length); bakeChunks.push(args.text);
       if (bakeChunks.length !== args.count) return;
       const baked = JSON.parse(bakeChunks.join('')); assert.equal(baked.id, args.id);
+      if (delayBake) {
+        // The retry reaches the client after the original request was accepted.
+        if (releaseBake) { releaseBake(); return; }
+        await new Promise(resolve => { releaseBake = resolve; });
+      }
       if (args.id === 'local') tattoo = newTattoo(baked);
       assert.equal(typeof baked.recipe, 'string'); assert.equal(baked.normal, undefined);
       // Browser fixture emulates the server reply; server security/rasterization has separate C# tests.
@@ -367,6 +373,30 @@ const server = http.createServer((request, response) => {
     await region.click(); await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('listbox', { name: 'Область татуировки' }).count(), 0);
     await page.screenshot({ path: path.join(output, 'body-part-dropdown.png'), fullPage: true });
+    await panel.getByRole('button', { name: 'Сзади', exact: true }).click();
+    const finishBlank = panel.getByRole('button', { name: 'Завершить рисунок', exact: true });
+    await panel.locator('.TattooStudio__layers').waitFor();
+    await panel.locator('canvas').click();
+    delayBake = true;
+    await page.evaluate(() => {
+      const schedule = window.setTimeout;
+      window.setTimeout = (callback, ms, ...args) => {
+        if (ms !== 30000) return schedule(callback, ms, ...args);
+        window.setTimeout = schedule;
+        return schedule(callback, 0, ...args);
+      };
+    });
+    await finishBlank.click();
+    await panel.getByText('Не получено подтверждение.', { exact: false }).waitFor();
+    const submitted = bakeChunks.join('');
+    assert.ok(await panel.getByRole('button', { name: 'Отбросить изменения' }).isEnabled());
+    assert.ok(await panel.getByRole('button', { name: 'Отменить', exact: true }).isDisabled());
+    await panel.locator('canvas').click();
+    await finishBlank.click();
+    await panel.getByRole('button', { name: 'Редактировать рисунок' }).waitFor();
+    assert.equal(bakeChunks.join(''), submitted, 'Timeout and retry must preserve the exact submitted strokes');
+    assert.equal(state.tattooEditor.tattoos.length, 3, 'Only the delayed original creates a slot');
+    delayBake = false;
     const contextFrames = await page.evaluate(() => {
       const mask = (x, y, width, height) => {
         const c = document.createElement('canvas'); c.width = c.height = 32;

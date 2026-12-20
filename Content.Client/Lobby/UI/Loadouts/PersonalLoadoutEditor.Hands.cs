@@ -98,19 +98,10 @@ public sealed partial class PersonalLoadoutEditor
     private IEnumerable<HandChoice> SelectedHandChoices(RoleLoadout role, RoleLoadout personal)
     {
         var system = _entities.System<PersonalLoadoutSystem>();
-        var groups = _prototypes.Index(role.Role).Groups;
-        var balance = _profile!.BankBalance;
-        foreach (var (group, choices) in role.SelectedLoadouts.OrderBy(entry => groups.IndexOf(entry.Key)))
+        foreach (var (group, item, customization) in LobbyUIController.AffordableJobItems(role, _profile!.BankBalance, _prototypes, system))
         {
-            foreach (var choice in choices)
-            {
-                var item = _prototypes.Index(choice.Prototype);
-                if (system.FullyUnequipped(item, role.UnequippedSlots) || item.Price > balance)
-                    continue;
-                balance -= Math.Max(0, item.Price);
-                foreach (var held in JobHandChoices(item, group, choice.Customization))
-                    yield return held;
-            }
+            foreach (var held in JobHandChoices(item, group, customization))
+                yield return held;
         }
         if (_prototypes.TryIndex<JobPrototype>(_job, out var job) && _prototypes.TryIndex(job.StartingGear, out var gear))
             foreach (var held in SharedStationSpawningSystem.GetStartingGearHandItems(gear))

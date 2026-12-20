@@ -71,11 +71,17 @@ public sealed partial class HumanoidProfileEditor
 
         if (ReferenceEquals(_observedProfile, Profile))
             _observedProfile = updated;
+        var balanceChanged = Profile.BankBalance != updated.BankBalance;
         Profile = updated;
         _slotPreview = null;
-        // A later equipment action can return a complete profile, including its portrait.
-        RefreshPersonalLoadouts();
-        SetDirty();
+        if (balanceChanged && ShowClothes.Pressed)
+            ReloadPreview();
+        else
+        {
+            // A later equipment action can return a complete profile, including its portrait.
+            RefreshPersonalLoadouts();
+            SetDirty();
+        }
         DescribeDraft();
         PublishTguiProfile();
         return true;

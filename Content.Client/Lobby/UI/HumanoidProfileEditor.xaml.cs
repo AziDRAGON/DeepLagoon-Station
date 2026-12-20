@@ -835,7 +835,8 @@ namespace Content.Client.Lobby.UI
         {
             return previous.Species == current.Species && previous.Sex == current.Sex &&
                 previous.Gender == current.Gender && previous.Age == current.Age &&
-                previous.Company == current.Company && previous.TraitPreferences.SetEquals(current.TraitPreferences) &&
+                previous.BankBalance == current.BankBalance && previous.Company == current.Company &&
+                previous.TraitPreferences.SetEquals(current.TraitPreferences) &&
                 (current.TraitPreferences.Count == 0 ||
                     previous.Appearance.Height == current.Appearance.Height && previous.Appearance.Width == current.Appearance.Width) &&
                 previous.Loadouts.Count == current.Loadouts.Count &&

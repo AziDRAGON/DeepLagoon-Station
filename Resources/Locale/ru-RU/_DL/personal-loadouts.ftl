@@ -13,6 +13,7 @@ dl-loadout-heirloom = Семейная реликвия
 dl-loadout-customize-save = Применить настройки
 dl-loadout-heirloom-examine = Это дорогая владельцу семейная реликвия.
 dl-loadout-requirement = Требование: { $requirement }
+dl-loadout-private = Нет доступа к личному предмету.
 dl-loadout-condition-trait = Нужна черта «{ $trait }»
 dl-loadout-condition-company = { $restriction } компания: { $values }.
 dl-loadout-condition-sex = { $restriction } пол: { $values }.

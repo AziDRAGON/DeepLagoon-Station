@@ -251,7 +251,16 @@ public sealed class GameWebView : Control
 
     public void Reload()
     {
-        if (_disposed || _shuttingDown || !BrowserActive) return;
+        if (_disposed || _shuttingDown || WebViewLifetime.IsShuttingDown) return;
+        if (!BrowserActive)
+        {
+            // Creation can fail before a document exists. Only an explicit retry
+            // should allow another attempt, and only while this panel is visible.
+            if (!_healthFailed) return;
+            _healthFailed = false;
+            AttachVisibleDocument();
+            return;
+        }
         _ready = false;
         _healthWait = _pingWait = 0;
         _healthFailed = false;
@@ -302,9 +311,11 @@ public sealed class GameWebView : Control
         }
         catch (Exception e)
         {
+            // AddChild assigns Parent before starting CEF. Release a partially attached view before retry.
+            SuspendBrowser();
             _healthFailed = true;
             Robust.Shared.Log.Logger.GetSawmill("tgui").Error($"TGUI browser could not start: {e.GetType().Name}");
-            UserInterfaceManager.DeferAction(() => { if (!_disposed && !_shuttingDown) Failed?.Invoke(); });
+            UserInterfaceManager.DeferAction(() => { if (!_disposed && !_shuttingDown && _healthFailed) Failed?.Invoke(); });
         }
     }
 

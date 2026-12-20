@@ -108,7 +108,8 @@ public sealed partial class TradeWindow
         if (Currency != TradeCurrency.Spessos && _section != "local")
             _bank.Text = (_state.WalletAddress.Length > 0 ? L("wallet") + " " + _state.WalletAddress + ": " + Money(Balance(Currency), Currency) : L("status-wallet_locked"));
         _currency.Visible = _section != "local";
-        _status.Visible = _section != "local" && (_statusKey != "ready" || _localError.Length > 0); _status.Text = _localError.Length > 0 ? _localError : L("status-" + _statusKey);
+        _status.Visible = _section != "local" && (!_readOnly || _statusKey != "ready" || _localError.Length > 0);
+        _status.Text = _localError.Length > 0 ? _localError : L("status-" + _statusKey);
         _search.Parent!.Visible = _section == "catalog";
         _filter.Parent!.Visible = _section == "catalog";
         _cardsButton.Pressed = _cards; _listButton.Pressed = !_cards;

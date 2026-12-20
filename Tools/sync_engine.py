@@ -33,15 +33,15 @@ def git(root, *args):
     return git_bytes(root, *args).decode("utf-8").strip()
 
 
-def reviewed_network_blob(engine, candidate, path):
+def reviewed_source_blob(engine, candidate, path):
     # Inspect the incoming commit before checkout. The current working tree can
     # still contain a previously approved version of a now modified file.
-    if path not in compatibility.REVIEWED_NETWORK_SOURCES:
+    if path not in compatibility.REVIEWED_SOURCE_SHA256:
         return False
     entry = git(engine, "ls-tree", candidate, "--", path).split()
     if entry[:2] != ["100644", "blob"]:
         return False
-    return compatibility.matches_reviewed_network_source(path, git_bytes(engine, "cat-file", "blob", entry[2]))
+    return compatibility.matches_reviewed_source(path, git_bytes(engine, "cat-file", "blob", entry[2]))
 
 
 def candidate_version(engine, commit):
@@ -90,7 +90,7 @@ def prepare(root=compatibility.ROOT):
     changed = set(filter(None, git(engine, "diff", "--no-ext-diff", "--no-textconv",
                                  "--name-only", release, candidate, "--").splitlines()))
     unexpected = {path for path in changed - compatibility.REVIEWED_ENGINE_PATHS
-                  if not reviewed_network_blob(engine, candidate, path)}
+                  if not reviewed_source_blob(engine, candidate, path)}
     if unexpected:
         raise compatibility.CompatibilityError("Unreviewed engine changes: " + ", ".join(sorted(unexpected)))
     # Check ownership before updating nested dependencies or running candidate build code.

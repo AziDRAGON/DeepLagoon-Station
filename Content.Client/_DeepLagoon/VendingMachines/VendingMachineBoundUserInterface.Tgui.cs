@@ -50,7 +50,7 @@ public sealed partial class VendingMachineBoundUserInterface
         window.Panel.OnAction += OnTguiAction;
         window.Panel.Web.Failed += DeferClassic;
         window.SwitchStyle += SwitchInterface;
-        window.Fallback += DeferClassic;
+        window.Panel.SetNativeFallback(DeferClassic);
         if (SavedTguiPositions.TryGetValue(Owner, out var position))
             window.Open(position);
         else
@@ -201,7 +201,7 @@ public sealed partial class VendingMachineBoundUserInterface
         window.Panel.OnAction -= OnTguiAction;
         window.Panel.Web.Failed -= DeferClassic;
         window.SwitchStyle -= SwitchInterface;
-        window.Fallback -= DeferClassic;
+        window.Panel.SetNativeFallback(null);
         if (SavedTguiPositions.Count > 256)
             SavedTguiPositions.Clear();
         SavedTguiPositions[Owner] = window.Position;

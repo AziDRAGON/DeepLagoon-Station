@@ -175,7 +175,8 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
         typeof(SpaceChunkSystem).GetField("_nextScan", Private)!.SetValue(system, TimeSpan.Zero);
     }
 
-    private static async Task Pump(Harness pair, Func<bool> condition, int limit = 2000, int pollTicks = 1)
+    private static async Task Pump(Harness pair, Func<bool> condition, int limit = 2000, int pollTicks = 1,
+        Func<bool> waitingForWorker = null)
     {
         var complete = false;
         var workField = typeof(SpaceChunkSystem).GetField("_work", Private)!;
@@ -190,8 +191,8 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
                 typeof(SpaceChunkSystem).GetField("_nextScan", Private)!.SetValue(system, TimeSpan.Zero);
                 typeof(SpaceChunkSystem).GetField("_nextObservers", Private)!.SetValue(system, TimeSpan.Zero);
                 complete = condition();
-                preparing = workField.GetValue(system) is { } active &&
-                    preparationField.GetValue(active) is Task { IsCompleted: false };
+                preparing = waitingForWorker?.Invoke() == true ||
+                    workField.GetValue(system) is { } active && preparationField.GetValue(active) is Task { IsCompleted: false };
             });
             if (complete) return;
             await pair.RunTicksSync(pollTicks);
@@ -204,6 +205,19 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             var system = pair.Server.EntMan.System<SpaceChunkSystem>();
             Assert.Fail($"Space streaming did not finish within {limit} ticks. Residents {system.TrackedRoots}, sleeping {system.SleepingRegions}, retiring {system.RetiringEntities}.");
         });
+    }
+
+    private static Task PumpPlanetCapture(Harness pair, Func<bool> condition)
+    {
+        // Planet snapshots use separate workers from the space chunk streamer.
+        // Give both cold writer preparation and disk I/O real time between ticks.
+        var sectors = pair.Server.EntMan.System<Content.Server._DeepLagoon.Voyages.SectorExpeditionSystem>();
+        var capture = sectors.GetType().GetField("_planetCapture", Private)!;
+        var preparation = capture.FieldType.GetField("Preparation")!;
+        var write = capture.FieldType.GetField("Write")!;
+        return Pump(pair, condition, waitingForWorker: () => capture.GetValue(sectors) is { } work &&
+            (preparation.GetValue(work) is Task { IsCompleted: false } ||
+             write.GetValue(work) is Task { IsCompleted: false }));
     }
 
     private static EntityUid Named(IEntityManager em, string name) =>
@@ -806,7 +820,7 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             Assert.That(CanRetire(), Is.False);
             type.GetMethod("QueueIdlePlanetSnapshots", Private)!.Invoke(sectors, null);
         });
-        await Pump(pair, () => !em.EntityExists(surface) && ((IDictionary)Field("_sleepingPlanets")).Contains(key));
+        await PumpPlanetCapture(pair, () => !em.EntityExists(surface) && ((IDictionary)Field("_sleepingPlanets")).Contains(key));
         Task restore = null;
         await server.WaitAssertion(() =>
         {
@@ -979,7 +993,7 @@ public sealed partial class SpaceChunkPersistenceTests : RobustIntegrationTest
             type.GetMethod("QueueIdlePlanetSnapshots", Private)!.Invoke(system, null);
             Assert.That(purchase.PurchaseGrid, Is.EqualTo(vendorGrid));
         });
-        await Pump(pair, () => !em.EntityExists(map.MapUid) && ((IDictionary)Field("_sleepingPlanets")).Count == 1);
+        await PumpPlanetCapture(pair, () => !em.EntityExists(map.MapUid) && ((IDictionary)Field("_sleepingPlanets")).Count == 1);
         if (pathSong)
         {
             // Exercise the same mission and loot assertions using only the verified backup.

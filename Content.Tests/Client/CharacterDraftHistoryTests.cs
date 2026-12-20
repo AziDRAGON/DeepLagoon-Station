@@ -14,6 +14,28 @@ namespace Content.Tests.Client;
 public sealed class CharacterDraftHistoryTests
 {
     [Test]
+    public void EquipmentEditsAloneAreRecordedAndReversible()
+    {
+        var history = new CharacterDraftHistory();
+        var profile = HumanoidCharacterProfile.DefaultWithSpecies("Human");
+        var role = new RoleLoadout("JobEngineer");
+        role.Customizations["hat"] = new() { Name = "Hat" };
+        role.SelectedLoadouts["head"] = [new() { Prototype = "hat", Customization = new() { Name = "Hat" } }];
+        profile.SetLoadout(role);
+        history.Start(profile, new());
+        Assert.That(history.Record(CharacterDraftHistory.CopyProfile(profile), new()), Is.False);
+        role.Customizations["hat"].Name = "Cap";
+        Assert.That(history.Record(profile, new()), Is.True);
+        role.SelectedLoadouts["head"][0].Customization!.Name = "Beret";
+        Assert.That(history.Record(profile, new()), Is.True);
+        role.UnequippedSlots.Add("head");
+        Assert.That(history.Record(profile, new()), Is.True);
+        Assert.That(history.Move(false, true)!.Profile.Loadouts["JobEngineer"].UnequippedSlots, Is.Empty);
+        Assert.That(history.Move(false, true)!.Profile.Loadouts["JobEngineer"].SelectedLoadouts["head"][0].Customization!.Name, Is.EqualTo("Hat"));
+        Assert.That(CharacterDraftHistory.SameProfile(history.Original!, history.Move(false, true)!.Profile), Is.True);
+    }
+
+    [Test]
     public void UndoRestoresIndependentLoadoutsAndSwitchDropsHistory()
     {
         var history = new CharacterDraftHistory();
@@ -152,6 +174,7 @@ public sealed class CharacterDraftHistoryTests
         current.SetLoadout(role);
         var snapshot = CharacterDraftHistory.CopyProfile(current);
         Assert.That(HumanoidProfileEditor.SamePreviewEquipment(snapshot, current.WithName("Мира")), Is.True);
+        Assert.That(HumanoidProfileEditor.SamePreviewEquipment(snapshot.WithBankBalance(150), current.WithBankBalance(0)), Is.False);
         Assert.That(HumanoidProfileEditor.SamePreviewEquipment(snapshot, current.WithAge(19)), Is.False);
         Assert.That(HumanoidProfileEditor.SamePreviewEquipment(snapshot, current.WithCompany("Other")), Is.False);
         role.Customizations["hat"].Color = "#FFFFFF";

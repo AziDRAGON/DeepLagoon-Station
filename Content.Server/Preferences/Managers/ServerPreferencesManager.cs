@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Content.Server.Database;
+using Content.Shared._DeepLagoon.Loadouts;
 using Content.Server.Administration.Logs;
 using Content.Shared._DeepLagoon.InteractionPanel;
 using Content.Shared.Database;
@@ -50,6 +51,7 @@ namespace Content.Server.Preferences.Managers
         public void Init()
         {
             _netManager.RegisterNetMessage<MsgPreferencesAndSettings>();
+            _netManager.RegisterNetMessage<MsgPrivateLoadouts>();
             _netManager.RegisterNetMessage<MsgSelectCharacter>(HandleSelectCharacterMessage);
             _netManager.RegisterNetMessage<MsgUpdateCharacter>(HandleUpdateCharacterMessage);
             _netManager.RegisterNetMessage<MsgDeleteCharacter>(HandleDeleteCharacterMessage);
@@ -274,14 +276,24 @@ namespace Content.Server.Preferences.Managers
             else
             {
                 var prefsData = new PlayerPrefData();
-                var loadTask = LoadPrefs();
                 _cachedPlayerPrefs[session.UserId] = prefsData;
-
-                await loadTask;
+                await LoadPrefs();
 
                 async Task LoadPrefs()
                 {
                     var prefs = await GetOrCreatePreferencesAsync(session.UserId, cancel);
+                    // A Control mutation may finish while the database is loading this account.
+                    string[] items;
+                    int version;
+                    do
+                    {
+                        version = prefsData.AccessVersion;
+                        items = await _db.GetPrivateLoadouts(session.UserId, cancel);
+                    } while (version != prefsData.AccessVersion);
+                    cancel.ThrowIfCancellationRequested();
+                    if (_cachedPlayerPrefs.GetValueOrDefault(session.UserId) != prefsData)
+                        return;
+                    _entityManager.System<PersonalLoadoutSystem>().SetAccess(session.UserId, items);
                     prefsData.Prefs = prefs;
                 }
             }
@@ -298,11 +310,41 @@ namespace Content.Server.Preferences.Managers
 
             prefsData.PrefsLoaded = true;
 
+            SendPrivateAccess(session);
             SendPreferences(session);
 
             // Frontier: notify other entities that your player data is loaded.
             if (session.AttachedEntity != null)
                 _entityManager.EventBus.RaiseLocalEvent(session.AttachedEntity.Value, new PreferencesLoadedEvent(session, prefsData.Prefs));
+        }
+
+        private void SendPrivateAccess(ICommonSession session)
+        {
+            var items = _entityManager.System<PersonalLoadoutSystem>().PrivateItems(session.UserId);
+            _netManager.ServerSendMessage(new MsgPrivateLoadouts { Items = items }, session.Channel);
+        }
+
+        public void ChangePrivateAccess(NetUserId user, string item, bool grant)
+        {
+            if (!_cachedPlayerPrefs.TryGetValue(user, out var data))
+                return;
+            data.AccessVersion++;
+            if (!_playerManager.TryGetSessionById(user, out var session))
+                return;
+            var system = _entityManager.System<PersonalLoadoutSystem>();
+            var items = system.PrivateItems(user).ToHashSet();
+            if (grant)
+                items.Add(item);
+            else
+                items.Remove(item);
+            system.SetAccess(user, items);
+            if (!grant && data.Prefs != null)
+            {
+                foreach (var profile in data.Prefs.Characters.Values.OfType<HumanoidCharacterProfile>())
+                    system.RemoveInaccessible(profile, session);
+            }
+            if (data.PrefsLoaded)
+                SendPrivateAccess(session);
         }
 
         public void SendPreferences(ICommonSession session)
@@ -320,6 +362,7 @@ namespace Content.Server.Preferences.Managers
         public void OnClientDisconnected(ICommonSession session)
         {
             _cachedPlayerPrefs.Remove(session.UserId);
+            _entityManager.System<PersonalLoadoutSystem>().ForgetAccess(session.UserId);
         }
 
         public bool HavePreferencesLoaded(ICommonSession session)
@@ -402,6 +445,8 @@ namespace Content.Server.Preferences.Managers
 
                 if (prefs != null)
                 {
+                    foreach (var profile in prefs.Characters.Values.OfType<HumanoidCharacterProfile>())
+                        _entityManager.System<PersonalLoadoutSystem>().RemoveInaccessible(profile, session);
                     prefsData.Prefs = prefs;
                     prefsData.PrefsLoaded = true;
 
@@ -447,6 +492,7 @@ namespace Content.Server.Preferences.Managers
 
         private sealed class PlayerPrefData
         {
+            public int AccessVersion;
             public bool PrefsLoaded;
             public PlayerPreferences? Prefs;
         }

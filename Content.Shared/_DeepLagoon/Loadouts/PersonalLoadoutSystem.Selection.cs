@@ -158,15 +158,15 @@ public sealed partial class PersonalLoadoutSystem
     public IEnumerable<LoadoutPrototype> Catalogue(HumanoidCharacterProfile profile, string job, ICommonSession? session)
     {
         var selected = GetSelections(profile).Select(choice => choice.Prototype.Id).ToHashSet();
-        return CatalogueGroups(profile).Select(group => CatalogueVariant(group, selected,
+        return CatalogueGroups(profile, session).Select(group => CatalogueVariant(group, selected,
             item => CanUse(item, profile, job, session, out _)));
     }
 
-    // Group membership depends on the species inventory and prototypes, not the current selection.
-    public IEnumerable<IEnumerable<LoadoutPrototype>> CatalogueGroups(HumanoidCharacterProfile profile)
+    // The editor invalidates these groups when species, prototypes or private access change.
+    public IEnumerable<IEnumerable<LoadoutPrototype>> CatalogueGroups(HumanoidCharacterProfile profile, ICommonSession? session)
     {
-        return _prototypes.EnumeratePrototypes<LoadoutPrototype>().Where(item => item.PersonalItems.Count > 0)
-            .GroupBy(item => (Items: string.Join("\n", item.PersonalItems), Slot: PersonalSlot(profile, item),
+        return _prototypes.EnumeratePrototypes<LoadoutPrototype>().Where(item => item.PersonalItems.Count > 0 && HasAccess(item, session))
+            .GroupBy(item => (PrivateId: item.PersonalPrivate ? item.ID : null, Items: string.Join("\n", item.PersonalItems), Slot: PersonalSlot(profile, item),
                 item.PersonalCost, item.PersonalExclusive, item.PersonalDonor, item.PersonalDonorTier, item.PersonalHeirloom));
     }
 

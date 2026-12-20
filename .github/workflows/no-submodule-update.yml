@@ -2,15 +2,17 @@ name: No submodule update checker
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, closed]
     paths:
       - 'RobustToolbox'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.number) || github.ref }}
   cancel-in-progress: true
 
 jobs:
   this_aint_right:
+    if: github.event.action != 'closed'
     name: Submodule update in pr found
     runs-on: ubuntu-latest
     steps:

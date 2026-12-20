@@ -157,7 +157,7 @@ public sealed partial class PersonalLoadoutEditor : BoxContainer
         _bar.MaxValue = Math.Max(1, system.GetPoints(_session));
         _bar.Value = Math.Max(0, system.GetPoints(_session) - spent);
         var all = system.Catalogue(_profile, _job, _session).ToList();
-        var filtered = all.Where(x => _slotFilter == null || FitsSlot(x, _slotFilter)).Where(x => _showUnavailable.Pressed || DonorCategoryOf(x) != DonorCategory.None || selected.ContainsKey(x.ID) || system.CanUse(x, _profile, _job, _session, out _))
+        var filtered = all.Where(x => _slotFilter == null || FitsSlot(x, _slotFilter)).Where(x => _showUnavailable.Pressed || (!x.PersonalPrivate && DonorCategoryOf(x) != DonorCategory.None) || selected.ContainsKey(x.ID) || system.CanUse(x, _profile, _job, _session, out _))
             .ToList();
         filtered = FuzzySearch.Filter(filtered, _search.Text, x => _prototypes.Index(x.PersonalItems[0]).Name, x => x.ID); // DeepLagoon: fuzzy search
         if (!string.IsNullOrWhiteSpace(_search.Text))
@@ -449,10 +449,11 @@ public sealed partial class PersonalLoadoutEditor : BoxContainer
 
         if (_personalSlots == null || !TguiMode)
         {
+            var system = _entities.System<PersonalLoadoutSystem>();
             var flags = SlotFlags.NONE;
             foreach (var item in _prototypes.EnumeratePrototypes<LoadoutPrototype>())
             {
-                if (item.PersonalInhand) continue;
+                if (item.PersonalInhand || !system.HasAccess(item, _session)) continue;
                 foreach (var id in item.PersonalItems)
                     if (_prototypes.Index(id).TryGetComponent<ClothingComponent>(out var clothing))
                         flags |= clothing.Slots;
@@ -463,7 +464,7 @@ public sealed partial class PersonalLoadoutEditor : BoxContainer
         var jobSlots = new HashSet<string>();
         if (_prototypes.TryIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(_job), out var role))
         {
-            // Only hide effects can suppress an existing item of an existing role.
+            // Private items never belong to job slots. Check other items for hide effects.
             // Do not build a trial loadout at all for roles without those effects.
             RoleLoadout? loadout = null;
             var ids = role.Groups.Select(id => _prototypes.Index(id)).Where(group => !group.Hidden)
@@ -471,7 +472,7 @@ public sealed partial class PersonalLoadoutEditor : BoxContainer
                 .Distinct();
             foreach (var id in ids)
             {
-                if (!_prototypes.TryIndex(id, out var item)) continue;
+                if (!_prototypes.TryIndex(id, out var item) || item.PersonalPrivate) continue;
                 if (item.HideEffects.Count > 0)
                 {
                     loadout ??= LobbyUIController.PreviewLoadout(_profile, role.ID, _session, _entities, _prototypes);

@@ -105,7 +105,7 @@ public sealed partial class PersonalLoadoutEditor
     private IEnumerable<LoadoutPrototype> PersonalCatalogue(bool handsOnly = false)
     {
         var system = _entities.System<PersonalLoadoutSystem>();
-        _catalogueGroups ??= system.CatalogueGroups(_profile!).Select(group => group.ToArray()).ToArray();
+        _catalogueGroups ??= system.CatalogueGroups(_profile!, _session).Select(group => group.ToArray()).ToArray();
         // Selection breaks ties between eligible variants and must use the original draft, not GetRole().
         var selected = system.GetSelections(_profile!).Select(choice => choice.Prototype.Id).ToHashSet();
         foreach (var group in _catalogueGroups)

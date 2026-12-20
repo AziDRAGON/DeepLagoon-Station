@@ -211,6 +211,7 @@ namespace Content.Server.Database
             IPAddress address,
             ImmutableTypedHwid? hwId);
         Task<PlayerRecord?> GetPlayerRecordByUserName(string userName, CancellationToken cancel = default);
+        Task<string[]> SearchSeenUserNames(string fragment, int limit, CancellationToken cancel);
         Task<PlayerRecord?> GetPlayerRecordByUserId(NetUserId userId, CancellationToken cancel = default);
         #endregion
 
@@ -458,6 +459,7 @@ namespace Content.Server.Database
         [Dependency] private IResourceManager _res = default!;
         [Dependency] private ILogManager _logMgr = default!;
 
+        [Dependency] private IPrototypeManager _loadoutPrototypes = default!;
         private ServerDbBase _db = default!;
         private LoggingProvider _msLogProvider = default!;
         private ILoggerFactory _msLoggerFactory = default!;
@@ -528,7 +530,19 @@ namespace Content.Server.Database
         public Task SaveCharacterSlotAsync(NetUserId userId, ICharacterProfile? profile, int slot)
         {
             DbWriteOpsMetric.Inc();
-            return RunDbCommand(() => _db.SaveCharacterSlotAsync(userId, profile, slot));
+            var restricted = new HashSet<string>();
+            if (profile is HumanoidCharacterProfile humanoid &&
+                humanoid.Loadouts.TryGetValue(Content.Shared._DeepLagoon.Loadouts.PersonalLoadoutSystem.Role, out var personal))
+            {
+                foreach (var choices in personal.SelectedLoadouts.Values)
+                foreach (var choice in choices)
+                    if (_loadoutPrototypes.TryIndex(choice.Prototype, out var item) && item.PersonalPrivate)
+                        restricted.Add(item.ID);
+                // The live profile may be changed by Control while this write is queued.
+                if (restricted.Count > 0)
+                    profile = humanoid.WithLoadout(personal.Clone());
+            }
+            return RunDbCommand(() => _db.SaveCharacterSlotAsync(userId, profile, slot, restricted));
         }
 
         public Task DeleteSlotAndSetSelectedIndex(NetUserId userId, int deleteSlot, int newSlot)
@@ -695,6 +709,9 @@ namespace Content.Server.Database
             DbReadOpsMetric.Inc();
             return RunDbCommand(() => _db.GetPlayerRecordByUserName(userName, cancel));
         }
+
+        public Task<string[]> SearchSeenUserNames(string fragment, int limit, CancellationToken cancel)
+            => RunDbCommand(() => _db.SearchSeenUserNames(fragment, limit, cancel));
 
         public Task<PlayerRecord?> GetPlayerRecordByUserId(NetUserId userId, CancellationToken cancel = default)
         {

@@ -13,6 +13,8 @@ namespace Content.Server.Power.Pow3r
         private List<List<Network>>? _scheduledGroups;
         private readonly HashSet<List<Network>> _serialGroups = new();
         private const int MinParallelWork = 256;
+        private const int SmallLayerMaxNetworks = 128;
+        private const int SmallLayerMinParallelWork = 4096;
 
         public BatteryRampPegSolver(bool disableParallel = false)
         {
@@ -54,7 +56,9 @@ namespace Content.Server.Power.Pow3r
                         work += network.Loads.Count + network.Supplies.Count +
                                 network.BatteryLoads.Count + network.BatterySupplies.Count;
 
-                    if (group.Count <= 1 || work < MinParallelWork)
+                    // Moderate layers with light networks spend more time dispatching jobs than solving them.
+                    var minimumWork = group.Count <= SmallLayerMaxNetworks ? SmallLayerMinParallelWork : MinParallelWork;
+                    if (group.Count <= 1 || work < minimumWork)
                         _serialGroups.Add(group);
                 }
             }

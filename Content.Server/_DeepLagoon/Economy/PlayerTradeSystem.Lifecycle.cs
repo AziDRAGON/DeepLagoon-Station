@@ -46,7 +46,7 @@ public sealed partial class PlayerTradeSystem
         _tradeSettling = true;
         _tradeLifecycleRetry = TimeSpan.Zero;
         // Persist only the small close marker/listing metadata before the end event returns.
-        // Item snapshots and refunds are settled in bounded asynchronous batches.
+        // Unclaimed snapshots and refunds are settled in bounded asynchronous batches.
         try
         {
             var task = _db.CloseTradeCycleAsync(_tradeCycle);
@@ -81,7 +81,7 @@ public sealed partial class PlayerTradeSystem
             if (generation != _tradeGeneration) return;
             _tradeCycle = cycle.Id;
             _tradeReady = !cycle.Closed && _allowNewTradeCycle;
-            _tradeSettling = cycle.Closed && cycle.PendingOffers;
+            _tradeSettling = cycle.Closed && cycle.PendingSettlement;
             if (_tradeSettling)
             {
                 await _db.ExpireTradeOffersAsync(SectorEconomySystem.UtcNow);

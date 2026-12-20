@@ -1,0 +1,56 @@
+- type: latheRecipe
+  id: BaseDoubleBedsheetRecipe
+  parent: BaseBedsheetRecipe
+  abstract: true
+  materials:
+    Cloth: 300
+
+- type: latheRecipe
+  id: DoubleBedsheetBlack
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetBlack
+
+- type: latheRecipe
+  id: DoubleBedsheetBlue
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetBlue
+
+- type: latheRecipe
+  id: DoubleBedsheetBrown
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetBrown
+
+- type: latheRecipe
+  id: DoubleBedsheetGreen
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetGreen
+
+- type: latheRecipe
+  id: DoubleBedsheetGrey
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetGrey
+
+- type: latheRecipe
+  id: DoubleBedsheetOrange
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetOrange
+
+- type: latheRecipe
+  id: DoubleBedsheetPurple
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetPurple
+
+- type: latheRecipe
+  id: DoubleBedsheetRed
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetRed
+
+- type: latheRecipe
+  id: DoubleBedsheetWhite
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetWhite
+
+- type: latheRecipe
+  id: DoubleBedsheetYellow
+  parent: BaseDoubleBedsheetRecipe
+  result: DoubleBedsheetYellow

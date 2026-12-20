@@ -65,6 +65,23 @@ async function collectPulls(getPage, since, maximumPages = 100) {
     throw new Error('PR backlog page limit reached; watermark was not advanced');
 }
 
+// A transient GitHub error must not lose the only push that covers a merge.
+async function readGitHub(request, sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return (await request()).data;
+        } catch (error) {
+            const status = error.response?.status;
+            const retryable = [408, 429, 500, 502, 503, 504].includes(status) ||
+                (!status && ['ECONNABORTED', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN'].includes(error.code));
+            if (!retryable || attempt >= 2) throw error;
+            const retryAfter = Number(error.response?.headers?.['retry-after']);
+            if (retryAfter > 60) throw error;
+            await sleep((retryAfter > 0 ? retryAfter : 2 ** (attempt + 1)) * 1000);
+        }
+    }
+}
+
 async function main() {
     const repository = process.env.GITHUB_REPOSITORY;
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository || '')) throw new Error('Invalid repository');
@@ -75,14 +92,14 @@ async function main() {
     const file = path.resolve(__dirname, '../..', process.env.CHANGELOG_DIR || 'Resources/Changelog/Monolith.yml');
     const original = fs.readFileSync(file, 'utf8');
     const document = yaml.load(original);
-    const current = process.env.PR_NUMBER ? (await api.get(`pulls/${process.env.PR_NUMBER}`)).data : null;
+    const current = process.env.PR_NUMBER ? await readGitHub(() => api.get(`pulls/${process.env.PR_NUMBER}`)) : null;
     if (current && !validPull(current, repository)) throw new Error('PR is not merged into this repository main');
     // Overlap the durable watermark to recover replaced workflow runs and API visibility delays.
     const anchor = process.env.CHANGELOG_SINCE || document.GeneratedThrough || current?.merged_at || new Date().toISOString();
     const since = new Date(new Date(anchor).getTime() - 86400000);
     if (Number.isNaN(since.getTime())) throw new Error('Invalid backlog date');
-    const pulls = await collectPulls(async page => (await api.get('pulls', { params: {
-        state: 'closed', base: 'main', sort: 'updated', direction: 'desc', per_page: 100, page } })).data, since);
+    const pulls = await collectPulls(page => readGitHub(() => api.get('pulls', { params: {
+        state: 'closed', base: 'main', sort: 'updated', direction: 'desc', per_page: 100, page } })), since);
     if (current) pulls.push(current);
     const before = JSON.stringify(document);
     const added = appendPulls(document, pulls, repository);
@@ -94,5 +111,5 @@ async function main() {
     console.log(`Changelog: ${added} new PR entries; existing history retained`);
 }
 
-module.exports = { parseChanges, appendPulls, collectPulls, validPull };
+module.exports = { parseChanges, appendPulls, collectPulls, validPull, readGitHub };
 if (require.main === module) main().catch(error => { console.error(`Changelog generation failed: ${error.name}`); process.exitCode = 1; });

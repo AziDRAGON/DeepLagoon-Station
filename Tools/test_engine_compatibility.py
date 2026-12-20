@@ -324,8 +324,8 @@ class EngineCompatibilityTests(unittest.TestCase):
         ]
         self.assertEqual(self.contract["official_engine_version"], gate.check(self.root)["engine_version"])
 
-    def test_protected_network_edits_require_the_reviewed_contents(self):
-        for path in gate.REVIEWED_NETWORK_SOURCES:
+    def test_protected_edits_require_the_reviewed_contents(self):
+        for path in gate.REVIEWED_SOURCE_SHA256:
             with self.subTest(path=path):
                 self.assertNotIn(path, gate.REVIEWED_ENGINE_PATHS)
                 self.changed = [path]
@@ -370,6 +370,7 @@ class EngineCompatibilityTests(unittest.TestCase):
             "Robust.Server.IntegrationTests/GameStates/PvsReliableAckTest.cs",
             "Robust.Shared/Physics/Systems/SharedPhysicsSystem.Island.cs",
             "Robust.Shared.IntegrationTests/Physics/IslandAllocationTests.cs",
+            "Robust.Server.IntegrationTests/Upload/NetworkResourceDistributionTest.cs",
         ]
         self.assertEqual(self.contract["official_engine_version"], gate.check(self.root)["engine_version"])
 

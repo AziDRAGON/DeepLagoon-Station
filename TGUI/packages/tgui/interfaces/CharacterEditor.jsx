@@ -30,7 +30,7 @@ const DraftInput = ({ label, value, onCommit, onDraft, type = 'text', min, max, 
   const [draft, setDraft] = useState(String(value ?? ''));
   useEffect(() => setDraft(String(value ?? '')), [value]);
   const commit = event => {
-    if (type === 'number' && (!draft || !event.currentTarget.validity.valid)) {
+    if (type === 'number' && (!draft || !event.currentTarget.validity.valid || Number(draft) === Number(value))) {
       setDraft(String(value));
       onDraft(false);
       return;

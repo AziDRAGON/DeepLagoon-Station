@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "license": "CC-BY-SA-3.0",
+  "copyright": "TG Station SS13 derivative projects. SPLURT and MOLOT-BlueMoon-Station contributors. modular_splurt/icons/obj/items_and_weapons.dmi (mixedbouquet, sunbouquet, poppybouquet, rosebouquet). In-hand sprites added by SmiLeYre in a2f3524b5f7: icons/mob/inhands/items_lefthand.dmi and icons/mob/inhands/items_righthand.dmi (poppybouquet, rosebouquet). Converted from DMI to RSI. https://github.com/iamasay/MOLOT-BlueMoon-Station/tree/e1b994d073514db0d716a342fee533668eea1eb4",
+  "size": {
+    "x": 32,
+    "y": 32
+  },
+  "states": [
+    {
+      "name": "mixed"
+    },
+    {
+      "name": "sunflower"
+    },
+    {
+      "name": "poppy"
+    },
+    {
+      "name": "rose"
+    },
+    {
+      "name": "poppy-inhand-left",
+      "directions": 4
+    },
+    {
+      "name": "poppy-inhand-right",
+      "directions": 4
+    },
+    {
+      "name": "rose-inhand-left",
+      "directions": 4
+    },
+    {
+      "name": "rose-inhand-right",
+      "directions": 4
+    }
+  ]
+}

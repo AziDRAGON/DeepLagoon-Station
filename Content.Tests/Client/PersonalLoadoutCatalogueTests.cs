@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Content.Client._DeepLagoon.WebUI;
+using Content.Client.Lobby;
 using Content.Client.Lobby.UI.Loadouts;
 using SlotPickerRequest = Content.Client.Lobby.UI.HumanoidProfileEditor.SlotPickerRequest;
 using Content.Shared._DeepLagoon.Loadouts;
@@ -15,6 +16,7 @@ using NUnit.Framework;
 using Robust.Shared.IoC;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Serialization.Manager;
+using YamlDotNet.RepresentationModel;
 
 namespace Content.Tests.Client;
 
@@ -45,7 +47,28 @@ public sealed class PersonalLoadoutCatalogueTests : ContentUnitTest
             using var reader = File.OpenText(Path.Combine(root!.FullName, "Resources", "Prototypes", path));
             _prototypes.LoadFromStream(reader);
         }
+        // The private loadout is defined alongside entities whose parents are outside this fixture.
+        using (var reader = File.OpenText(Path.Combine(root!.FullName, "Resources", "Prototypes",
+                   "_DeepLagoon/Loadouts/crimson_sun.yml")))
+        {
+            var yaml = new YamlStream();
+            yaml.Load(reader);
+            var definitions = (YamlSequenceNode) yaml.Documents[0].RootNode;
+            var loadouts = definitions.Children.Cast<YamlMappingNode>()
+                .Where(node => node["type"].ToString() is "loadout" or "loadoutGroup");
+            using var output = new StringWriter();
+            new YamlStream(new YamlDocument(new YamlSequenceNode(loadouts))).Save(output, false);
+            _prototypes.LoadString(output.ToString());
+        }
+
         _prototypes.LoadFromStream(new StringReader("""
+            - type: roleLoadout
+              id: TestPricedRole
+              groups: [TestPricedGroup, TestLastGroup]
+            - type: loadoutGroup
+              id: TestLastGroup
+              name: test-last-group
+              loadouts: [TestThird]
             - type: loadoutGroup
               id: TestPricedGroup
               name: test-priced-group
@@ -66,6 +89,22 @@ public sealed class PersonalLoadoutCatalogueTests : ContentUnitTest
         _groups = _prototypes.Index<RoleLoadoutPrototype>(PersonalLoadoutSystem.Role).Groups
             .Select(id => _prototypes.Index(id)).ToArray();
         Assert.That(_items, Is.Not.Empty);
+    }
+
+    [Test]
+    public void DollAndHandsBudgetFollowsRoleOrderAndRestoresAfterTransfer()
+    {
+        var role = new RoleLoadout("TestPricedRole");
+        role.SelectedLoadouts["TestLastGroup"] = [new() { Prototype = "TestThird" }];
+        role.SelectedLoadouts["TestPricedGroup"] = [new() { Prototype = "TestFirst" }, new() { Prototype = "TestSecond" }];
+        var system = new PersonalLoadoutSystem();
+        string[] Preview(long balance) => LobbyUIController.AffordableJobItems(role, balance, _prototypes, system)
+            .Select(choice => choice.Item.ID).ToArray();
+
+        Assert.That(Preview(1200), Is.EqualTo(new[] { "TestFirst", "TestSecond" }));
+        Assert.That(Preview(250), Is.EqualTo(new[] { "TestFirst" }));
+        Assert.That(Preview(0), Is.Empty);
+        Assert.That(Preview(2000), Is.EqualTo(new[] { "TestFirst", "TestSecond", "TestThird" }));
     }
 
     [Test]

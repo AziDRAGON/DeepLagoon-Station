@@ -16,6 +16,7 @@ public static partial class EconomyOperations
     private const string ClosedPrefix = "economy:closed-offer:";
     private const string ItemPrefix = "economy:item:";
     private const string DeliveryPrefix = "economy:delivery:";
+    private const string DeliveryItemPrefix = ItemPrefix + "delivery-";
     private const string DeliveredPrefix = "economy:delivered:";
     private static void ValidateItem(TradeItem item)
     {
@@ -35,7 +36,7 @@ public static partial class EconomyOperations
     private static Guid Deliver(ServerDbContext db, Guid user, int profile, TradeItem item)
     {
         var id = Guid.NewGuid();
-        db.LagoonEconomyRecords.Add(new() { Id = ItemPrefix + "delivery-" + id.ToString("N"), UserId = user, Data = JsonSerializer.Serialize(item) });
+        db.LagoonEconomyRecords.Add(new() { Id = DeliveryItemPrefix + id.ToString("N"), UserId = user, Data = JsonSerializer.Serialize(item) });
         db.LagoonEconomyRecords.Add(new() { Id = DeliveryPrefix + id.ToString("N"), UserId = user,
             Data = JsonSerializer.Serialize(new TradeDelivery { Id = id, User = user, Profile = profile,
                 Name = item.Name, Prototype = item.Prototype, SplitStack = item.Splittable, StackUnits = item.StackUnits }) });
@@ -198,7 +199,8 @@ public static partial class EconomyOperations
                         offer.Escrow, null, operation, "crypto_market_refund", cancel);
                 offer.Escrow = 0;
             }
-            else delivery = Deliver(db, user, profileId, await StoredItem(db, id, cancel));
+            else if (offer.ClosureReason != "round_end" || (await ReadTradeCycle(db, cancel))?.DiscardUnclaimed != true)
+                delivery = Deliver(db, user, profileId, await StoredItem(db, id, cancel));
             offer.Closed = true;
             offer.Remaining = 0;
             await SaveOffer(db, row, offer, cancel);
@@ -223,6 +225,7 @@ public static partial class EconomyOperations
 
     public static async Task ExpireOffers(ServerDbContext db, long now, CancellationToken cancel = default)
     {
+        await DiscardUnclaimedDeliveries(db, cancel);
         var rows = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(OfferPrefix)).Select(r => r.Data).ToListAsync(cancel);
         foreach (var offer in rows.Select(s => JsonSerializer.Deserialize<TradeOffer>(s)!).Where(o => !o.Closed && o.Expires <= now).Take(20))
         {
@@ -254,10 +257,11 @@ public static partial class EconomyOperations
     public static async Task<TradeBoard> Board(ServerDbContext db, Guid user, int profileId, CancellationToken cancel = default)
     {
         var profile = await Profile(db, user, profileId, cancel);
+        if (await ReadTradeCycle(db, cancel) is { Closed: true })
+            return new([], [], profile.BankBalance, profileId);
+
         var offers = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(OfferPrefix)).OrderBy(r => r.Id)
             .Take(2000).Select(r => r.Data).ToListAsync(cancel);
-        var cycleJson = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id == TradeCycleId).Select(r => r.Data).SingleOrDefaultAsync(cancel);
-        if (cycleJson != null && JsonSerializer.Deserialize<TradeCycle>(cycleJson)!.Closed) offers.Clear();
         var deliveries = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(DeliveryPrefix) && r.UserId == user)
             .Select(r => r.Data).ToListAsync(cancel);
         return new(offers.Select(s => JsonSerializer.Deserialize<TradeOffer>(s)!).Where(o => !o.Closed).ToArray(),
@@ -271,8 +275,11 @@ public static partial class EconomyOperations
         if (lease == Guid.Empty) throw new ArgumentException("invalid_lease");
         await using var tx = await db.Database.BeginTransactionAsync(cancel);
         await Lock(db, cancel);
+        await RequireTradeCycle(db, Guid.Empty, cancel);
         await Profile(db, user, profileId, cancel);
-        var (row, delivery) = await Load<TradeDelivery>(db, DeliveryPrefix + id.ToString("N"), user, cancel);
+        var row = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == DeliveryPrefix + id.ToString("N"), cancel)
+            ?? throw new InvalidOperationException("delivery_missing");
+        var delivery = JsonSerializer.Deserialize<TradeDelivery>(row.Data)!;
         if (delivery.Id != id || delivery.User != user || delivery.Profile != profileId || delivery.Delivered)
             throw new InvalidOperationException("delivery_missing");
         if (delivery.Lease != Guid.Empty && delivery.Lease != lease && delivery.LeaseUntil > now)
@@ -280,9 +287,9 @@ public static partial class EconomyOperations
         delivery.Lease = lease;
         delivery.LeaseUntil = now + 180000;
         row.Data = JsonSerializer.Serialize(delivery);
+        var payload = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == DeliveryItemPrefix + id.ToString("N"), cancel);
         await db.SaveChangesAsync(cancel);
         await tx.CommitAsync(cancel);
-        var payload = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == ItemPrefix + "delivery-" + id.ToString("N"), cancel);
         delivery.Snapshot = JsonSerializer.Deserialize<TradeItem>(payload.Data)!.Snapshot;
         return delivery;
     }
@@ -318,11 +325,12 @@ public static partial class EconomyOperations
         if (delivery.Id != id || delivery.User != user || delivery.Profile != profile || delivery.Lease != lease)
             throw new InvalidOperationException("delivery_missing");
         if (delivery.Delivered) return;
+        await RequireTradeCycle(db, Guid.Empty, cancel);
         if (recovery != null) await CrashRecoveryOperations.ImportExternal(db, recovery, user, profile, cancel);
         delivery.Delivered = true;
         db.LagoonEconomyRecords.Remove(row);
         db.LagoonEconomyRecords.Add(new() { Id = DeliveredPrefix + id.ToString("N"), UserId = user, Data = JsonSerializer.Serialize(delivery) });
-        var item = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == ItemPrefix + "delivery-" + id.ToString("N"), cancel);
+        var item = await db.LagoonEconomyRecords.SingleOrDefaultAsync(r => r.Id == DeliveryItemPrefix + id.ToString("N"), cancel);
         if (item != null) db.LagoonEconomyRecords.Remove(item);
         await db.SaveChangesAsync(cancel);
         await tx.CommitAsync(cancel);

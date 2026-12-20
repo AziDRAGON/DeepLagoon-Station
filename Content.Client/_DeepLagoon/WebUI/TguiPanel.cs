@@ -69,7 +69,7 @@ public sealed partial class TguiPanel : Control
     public bool CanCloseNative() => _native?.CanClose() ?? true;
 
     /// <summary>Existing windows keep their typed native controls and state owners.</summary>
-    public void SetNativeFallback(Action fallback, bool onForcedWebFailure = false)
+    public void SetNativeFallback(Action? fallback, bool onForcedWebFailure = false)
     {
         _nativeFallback = fallback;
         _fallbackOnForcedWebFailure = onForcedWebFailure;

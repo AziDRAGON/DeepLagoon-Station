@@ -72,12 +72,42 @@ public sealed class AdminShuttleRestoreTests
         var found = (await store.FindAdminRestoreSources(_owner, "МАЙСКИЙ ЖУК")).Single();
         Assert.That(found.Backup.Id, Is.EqualTo(newer.Backup.Id));
         Assert.That(found.Backup.Name, Is.EqualTo("Лето"));
+        Assert.That((await store.FindAdminRestoreSources(_owner, "")).Single(), Is.EqualTo(found));
+        Assert.That(ParkingStore.SelectAdminRestoreSources(await store.ReadAdminRestoreSources(_owner), "майский").Single(),
+            Is.EqualTo(found));
         Assert.That((await store.FindAdminRestoreSources(_owner, old.Backup.Id.ToUpperInvariant())).Single().Export, Is.Null);
         var ship = await store.ReadAdminRestoreSnapshot(found);
         ParkingSystem.PrepareAdminSnapshot(found.Backup, ship);
         await File.AppendAllTextAsync(yaml, "\n# changed");
         ship = await store.ReadAdminRestoreSnapshot(found);
         Assert.Throws<InvalidDataException>(() => ParkingSystem.PrepareAdminSnapshot(found.Backup, ship));
+    }
+
+    [Test]
+    public void ShortCodesKeepTheSelectedSnapshotAndAreScopedToTheIssuingAdmin()
+    {
+        var (old, _) = Snapshot("2026-12-16T19:00:00Z");
+        var (newer, _) = Snapshot("2026-12-16T19:45:00Z");
+        var codes = new AdminRestoreShortCodes();
+        var admin = Guid.NewGuid();
+        var otherAdmin = Guid.NewGuid();
+        var now = TimeSpan.FromMinutes(1);
+        var oldCode = codes.Add(admin, "Owner", new(old, null), now);
+        var otherCode = codes.Add(otherAdmin, "Owner", new(newer, null), now);
+        var later = now + TimeSpan.FromMinutes(1);
+        var newCode = codes.Add(admin, "Owner", new(newer, null), later);
+
+        Assert.That(codes.Find(admin, oldCode.ToLowerInvariant(), later)?.Source.Backup, Is.EqualTo(old));
+        Assert.That(codes.Find(admin, newCode, later)?.Source.Backup, Is.EqualTo(newer));
+        Assert.That(codes.Find(otherAdmin, oldCode, later), Is.Null);
+        Assert.That(codes.Find(null, oldCode, later), Is.Null);
+        Assert.That(codes.ForAdmin(admin).Select(pair => pair.Key), Is.EquivalentTo(new[] { oldCode, newCode }));
+
+        var expires = now + TimeSpan.FromMinutes(10);
+        Assert.That(codes.Find(admin, oldCode, expires), Is.Null);
+        codes.RemoveExpired(expires);
+        Assert.That(codes.ForAdmin(admin).Select(pair => pair.Key), Is.EqualTo(new[] { newCode }));
+        Assert.That(codes.Find(otherAdmin, otherCode, expires), Is.Null);
     }
 
     [Test]

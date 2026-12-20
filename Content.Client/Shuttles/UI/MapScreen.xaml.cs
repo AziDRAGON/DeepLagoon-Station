@@ -1,8 +1,10 @@
 using System.Linq;
 using System.Numerics;
+using Content.Client.Salvage;
 using Content.Client.Shuttles.Systems;
 using Content.Shared._Mono.Detection;
 using Content.Shared._NF.Shuttles.Components;
+using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Shuttles.BUIStates;
 using Content.Shared.Shuttles.Components;
 using Content.Shared.Shuttles.Systems;
@@ -61,6 +63,7 @@ public sealed partial class MapScreen : BoxContainer
 
     public event Action<MapCoordinates, Angle>? RequestFTL;
     public event Action<NetEntity, Angle>? RequestBeaconFTL;
+    public event Action? RequestFinishExpedition;
 
     // Mono
     public event Action<MapCoordinates, Angle>? RequestAutopilot;
@@ -92,6 +95,7 @@ public sealed partial class MapScreen : BoxContainer
         _xformSystem = _entManager.System<SharedTransformSystem>();
 
         MapRebuildButton.OnPressed += MapRebuildPressed;
+        FinishExpeditionButton.OnPressed += _ => FinishExpedition();
 
         OnVisibilityChanged += OnVisChange;
 
@@ -191,6 +195,28 @@ public sealed partial class MapScreen : BoxContainer
             MapRebuildButton.Disabled = true;
             ClearMapObjects();
         }
+        UpdateFinishExpeditionButton();
+    }
+
+    private void UpdateFinishExpeditionButton()
+    {
+        if (!_entManager.TryGetComponent(_shuttleEntity, out TransformComponent? shuttle) ||
+            !_entManager.TryGetComponent<SalvageExpeditionComponent>(shuttle.MapUid, out var expedition) ||
+            !expedition.DispatchedFromOutpost)
+        {
+            FinishExpeditionButton.Visible = false;
+            return;
+        }
+
+        FinishExpeditionButton.Visible = true;
+        FinishExpeditionButton.Disabled = expedition.Stage != ExpeditionStage.Running || IsFTLBlocked();
+    }
+
+    private void FinishExpedition()
+    {
+        UpdateFinishExpeditionButton();
+        if (FinishExpeditionButton.Visible && !FinishExpeditionButton.Disabled)
+            RequestFinishExpedition?.Invoke();
     }
 
     private void SetFTLAllowed(bool value)
@@ -609,6 +635,7 @@ public sealed partial class MapScreen : BoxContainer
 
         var progress = _ftlTime.ProgressAt(curTime);
         FTLBar.Value = float.IsFinite(progress) ? progress : 1;
+        UpdateFinishExpeditionButton();
     }
 
     protected override void Draw(DrawingHandleScreen handle)

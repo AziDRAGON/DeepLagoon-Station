@@ -12,6 +12,48 @@ namespace Content.Tests.Client;
 public sealed partial class WebViewLifetimeTest
 {
     [Test]
+    public void RetryAfterCreationFailureAttachesOneBrowser()
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var ui = IoCManager.Resolve<IUserInterfaceManager>();
+        var panel = ReadyPanel();
+        var web = panel.Web;
+        web.Visible = true;
+        // State left by a failed CreateView before the first document existed.
+        typeof(GameWebView).GetField("_ready", flags)!.SetValue(web, false);
+        typeof(GameWebView).GetField("_healthFailed", flags)!.SetValue(web, true);
+        var before = _browsers.Count;
+        ui.WindowRoot.AddChild(panel);
+        try
+        {
+            web.AttachVisibleDocument();
+            Assert.That(_browsers.Count, Is.EqualTo(before), "Wait for an explicit retry");
+            _configureBrowser = proxy => proxy.StartNative = () => throw new System.InvalidOperationException();
+            try
+            {
+                web.Reload();
+            }
+            finally
+            {
+                _configureBrowser = null;
+            }
+            Assert.That(web.BrowserActive, Is.False);
+            Assert.That(_browsers[before].Closes, Is.EqualTo(1));
+            web.Reload();
+            DrainDeferred(ui);
+            Assert.That(web.BrowserActive, Is.True);
+            web.Reload();
+            Assert.That(_browsers.Count, Is.EqualTo(before + 2));
+            Assert.That(_browsers[^1].Starts, Is.EqualTo(1));
+        }
+        finally
+        {
+            panel.Orphan();
+            DrainDeferred(ui);
+        }
+    }
+
+    [Test]
     public void HealthyEditorReusesOnlyItsDocumentUntilLeaseEnds()
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;

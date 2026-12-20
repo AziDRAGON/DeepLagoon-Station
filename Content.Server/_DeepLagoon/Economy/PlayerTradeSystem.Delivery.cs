@@ -67,13 +67,24 @@ public sealed partial class PlayerTradeSystem
         _cargo.ReleaseMarketTelepad(pad, work.Lease, delivered);
         work.ReceivingPad = null;
     }
+
+    private bool DropClosedDelivery(Work work)
+    {
+        if (work.Delivery == Guid.Empty || _allowNewTradeCycle && work.Cycle == _tradeCycle)
+            return false;
+
+        if (!work.Issued) Restore(work);
+        Finish(work);
+        return true;
+    }
+
     private void QueueDeliveries(Work purchase)
     {
         foreach (var delivery in purchase.PurchasedDeliveries)
         {
             if (_automaticDeliveries.ContainsKey(delivery)) continue;
             var shipment = new Work { Session = purchase.Session, Access = purchase.Access, Delivery = delivery, Lease = Guid.NewGuid(),
-                Automatic = true, ToTelepad = true, Query = purchase.Query, Apply = () => System.Threading.Tasks.Task.CompletedTask };
+                Automatic = true, ToTelepad = true, Cycle = purchase.Cycle, Query = purchase.Query, Apply = () => System.Threading.Tasks.Task.CompletedTask };
             shipment.Apply = () => Claim(shipment);
             _automaticDeliveries.Add(delivery, shipment); _deliveryQueue.Enqueue(delivery);
         }
@@ -88,6 +99,7 @@ public sealed partial class PlayerTradeSystem
         for (var i = 0; i < candidates && _deliveryQueue.TryDequeue(out var id); i++)
         {
             if (!_automaticDeliveries.TryGetValue(id, out var work)) continue;
+            if (!work.Busy && DropClosedDelivery(work)) continue;
             if (!Exists(work.Access.Console) && !work.Busy && !work.Committed)
             { Restore(work); Finish(work); continue; } // Unclaimed database deliveries remain available at another console.
             if (!Exists(work.Access.Console) && !work.Busy && work.Committed &&

@@ -112,6 +112,19 @@ internal sealed class CharacterDraftHistory
         return true;
     }
 
+    // A revoked selection must not return through undo, redo or the original preview.
+    public void RemoveInaccessible(PersonalLoadoutSystem system, Robust.Shared.Player.ICommonSession? session)
+    {
+        if (Original != null)
+            system.RemoveInaccessible(Original, session);
+        if (_current != null)
+            system.RemoveInaccessible(_current.Profile, session);
+        foreach (var snapshot in _undo)
+            system.RemoveInaccessible(snapshot.Profile, session);
+        foreach (var snapshot in _redo)
+            system.RemoveInaccessible(snapshot.Profile, session);
+    }
+
     public void Start(HumanoidCharacterProfile? profile, HashSet<string> combined, HumanoidCharacterProfile? source = null)
     {
         _undo.Clear();

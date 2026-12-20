@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Content.Shared.Alert;
 using Content.Shared.Interaction;
 using Robust.Shared.GameStates;
@@ -58,6 +59,12 @@ public sealed partial class BuckleComponent : Component
     /// </summary>
     [DataField, AutoNetworkedField]
     public EntityUid? BuckledTo;
+
+    /// <summary>
+    /// The local position assigned by a strap that has individual buckle slots.
+    /// </summary>
+    [DataField, AutoNetworkedField]
+    public Vector2? BuckleSlotOffset;
 
     /// <summary>
     /// The amount of space that this entity occupies in a

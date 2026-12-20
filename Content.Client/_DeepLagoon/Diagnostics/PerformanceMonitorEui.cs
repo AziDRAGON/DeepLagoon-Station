@@ -53,7 +53,7 @@ public sealed partial class PerformanceMonitorEui : BaseEui
         var overview = Tab("Обзор");
         var cards = new GridContainer { Columns = 3, HorizontalExpand = true };
         foreach (var (key, title) in new[] { ("tps", "TPS"), ("tick", "Тик · мс"), ("entities", "Сущности ECS"),
-                     ("managed", "Управляемая · МиБ"), ("alloc", "Аллокации · МиБ/с"), ("gc", "Пауза GC · мс/окно") })
+                     ("managed", "Управляемая · МиБ"), ("alloc", "Аллокации · МиБ/с"), ("gc", "Сумма пауз GC · мс/окно") })
         {
             var card = Column(2);
             card.Margin = new Thickness(6);
@@ -97,7 +97,8 @@ public sealed partial class PerformanceMonitorEui : BaseEui
         var memory = Tab("Память / GC");
         memory.AddChild(Chart("Память процесса · МиБ", ["Managed", "Working set"], [Color.Cyan, Color.Orange],
             [sample => sample.ManagedMiB, sample => sample.WorkingSetMiB]));
-        memory.AddChild(Chart("Паузы GC · мс за измеренное окно", ["GC"], [Color.Orange], [sample => sample.GcPauseMs]));
+        memory.AddChild(Chart("Паузы GC · мс за измеренное окно", ["Сумма", "Максимум из замеченных"],
+            [Color.Orange, Color.Cyan], [sample => sample.GcPauseMs, sample => sample.MaxObservedGcPauseMs]));
         _memory = Text("");
         memory.AddChild(_memory);
         _memoryStatus = Text("Ожидание сводки памяти серверного движка.");
@@ -251,13 +252,17 @@ public sealed partial class PerformanceMonitorEui : BaseEui
             _values["tps"].Text = Number(latest.Tps);
             _values["tick"].Text = Number(latest.TickMs);
             _values["managed"].Text = Number(latest.ManagedMiB);
-            _values["alloc"].Text = Number(latest.AllocatedMiBPerSecond);
+            var rate = latest.AllocatedMiBPerSecond < 0 ? "N/A" : Number(latest.AllocatedMiBPerSecond);
+            _values["alloc"].Text = rate;
             _values["gc"].Text = Number(latest.GcPauseMs);
             var age = latest.SummaryAgeSeconds < 0 ? "отчёт ещё не получен" : $"давность {latest.SummaryAgeSeconds:0} с";
             var freshness = $"Окно отчёта {latest.SummaryWindowSeconds:0} с · {age}.";
             _timing.SetMessage($"Tick {Number(latest.TickMs)} · simulation {Number(latest.SimulationMs)} · physics {Number(latest.PhysicsMs)} · PVS {Number(latest.GameStateMs)} мс/тик.\n{freshness}");
             _systemStatus.SetMessage(freshness);
-            _memory.SetMessage($"Managed {Number(latest.ManagedMiB)} МиБ · working set {Number(latest.WorkingSetMiB)} МиБ\nАллокации {Number(latest.AllocatedMiBPerSecond)} МиБ/с · паузы GC {Number(latest.GcPauseMs)} мс за {latest.WindowSeconds:0.00} с.");
+            var detail = latest.GcCollections is { } count
+                ? $"\nСборок GC {count} · самая длинная замеченная пауза {Number(latest.MaxObservedGcPauseMs)} мс"
+                : "";
+            _memory.SetMessage($"Managed {Number(latest.ManagedMiB)} МиБ · working set {Number(latest.WorkingSetMiB)} МиБ\nАллокации {rate} МиБ/с · сумма пауз GC {Number(latest.GcPauseMs)} мс за {latest.WindowSeconds:0.00} с.{detail}");
         }
         RenderSystems();
         _phaseText.SetMessage(data.Diagnostics && data.Phases.Length > 0
@@ -310,6 +315,13 @@ public sealed partial class PerformanceMonitorEui : BaseEui
         string Metric(string name, bool bytes = false) => _memoryValues.TryGetValue(name, out var value) ? Number(bytes ? value / 1048576 : value) : "N/A";
         var collected = _memoryValues.GetValueOrDefault("last_gc_index") > 0;
         _memoryRows.AddChild(Text(collected ? $"GC #{Metric("last_gc_index")} · поколение {Metric("last_gc_generation")} · фрагментация {Metric("last_fragmented_bytes", true)} МиБ\nЗакреплённые объекты: {Metric("last_pinned")} · ожидающие финализации: {Metric("last_finalizers")}" : "GC: нет данных."));
+        if (collected)
+        {
+            _memoryRows.AddChild(Text($"Последний GC · сумма пауз {Metric("last_pause_ms")} мс · выделено GC (commit) {Metric("last_committed_bytes", true)} МиБ"));
+            if (_memoryValues.TryGetValue("last_heap_bytes", out var heap) &&
+                _memoryValues.TryGetValue("last_fragmented_bytes", out var fragmented))
+                _memoryRows.AddChild(Text($"Куча после GC {Number(heap / 1048576)} МиБ · без фрагментов {Number((heap - fragmented) / 1048576)} МиБ"));
+        }
         foreach (var generation in new[] { "gen0", "gen1", "gen2", "loh", "poh" })
             _memoryRows.AddChild(Text(collected ? $"{generation.ToUpperInvariant()} · после GC {Metric(generation + "_after_bytes", true)} МиБ · фрагменты {Metric(generation + "_fragmented_after_bytes", true)} МиБ" : generation.ToUpperInvariant() + " · N/A"));
         _memoryRows.AddChild(Text($"Стоимость сводки: поток тика {Metric("capture_main_ms")} мс · worker {Metric("previous_worker_ms")} мс · пропущено отчётов {Metric("reports_dropped")}"));
@@ -370,7 +382,11 @@ public sealed partial class PerformanceMonitorEui : BaseEui
             if (samples.Count == 0) return;
             var target = Start + Math.Clamp(args.RelativePosition.X / Math.Max(1, Width), 0, 1) * (samples[^1].Time - Start);
             var nearest = samples.Where(p => p.Time >= Start).MinBy(p => Math.Abs(p.Time - target));
-            if (nearest != null) ToolTip = Date(nearest.Time) + " · тик " + Number(nearest.TickMs) + " мс · GC " + Number(nearest.GcPauseMs) + " мс";
+            if (nearest == null)
+                return;
+            ToolTip = $"{Date(nearest.Time)} · тик {Number(nearest.TickMs)} мс · сумма пауз GC {Number(nearest.GcPauseMs)} мс за {nearest.WindowSeconds:0.00} с";
+            if (nearest.MaxObservedGcPauseMs is { } longest)
+                ToolTip += $" · макс. замеченная {Number(longest)} мс";
         }
         public void RefreshScale()
         {

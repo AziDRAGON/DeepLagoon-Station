@@ -47,6 +47,60 @@ public sealed partial class ParkingStore
             """);
         RetireLegacyCompensationPlaces();
         ResetCompensationReservations();
+        InitializeSnapshotRetention();
+    }
+
+    // All writers (including imports and the separate parking connections) share the same
+    // transaction as the trigger. saved_at is UTC in round-trip format, rowid breaks ties.
+    private const string SnapshotRetentionSql = """
+        CREATE TRIGGER IF NOT EXISTS shuttle_snapshot_retention
+        AFTER INSERT ON shuttle_backup_versions WHEN NEW.kind='snapshot'
+        BEGIN
+          DELETE FROM shuttle_backup_versions WHERE rowid IN (
+            SELECT rowid FROM shuttle_backup_versions
+            WHERE owner=NEW.owner AND identity=NEW.identity AND kind='snapshot'
+            ORDER BY saved_at DESC,rowid DESC LIMIT -1 OFFSET 4
+          ) AND NOT EXISTS (
+            SELECT 1 FROM shuttle_compensation_claims c
+            WHERE c.owner=NEW.owner AND c.identity=NEW.identity AND c.state='reserved'
+              AND c.backup=shuttle_backup_versions.id
+          );
+        END;
+        CREATE TRIGGER IF NOT EXISTS shuttle_snapshot_release
+        AFTER UPDATE OF state,backup ON shuttle_compensation_claims
+        WHEN OLD.state='reserved' AND (NEW.state<>'reserved' OR NEW.backup IS NOT OLD.backup)
+        BEGIN
+          DELETE FROM shuttle_backup_versions WHERE id=OLD.backup AND kind='snapshot'
+            AND owner=OLD.owner AND identity=OLD.identity AND rowid IN (
+              SELECT rowid FROM shuttle_backup_versions
+              WHERE owner=OLD.owner AND identity=OLD.identity AND kind='snapshot'
+              ORDER BY saved_at DESC,rowid DESC LIMIT -1 OFFSET 4
+            );
+        END;
+        """;
+
+    private void InitializeSnapshotRetention()
+    {
+        Execute(SnapshotRetentionSql);
+        // Reservations have already been reset. Only read keys, never the serialized grids.
+        // Commit small batches so an interrupted upgrade can resume on the next open.
+        using var select = Command("""
+            SELECT id FROM (
+              SELECT id, row_number() OVER (
+                PARTITION BY owner,identity ORDER BY saved_at DESC,rowid DESC
+              ) AS rank FROM shuttle_backup_versions WHERE kind='snapshot'
+            ) WHERE rank>4
+            """);
+        var obsolete = new List<string>();
+        using (var reader = select.ExecuteReader())
+            while (reader.Read()) obsolete.Add(reader.GetString(0));
+        foreach (var batch in obsolete.Chunk(16))
+        {
+            using var tx = _db.BeginTransaction();
+            foreach (var id in batch)
+                CompensationExecute(_db, "DELETE FROM shuttle_backup_versions WHERE id=$id AND kind='snapshot'", tx, ("$id", id));
+            tx.Commit();
+        }
     }
 
     private void RetireLegacyCompensationPlaces()
@@ -242,7 +296,7 @@ public sealed partial class ParkingStore
             FROM shuttle_backup_versions b LEFT JOIN shuttle_compensation_claims c ON c.owner=b.owner AND c.identity=b.identity
             WHERE b.owner=$owner AND (b.kind='snapshot' OR NOT EXISTS(
               SELECT 1 FROM shuttle_backup_versions archived WHERE archived.owner=b.owner AND archived.identity=b.identity AND archived.kind='snapshot'))
-            ORDER BY b.name,b.saved_at DESC
+            ORDER BY b.name,b.saved_at DESC,b.rowid DESC
             """, ("$owner", owner.ToString()));
         var rows = new List<ShuttleBackupState>(); using var reader = query.ExecuteReader();
         while (reader.Read())
@@ -299,7 +353,7 @@ public sealed partial class ParkingStore
             ("$identity", ship.Identity.ToString()), ("$slot", slot.ToString())) != null)
             throw new InvalidOperationException("Этот шаттл уже существует на парковке.");
         // A crash copy in free_parking is source data, not a second live ship. Its transfer
-        // and the compensation place commit together; the immutable archive retains every version.
+        // and the compensation place commit together. Retain the selected version until release.
         CompensationExecute(db, "DELETE FROM free_parking_assets WHERE identity=$identity; DELETE FROM free_parking_pending WHERE identity=$identity; DELETE FROM free_parking WHERE identity=$identity", transaction,
             ("$identity", ship.Identity.ToString()));
         if (prior == null)
