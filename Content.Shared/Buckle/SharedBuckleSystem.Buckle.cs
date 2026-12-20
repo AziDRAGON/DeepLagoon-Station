@@ -140,7 +140,8 @@ public abstract partial class SharedBuckleSystem
             return;
         }
 
-        var delta = (xform.LocalPosition - strapComp.BuckleOffset).LengthSquared();
+        var offset = buckle.Comp.BuckleSlotOffset ?? strapComp.BuckleOffset;
+        var delta = (xform.LocalPosition - offset).LengthSquared();
         if (delta > strapComp.UnbuckleDistanceSquared) // Frontier: 1e-5<strapComp.UnbuckleDistanceSquared
             Unbuckle(buckle, (strapUid, strapComp), null);
     }
@@ -199,7 +200,7 @@ public abstract partial class SharedBuckleSystem
         return Resolve(uid, ref component, false) && component.Buckled;
     }
 
-    protected void SetBuckledTo(Entity<BuckleComponent> buckle, Entity<StrapComponent?>? strap)
+    protected void SetBuckledTo(Entity<BuckleComponent> buckle, Entity<StrapComponent?>? strap, Vector2? slotOffset = null)
     {
         if (TryComp(buckle.Comp.BuckledTo, out StrapComponent? old))
         {
@@ -219,6 +220,7 @@ public abstract partial class SharedBuckleSystem
         }
 
         buckle.Comp.BuckledTo = strap;
+        buckle.Comp.BuckleSlotOffset = slotOffset;
         buckle.Comp.BuckleTime = _gameTiming.CurTime;
         ActionBlocker.UpdateCanMove(buckle);
         Appearance.SetData(buckle, StrapVisuals.State, buckle.Comp.Buckled);
@@ -359,14 +361,15 @@ public abstract partial class SharedBuckleSystem
         if (!Resolve(buckle, ref buckleComp, false))
             return false;
 
-        if (!CanBuckle(buckle, user, strap, popup, out var strapComp, buckleComp))
+        if (!CanBuckle(buckle, user, strap, popup, out var strapComp, buckleComp) ||
+            !TryGetFreeBuckleSlot(strapComp, out var slotOffset))
             return false;
 
-        Buckle((buckle, buckleComp), (strap, strapComp), user);
+        Buckle((buckle, buckleComp), (strap, strapComp), user, slotOffset);
         return true;
     }
 
-    private void Buckle(Entity<BuckleComponent> buckle, Entity<StrapComponent> strap, EntityUid? user)
+    private void Buckle(Entity<BuckleComponent> buckle, Entity<StrapComponent> strap, EntityUid? user, Vector2? slotOffset)
     {
         if (user == buckle.Owner)
             _adminLogger.Add(LogType.Action, LogImpact.Low, $"{ToPrettyString(user):player} buckled themselves to {ToPrettyString(strap)}");
@@ -375,14 +378,14 @@ public abstract partial class SharedBuckleSystem
 
         _audio.PlayPredicted(strap.Comp.BuckleSound, strap, user);
 
-        SetBuckledTo(buckle, strap!);
+        SetBuckledTo(buckle, strap!, slotOffset);
         Appearance.SetData(strap, StrapVisuals.State, true);
         Appearance.SetData(buckle, BuckleVisuals.Buckled, true);
 
         _rotationVisuals.SetHorizontalAngle(buckle.Owner, strap.Comp.Rotation);
 
         var xform = Transform(buckle);
-        var coords = new EntityCoordinates(strap, strap.Comp.BuckleOffset);
+        var coords = new EntityCoordinates(strap, slotOffset ?? strap.Comp.BuckleOffset);
         _transform.SetCoordinates(buckle, xform, coords, rotation: Angle.Zero);
 
         _joints.SetRelay(buckle, strap);
@@ -465,7 +468,7 @@ public abstract partial class SharedBuckleSystem
             _adminLogger.Add(LogType.Action, LogImpact.Low, $"{user} unbuckled {buckle} from {strap}");
 
         _audio.PlayPredicted(strap.Comp.UnbuckleSound, strap, user);
-
+        var slotOffset = buckle.Comp.BuckleSlotOffset;
         SetBuckledTo(buckle, null);
 
         var buckleXform = Transform(buckle);
@@ -479,9 +482,12 @@ public abstract partial class SharedBuckleSystem
             _transform.SetWorldRotationNoLerp((buckle, buckleXform), oldBuckledToWorldRot);
 
             // TODO: This is doing 4 moveevents this is why I left the warning in, if you're going to remove it make it only do 1 moveevent.
-            if (strap.Comp.BuckleOffset != Vector2.Zero)
+            var offset = slotOffset is { } slot
+                ? oldBuckledXform.LocalRotation.RotateVec(slot)
+                : strap.Comp.BuckleOffset;
+            if (offset != Vector2.Zero)
             {
-                buckleXform.Coordinates = oldBuckledXform.Coordinates.Offset(strap.Comp.BuckleOffset);
+                buckleXform.Coordinates = oldBuckledXform.Coordinates.Offset(offset);
             }
         }
 

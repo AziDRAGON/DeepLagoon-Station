@@ -16,6 +16,16 @@
             - material: Cloth
               amount: 2
               doAfter: 1
+        - to: doublebed
+          completed:
+            - !type:SnapToGrid { }
+          steps:
+            - material: Steel
+              amount: 4
+              doAfter: 1
+            - material: Cloth
+              amount: 4
+              doAfter: 1
         - to: dogbed
           completed:
             - !type:SnapToGrid { }
@@ -44,6 +54,20 @@
             - !type:SpawnPrototype
               prototype: MaterialCloth1
               amount: 2
+          steps:
+            - tool: Screwing
+              doAfter: 1
+    - node: doublebed
+      entity: DoubleBed
+      edges:
+        - to: start
+          completed:
+            - !type:SpawnPrototype
+              prototype: SheetSteel1
+              amount: 4
+            - !type:SpawnPrototype
+              prototype: MaterialCloth1
+              amount: 4
           steps:
             - tool: Screwing
               doAfter: 1

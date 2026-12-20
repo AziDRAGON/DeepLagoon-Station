@@ -90,7 +90,8 @@ public abstract partial class SharedBuckleSystem
             return;
 
         // Buckle self
-        if (buckle.BuckledTo == null && component.BuckleOnInteractHand && StrapHasSpace(uid, buckle, component))
+        if (buckle.BuckledTo == null && component.BuckleOnInteractHand &&
+            (component.BuckleSlotOffsets.Length != 0 || StrapHasSpace(uid, buckle, component)))
         {
             TryBuckle(args.User, args.User, uid, buckle, popup: true);
             args.Handled = true;

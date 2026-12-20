@@ -1,0 +1,122 @@
+- type: entity
+  id: DoubleBedsheetBase
+  parent: BedsheetBase
+  abstract: true
+  name: double bedsheet
+  description: A soft linen bedsheet sized for a double bed.
+  placement:
+    mode: SnapgridCenter
+    snap:
+    - DoubleBed
+  components:
+  - type: Sprite
+    sprite: _DeepLagoon/Objects/Misc/double_bedsheets.rsi
+  - type: Item
+    size: Normal
+  - type: PhysicalComposition
+    materialComposition:
+      Cloth: 100
+  - type: Butcherable
+    spawned:
+    - id: MaterialCloth1
+      amount: 2
+
+- type: entity
+  id: DoubleBedsheetBlack
+  parent: DoubleBedsheetBase
+  name: black double bedsheet
+  components:
+  - type: Sprite
+    state: black
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/black.rsi
+
+- type: entity
+  id: DoubleBedsheetBlue
+  parent: DoubleBedsheetBase
+  name: blue double bedsheet
+  components:
+  - type: Sprite
+    state: blue
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/blue.rsi
+
+- type: entity
+  id: DoubleBedsheetBrown
+  parent: DoubleBedsheetBase
+  name: brown double bedsheet
+  components:
+  - type: Sprite
+    state: brown
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/brown.rsi
+
+- type: entity
+  id: DoubleBedsheetGreen
+  parent: DoubleBedsheetBase
+  name: green double bedsheet
+  components:
+  - type: Sprite
+    state: green
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/green.rsi
+
+- type: entity
+  id: DoubleBedsheetGrey
+  parent: DoubleBedsheetBase
+  name: grey double bedsheet
+  components:
+  - type: Sprite
+    state: grey
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/grey.rsi
+
+- type: entity
+  id: DoubleBedsheetOrange
+  parent: DoubleBedsheetBase
+  name: orange double bedsheet
+  components:
+  - type: Sprite
+    state: orange
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/orange.rsi
+
+- type: entity
+  id: DoubleBedsheetPurple
+  parent: DoubleBedsheetBase
+  name: purple double bedsheet
+  components:
+  - type: Sprite
+    state: purple
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/purple.rsi
+
+- type: entity
+  id: DoubleBedsheetRed
+  parent: DoubleBedsheetBase
+  name: red double bedsheet
+  components:
+  - type: Sprite
+    state: red
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/red.rsi
+
+- type: entity
+  id: DoubleBedsheetWhite
+  parent: DoubleBedsheetBase
+  name: white double bedsheet
+  components:
+  - type: Sprite
+    state: white
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/white.rsi
+
+- type: entity
+  id: DoubleBedsheetYellow
+  parent: DoubleBedsheetBase
+  name: yellow double bedsheet
+  components:
+  - type: Sprite
+    state: yellow
+  - type: Clothing
+    sprite: Clothing/Neck/Bedsheets/yellow.rsi

@@ -683,6 +683,24 @@
     - !type:TileNotBlocked
 
 - type: construction
+  id: DoubleBed
+  name: construction-recipe-DoubleBed-name
+  description: construction-recipe-DoubleBed-description
+  graph: bed
+  startNode: start
+  targetNode: doublebed
+  category: construction-category-furniture
+  icon:
+    sprite: _DeepLagoon/Bitrunning/WhiteMoon/bed_3be764477a1e.rsi
+    state: bed_double
+  objectType: Structure
+  placementMode: SnapgridCenter
+  canRotate: false
+  canBuildInImpassable: false
+  conditions:
+    - !type:TileNotBlocked
+
+- type: construction
   id: MedicalBed
   name: construction-recipe-MedicalBed-name
   description: construction-recipe-MedicalBed-description

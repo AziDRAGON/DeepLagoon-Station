@@ -1,4 +1,5 @@
 ﻿using System.Linq;
+using System.Numerics;
 using Content.Shared.Buckle.Components;
 using Content.Shared.Construction;
 using Content.Shared.Destructible;
@@ -128,6 +129,9 @@ public abstract partial class SharedBuckleSystem
         if (!Resolve(strapUid, ref strapComp, false))
             return false;
 
+        if (!TryGetFreeBuckleSlot(strapComp, out _))
+            return false;
+
         var avail = strapComp.Size;
         foreach (var buckle in strapComp.BuckledEntities)
         {
@@ -135,6 +139,24 @@ public abstract partial class SharedBuckleSystem
         }
 
         return avail >= buckleComp.Size;
+    }
+
+    private bool TryGetFreeBuckleSlot(StrapComponent strap, out Vector2? offset)
+    {
+        offset = null;
+        if (strap.BuckleSlotOffsets.Length == 0)
+            return true;
+
+        foreach (var slot in strap.BuckleSlotOffsets)
+        {
+            if (strap.BuckledEntities.Any(entity => CompOrNull<BuckleComponent>(entity)?.BuckleSlotOffset == slot))
+                continue;
+
+            offset = slot;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>

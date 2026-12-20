@@ -45,6 +45,12 @@ public sealed partial class StrapComponent : Component
     public Vector2 BuckleOffset = Vector2.Zero;
 
     /// <summary>
+    /// Optional local positions for individual occupants. Each position accepts one entity.
+    /// </summary>
+    [DataField]
+    public Vector2[] BuckleSlotOffsets = [];
+
+    /// <summary>
     /// The angle to rotate the player by when they get strapped
     /// </summary>
     [DataField]

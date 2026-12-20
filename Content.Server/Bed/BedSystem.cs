@@ -14,7 +14,6 @@ using Content.Shared.Emag.Systems;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Power;
 using Robust.Shared.Timing;
-using Robust.Shared.Utility;
 using Content.Shared._EinsteinEngines.Silicon.Components;
 
 namespace Content.Server.Bed
@@ -46,18 +45,30 @@ namespace Content.Server.Bed
         private void OnStrapped(Entity<HealOnBuckleComponent> bed, ref StrappedEvent args)
         {
             EnsureComp<HealOnBuckleHealingComponent>(bed);
-            bed.Comp.NextHealTime = _timing.CurTime + TimeSpan.FromSeconds(bed.Comp.HealTime);
-            _actionsSystem.AddAction(args.Buckle, ref bed.Comp.SleepAction, SleepingSystem.SleepActionId, bed);
+            if (args.Strap.Comp.BuckledEntities.Count == 1)
+                bed.Comp.NextHealTime = _timing.CurTime + TimeSpan.FromSeconds(bed.Comp.HealTime);
 
-            // Single action entity, cannot strap multiple entities to the same bed.
-            DebugTools.AssertEqual(args.Strap.Comp.BuckledEntities.Count, 1);
+            if (args.Strap.Comp.BuckleSlotOffsets.Length == 0)
+                _actionsSystem.AddAction(args.Buckle, ref bed.Comp.SleepAction, SleepingSystem.SleepActionId, bed);
+            else if (_actionsSystem.AddAction(args.Buckle, SleepingSystem.SleepActionId, bed) is { } action)
+                bed.Comp.OccupantSleepActions.Add(args.Buckle, action);
         }
 
         private void OnUnstrapped(Entity<HealOnBuckleComponent> bed, ref UnstrappedEvent args)
         {
-            _actionsSystem.RemoveAction(args.Buckle, bed.Comp.SleepAction);
+            if (bed.Comp.OccupantSleepActions.Remove(args.Buckle, out var action))
+            {
+                _actionsSystem.RemoveAction(action);
+                QueueDel(action);
+            }
+            else if (args.Strap.Comp.BuckleSlotOffsets.Length == 0)
+            {
+                _actionsSystem.RemoveAction(args.Buckle, bed.Comp.SleepAction);
+            }
+
             _sleepingSystem.TryWaking(args.Buckle.Owner);
-            RemComp<HealOnBuckleHealingComponent>(bed);
+            if (args.Strap.Comp.BuckledEntities.Count == 0)
+                RemComp<HealOnBuckleHealingComponent>(bed);
         }
 
         public override void Update(float frameTime)
