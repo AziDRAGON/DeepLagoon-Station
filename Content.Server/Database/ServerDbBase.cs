@@ -781,6 +781,19 @@ namespace Content.Server.Database
             await db.DbContext.SaveChangesAsync();
         }
 
+        public async Task<string[]> SearchSeenUserNames(string fragment, int limit, CancellationToken cancel)
+        {
+            await using var db = await GetDb(cancel);
+            var search = fragment.ToLowerInvariant();
+            return await db.DbContext.Player
+                .Where(player => player.LastSeenUserName.ToLower().Contains(search))
+                .Select(player => player.LastSeenUserName)
+                .Distinct()
+                .OrderBy(name => name)
+                .Take(limit)
+                .ToArrayAsync(cancel);
+        }
+
         public async Task<PlayerRecord?> GetPlayerRecordByUserName(string userName, CancellationToken cancel)
         {
             await using var db = await GetDb();

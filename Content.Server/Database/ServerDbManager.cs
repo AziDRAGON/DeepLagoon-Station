@@ -211,6 +211,7 @@ namespace Content.Server.Database
             IPAddress address,
             ImmutableTypedHwid? hwId);
         Task<PlayerRecord?> GetPlayerRecordByUserName(string userName, CancellationToken cancel = default);
+        Task<string[]> SearchSeenUserNames(string fragment, int limit, CancellationToken cancel);
         Task<PlayerRecord?> GetPlayerRecordByUserId(NetUserId userId, CancellationToken cancel = default);
         #endregion
 
@@ -708,6 +709,9 @@ namespace Content.Server.Database
             DbReadOpsMetric.Inc();
             return RunDbCommand(() => _db.GetPlayerRecordByUserName(userName, cancel));
         }
+
+        public Task<string[]> SearchSeenUserNames(string fragment, int limit, CancellationToken cancel)
+            => RunDbCommand(() => _db.SearchSeenUserNames(fragment, limit, cancel));
 
         public Task<PlayerRecord?> GetPlayerRecordByUserId(NetUserId userId, CancellationToken cancel = default)
         {

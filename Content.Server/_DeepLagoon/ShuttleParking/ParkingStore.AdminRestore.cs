@@ -33,10 +33,15 @@ public sealed partial class ParkingStore
 
     internal static bool IsAdminRestoreId(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigit);
 
-    internal Task<AdminRestoreSource[]> FindAdminRestoreSources(Guid owner, string selector) => Task.Run(() =>
+    internal async Task<AdminRestoreSource[]> FindAdminRestoreSources(Guid owner, string selector)
     {
-        var exact = IsAdminRestoreId(selector);
-        var id = exact ? selector.ToLowerInvariant() : "";
+        var id = IsAdminRestoreId(selector) ? selector.ToLowerInvariant() : "";
+        var sources = await ReadAdminRestoreSources(owner, id).ConfigureAwait(false);
+        return SelectAdminRestoreSources(sources, selector);
+    }
+
+    internal Task<AdminRestoreSource[]> ReadAdminRestoreSources(Guid owner, string id = "") => Task.Run(() =>
+    {
         using var db = FreeParkingConnection();
         using var query = Command(db, """
             SELECT id,owner,identity,name,saved_at,category,price,vessel,kind FROM shuttle_backup_versions
@@ -49,9 +54,15 @@ public sealed partial class ParkingStore
                 sources.Add(new(ReadBackup(rows), null));
         }
 
-        if (!exact || sources.Count == 0)
+        if (id.Length == 0 || sources.Count == 0)
             sources.AddRange(ReadAdminExportIndex(owner, id));
 
+        return sources.ToArray();
+    });
+
+    internal static AdminRestoreSource[] SelectAdminRestoreSources(AdminRestoreSource[] sources, string selector, int limit = 10)
+    {
+        var exact = IsAdminRestoreId(selector);
         // A requested name may belong to a prior version of a renamed hull.
         var matches = sources.Where(source => exact || source.Backup.Name.Contains(selector, StringComparison.OrdinalIgnoreCase))
             .Select(source => source.Backup.Identity).ToHashSet();
@@ -62,8 +73,8 @@ public sealed partial class ParkingStore
             .ThenBy(source => source.Export != null)
             .ThenBy(source => source.Backup.Id, StringComparer.Ordinal)
             .DistinctBy(source => source.Backup.Identity)
-            .Take(10).ToArray();
-    });
+            .Take(limit).ToArray();
+    }
 
     private IEnumerable<AdminRestoreSource> ReadAdminExportIndex(Guid owner, string id)
     {
