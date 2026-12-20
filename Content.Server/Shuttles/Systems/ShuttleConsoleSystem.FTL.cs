@@ -1,9 +1,11 @@
 using Content.Server.Power.EntitySystems; // Mono
+using Content.Server.Salvage;
 using Content.Server.Shuttles.Components;
 using Content.Server._DeepLagoon.SpaceEnvironment;
 using Content.Server.Shuttles.Events;
 using Content.Shared._Mono.Ships;
 using Content.Shared.Popups;
+using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Shuttles.BUIStates;
 using Content.Shared.Shuttles.Events;
 using Content.Shared.Shuttles.UI.MapObjects;
@@ -79,7 +81,7 @@ public sealed partial class ShuttleConsoleSystem
         var angle = args.Angle.Reduced();
         var targetCoordinates = new EntityCoordinates(targetXform.MapUid!.Value, _transform.GetWorldPosition(targetXform));
 
-        ConsoleFTL(ent, targetCoordinates, angle, targetXform.MapID);
+        ConsoleFTL(ent, targetCoordinates, angle, targetXform.MapID, args.Actor);
     }
 
     private void OnPositionFTLMessage(Entity<ShuttleConsoleComponent> entity, ref ShuttleConsoleFTLPositionMessage args)
@@ -94,7 +96,17 @@ public sealed partial class ShuttleConsoleSystem
 
         var targetCoordinates = new EntityCoordinates(mapUid, args.Coordinates.Position);
         var angle = args.Angle.Reduced();
-        ConsoleFTL(entity, targetCoordinates, angle, args.Coordinates.MapId);
+        ConsoleFTL(entity, targetCoordinates, angle, args.Coordinates.MapId, args.Actor);
+    }
+
+    private void OnFinishExpeditionMessage(Entity<ShuttleConsoleComponent> entity, ref FinishSalvageMessage args)
+    {
+        if (GetDroneConsole(entity.Owner) is not { } console ||
+            !_xformQuery.TryGetComponent(console, out var transform) || transform.GridUid is not { } shuttle ||
+            !TryComp<ShuttleComponent>(shuttle, out var component) || !component.Enabled)
+            return;
+
+        EntityManager.System<SalvageSystem>().TryFinishOutpostExpedition(shuttle, args.Actor);
     }
 
     private void GetBeacons(ref List<ShuttleBeaconObject>? beacons)
@@ -153,7 +165,7 @@ public sealed partial class ShuttleConsoleSystem
     /// <summary>
     /// Handles shuttle console FTLs.
     /// </summary>
-    private void ConsoleFTL(Entity<ShuttleConsoleComponent> ent, EntityCoordinates targetCoordinates, Angle targetAngle, MapId targetMap)
+    private void ConsoleFTL(Entity<ShuttleConsoleComponent> ent, EntityCoordinates targetCoordinates, Angle targetAngle, MapId targetMap, EntityUid actor)
     {
         var consoleUid = GetDroneConsole(ent.Owner);
 
@@ -171,7 +183,8 @@ public sealed partial class ShuttleConsoleSystem
         // Check shuttle can even FTL
         if (!_shuttle.CanFTL(shuttleUid.Value, out var reason))
         {
-            // TODO: Session popup
+            if (!string.IsNullOrEmpty(reason))
+                _popup.PopupCursor(reason, actor, PopupType.MediumCaution);
             return;
         }
 

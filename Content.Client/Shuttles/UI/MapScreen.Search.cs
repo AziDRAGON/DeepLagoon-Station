@@ -30,6 +30,7 @@ public sealed partial class MapScreen
         var buttons = new GridContainer { Columns = 2, HorizontalExpand = true };
         foreach (var button in new[] { MapBeaconsButton, MapFTLButton, MapAutopilotButton, MapRebuildButton }) Move(button, buttons);
         column.AddChild(buttons);
+        Move(FinishExpeditionButton, column);
         _destinationSearch = new LineEdit { PlaceHolder = Loc.GetString("shuttle-map-search"), HorizontalExpand = true };
         _destinationSearch.OnTextChanged += ev => SetDestinationFilter(ev.Text);
         column.AddChild(_destinationSearch);

@@ -129,8 +129,18 @@ public sealed partial class SalvageSystem
     private void OnConsoleFTLAttempt(ref ConsoleFTLAttemptEvent ev)
     {
         if (!TryComp(ev.Uid, out TransformComponent? xform) ||
-            !TryComp<SalvageExpeditionComponent>(xform.MapUid, out var salvage))
+            xform.MapUid is not { } map || !TryComp<SalvageExpeditionComponent>(map, out var salvage))
         {
+            return;
+        }
+
+        if (salvage.DispatchedFromOutpost)
+        {
+            if (FindCrewOutside(map, ev.Uid, dispatchedFromOutpost: true) is { } crew)
+            {
+                ev.Cancelled = true;
+                ev.Reason = CrewOutsideReason(crew);
+            }
             return;
         }
 

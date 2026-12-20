@@ -1,4 +1,5 @@
 using Content.Client.Shuttles.UI;
+using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Shuttles.BUIStates;
 using Content.Shared.Shuttles.Events;
 using JetBrains.Annotations;
@@ -33,6 +34,7 @@ public sealed partial class ShuttleConsoleBoundUserInterface : BoundUserInterfac
         _window = this.CreateWindow<ShuttleConsoleWindow>();
 
         _window.RequestFTL += OnFTLRequest;
+        _window.RequestFinishExpedition += () => SendMessage(new FinishSalvageMessage());
         _window.ResetHullHistory += () => SendMessage(new ShuttleHullResetMessage());
         _window.SaveRepairSnapshot += () => SendMessage(new ShuttleRepairSnapshotMessage());
         _window.HullViewChanged += active => SendMessage(new ShuttleHullViewMessage(active));

@@ -44,6 +44,8 @@ export const ShuttleConsole = () => {
           <Key selected={map.ftl} disabled={map.disabled} onClick={() => send('map', 'ftl')}>FTL</Key>
           <Key selected={map.autopilot} disabled={map.autopilotDisabled} onClick={() => send('map', 'autopilot')}>Автопилот</Key>
           <Key disabled={map.refreshDisabled} onClick={() => send('map', 'refresh')}>Обновить</Key></div>
+        {map.finishExpedition && <Key disabled={map.finishExpeditionDisabled} onClick={() => send('map', 'finishExpedition')}>
+          {map.finishExpeditionLabel}</Key>}
         <Field label="Найти объект сектора" value={map.search} live onCommit={value => send('map', 'search', value)} />
       </section>}
       <div className="ShuttleConsole__sidebar-scroll">
