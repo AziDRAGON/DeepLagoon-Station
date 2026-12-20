@@ -83,6 +83,74 @@ public sealed class ShuttleCompensationTests
     }
 
     [Test]
+    public async Task RotatesPerOwnerAndShuttleAcrossImportsAndReopen()
+    {
+        using (var store = new ParkingStore(Database))
+        {
+            await Crash(store, 203);
+            for (var i = 0; i < 5; i++)
+                await Archive(store, $"Cargo{i}");
+            var retained = store.ShuttleBackups(_owner, []);
+            Assert.That(retained, Has.Length.EqualTo(4));
+            for (var i = 0; i < 4; i++)
+            {
+                var data = await store.ReadShuttleBackupAsync(_owner, retained[i].Backup.Id);
+                Assert.That(data.Payload, Does.Contain($"Cargo{4 - i}"));
+            }
+        }
+
+        using var db = new SqliteConnection($"Data Source={Database};Pooling=False");
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.Parameters.AddWithValue("$owner", _owner.ToString());
+        cmd.Parameters.AddWithValue("$ship", _identity.ToString());
+        cmd.Parameters.AddWithValue("$other", Guid.NewGuid().ToString());
+        cmd.CommandText = """
+            INSERT INTO shuttle_backup_versions VALUES
+              ('old',$owner,$ship,'ship','2025-01-01T00:00:00.0000000Z',0,1,NULL,'snapshot','{}'),
+              ('otherOwner',$other,$ship,'ship','2025',0,1,NULL,'snapshot','{}'),
+              ('otherShip',$owner,$other,'ship','2025',0,1,NULL,'snapshot','{}'),
+              ('model',$owner,$ship,'ship','2027',0,1,NULL,'model','{}');
+            """;
+        cmd.ExecuteNonQuery();
+        cmd.CommandText = "SELECT count(*) FROM shuttle_backup_versions WHERE id='old'";
+        Assert.That(cmd.ExecuteScalar(), Is.EqualTo(0));
+        cmd.CommandText = """
+            DROP TRIGGER shuttle_snapshot_retention;
+            INSERT INTO shuttle_backup_versions VALUES
+              ('legacy',$owner,$ship,'ship','2024',0,1,NULL,'snapshot','{}'),
+              ('latest',$owner,$ship,'ship','2027',0,1,NULL,'snapshot','{}');
+            """;
+        cmd.ExecuteNonQuery();
+        using var reopened = new ParkingStore(Database);
+        cmd.CommandText = "SELECT count(*) FROM shuttle_backup_versions";
+        Assert.That(cmd.ExecuteScalar(), Is.EqualTo(7));
+        cmd.CommandText = "SELECT count(*) FROM shuttle_backup_versions WHERE id IN ('otherOwner','otherShip','model','latest')";
+        Assert.That(cmd.ExecuteScalar(), Is.EqualTo(4));
+        cmd.CommandText = "SELECT count(*) FROM shuttle_backup_versions WHERE id='legacy'";
+        Assert.That(cmd.ExecuteScalar(), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task ReservedSnapshotExpiresOnlyAfterReservationIsReleased()
+    {
+        using var store = new ParkingStore(Database);
+        await Archive(store, "Selected");
+        await Crash(store, 203);
+        var id = store.ShuttleBackups(_owner, []).Single().Backup.Id;
+        var prepared = await Prepare(store, id);
+        var slot = await store.ReserveShuttleCompensationAsync(_owner, id, prepared.Ship, prepared.Voucher);
+        Assert.That(slot, Is.Not.Null);
+        for (var i = 0; i < 5; i++)
+            await Archive(store, $"New{i}");
+        Assert.That(store.ShuttleBackups(_owner, []).Single(x => x.Selected).Backup.Id, Is.EqualTo(id));
+        await store.CancelShuttleCompensationAsync(_owner, _identity, slot.Value);
+        var remaining = store.ShuttleBackups(_owner, []);
+        Assert.That(remaining, Has.Length.EqualTo(4));
+        Assert.That(remaining.Any(x => x.Backup.Id == id), Is.False);
+    }
+
+    [Test]
     public async Task OnlyProvenInRoundCrashOpensAllOwnVersionsWithoutCreatingPlaces()
     {
         using var store = new ParkingStore(Database);
