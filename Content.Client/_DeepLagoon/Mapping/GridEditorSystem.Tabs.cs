@@ -150,6 +150,7 @@ public sealed partial class GridEditorSystem
         _activeTab = token;
         _tab = _tabs[token];
         _editingText = false;
+        _canvasFocused = false;
         _window?.Panel.Web.Send("update", new TguiData().Object("data", new TguiData().String("activeEditorTab", token.ToString())
             .Array("editorTabOrder", builder =>
             {

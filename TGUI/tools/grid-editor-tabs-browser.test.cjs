@@ -21,7 +21,7 @@ const svg='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/2000/
 const catalog=['Plating','ChairWood','GasPipeStraight','GasPipeStraightAlt1','CableHV'].map((id,i)=>({id,name:id,kind:i?'entity':'tile',category:i?'entity':'tile',anchored:i>1,pipeColor:id.startsWith('GasPipe'),images:[{url:svg}]}));
 const item=(id,prototype,x,y)=>({id,prototype,kind:'entity',x,y,rotation:90,anchored:true,color:'#FFFFFFFF',z:0,flags:0,variant:0,mirror:0});
 const state=token=>({token,grid:token,gridName:'Grid '+token,x:-1,y:-1,width:8,height:8,gridX:0,gridY:0,gridWidth:6,gridHeight:6,
-  items:[...Array.from({length:36},(_,i)=>({...item('t:'+i,'Plating',i%6,Math.floor(i/6)),kind:'tile'})),
+  items:[...Array.from({length:36},(_,i)=>({...item('t:'+i%6+':'+Math.floor(i/6),'Plating',i%6,Math.floor(i/6)),kind:'tile',variant:token==='A'?1:0})),
   {...item('e:chair','ChairWood',1.5,1.5),rotation:0,anchored:false},
   ...[0,1,2].flatMap(x=>[item('e:pipe'+x,'GasPipeStraight',x+.5,3.5),item('e:alt'+x,'GasPipeStraightAlt1',x+.5,3.5),item('e:wire'+x,'CableHV',x+.5,4.5)])],
   visuals:catalog,catalog:catalog.filter(i=>i.kind==='tile'),catalogCount:1,hotbar:[],favorites:[],templates:[]});
@@ -46,6 +46,10 @@ function App(){
   if(action==='applyChunk'){
    const u=uploads[token];u.items.push(...p.items);
    if(p.index+1<u.chunks){update(token,{uploadNext:p.index+1});return;}
+   if(u.purpose==='copy'){
+    update(token,{copyItems:u.items,copyVersion:p.id,resultVersion:p.id,success:true});
+    return;
+   }
    const world=worlds[token],items=new Map(world.items.map(i=>[i.id,i]));
    for(const i of u.items)if(i.kind==='remove')items.delete(i.id);else items.set(i.id,i);
    world.items=[...items.values()];world.patchVersion=(world.patchVersion||0)+1;
@@ -92,10 +96,20 @@ createRoot(document.getElementById('root')).render(<App/>);
     await editor.locator('.GridEditor__canvas.tool-pick').waitFor();
     await click(1.5, 1.5);
     assert.match(await editor.locator('.GridEditor__currentBrush').innerText(), /ChairWood/);
-    await page.keyboard.press('s'); await page.keyboard.up('s'); await click(1.5, 1.5); await page.keyboard.press('Control+c');
+    const start = await point(1.5, 1.5), end = await point(2.5, 1.5);
+    await page.keyboard.down('s');
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('s');
+    await page.keyboard.press('Control+c');
+    await page.waitForFunction(() => window.fixtureData().editorTabs.A.copyVersion);
+    assert.deepEqual(await page.evaluate(() => window.fixtureData().editorTabs.A.copyItems.map(i => i.id).sort()),
+      ['e:chair', 't:1:1', 't:2:1']);
     const pasteButton = editor.locator('button').filter({ hasText: /^Вставить · Ctrl\+V$/ });
     assert.ok(await pasteButton.isEnabled());
-    assert.equal(await page.evaluate(() => window.fixtureActions?.some(a => a.action === 'copySelection')), false);
+    assert.equal(await page.evaluate(() => window.fixtureActions.filter(a => a.purpose === 'copy').length), 1);
     await page.evaluate(() => window.fixtureOpen('B'));
     await page.waitForFunction(() => document.querySelector('.GridEditor:not([hidden]) [role=tab][aria-selected=true]')?.textContent === 'Grid B')
       .catch(async error => { console.error(JSON.stringify({ errors, tabs: await page.locator('[role=tab]').allTextContents(), editors: await page.locator('.GridEditor').count() })); throw error; });
@@ -103,6 +117,7 @@ createRoot(document.getElementById('root')).render(<App/>);
     assert.equal(await page.getByRole('tab').count(), 2);
     assert.match(await editor.locator('.GridEditor__currentBrush').innerText(), /ChairWood/);
     await page.screenshot({ path: path.join(output, 'tabs-1440.png') });
+    await editor.getByRole('button', { name: 'Подложка', exact: true }).click();
     await editor.locator('.GridEditor__canvas').evaluate(async canvas => {
       canvas.focus();
       const source = document.createElement('canvas');
@@ -116,7 +131,6 @@ createRoot(document.getElementById('root')).render(<App/>);
     });
     await editor.getByLabel('Скриншот на плане').waitFor();
     assert.ok(await editor.getByRole('button', { name: 'Применить', exact: true }).isDisabled());
-    await editor.getByRole('button', { name: 'Подложка', exact: true }).click();
     await editor.getByRole('button', { name: 'Убрать скриншот', exact: true }).click();
     await editor.getByRole('button', { name: 'Закрыть панель', exact: true }).click();
     const destination = await point(4.5, 1.5); await page.mouse.move(destination.x, destination.y);
@@ -124,6 +138,8 @@ createRoot(document.getElementById('root')).render(<App/>);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('grid-editor-key', { detail: { code: 'KeyV', ctrlKey: true, down: true } })));
     await editor.getByRole('button', { name: 'Применить', exact: true }).click();
     await page.waitForFunction(() => window.fixtureWorld.B.items.filter(i => i.prototype === 'ChairWood').length === 2);
+    assert.deepEqual(await page.evaluate(() => window.fixtureWorld.B.items.filter(i => i.kind === 'tile' && i.variant === 1).map(i => i.id)),
+      ['t:4:1', 't:5:1']);
     assert.equal(await page.evaluate(() => window.fixtureWorld.A.items.filter(i => i.prototype === 'ChairWood').length), 1);
     await editor.getByRole('button', { name: 'Слои', exact: true }).click();
     await editor.getByRole('button', { name: 'Режим декалирования', exact: true }).click();

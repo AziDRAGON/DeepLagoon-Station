@@ -11,8 +11,8 @@ const sprite='data:image/svg+xml;base64,'+btoa('<svg xmlns="http://www.w3.org/20
 const devices=['GasVentPump','GasVentScrubberVox','GasOutletInjector','DisposalUnit','MailingUnit'].map(id=>({id,name:id,kind:id.startsWith('Gas')?'gas':'disposal',ports:2}));
 const visuals=['Plating','ChairWood','GasPipeHalfAlt2','GasPipeHalf','DisposalPipe','DisposalTrunk',...devices.map(d=>d.id)].map(id=>({id,name:id,kind:id==='Plating'?'tile':'entity',images:[{url:sprite}]}));
 const item=(id,prototype,x,y,fields={})=>({id,prototype,kind:'entity',x,y,rotation:0,anchored:true,color:'#FFFFFFFF',z:0,flags:0,variant:0,mirror:0,...fields});
-const initial={token:'transfer',grid:'test',x:0,y:0,width:8,height:8,copySupported:true,routeDevices:devices,
-items:[...Array.from({length:64},(_,i)=>({...item('t:'+i,'Plating',i%8,Math.floor(i/8)),kind:'tile'})),
+const initial={token:'transfer',grid:'test',sourcePath:'Maps/Test.yml',x:0,y:0,width:8,height:8,copySupported:true,routeDevices:devices,
+items:[...Array.from({length:64},(_,i)=>({...item('t:'+i%8+':'+Math.floor(i/8),'Plating',i%8,Math.floor(i/8)),kind:'tile',variant:i%8<4?1:0})),
 item('e:chair','ChairWood',1.5,5.5,{anchored:false}),item('e:chair-near','ChairWood',0.5,5.5,{anchored:false}),
 item('e:chair-far','ChairWood',6.5,6.5,{anchored:false}),item('gas-end','GasPipeHalfAlt2',3.5,2.5,{pipeLayer:2}),
 item('gas-neighbor','GasPipeHalfAlt2',3.5,1.5,{rotation:180,pipeLayer:2}),item('parallel','GasPipeHalf',3.5,2.5,{pipeLayer:0}),
@@ -86,6 +86,44 @@ function App(){const[data,setData]=useState(initial);window.data=()=>data;const 
   assert.equal(JSON.parse(clipboard.split('\n')[1])[0].id, 'e:chair');
   assert.ok(JSON.parse(clipboard.split('\n')[1])[0].entityData.length > 100000);
 
+  // Replace the single chair with a multi-chunk rectangle, including its floors but not hidden pipes.
+  await page.locator('.GridEditor__visibility label.gas').click();
+  await page.locator('.GridEditor__sourcePath').evaluate(element => window.getSelection().selectAllChildren(element));
+  assert.equal(await page.evaluate(() => window.getSelection().toString()), 'Maps/Test.yml');
+  const first = await point(0, 5), last = await point(3, 2);
+  await page.mouse.move(first.x, first.y);
+  await selectKey(true);
+  await page.mouse.down();
+  await page.mouse.move(last.x, last.y, { steps: 5 });
+  await page.mouse.up();
+  await selectKey(false);
+  assert.match(await properties.textContent(), /Выбрано: 18/);
+  assert.equal(await page.evaluate(() => window.getSelection().isCollapsed), true);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('grid-editor-key', {
+    detail: { code: 'KeyC', key: 'с', ctrlKey: true, down: true },
+  })));
+  await page.waitForFunction(old => window.deviceClipboard !== old, clipboard, { timeout: 5000 });
+  const areaItems = await page.evaluate(() => JSON.parse(window.deviceClipboard.split('\n')[1]));
+  assert.equal(areaItems.length, 18);
+  assert.deepEqual(areaItems.filter(item => item.kind !== 'tile').map(item => item.id).sort(), ['e:chair', 'e:chair-near']);
+  assert.equal(await page.evaluate(() => window.actions.filter(a => a.action === 'editing').at(-1)?.canvas), true);
+  const target = await point(4, 0);
+  await page.mouse.move(target.x, target.y);
+  await page.locator('.GridEditor__canvas').evaluate(canvas => {
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV', ctrlKey: true, bubbles: true }));
+    canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyV', ctrlKey: true, bubbles: true }));
+  });
+  await page.getByRole('button', { name: 'Применить', exact: true }).click();
+  await page.waitForFunction(() => window.submissions.length === 1);
+  const areaPatch = await page.evaluate(() => window.submissions[0]);
+  assert.equal(areaPatch.length, 18);
+  for (const source of areaItems) {
+    const pasted = areaPatch.find(item => item.prototype === source.prototype && item.x === source.x + 4 && item.y === source.y - 2);
+    assert.ok(pasted, source.id);
+    assert.equal(pasted.variant, source.variant);
+    assert.equal(pasted.entityData, source.entityData);
+  }
+
   // Reload the entire editor so the in-memory clipboard is empty.
   await page.reload();
   await page.waitForSelector('.GridEditor__loading',{state:'hidden'});
@@ -113,6 +151,11 @@ function App(){const[data,setData]=useState(initial);window.data=()=>data;const 
   const overlay = page.locator('.GridEditor__reference');
   await overlay.waitFor();
   const width = page.getByRole('spinbutton', { name: 'Ширина скриншота' });
+  await width.focus();
+  assert.equal(await page.evaluate(() => window.actions.filter(a => a.action === 'editing').at(-1)?.active), true);
+  assert.equal(await width.evaluate(input => input.dispatchEvent(new KeyboardEvent('keydown', {
+    code: 'KeyC', ctrlKey: true, bubbles: true, cancelable: true,
+  }))), true, 'Ctrl+C in a text field must remain available to CEF');
   await width.press('ArrowUp');
   assert.equal(await width.inputValue(), '1.5');
   await page.getByRole('spinbutton', { name: 'X подложки' }).fill('-2.5');

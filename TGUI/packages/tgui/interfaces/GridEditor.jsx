@@ -678,6 +678,9 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
       return;
     }
     if (mode === 'select') {
+      // pointerdown prevents the browser from clearing an old text selection.
+      // Once the user selects on the map, Ctrl+C belongs to the canvas again.
+      window.getSelection()?.removeAllRanges();
       selectShortcutItem.current = null;
       const ids = item ? heldShift ? selectionIds.has(item.id) ? selected.filter(id => id !== item.id) : [...selected, item.id] : [item.id] : heldShift ? selected : [];
       setSelected(ids);
@@ -1167,7 +1170,7 @@ const GridEditorWorkspace = ({ data, sendAct, active, shared, setShared, clipboa
     onPasteCapture={pasteFromDevice}
     onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
     onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); reference.importFile(event.dataTransfer.files[0]); } }}
-    onFocusCapture={e => act('editing', { active: !!e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=slider]') })}
+    onFocusCapture={e => act('editing', { canvas: e.target === canvas.current, active: !!e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=slider]') })}
     onBlurCapture={e => act('editing', { active: !!e.relatedTarget?.closest('input:not([type=checkbox]),textarea,select,[contenteditable=true],[role=slider]') })}>
     {tabBar}
     <header>

@@ -38,6 +38,7 @@ public sealed partial class GridEditorSystem : EntitySystem
     [Dependency] private IInputManager _input = default!;
     [Dependency] private Robust.Client.UserInterface.IClipboardManager _clipboard = default!;
     private bool _editingText;
+    private bool _canvasFocused;
 
     public override void Initialize()
     {
@@ -97,8 +98,9 @@ public sealed partial class GridEditorSystem : EntitySystem
             _ => null
         };
         if (code == null || args.Alt || args.Control && code is not ("KeyZ" or "KeyY" or "KeyC" or "KeyV" or "KeyS")) return;
-        // Let CEF dispatch native text copy and paste events as well as editor shortcuts.
-        if (args.Control && code is "KeyC" or "KeyV") return;
+        // Use the physical key for canvas copy, just like selection and undo.
+        // CEF still owns text copy outside the canvas and native paste (including images).
+        if (args.Control && (code == "KeyV" || code == "KeyC" && !_canvasFocused)) return;
         args.Handle();
         if (type == KeyEventType.Repeat && !code.StartsWith("Arrow", StringComparison.Ordinal)) return;
         window.Panel.Web.SendGridEditorKey(code, type != KeyEventType.Up, args.Control, args.Shift, args.Alt);
@@ -350,7 +352,12 @@ public sealed partial class GridEditorSystem : EntitySystem
             }
             static string Field(MappingDataNode node, string key, string fallback = "") =>
                 node.TryGet<ValueDataNode>(key, out var value) ? value.Value : fallback;
-            if (action == "editing") { _editingText = Field(root, "active") == "true"; return; }
+            if (action == "editing")
+            {
+                _editingText = Field(root, "active") == "true";
+                _canvasFocused = Field(root, "canvas") == "true";
+                return;
+            }
             if (PreviewAction(action, root)) return;
             if (action == "patchAck")
             {
@@ -512,6 +519,7 @@ public sealed partial class GridEditorSystem : EntitySystem
         _tabs.Clear();
         _window = null; _tab = new EditorTab();
         _editingText = false;
+        _canvasFocused = false;
         if (window == null) return;
         if (!shuttingDown) RaiseNetworkEvent(new GridEditorCloseEvent());
         if (shuttingDown) window.Panel.Web.PrepareForShutdown();
