@@ -11,8 +11,6 @@ public sealed partial class ContentAudioSystem
     private const string PlainsExploreSlot = "/Audio/_Crescent/Ambient/InnerRing/inner_ring_1.ogg";
     private const string PlainsExplore = "/Audio/_Local/Plains/explore.ogg";
     private const string PlainsBattle = "/Audio/_Local/Plains/battle.ogg";
-    private const float EnterBattleSeconds = 3f;
-    private const float ReturnToExploreSeconds = 4f;
     private const float ExploreTrim = 0.4466836f; // -7 dB amplitude after the source gain limit.
 
     // Keep the biome prototype and its playlist. Both streams are needed only during a transition.
@@ -94,7 +92,7 @@ public sealed partial class ContentAudioSystem
         if (_introGain < 1f)
         {
             // A quick reversal during the original fade-in can outlive the second source.
-            var duration = _battleStream != null ? EnterBattleSeconds : _ambientMusicFadeInTime;
+            var duration = _battleStream != null ? CombatMusicWindow.EnterSeconds * _combatWindow.FadeScale : _ambientMusicFadeInTime;
             _introGain = MathF.Min(1f, _introGain + frameTime / duration);
             if (_battleStream == null)
                 _audio.SetGain(_ambientMusicStream, PlainsGain(false) * _introGain);
@@ -121,8 +119,7 @@ public sealed partial class ContentAudioSystem
         if (_ambientMusicStream == null)
             return;
 
-        var step = frameTime / (_lastCombatState ? EnterBattleSeconds : ReturnToExploreSeconds);
-        _battleMix = Math.Clamp(_battleMix + (_lastCombatState ? step : -step), 0f, 1f);
+        _battleMix = StepPlainsMix(_battleMix, frameTime, _lastCombatState, _combatWindow.FadeScale);
         ApplyPlainsGains();
 
         if (_battleMix >= 1f)
@@ -135,6 +132,12 @@ public sealed partial class ContentAudioSystem
             _replayAmbientMusicBool = true;
             FinishPlainsFade(ref _battleStream, _ambientMusicStream, "Explore");
         }
+    }
+
+    internal static float StepPlainsMix(float mix, float dt, bool combat, float fadeScale = 1f)
+    {
+        var rate = combat ? 1f / CombatMusicWindow.EnterSeconds : -1f / CombatMusicWindow.ReturnSeconds;
+        return Math.Clamp(mix + dt * rate / fadeScale, 0f, 1f);
     }
 
     private void FinishPlainsFade(ref EntityUid? outgoing, EntityUid? incoming, string track)
@@ -152,27 +155,29 @@ public sealed partial class ContentAudioSystem
 
     private void ApplyPlainsGains()
     {
-        // The paired master already balances the sustained notes. Leave room for the percussion.
-        // Both directions use the same curve so a reversal preserves the current gains.
-        var blend = SmoothPlainsStep(_battleMix / 0.55f);
-        var lift = SmoothPlainsStep((_battleMix - 0.3f) / 0.7f);
-        var angle = blend * MathF.PI * 0.5f;
-        var explore = blend >= 1f ? 0f : MathF.Cos(angle);
-        var battle = MathF.Sin(angle);
-
-        // Compensate for shared instruments and the louder master of the combat track.
-        const float correlation = 0.30f;
-        const float battleHeadroomDb = 4f;
-        var norm = MathF.Sqrt(1f + 2f * correlation * explore * battle);
-        var battleLevel = MathF.Pow(10f, (lift - 1f) * battleHeadroomDb / 20f);
-        _audio.SetGain(_ambientMusicStream, PlainsGain(false) * _introGain * explore / norm);
-        _audio.SetGain(_battleStream, PlainsGain(true) * battle * battleLevel / norm);
+        var (explore, battle) = PlainsWeights(_battleMix);
+        _audio.SetGain(_ambientMusicStream, PlainsGain(false) * _introGain * explore);
+        _audio.SetGain(_battleStream, PlainsGain(true) * battle);
     }
 
-    private static float SmoothPlainsStep(float value)
+    internal static (float Explore, float Battle) PlainsWeights(float mix)
     {
-        var t = Math.Clamp(value, 0f, 1f);
-        return t * t * (3f - 2f * t);
+        if (mix <= 0f)
+            return (1f, 0f);
+        if (mix >= 1f)
+            return (0f, 1f);
+
+        // Both tracks change over the entire interval, with zero slope at each end.
+        // Using the same curve in reverse preserves both gains on another hit.
+        var blend = mix * mix * (3f - 2f * mix);
+        var angle = blend * MathF.PI * 0.5f;
+        var explore = MathF.Cos(angle);
+        var battle = MathF.Sin(angle);
+
+        // Compensate for shared instruments and introduce the louder percussion gradually.
+        const float correlation = 0.30f;
+        var norm = MathF.Sqrt(1f + 2f * correlation * explore * battle);
+        return (explore / norm, battle / (norm * (2f - blend)));
     }
 
     private void ClearPlains(bool fade)
