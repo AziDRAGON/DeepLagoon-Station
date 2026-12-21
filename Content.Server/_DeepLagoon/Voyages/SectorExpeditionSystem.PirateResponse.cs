@@ -8,14 +8,20 @@ namespace Content.Server._DeepLagoon.Voyages;
 
 public sealed partial class SectorExpeditionSystem
 {
-    private static readonly TimeSpan PirateReactionDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PirateReactionDelayWithoutDrive = TimeSpan.FromSeconds(10);
 
     private void RegisterPirateArrival(Trip trip, EntityUid map)
     {
         // Returning from a planet in the same sector must not repeatedly pacify its pirates.
         if (trip.PirateAlertMap == map) return;
         trip.PirateAlertMap = map;
-        trip.PirateAttackAt = _timing.CurTime + PirateReactionDelay;
+        // FTL applies the mass-adjusted cooldown before raising the arrival event.
+        if (TryComp<FTLComponent>(trip.Ship, out var ftl) && ftl.State == FTLState.Cooldown)
+            trip.PirateAttackAt = ftl.StateTime.End;
+        else if (_shuttles.TryGetFTLDrive(trip.Ship, out _, out _))
+            trip.PirateAttackAt = _timing.CurTime;
+        else
+            trip.PirateAttackAt = _timing.CurTime + PirateReactionDelayWithoutDrive;
     }
 
     private bool PirateAttackAllowed(Trip trip, EntityUid map)

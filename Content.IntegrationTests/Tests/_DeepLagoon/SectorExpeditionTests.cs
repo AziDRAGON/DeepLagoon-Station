@@ -25,6 +25,8 @@ using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.Salvage.Expeditions;
 using Content.Shared.Shuttles.Components;
+using Content.Shared.Shuttles.Systems;
+using Content.Shared.Timing;
 using Robust.Shared.Asynchronous;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -154,6 +156,15 @@ public sealed class SectorExpeditionTests
         await server.WaitAssertion(() =>
         {
             orbit = e.GetComponent<TransformComponent>(map.Grid).MapUid!.Value;
+            var trip = Field<System.Collections.IDictionary>(sectors, "_trips")[map.Grid.Owner]!;
+            var attackAt = (TimeSpan)trip.GetType().GetField("PirateAttackAt")!.GetValue(trip)!;
+            if (hasDrive)
+                Assert.That(attackAt, Is.LessThanOrEqualTo(server.ResolveDependency<IGameTiming>().CurTime));
+            else
+            {
+                var shuttleCooldown = e.GetComponent<FTLComponent>(map.Grid).StateTime;
+                Assert.That(attackAt - shuttleCooldown.Start, Is.EqualTo(TimeSpan.FromSeconds(10)));
+            }
             Assert.That(e.HasComponent<Content.Shared._DeepLagoon.SpaceEnvironment.SpaceEnvironmentComponent>(orbit), Is.False);
             Assert.That(e.HasComponent<Content.Shared.Parallax.Biomes.BiomeComponent>(orbit), Is.False);
             var navigation = e.GetComponent<Content.Shared._FarHorizons.StarSystem.StarSystemMapComponent>(orbit);
@@ -233,10 +244,13 @@ public sealed class SectorExpeditionTests
             Assert.That((System.Collections.IList)peaceful.GetType().GetField("Pirates")!.GetValue(peaceful)!, Is.Empty);
             orbit = pirateMap;
             e.System<SharedTransformSystem>().SetCoordinates(map.Grid, new EntityCoordinates(pirateMap, Vector2.Zero));
+            var cooldown = e.AddComponent<FTLComponent>(map.Grid.Owner);
+            cooldown.State = FTLState.Cooldown;
+            cooldown.StateTime = StartEndTime.FromCurTime(server.ResolveDependency<IGameTiming>(), 12f);
             typeof(SectorExpeditionSystem).GetMethod("UpdatePirates", Private)!.Invoke(sectors, null);
             pirateTrip = ((System.Collections.IDictionary)typeof(SectorExpeditionSystem).GetField("_trips", Private)!.GetValue(sectors)!)[map.Grid.Owner]!;
             reactionAt = (TimeSpan)pirateTrip.GetType().GetField("PirateAttackAt")!.GetValue(pirateTrip)!;
-            Assert.That(reactionAt - server.ResolveDependency<IGameTiming>().CurTime, Is.EqualTo(TimeSpan.FromSeconds(10)));
+            Assert.That(reactionAt, Is.EqualTo(cooldown.StateTime.End));
         });
         EntityUid[] cores = []; EntityUid[] guns = [];
         await server.WaitAssertion(() =>
@@ -278,6 +292,9 @@ public sealed class SectorExpeditionTests
         await Wait(() => guns.Any(g => e.TryGetComponent<Content.Shared.Weapons.Ranged.Components.GunComponent>(g, out var gun) && gun.LastFire > TimeSpan.Zero), 100);
         await server.WaitAssertion(() =>
         {
+            var cooldown = e.EnsureComponent<FTLComponent>(map.Grid.Owner);
+            cooldown.State = FTLState.Cooldown;
+            cooldown.StateTime = StartEndTime.FromCurTime(server.ResolveDependency<IGameTiming>(), 12f);
             var register = typeof(SectorExpeditionSystem).GetMethod("RegisterPirateArrival", Private)!;
             register.Invoke(sectors, [pirateTrip, pirateMap]);
             Assert.That((TimeSpan)pirateTrip.GetType().GetField("PirateAttackAt")!.GetValue(pirateTrip)!, Is.EqualTo(reactionAt), "Returning to the same orbit never restarts the pause.");
@@ -298,9 +315,6 @@ public sealed class SectorExpeditionTests
             var ammoBefore = new Content.Shared.Weapons.Ranged.Events.GetAmmoCountEvent();
             e.EventBus.RaiseLocalEvent(weapon, ref ammoBefore);
             Assert.That(ammoBefore.Count, Is.Positive);
-            // A completed arrival can still carry the native FTL cooldown component.
-            var cooldown = e.AddComponent<FTLComponent>(map.Grid.Owner);
-            cooldown.State = Content.Shared.Shuttles.Systems.FTLState.Cooldown;
             e.System<Content.Shared.Weapons.Ranged.Systems.SharedGunSystem>().AttemptShoot(weapon,
                 e.GetComponent<Content.Shared.Weapons.Ranged.Components.GunComponent>(weapon));
             var ammoAfter = new Content.Shared.Weapons.Ranged.Events.GetAmmoCountEvent();

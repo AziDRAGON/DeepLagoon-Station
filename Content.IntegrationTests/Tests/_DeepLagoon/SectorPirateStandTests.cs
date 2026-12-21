@@ -29,6 +29,7 @@ public sealed class SectorPirateStandTests
     [TestCase("combat")]
     public async Task SectorFlightHonoursPassageChoiceAndTrainingOrders(string orderKind)
     {
+        const BindingFlags privateFlags = BindingFlags.Instance | BindingFlags.NonPublic;
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
         var server = pair.Server; var e = server.EntMan; var home = await pair.CreateTestMap();
         var player = await server.AddDummySession("pirate_test");
@@ -80,7 +81,6 @@ public sealed class SectorPirateStandTests
         }
         await server.WaitAssertion(() =>
         {
-            var privateFlags = BindingFlags.Instance | BindingFlags.NonPublic;
             var encounters = (System.Collections.Generic.Dictionary<string, int>)typeof(SectorExpeditionSystem).GetField("_testEncounters", privateFlags)!.GetValue(sectors)!;
             var originallyPrepared = encounters.Keys.Single();
             var graph = voyages.RouteGraph; var visible = VoyageVisibility.VisibleSystems(graph);
@@ -92,7 +92,7 @@ public sealed class SectorPirateStandTests
             foreach (var (power, transform) in e.EntityQuery<Content.Server.Power.Components.ApcPowerReceiverComponent, TransformComponent>())
                 if (transform.GridUid == training) { power.NeedsPower = false; power.Powered = true; }
             foreach (var (drive, transform) in e.EntityQuery<FTLDriveComponent, TransformComponent>())
-                if (transform.GridUid == training) drive.Cooldown = 0;
+                if (transform.GridUid == training) drive.Cooldown = orderKind == "combat" ? 60 : 0;
             var board = db.ReadSectorResearchAsync(voyages.WorldSnapshot.Cycle, player.UserId.UserId, 0); tasks.BlockWaitOnTask(board);
             Assert.That(board.GetAwaiter().GetResult().Orders.Any(o => o.DebugPirateTest), Is.True);
             var buyer = orderKind == "legacy" ? "Испытательный рейс · один пиратский корабль" : "Другой заказ в другом секторе";
@@ -128,6 +128,15 @@ public sealed class SectorPirateStandTests
         {
             var map = e.GetComponent<TransformComponent>(training).MapUid!.Value;
             Assert.That(e.GetComponent<SectorExpeditionMapComponent>(map).Sector, Is.EqualTo(destination));
+            if (orderKind == "combat")
+            {
+                var trips = (System.Collections.IDictionary)typeof(SectorExpeditionSystem).GetField("_trips", privateFlags)!.GetValue(sectors)!;
+                var trip = trips[training]!;
+                var attackAt = (TimeSpan)trip.GetType().GetField("PirateAttackAt")!.GetValue(trip)!;
+                var cooldown = e.GetComponent<FTLComponent>(training).StateTime;
+                Assert.That(cooldown.Length, Is.GreaterThan(TimeSpan.FromSeconds(10)));
+                Assert.That(attackAt, Is.EqualTo(cooldown.End));
+            }
             var cores = e.EntityQuery<MetaDataComponent, TransformComponent>().Where(v => v.Item2.MapUid == map && v.Item1.EntityPrototype?.ID == "NpcStationAiAttackerSmart").ToArray();
             if (orderKind == "paid")
             {
