@@ -933,6 +933,7 @@ public sealed partial class ApartmentSystem : EntitySystem
         AwaitApartmentOperations();
         FinishApartmentRound();
         SaveApartments(ApartmentSaveReason.RoundCleanup);
+        _persistenceRound = Guid.NewGuid();
         _numbers.Reset();
         foreach (var visit in _visits.Values)
             if (Exists(visit.Body) && visit.Return.IsValid(EntityManager))

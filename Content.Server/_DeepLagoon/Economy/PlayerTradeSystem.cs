@@ -89,6 +89,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         public Guid[] PurchasedDeliveries = [];
         public bool ToTelepad, Automatic, Issued;
         public bool DeliveryLeaseStarted, DeliveryConfirmationStarted;
+        public bool FactionEquipmentExpired;
         public EntityUid? ReceivingPad;
         public TradeRequest Query = new();
     }
@@ -296,7 +297,8 @@ public sealed partial class PlayerTradeSystem : EntitySystem
     }
 
     private async Task Board(ICommonSession session, EntityUid console, int slot, string search, int page,
-        TradeFilter filter = TradeFilter.All, TradeSort sort = TradeSort.Newest, string category = "", string group = "", int sellerPage = 0, TradeQuoteView? quote = null, bool purchased = false, Guid commentOffer = default, string currency = TradeCurrency.Spessos)
+        TradeFilter filter = TradeFilter.All, TradeSort sort = TradeSort.Newest, string category = "", string group = "", int sellerPage = 0, TradeQuoteView? quote = null, bool purchased = false, Guid commentOffer = default, string currency = TradeCurrency.Spessos,
+        string status = "ready")
     {
         var generation = _tradeGeneration;
         var account = await _db.ReadEconomyAccountAsync(session.UserId.UserId, slot);
@@ -347,7 +349,7 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         _access[session.UserId] = access;
         RaiseNetworkEvent(new TradeSnapshot { Console = GetNetEntity(console), Token = access.Token, Enabled = true, Bank = board.Bank,
             WalletAddress = balance?.Address ?? "", Crypto = balance?.Wallet ?? new(),
-            Page = page, Pages = pages, Total = offers.Length, Status = "ready", Items = items.ToArray(),
+            Page = page, Pages = pages, Total = offers.Length, Status = status, Items = items.ToArray(),
             ReadOnly = readOnly, CanComment = author.Length > 0, CommentAuthor = author, CommentOffer = commentOffer,
             Comments = comments.Select(c => new TradeCommentView(c.Author, c.Text, c.Time)).ToArray(),
             Groups = pageGroups, Group = group, SellerPage = sellerPage, SellerPages = sellerPages, Quote = quote, BasketPurchased = purchased,
@@ -422,7 +424,8 @@ public sealed partial class PlayerTradeSystem : EntitySystem
             }
             if (!_work.ContainsKey(work.Session.UserId) && CanUse(work.Session, work.Access.Console)) await Board(work.Session, work.Access.Console, work.Access.Slot,
                 work.Query.Search, work.Query.Page, work.Query.Filter, work.Query.Sort, work.Query.Category, work.Query.Group, work.Query.SellerPage,
-                purchased: !work.Automatic && work.Query.Action == TradeAction.PurchaseBasket, currency: work.Query.Currency);
+                purchased: !work.Automatic && work.Query.Action == TradeAction.PurchaseBasket, currency: work.Query.Currency,
+                status: work.FactionEquipmentExpired ? "faction_equipment_expired" : "ready");
         }
         catch (Exception e) when (work.Automatic && !work.Committed && e is InvalidOperationException &&
                                   e.Message is "telepad_busy" or "telepad_unavailable" or "recovery_unavailable" or "delivery_busy" &&
@@ -554,11 +557,12 @@ public sealed partial class PlayerTradeSystem : EntitySystem
         var item = Describe(root);
         var commodity = TradeCatalogue.Commodity(item.Prototype);
         var plain = IsPlainCommodity(root, entities, item);
-        return item with { Snapshot = snapshot, Splittable = plain, Prototype = plain ? commodity! : item.Prototype };
+        return item with { Snapshot = snapshot, Splittable = plain, Prototype = plain ? commodity! : item.Prototype,
+            SavedRun = _recovery.RunIdentity };
     }
     private async Task Claim(Work work)
     {
-        if (work.Root == null)
+        if (work.Root == null && !work.DeliveryConfirmationStarted)
         {
             if (!_recovery.ExternalDeliveriesReady) throw new InvalidOperationException("recovery_unavailable");
             work.DeliveryLeaseStarted = true;
@@ -584,13 +588,25 @@ public sealed partial class PlayerTradeSystem : EntitySystem
                 EntityManager.System<SharedStackSystem>().SetCount(root, delivery.StackUnits, stack);
                 if (stack.Count != delivery.StackUnits) throw new InvalidOperationException("invalid_snapshot");
             }
-            work.Escrow = Spawn(null, MapCoordinates.Nullspace);
-            EntityManager.System<MetaDataSystem>().SetEntityPaused(work.Escrow.Value, true);
-            if (!_containers.Insert(root, _containers.EnsureContainer<Container>(work.Escrow.Value, "delivery"))) throw new InvalidOperationException("invalid_snapshot");
-            foreach (var uid in work.Entities)
-                if (TryComp<CryptoFarmComponent>(uid, out var farm) && farm.WalletUser != work.Session.UserId.UserId)
-                { farm.WalletUser = Guid.Empty; farm.WalletProfileId = 0; farm.WalletCharacter = ""; }
-            work.Recovery = _recovery.CaptureExternalDelivery(work.Session.UserId.UserId, work.Access.Profile, work.Entities);
+            if (delivery.SavedRun != _recovery.RunIdentity)
+            {
+                var count = work.Entities.Length;
+                foreach (var _ in EntityManager.System<Persistence.FactionServerTransferSystem>().RemoveFromSnapshot(root)) { }
+                work.Entities = work.Entities.Where(uid => !TerminatingOrDeleted(uid)).ToArray();
+                work.FactionEquipmentExpired = work.Entities.Length != count;
+                if (TerminatingOrDeleted(root))
+                    work.Root = null;
+            }
+            if (work.Root != null)
+            {
+                work.Escrow = Spawn(null, MapCoordinates.Nullspace);
+                EntityManager.System<MetaDataSystem>().SetEntityPaused(work.Escrow.Value, true);
+                if (!_containers.Insert(root, _containers.EnsureContainer<Container>(work.Escrow.Value, "delivery"))) throw new InvalidOperationException("invalid_snapshot");
+                foreach (var uid in work.Entities)
+                    if (TryComp<CryptoFarmComponent>(uid, out var farm) && farm.WalletUser != work.Session.UserId.UserId)
+                    { farm.WalletUser = Guid.Empty; farm.WalletProfileId = 0; farm.WalletCharacter = ""; }
+                work.Recovery = _recovery.CaptureExternalDelivery(work.Session.UserId.UserId, work.Access.Profile, work.Entities);
+            }
         }
         if (work.ToTelepad && (work.ReceivingPad is not { } pad || !_cargo.ValidMarketTelepad(work.Access.Console, pad, work.Lease)))
             throw new InvalidOperationException("telepad_unavailable");

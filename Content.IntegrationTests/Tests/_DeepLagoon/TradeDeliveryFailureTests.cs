@@ -7,16 +7,19 @@ using System.Threading;
 using System.Threading.Tasks;
 using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Server._DeepLagoon.Economy;
+using Content.Server._DeepLagoon.Persistence;
 using Content.Server._NF.Bank;
 using Content.Server.Database;
 using Content.Server.Power.Components;
 using Content.Server.Preferences.Managers;
+using Content.Server.Storage.Components;
 using Content.Shared._DeepLagoon.Economy;
 using Content.Shared._NF.Market;
 using Content.Shared.DeviceLinking;
 using Content.Shared.Mobs.Components;
 using Moq;
 using Robust.Shared.Asynchronous;
+using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
@@ -28,9 +31,12 @@ public sealed class TradeDeliveryFailureTests
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task FailedLoadingIsReleasedButALostIssuanceResponseKeepsItsStagedItem(bool loseConfirmation)
+    [TestCase(false, false, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    [TestCase(true, true, false)]
+    public async Task FailedLoadingIsReleasedButALostIssuanceResponseKeepsItsStagedItem(
+        bool loseConfirmation, bool oldFactionCargo, bool blockFactionTransfer)
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
         var server = pair.Server;
@@ -65,6 +71,7 @@ public sealed class TradeDeliveryFailureTests
             server.CfgMan.SetCVar(SectorEconomyCVars.Enabled, true);
             server.CfgMan.SetCVar(RecoveryCVars.Enabled, true);
             server.CfgMan.SetCVar(RecoveryCVars.Scope, "failed-delivery-" + Guid.NewGuid().ToString("N"));
+            server.CfgMan.SetCVar(FactionServerTransferCVars.BlockCrossRoundTransfer, blockFactionTransfer);
         });
         await PoolManager.WaitUntil(server, () => market.TradeLifecycleReady && recovery.Ready, 3600);
         await server.WaitAssertion(() =>
@@ -83,16 +90,24 @@ public sealed class TradeDeliveryFailureTests
             e.System<SharedTransformSystem>().AnchorEntity(pad);
             var power = e.GetComponent<ApcPowerReceiverComponent>(pad); power.NeedsPower = false; power.Powered = true;
             e.System<SharedDeviceLinkSystem>().SaveLinks(null, console, pad, [("OrderSender", "OrderReceiver")]);
-            var rtg = e.SpawnEntity("GeneratorRTG", map.GridCoords);
-            e.System<MetaDataSystem>().SetEntityName(rtg, "Failure regression RTG");
+            var cargo = e.SpawnEntity(oldFactionCargo ? "CrateGenericSteel" : "GeneratorRTG", map.GridCoords);
+            e.System<MetaDataSystem>().SetEntityName(cargo, "Failure regression cargo");
+            if (oldFactionCargo)
+            {
+                var container = e.GetComponent<EntityStorageComponent>(cargo).Contents;
+                foreach (var id in new[] { "RDServerTSFFlatpack", "ResearchAndDevelopmentServerMercFlatpack" })
+                    Assert.That(e.System<SharedContainerSystem>().Insert(e.SpawnEntity(id, map.GridCoords), container), Is.True);
+            }
             var item = (TradeItem)typeof(PlayerTradeSystem).GetMethod("Capture", Flags)!.Invoke(market,
-                [rtg, typeof(PlayerTradeSystem).GetMethod("Bundle", Flags)!.Invoke(market, [rtg])!])!;
+                [cargo, typeof(PlayerTradeSystem).GetMethod("Bundle", Flags)!.Invoke(market, [cargo])!])!;
+            if (oldFactionCargo)
+                item = item with { SavedRun = Guid.Empty };
             var offer = Guid.NewGuid(); otherOffer = Guid.NewGuid();
             foreach (var id in new[] { offer, otherOffer })
                 Complete(db.CreateTradeOfferAsync(new(id, session.UserId.UserId, account.Profile, false,
                     item.Prototype, item.Name, "", 1, 100, new(), item, null) { Cycle = market.TradeCycleIdentity }, SectorEconomySystem.UtcNow));
             Complete(db.CancelTradeOfferAsync(session.UserId.UserId, account.Profile, offer, Guid.NewGuid(), SectorEconomySystem.UtcNow));
-            e.DeleteEntity(rtg);
+            e.DeleteEntity(cargo);
             deliveryId = Complete(db.ReadTradeBoardAsync(session.UserId.UserId, account.Profile)).Deliveries.Single().Id;
             var heldLease = Guid.NewGuid();
             Complete(db.ClaimTradeDeliveryAsync(session.UserId.UserId, account.Profile, deliveryId, heldLease, SectorEconomySystem.UtcNow));
@@ -153,7 +168,7 @@ public sealed class TradeDeliveryFailureTests
                     Assert.That(works.Contains(session.UserId), Is.False);
                     Assert.That(board.Deliveries.Single().Id, Is.EqualTo(deliveryId));
                     Assert.That(board.Deliveries.Single().Lease, Is.EqualTo(Guid.Empty));
-                    Assert.That(e.EntityQuery<MetaDataComponent>().Any(m => m.EntityName == "Failure regression RTG"), Is.False);
+                    Assert.That(e.EntityQuery<MetaDataComponent>().Any(m => m.EntityName == "Failure regression cargo"), Is.False);
                     var prefs = preferences.GetPreferences(session.UserId);
                     Assert.That(bank.TryBankWithdraw(session, prefs, (Content.Shared.Preferences.HumanoidCharacterProfile)prefs.Characters[account.Slot], 1, out _), Is.True);
                 }
@@ -170,8 +185,17 @@ public sealed class TradeDeliveryFailureTests
         await server.WaitAssertion(() =>
         {
             Assert.That(Complete(db.ReadTradeBoardAsync(session.UserId.UserId, account.Profile)).Deliveries, Is.Empty);
-            var root = e.EntityQuery<MetaDataComponent>().Single(m => m.EntityName == "Failure regression RTG").Owner;
+            var root = e.EntityQuery<MetaDataComponent>().Single(m => m.EntityName == "Failure regression cargo").Owner;
             Assert.That(e.GetComponent<TransformComponent>(root).Coordinates, Is.EqualTo(e.GetComponent<TransformComponent>(pad).Coordinates));
+            if (oldFactionCargo)
+            {
+                var contents = e.GetComponent<EntityStorageComponent>(root).Contents.ContainedEntities;
+                var expected = blockFactionTransfer
+                    ? new[] { "ResearchAndDevelopmentServerMercFlatpack" }
+                    : new[] { "RDServerTSFFlatpack", "ResearchAndDevelopmentServerMercFlatpack" };
+                Assert.That(contents.Select(uid => e.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID),
+                    Is.EquivalentTo(expected));
+            }
             Assert.That(bank.IsPaymentPending(session.UserId), Is.False);
         });
         await recovery.StopWorker();

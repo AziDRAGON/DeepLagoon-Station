@@ -14,9 +14,12 @@ namespace Content.Server._DeepLagoon.ShuttleParking;
 public sealed record StoredShuttle(Guid Identity, string Name, string OwnerName, int Category, int OriginalPrice, string Grid, string Checksum,
     int Version = 1, Guid SavedShift = default, TimeSpan? FreeReturnAt = null,
     bool PurchasedWithVoucher = false, string? OriginFaction = null, int OwnerProfile = 0, string? Vessel = null,
-    bool UpgradesPreserved = false)
+    bool UpgradesPreserved = false, Guid? EquipmentSavedShift = null)
 {
     public TimeSpan? FreeReturnDeadline(Guid shift) => shift != Guid.Empty && SavedShift == shift ? FreeReturnAt : null;
+
+    internal bool IsEquipmentFrom(Guid shift) =>
+        shift != Guid.Empty && (EquipmentSavedShift ?? SavedShift) == shift;
 }
 public sealed record ParkingSlot(Guid Id, int Category, StoredShuttle? Ship, string Phase, Guid Redemption, int Character, bool Paid,
     bool PreserveUpgrades = false, long RedemptionPrice = 0);

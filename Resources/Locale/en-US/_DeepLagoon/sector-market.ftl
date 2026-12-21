@@ -44,6 +44,7 @@ dl-trade-back = Cancel
 dl-trade-confirm-buy = Confirm purchase. The full total will be charged to your bank account.
 dl-trade-status-telepad_unavailable = No working linked cargo telepad. Check its multitool link, power and anchoring.
 dl-trade-status-delivery_unavailable = Could not retrieve the item from storage. It remains in Receiving; try again later.
+dl-trade-status-faction_equipment_expired = The faction research servers and flatpacks in this delivery expired with their original round.
 dl-trade-status-telepad_busy = The linked cargo telepad is busy. Wait for the delivery to finish or clear the items from it, then try again.
 market-no-telepad-available = No free working linked cargo telepad.
 dl-trade-confirm-supply = Confirm delivery. The selected pallet item is transferred in full; payment goes to your bank account.

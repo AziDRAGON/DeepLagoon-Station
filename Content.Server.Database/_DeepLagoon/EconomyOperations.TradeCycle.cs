@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -10,6 +11,36 @@ namespace Content.Server.Database;
 public static partial class EconomyOperations
 {
     private const string TradeCycleId = "economy:trade-cycle:v1";
+
+    /// <summary>Close expired physical lots before publishing a recovered market cycle.</summary>
+    public static async Task ExpireRestoredTradeSales(ServerDbContext db, Func<TradeItem, bool> expired,
+        long now, CancellationToken cancel = default)
+    {
+        const int pageSize = 8;
+        var affected = new List<string>();
+        var items = db.LagoonEconomyRecords.AsNoTracking()
+            .Where(r => r.Id.StartsWith(ItemPrefix) && !r.Id.StartsWith(DeliveryItemPrefix))
+            .OrderBy(r => r.Id);
+        for (var offset = 0;; offset += pageSize)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var page = await items.Skip(offset).Take(pageSize).Select(r => new { r.Id, r.Data }).ToArrayAsync(cancel);
+            foreach (var row in page)
+                if (expired(JsonSerializer.Deserialize<TradeItem>(row.Data)!))
+                    affected.Add(OfferPrefix + row.Id[ItemPrefix.Length..]);
+            if (page.Length < pageSize)
+                break;
+        }
+
+        foreach (var id in affected)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var data = await db.LagoonEconomyRecords.AsNoTracking().Where(row => row.Id == id)
+                .Select(row => row.Data).SingleOrDefaultAsync(cancel);
+            if (data != null && JsonSerializer.Deserialize<TradeOffer>(data) is { Closed: false } offer)
+                await ExpireOffer(db, offer, now, cancel);
+        }
+    }
 
     /// <summary>Reuses the durable cycle after a crash and finishes settlement before opening a new market.</summary>
     public static async Task<TradeCycle> BeginTradeCycle(ServerDbContext db, bool allowNew, CancellationToken cancel = default)

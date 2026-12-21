@@ -4,3 +4,4 @@ ship-repair-lineage-unavailable = Учёт восстановленного об
 ship-repair-lineage-occupied = Эта сущность уже находится на своём месте.
 ship-repair-lineage-conflict = Эта сущность уже восстанавливается по другому чертежу.
 dl-storage-srd-invalidated = Устаревшие копии оборудования, восстановленного СРК, удалены из хранилища.
+dl-storage-faction-equipment-expired = Фракционные исследовательские серверы и их упаковки не переносятся между раундами.

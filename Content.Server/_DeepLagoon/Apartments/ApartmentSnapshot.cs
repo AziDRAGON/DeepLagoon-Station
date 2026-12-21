@@ -6,6 +6,7 @@ namespace Content.Server._DeepLagoon.Apartments;
 public sealed class ApartmentSnapshot
 {
     public string Grid { get; set; } = "";
+    public Guid SavedRound { get; set; }
     public ApartmentDelta Layout { get; set; } = new();
     public List<ApartmentMapFurniture> MapFurniture { get; set; } = new();
     public ApartmentInventory? Inventory { get; set; }

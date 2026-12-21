@@ -88,6 +88,7 @@ public sealed partial class PersonalStorageSystem
         PersonalStorageSnapshot? snapshot = null;
         foreach (var step in capture.Capture(root, work.Graph, value => snapshot = value, work.Request)) yield return step;
         if (snapshot == null) throw new InvalidOperationException("storage_serialization_failed");
+        snapshot = snapshot with { SavedRun = work.Context.Run };
         // No entity mutation can be acknowledged between the final paused-manifest check and this commit.
         verified.Clear();
         foreach (var step in capture.Discover(root, verified)) yield return step;
@@ -166,6 +167,14 @@ public sealed partial class PersonalStorageSystem
                      .PurgeObsoleteSteps(root, auditContext: repairAudit))
             yield return step;
         work.Graph.RemoveAll(uid => TerminatingOrDeleted(uid));
+        if (snapshot.SavedRun != work.Context.Run && !TerminatingOrDeleted(root))
+        {
+            var before = work.Graph.Count;
+            foreach (var step in EntityManager.System<Persistence.FactionServerTransferSystem>().RemoveFromSnapshot(root))
+                yield return step;
+            work.Graph.RemoveAll(uid => TerminatingOrDeleted(uid));
+            work.FactionEquipmentRemoved = work.Graph.Count < before;
+        }
         work.InvalidatedEntities = snapshot.Item.Entities - work.Graph.Count;
         // Post-mapinit snapshots preserve the entity's lifecycle, so Gun's MapInit
         // handler does not run again. Rebuild its unsaved derived values only after

@@ -26,6 +26,8 @@ namespace Content.Server._DeepLagoon.Apartments;
 
 public sealed partial class ApartmentSystem
 {
+    private Guid _persistenceRound = Guid.NewGuid();
+
     [Dependency] private IDependencyCollection _snapshotDependencies = default!;
     [Dependency] private SharedContainerSystem _containers = default!;
     [Dependency] private SpreaderSystem _spreader = default!;
@@ -340,7 +342,13 @@ public sealed partial class ApartmentSystem
 
             stage = "format_and_storage_worker";
             serializationDone = Stopwatch.GetTimestamp();
-            var metadata = new ApartmentSnapshot { Layout = layout, MapFurniture = instance.MapFurniture.Values.ToList(), Inventory = InventoryOf(instance) };
+            var metadata = new ApartmentSnapshot
+            {
+                SavedRound = _persistenceRound,
+                Layout = layout,
+                MapFurniture = instance.MapFurniture.Values.ToList(),
+                Inventory = InventoryOf(instance),
+            };
             // The store copies mutable metadata synchronously before enqueueing. No ECS or
             // editor state is read after this await to complete the captured snapshot.
             var receipt = Store.SaveCapturedSnapshotAsync(instance.Owner.UserId, instance.Template.ID, capture, metadata, delivery);
@@ -413,6 +421,8 @@ public sealed partial class ApartmentSystem
             throw new InvalidDataException("Cannot restore apartment snapshot.");
         try
         {
+            if (snapshot.SavedRound != _persistenceRound)
+                foreach (var _ in EntityManager.System<Persistence.FactionServerTransferSystem>().RemoveFromSnapshot(grid.Value.Owner)) { }
             EntityManager.System<Content.Server._Mono.ShipRepair.ShipRepairLineageSystem>().PurgeObsolete(grid.Value.Owner);
             var layout = snapshot.Layout;
             if (selected != null)

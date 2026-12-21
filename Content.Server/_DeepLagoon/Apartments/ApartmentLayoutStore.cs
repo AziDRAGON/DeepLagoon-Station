@@ -393,7 +393,7 @@ public sealed class ApartmentLayoutStore : IApartmentLayoutStore
     };
     internal static ApartmentSnapshot CopySnapshot(ApartmentSnapshot snapshot) => new()
     {
-        Grid = snapshot.Grid, Layout = CopyDelta(snapshot.Layout),
+        Grid = snapshot.Grid, SavedRound = snapshot.SavedRound, Layout = CopyDelta(snapshot.Layout),
         Inventory = snapshot.Inventory == null ? null : new ApartmentInventory
         {
             HasStored = snapshot.Inventory.HasStored, Physical = new(snapshot.Inventory.Physical), Legacy = new(snapshot.Inventory.Legacy),

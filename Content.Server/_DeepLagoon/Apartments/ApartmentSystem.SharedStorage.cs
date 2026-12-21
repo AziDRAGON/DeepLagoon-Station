@@ -159,7 +159,8 @@ public sealed partial class ApartmentSystem
         var (capture, _, _) = CaptureApartment(room, ref stage, out _);
         return new(capture, new ApartmentSnapshot
         {
-            Layout = layout, MapFurniture = room.MapFurniture.Values.ToList(), Inventory = InventoryOf(room),
+            SavedRound = _persistenceRound, Layout = layout,
+            MapFurniture = room.MapFurniture.Values.ToList(), Inventory = InventoryOf(room),
         });
     }
 

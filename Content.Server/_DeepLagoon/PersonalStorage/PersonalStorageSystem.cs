@@ -72,6 +72,7 @@ public sealed partial class PersonalStorageSystem : EntitySystem
         public readonly HashSet<EntityUid> Reservations = new();
         public bool Committed, Released, IsDeposit, SourceHeld, CancelRequested;
         public int InvalidatedEntities;
+        public bool FactionEquipmentRemoved;
         public TimeSpan RetryAt;
         public Guid ClaimedItem;
         public RecoveryExternal? Delivery;
@@ -309,7 +310,9 @@ public sealed partial class PersonalStorageSystem : EntitySystem
 #endif
                         continue;
                     }
-                    Notice(work.Context, work.InvalidatedEntities > 0 ? "dl-storage-srd-invalidated" : "dl-storage-done");
+                    var message = work.FactionEquipmentRemoved ? "dl-storage-faction-equipment-expired"
+                        : work.InvalidatedEntities > 0 ? "dl-storage-srd-invalidated" : "dl-storage-done";
+                    Notice(work.Context, message);
                     work.Cleanup = Retire(work).GetEnumerator();
                 }
                 catch (Exception error)

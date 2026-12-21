@@ -17,13 +17,14 @@ public sealed partial class ParkingSystem
     private StoredRestoration? _storedRestoration;
 
     private sealed class StoredRestoration(Context context, Guid shift, EntityUid map,
-        MapLoaderSystem.IncrementalGridLoad load, bool resetEquipment)
+        MapLoaderSystem.IncrementalGridLoad load, bool resetEquipment, bool discardFactionServers)
     {
         public readonly Context Context = context;
         public readonly Guid Shift = shift;
         public readonly EntityUid Map = map;
         public readonly MapLoaderSystem.IncrementalGridLoad Load = load;
         public readonly bool ResetEquipment = resetEquipment;
+        public readonly bool DiscardFactionServers = discardFactionServers;
         public readonly TaskCompletionSource<StoredRestoration> Completion = new();
         public IEnumerator<bool>? Equipment;
         public EntityUid? Grid;
@@ -54,7 +55,7 @@ public sealed partial class ParkingSystem
         {
             var load = _loader.BeginIncrementalGridLoad(id, () => new StringReader(snapshot.Grid),
                 new DeserializationOptions { LogInvalidEntities = false }, allowPostMapInit: true);
-            var work = _storedRestoration = new(context, shift, map, load, resetEquipment);
+            var work = _storedRestoration = new(context, shift, map, load, resetEquipment, !snapshot.IsEquipmentFrom(shift));
             return work.Completion.Task;
         }
         catch { EntityManager.System<StagedMapDeletionSystem>().Queue(map); throw; }
@@ -90,7 +91,7 @@ public sealed partial class ParkingSystem
                     if (work.Load.Grid is not { } grid) throw new InvalidDataException("Не удалось загрузить сохранённый шаттл.");
                     work.Grid = grid.Owner;
                     EnsureComp<ParkingStagingSnapshotComponent>(grid.Owner);
-                    work.Equipment = StoredRestorationEquipment(grid.Owner, work.ResetEquipment).GetEnumerator();
+                    work.Equipment = StoredRestorationEquipment(grid.Owner, work.ResetEquipment, work.DiscardFactionServers).GetEnumerator();
                 }
                 if (Stopwatch.GetElapsedTime(started).TotalMilliseconds >= 2) break;
             }
@@ -103,8 +104,10 @@ public sealed partial class ParkingSystem
         }
     }
 
-    private IEnumerable<bool> StoredRestorationEquipment(EntityUid grid, bool reset)
+    internal IEnumerable<bool> StoredRestorationEquipment(EntityUid grid, bool reset, bool discardFactionServers)
     {
+        if (discardFactionServers)
+            foreach (var _ in RemoveFactionServersFromParkingSnapshot(grid)) yield return true;
         foreach (var _ in RestoreSnapshotEquipmentSteps(grid, connectDevices: true)) yield return true;
         if (reset)
         {
@@ -112,6 +115,17 @@ public sealed partial class ParkingSystem
             foreach (var _ in RestoreSnapshotEquipmentSteps(grid, connectDevices: true)) yield return true;
         }
         foreach (var _ in EntityManager.System<Content.Server._Mono.ShipRepair.ShipRepairLineageSystem>().PurgeObsoleteSteps(grid)) yield return true;
+    }
+
+    private IEnumerable<bool> RemoveFactionServersFromParkingSnapshot(EntityUid grid)
+    {
+        var ship = Comp<ParkingShuttleComponent>(grid);
+        var transfer = EntityManager.System<Persistence.FactionServerTransferSystem>();
+        return transfer.RemoveFromSnapshot(grid, entity =>
+        {
+            if (TryComp<ParkingOriginalComponent>(entity, out var original))
+                ship.OriginalItems.Remove(original.Identity);
+        });
     }
 
     private void DiscardStoredRestoration(StoredRestoration work)

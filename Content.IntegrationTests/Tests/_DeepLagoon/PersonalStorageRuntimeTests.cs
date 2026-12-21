@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Server._DeepLagoon.PersonalStorage;
+using Content.Server._DeepLagoon.Persistence;
 using Content.Server._NF.Bank;
 using Content.Server.Construction;
 using Content.Server.Construction.Components;
@@ -26,6 +27,7 @@ using Content.Shared.Weapons.Ranged.Components;
 using Robust.Shared.Asynchronous;
 using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
+using Robust.Shared.IoC;
 using Robust.Shared.Map;
 using Robust.Shared.Player;
 using Robust.Shared.Log;
@@ -47,6 +49,72 @@ public sealed class PersonalStorageRuntimeTests : PersonalStorageServerTest
     private static T Complete<T>(ITaskManager tasks, Task<T> task) { tasks.BlockWaitOnTask(task); return task.GetAwaiter().GetResult(); }
     private static IDictionary Work(PersonalStorageSystem system) => (IDictionary)typeof(PersonalStorageSystem)
         .GetField("_work", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(system)!;
+
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(false, false)]
+    public async Task PersonalStorageRestoresNestedFactionFlatpacksAccordingToTheTransferPolicy(bool sameRound, bool blockTransfer)
+    {
+        var (server, map) = await StartStorageServer();
+        var entities = server.EntMan;
+        var session = await server.AddDummySession("faction_storage");
+        var prefs = server.ResolveDependency<IServerPreferencesManager>();
+        await PoolManager.WaitUntil(server, () => prefs.TryGetCachedPreferences(session.UserId, out _));
+        var db = server.ResolveDependency<IServerDbManager>();
+        var tasks = server.ResolveDependency<ITaskManager>();
+        var scope = "storage" + Guid.NewGuid().ToString("N");
+        var recovery = entities.System<CrashRecoverySystem>();
+        var storage = entities.System<PersonalStorageSystem>();
+        await server.WaitAssertion(() =>
+        {
+            server.CfgMan.SetCVar(RecoveryCVars.Scope, scope);
+            server.CfgMan.SetCVar(FactionServerTransferCVars.BlockCrossRoundTransfer, blockTransfer);
+        });
+        await PoolManager.WaitUntil(server, () => recovery.Ready, 3600);
+
+        EntityUid body = default, box = default;
+        PersonalStorageSnapshot snapshot = null!;
+        await server.WaitAssertion(() =>
+        {
+            var account = Complete(tasks, db.ReadEconomyAccountAsync(session.UserId.UserId, prefs.GetPreferences(session.UserId).SelectedCharacterIndex));
+            body = entities.SpawnEntity("MobHumanDummy", map.GridCoords);
+            entities.EnsureComponent<MobStateComponent>(body);
+            server.PlayerMan.SetAttachedEntity(session, body);
+            recovery.RegisterBody(body, session.UserId.UserId, account.Profile, account.Slot);
+            box = entities.SpawnEntity("DLPersonalStorageBox", map.GridCoords);
+            entities.System<Robust.Shared.Physics.Systems.SharedPhysicsSystem>().SetCanCollide(box, false);
+            entities.System<SharedUserInterfaceSystem>().OpenUi(box, PersonalStorageUiKey.Key, body);
+
+            var crate = entities.SpawnEntity("CrateGenericSteel", map.GridCoords);
+            entities.System<MetaDataSystem>().SetEntityName(crate, "faction-storage-test-crate");
+            var container = entities.GetComponent<EntityStorageComponent>(crate).Contents;
+            foreach (var id in new[] { "RDServerRogueFlatpack", "ResearchAndDevelopmentServerMercFlatpack" })
+                Assert.That(entities.System<SharedContainerSystem>().Insert(entities.SpawnEntity(id, map.GridCoords), container), Is.True);
+            var dependencies = (IDependencyCollection) typeof(PersonalStorageSystem)
+                .GetField("_dependencies", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(storage)!;
+            var capture = new PersonalStorageCapture(entities, dependencies);
+            var graph = new System.Collections.Generic.List<EntityUid>();
+            foreach (var _ in capture.Discover(crate, graph)) { }
+            foreach (var _ in capture.Capture(crate, graph, value => snapshot = value, Guid.NewGuid())) { }
+            snapshot = snapshot with { SavedRun = sameRound ? recovery.RunIdentity : Guid.Empty };
+            entities.DeleteEntity(crate);
+        });
+
+        var run = recovery.RunIdentity;
+        await db.DepositPersonalStorageAsync(scope, run, session.UserId.UserId, snapshot, new(scope, run, []));
+        await server.WaitAssertion(() => entities.EventBus.RaiseLocalEvent(box,
+            new PersonalStorageAction("withdraw", Guid.NewGuid(), snapshot.Item.Id) { Actor = body, UiKey = PersonalStorageUiKey.Key }));
+        await PoolManager.WaitUntil(server, () => Work(storage).Count == 0, 3600);
+        Assert.That((await db.GetPersonalStorageAsync(scope, run, session.UserId.UserId)).Catalog, Is.Empty);
+        await server.WaitAssertion(() =>
+        {
+            var crate = entities.EntityQuery<MetaDataComponent>(true).Single(meta => meta.EntityName == "faction-storage-test-crate").Owner;
+            var contents = entities.GetComponent<EntityStorageComponent>(crate).Contents.ContainedEntities
+                .Select(uid => entities.GetComponent<MetaDataComponent>(uid).EntityPrototype?.ID).ToArray();
+            Assert.That(contents.Contains("RDServerRogueFlatpack"), Is.EqualTo(sameRound || !blockTransfer));
+            Assert.That(contents, Does.Contain("ResearchAndDevelopmentServerMercFlatpack"));
+        });
+    }
 
     [TestCase(true, "WeaponTurretCharon")]
     [TestCase(false, "WeaponTurretCharon")]

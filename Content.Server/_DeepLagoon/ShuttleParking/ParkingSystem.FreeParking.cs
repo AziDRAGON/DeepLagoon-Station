@@ -436,6 +436,8 @@ public sealed partial class ParkingSystem
 
     private IEnumerable<bool> RestoreFreeParkingResidentSteps(FreeParkingRecall work, EntityUid grid)
     {
+        if (work.Snapshot.SavedShift != _shift)
+            foreach (var _ in RemoveFactionServersFromParkingSnapshot(grid)) yield return true;
         foreach (var _ in RestoreSnapshotEquipmentSteps(grid, connectDevices: true)) yield return true;
         foreach (var entity in Descendants(grid, IsParkingAudio))
         {

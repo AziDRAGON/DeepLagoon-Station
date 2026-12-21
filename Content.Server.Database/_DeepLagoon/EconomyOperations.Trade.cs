@@ -228,30 +228,33 @@ public static partial class EconomyOperations
         await DiscardUnclaimedDeliveries(db, cancel);
         var rows = await db.LagoonEconomyRecords.AsNoTracking().Where(r => r.Id.StartsWith(OfferPrefix)).Select(r => r.Data).ToListAsync(cancel);
         foreach (var offer in rows.Select(s => JsonSerializer.Deserialize<TradeOffer>(s)!).Where(o => !o.Closed && o.Expires <= now).Take(20))
+            await ExpireOffer(db, offer, now, cancel);
+    }
+
+    private static async Task ExpireOffer(ServerDbContext db, TradeOffer offer, long now, CancellationToken cancel)
+    {
+        var operation = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("expire:" + offer.Id)).AsSpan(0, 16));
+        try { await CancelOffer(db, offer.User, offer.Profile, offer.Id, operation, now, cancel); }
+        catch (InvalidOperationException e) when (e.Message == "character_missing" || e.Message == "Player preferences do not exist.")
         {
-            var operation = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("expire:" + offer.Id)).AsSpan(0, 16));
-            try { await CancelOffer(db, offer.User, offer.Profile, offer.Id, operation, now, cancel); }
-            catch (InvalidOperationException e) when (e.Message == "character_missing" || e.Message == "Player preferences do not exist.")
-            {
-                db.ChangeTracker.Clear();
-                await using var transaction = await db.Database.BeginTransactionAsync(cancel);
-                await Lock(db, cancel);
-                if (!await db.Profile.AnyAsync(p => p.Id == offer.Profile && p.Preference.UserId == offer.User, cancel))
-                {
-                    var (row, orphan) = await Offer(db, offer.Id, cancel);
-                    if (!orphan.Closed)
-                    {
-                        // Retain the original escrow/item for an administrative audit, never redirect it to a reused slot.
-                        orphan.Closed = orphan.Orphaned = true;
-                        db.LagoonEconomyRecords.Remove(row);
-                        db.LagoonEconomyRecords.Add(new() { Id = ClosedPrefix + orphan.Id.ToString("N"), UserId = orphan.User, Data = JsonSerializer.Serialize(orphan) });
-                        await db.SaveChangesAsync(cancel);
-                    }
-                }
-                await transaction.CommitAsync(cancel);
-            }
             db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+            await Lock(db, cancel);
+            if (!await db.Profile.AnyAsync(p => p.Id == offer.Profile && p.Preference.UserId == offer.User, cancel))
+            {
+                var (row, orphan) = await Offer(db, offer.Id, cancel);
+                if (!orphan.Closed)
+                {
+                    // Retain the original escrow/item for an administrative audit, never redirect it to a reused slot.
+                    orphan.Closed = orphan.Orphaned = true;
+                    db.LagoonEconomyRecords.Remove(row);
+                    db.LagoonEconomyRecords.Add(new() { Id = ClosedPrefix + orphan.Id.ToString("N"), UserId = orphan.User, Data = JsonSerializer.Serialize(orphan) });
+                    await db.SaveChangesAsync(cancel);
+                }
+            }
+            await transaction.CommitAsync(cancel);
         }
+        db.ChangeTracker.Clear();
     }
 
     public static async Task<TradeBoard> Board(ServerDbContext db, Guid user, int profileId, CancellationToken cancel = default)
@@ -290,7 +293,9 @@ public static partial class EconomyOperations
         var payload = await db.LagoonEconomyRecords.SingleAsync(r => r.Id == DeliveryItemPrefix + id.ToString("N"), cancel);
         await db.SaveChangesAsync(cancel);
         await tx.CommitAsync(cancel);
-        delivery.Snapshot = JsonSerializer.Deserialize<TradeItem>(payload.Data)!.Snapshot;
+        var item = JsonSerializer.Deserialize<TradeItem>(payload.Data)!;
+        delivery.Snapshot = item.Snapshot;
+        delivery.SavedRun = item.SavedRun;
         return delivery;
     }
 

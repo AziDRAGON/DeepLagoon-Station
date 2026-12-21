@@ -92,7 +92,10 @@ public sealed partial class CrashRecoverySystem
                 new MapLoadOptions { DeserializationOptions = new DeserializationOptions { StoreYamlUids = true, LogInvalidEntities = false } })) return false;
             var all = loaded.Entities.ToHashSet();
             foreach (var root in all.Where(uid => !TerminatingOrDeleted(uid) && !all.Contains(Transform(uid).ParentUid)).ToArray())
+            {
+                foreach (var _ in EntityManager.System<Persistence.FactionServerTransferSystem>().RemoveFromSnapshot(root)) { }
                 EntityManager.System<Content.Server._Mono.ShipRepair.ShipRepairLineageSystem>().PurgeObsolete(root);
+            }
             foreach (var uid in loaded.Entities)
                 if (!TerminatingOrDeleted(uid)) RepairRecoveredEquipment(uid);
             return true;

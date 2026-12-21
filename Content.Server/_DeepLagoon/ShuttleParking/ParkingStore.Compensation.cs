@@ -199,7 +199,7 @@ public sealed partial class ParkingStore
                 var grid = File.ReadAllText(file);
                 TryArchive(snapshot.Owner, new(snapshot.Identity, snapshot.Name, snapshot.OwnerName, Math.Clamp(snapshot.Category, 0, 4),
                     snapshot.OriginalPrice, grid, snapshot.Checksum, OwnerProfile: snapshot.Profile,
-                    OriginFaction: snapshot.OriginFaction, Vessel: snapshot.Vessel));
+                    OriginFaction: snapshot.OriginFaction, Vessel: snapshot.Vessel, EquipmentSavedShift: snapshot.SavedShift));
             });
         }
         // Import trusted incident catalogs left by the former live adapter. The round number

@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Server._DeepLagoon.Economy;
+using Content.Server._DeepLagoon.Persistence;
 using Content.Server.Database;
 using Content.Server.Preferences.Managers;
 using Content.Shared.GameTicking;
@@ -15,6 +17,67 @@ public sealed class TradeCycleLifecycleTests
 {
     private static T Complete<T>(ITaskManager tasks, Task<T> task)
     { tasks.BlockWaitOnTask(task); return task.GetAwaiter().GetResult(); }
+
+    [Test]
+    public async Task EnablingFactionServerRestrictionClosesOldMarketLots()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, InLobby = true });
+        var server = pair.Server;
+        var market = server.EntMan.System<PlayerTradeSystem>();
+        var db = server.ResolveDependency<IServerDbManager>();
+        var tasks = server.ResolveDependency<ITaskManager>();
+        var user = server.PlayerMan.Sessions.Single().UserId;
+        EconomyAccount account = null!;
+        Guid expired = default, merc = default, current = default;
+        await server.WaitAssertion(() => server.CfgMan.SetCVar(SectorEconomyCVars.Enabled, true));
+        await PoolManager.WaitUntil(server, () => market.TradeLifecycleReady, 3600);
+        await server.WaitAssertion(() =>
+        {
+            var slot = server.ResolveDependency<IServerPreferencesManager>().GetPreferences(user).SelectedCharacterIndex;
+            account = Complete(tasks, db.ReadEconomyAccountAsync(user.UserId, slot));
+            var run = server.EntMan.System<CrashRecoverySystem>().RunIdentity;
+
+            Guid ListCrate(string contents, Guid savedRun)
+            {
+                var snapshot = $"""
+                               entities:
+                               - proto: CrateGenericSteel
+                                 entities:
+                                 - uid: 1
+                               - proto: {contents}
+                                 entities:
+                                 - uid: 2
+                               """;
+                var item = new TradeItem("CrateGenericSteel", "Crate", snapshot, 100, 0, 1, new()) { SavedRun = savedRun };
+                var create = new TradeCreate(Guid.NewGuid(), user.UserId, account.Profile, false,
+                    item.Prototype, item.Name, "", 1, 10, new(), item, null) { Cycle = market.TradeCycleIdentity };
+                return Complete(tasks, db.CreateTradeOfferAsync(create, SectorEconomySystem.UtcNow)).Offer;
+            }
+
+            expired = ListCrate("RDServerTSFFlatpack", Guid.Empty);
+            merc = ListCrate("ResearchAndDevelopmentServerMercFlatpack", Guid.Empty);
+            current = ListCrate("RDServerTSFFlatpack", run);
+            var board = Complete(tasks, db.ReadTradeBoardAsync(user.UserId, account.Profile));
+            Assert.That(board.Offers.Select(offer => offer.Id), Is.EquivalentTo(new[] { expired, merc, current }));
+            server.CfgMan.SetCVar(FactionServerTransferCVars.BlockCrossRoundTransfer, true);
+            Assert.That(market.TradeLifecycleReady, Is.False);
+        });
+        await PoolManager.WaitUntil(server, () => market.TradeLifecycleReady, 3600);
+        await server.WaitAssertion(() =>
+        {
+            var board = Complete(tasks, db.ReadTradeBoardAsync(user.UserId, account.Profile));
+            Assert.That(board.Offers.Select(offer => offer.Id), Is.EquivalentTo(new[] { merc, current }));
+            Assert.That(board.Offers.Any(offer => offer.Id == expired), Is.False);
+            Assert.That(board.Bank, Is.EqualTo(account.Bank));
+            var returned = board.Deliveries.Single();
+            var delivery = Complete(tasks, db.ClaimTradeDeliveryAsync(user.UserId, account.Profile, returned.Id,
+                Guid.NewGuid(), SectorEconomySystem.UtcNow));
+            Assert.That(delivery.SavedRun, Is.EqualTo(Guid.Empty));
+            var check = server.EntMan.System<FactionServerTransferSystem>().CaptureSnapshotCheck();
+            Assert.That(check(delivery.Snapshot), Is.True);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task StartupCleanupKeepsListingsAndDeliveriesButTheRealEndEventClosesBoth()

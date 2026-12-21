@@ -36,3 +36,8 @@ research_refresh_seconds = 900
 repair_enabled = false
 repair_commission = 0.25
 repair_credits_per_lc = 1000
+
+[persistence]
+# Set to true to block transfer of faction research servers and their flatpacks between rounds.
+# The live switch is cvar persistence.block_faction_server_transfer true/false.
+block_faction_server_transfer = false

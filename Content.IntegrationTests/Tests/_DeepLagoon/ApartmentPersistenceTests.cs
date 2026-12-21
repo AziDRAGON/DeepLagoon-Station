@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using Content.Server._DeepLagoon.Apartments;
+using Content.Server._DeepLagoon.Persistence;
 using Content.Server.Database;
 using Content.Server.Decals;
 using Content.Server.Fluids.EntitySystems;
@@ -36,6 +37,47 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 public sealed class ApartmentPersistenceTests
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(false, false)]
+    public async Task ApartmentRestoresFactionEquipmentAccordingToTheTransferPolicy(bool sameRound, bool blockTransfer)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        var outside = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            pair.Server.CfgMan.SetCVar(ApartmentCVars.Enabled, true);
+            pair.Server.CfgMan.SetCVar(ApartmentCVars.DefaultTemplate, "DLApartmentSmall");
+            pair.Server.CfgMan.SetCVar(FactionServerTransferCVars.BlockCrossRoundTransfer, blockTransfer);
+            var entities = pair.Server.EntMan;
+            var session = pair.Server.PlayerMan.Sessions.Single();
+            var apartments = entities.System<ApartmentSystem>();
+            var body = entities.SpawnEntity("MobHuman", outside.GridCoords);
+            pair.Server.PlayerMan.SetAttachedEntity(session, body);
+            Assert.That(apartments.Enter(session, session.UserId, out var message), Is.True, message);
+            var home = apartments.Instances[session.UserId];
+            var at = new EntityCoordinates(home.Grid, 2.5f, 7.5f);
+            entities.SpawnEntity("RDServerUSSPFlatpack", at);
+            entities.SpawnEntity("ResearchAndDevelopmentServerMercFlatpack", at);
+            Assert.That(apartments.Leave(session.UserId, out message), Is.True, message);
+            Unload(apartments, home);
+            if (!sameRound)
+                typeof(ApartmentSystem).GetMethod("Cleanup", Private)!.Invoke(apartments, null);
+
+            Assert.That(apartments.Enter(session, session.UserId, out message), Is.True, message);
+            var grid = apartments.Instances[session.UserId].Grid;
+            var restored = entities.EntityQuery<MetaDataComponent, TransformComponent>(true)
+                .Where(entry => entry.Item2.GridUid == grid)
+                .Select(entry => entry.Item1.EntityPrototype?.ID).ToArray();
+            Assert.That(restored.Contains("RDServerUSSPFlatpack"), Is.EqualTo(sameRound || !blockTransfer));
+            Assert.That(restored, Does.Contain("ResearchAndDevelopmentServerMercFlatpack"));
+            Assert.That(apartments.Leave(session.UserId, out message), Is.True, message);
+            pair.Server.PlayerMan.SetAttachedEntity(session, null);
+            entities.DeleteEntity(body);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task ActivePuddleSurvivesUnloadAndSpreadsAfterRestore()

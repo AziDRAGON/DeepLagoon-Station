@@ -100,7 +100,7 @@ public sealed class ApartmentSnapshotCapture
     {
         metadata.Grid = grid.Current;
         return (metadata, ReferenceEquals(grid.Current, grid.RoundEnd) ? metadata : new ApartmentSnapshot
-        { Grid = grid.RoundEnd, Layout = metadata.Layout, MapFurniture = metadata.MapFurniture });
+        { Grid = grid.RoundEnd, SavedRound = metadata.SavedRound, Layout = metadata.Layout, MapFurniture = metadata.MapFurniture });
     }
 }
 

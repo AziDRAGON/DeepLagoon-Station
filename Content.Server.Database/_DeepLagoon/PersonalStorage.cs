@@ -21,7 +21,7 @@ public sealed record PersonalStorageAccount(Guid Run, Guid Generation, long Epoc
 {
     [System.Text.Json.Serialization.JsonIgnore] public PersonalStoredItem[] Catalog => Items ?? [];
 }
-public sealed record PersonalStorageSnapshot(PersonalStoredItem Item, string Data, int Version = 1);
+public sealed record PersonalStorageSnapshot(PersonalStoredItem Item, string Data, int Version = 1, Guid SavedRun = default);
 public sealed record PersonalStorageReceipt(Guid Request, string Kind, Guid Generation, int Profile = 0);
 public sealed record PersonalStorageUpgrades(int ExtraSlots = 0);
 

@@ -143,7 +143,8 @@ public sealed partial class ParkingStore
             }
             ArchiveSnapshot(db, transaction, snapshot.Owner, new(snapshot.Identity, snapshot.Name, snapshot.OwnerName,
                 Math.Clamp(snapshot.Category, 0, 4), snapshot.OriginalPrice, yaml, snapshot.Checksum,
-                OwnerProfile: snapshot.Profile, OriginFaction: snapshot.OriginFaction, Vessel: snapshot.Vessel));
+                OwnerProfile: snapshot.Profile, OriginFaction: snapshot.OriginFaction, Vessel: snapshot.Vessel,
+                EquipmentSavedShift: snapshot.SavedShift));
             transaction.Commit();
             if (previous != null && previous.Revision != snapshot.Revision) File.Delete(FreeParkingFile(previous));
             return true;

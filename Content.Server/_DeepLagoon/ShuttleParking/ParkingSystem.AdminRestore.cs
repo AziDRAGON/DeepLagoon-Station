@@ -191,6 +191,7 @@ public sealed partial class ParkingSystem
 
             return Snapshot with { Identity = identity, OwnerName = character, OwnerProfile = Profile,
                 Grid = grid, Checksum = ParkingStore.Hash(grid), SavedShift = Guid.Empty, FreeReturnAt = null,
+                EquipmentSavedShift = Snapshot.EquipmentSavedShift ?? Snapshot.SavedShift,
                 UpgradesPreserved = true };
         }
 

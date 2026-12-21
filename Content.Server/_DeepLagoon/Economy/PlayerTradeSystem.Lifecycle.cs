@@ -1,24 +1,31 @@
+using System.Threading;
 using System.Threading.Tasks;
+using Content.Server._DeepLagoon.Persistence;
 using Content.Server.Database;
 using Content.Server.GameTicking;
 using Content.Shared.GameTicking;
 using Robust.Shared.Asynchronous;
+using Robust.Shared.Configuration;
 
 namespace Content.Server._DeepLagoon.Economy;
 
 public sealed partial class PlayerTradeSystem
 {
     [Dependency] private ITaskManager _tradeTasks = default!;
+    [Dependency] private IConfigurationManager _tradeConfig = default!;
     private Guid _tradeCycle;
     private int _tradeGeneration;
     private bool _tradeReady, _tradeLifecycleBusy, _tradeClosePending, _tradeSettling;
     private bool _allowNewTradeCycle = true;
+    private bool _restoredSalesChecked;
+    private CancellationTokenSource? _restoredSalesCheck;
     private TimeSpan _tradeLifecycleRetry;
     internal Guid TradeCycleIdentity => _tradeCycle;
     internal bool TradeLifecycleReady => _tradeReady;
 
     private void InitializeTradeLifecycle()
     {
+        _tradeConfig.OnValueChanged(FactionServerTransferCVars.BlockCrossRoundTransfer, OnFactionServerRestrictionChanged);
         // Do not use startup/restart cleanup or Shutdown: both also occur after a crash.
         SubscribeLocalEvent<RoundEndedEvent>(_ => EndTradeCycle());
         SubscribeLocalEvent<GameRunLevelChangedEvent>(args =>
@@ -32,6 +39,29 @@ public sealed partial class PlayerTradeSystem
                 _tradeLifecycleRetry = TimeSpan.Zero;
             }
         });
+    }
+
+    public override void Shutdown()
+    {
+        _tradeConfig.UnsubValueChanged(FactionServerTransferCVars.BlockCrossRoundTransfer, OnFactionServerRestrictionChanged);
+        _restoredSalesCheck?.Cancel();
+        base.Shutdown();
+    }
+
+    private void OnFactionServerRestrictionChanged(bool enabled)
+    {
+        _restoredSalesChecked = false;
+        if (!enabled)
+        {
+            _restoredSalesCheck?.Cancel();
+            return;
+        }
+
+        _tradeReady = false;
+        _tradeGeneration++;
+        _access.Clear();
+        _basketQuotes.Clear();
+        _tradeLifecycleRetry = TimeSpan.Zero;
     }
 
     private void EndTradeCycle()
@@ -78,6 +108,28 @@ public sealed partial class PlayerTradeSystem
                 _tradeClosePending = false;
             }
             var cycle = await _db.BeginTradeCycleAsync(_allowNewTradeCycle);
+            if (!cycle.Closed && !_restoredSalesChecked &&
+                _tradeConfig.GetCVar(FactionServerTransferCVars.BlockCrossRoundTransfer))
+            {
+                var run = _recovery.RunIdentity;
+                var containsFactionEquipment = EntityManager.System<FactionServerTransferSystem>().CaptureSnapshotCheck();
+                using var check = new CancellationTokenSource();
+                _restoredSalesCheck = check;
+                try
+                {
+                    await _db.ExpireRestoredTradeSalesAsync(item => item.SavedRun != run &&
+                        containsFactionEquipment(item.Snapshot), SectorEconomySystem.UtcNow, check.Token);
+                    _restoredSalesChecked = !check.IsCancellationRequested;
+                }
+                catch (OperationCanceledException) when (check.IsCancellationRequested)
+                {
+                    // A setting change stops pending closures. Committed cancellation returns remain claimable.
+                }
+                finally
+                {
+                    _restoredSalesCheck = null;
+                }
+            }
             if (generation != _tradeGeneration) return;
             _tradeCycle = cycle.Id;
             _tradeReady = !cycle.Closed && _allowNewTradeCycle;

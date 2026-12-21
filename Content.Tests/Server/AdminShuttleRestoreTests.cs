@@ -182,6 +182,17 @@ public sealed class AdminShuttleRestoreTests
         Assert.That(ParkingSystem.ReadAdminHull(prepared, ["Space"]), Is.EqualTo((2, 2f, 2f)));
     }
 
+    [Test]
+    public void AdminRestorePreservesTheRoundOfStoredEquipment()
+    {
+        var (backup, ship) = Snapshot("2026-12-16T19:00:00Z");
+        var shift = Guid.NewGuid();
+        var restored = ParkingSystem.PrepareAdminSnapshot(backup, ship with { SavedShift = shift }).Build(sold: false, "Crew");
+        Assert.That(restored.SavedShift, Is.EqualTo(Guid.Empty));
+        Assert.That(restored.IsEquipmentFrom(shift), Is.True);
+        Assert.That(restored.IsEquipmentFrom(Guid.NewGuid()), Is.False);
+    }
+
     private Guid Grant(ParkingStore store, int category)
     {
         var purchase = store.BeginPurchase(_owner, Guid.NewGuid(), category);

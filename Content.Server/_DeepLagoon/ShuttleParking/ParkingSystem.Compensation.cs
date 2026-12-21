@@ -202,7 +202,8 @@ public sealed partial class ParkingSystem
         var grid = writer.ToString();
         return new(new StoredShuttle(backup.Identity, backup.Name, ownerName, Math.Clamp(backup.Category, 0, 4), backup.Price,
             grid, ParkingStore.Hash(grid), SavedShift: shift, FreeReturnAt: TimeSpan.Zero,
-            OriginFaction: faction, OwnerProfile: profile, Vessel: backup.Vessel, UpgradesPreserved: true), voucher);
+            OriginFaction: faction, OwnerProfile: profile, Vessel: backup.Vessel, UpgradesPreserved: true,
+            EquipmentSavedShift: snapshot?.EquipmentSavedShift ?? snapshot?.SavedShift), voucher);
 
         YamlMappingNode AddComponent(string type)
         { var component = new YamlMappingNode { { "type", type } }; components.Add(component); return component; }
