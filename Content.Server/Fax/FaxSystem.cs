@@ -376,14 +376,16 @@ public sealed partial class FaxSystem : EntitySystem
         if (!Resolve(uid, ref component))
             return;
 
-        if (TryComp<FaxableObjectComponent>(component.PaperSlot.Item, out var faxable))
-            component.InsertingState = faxable.InsertingState;
-
-
         if (component.InsertingTimeRemaining > 0)
         {
+            if (TryComp<FaxableObjectComponent>(component.PaperSlot.Item, out var faxable) &&
+                component.InsertingState != faxable.InsertingState)
+            {
+                component.InsertingState = faxable.InsertingState;
+                Dirty(uid, component);
+            }
+
             _appearanceSystem.SetData(uid, FaxMachineVisuals.VisualState, FaxMachineVisualState.Inserting);
-            Dirty(uid, component);
         }
         else if (component.PrintingTimeRemaining > 0)
             _appearanceSystem.SetData(uid, FaxMachineVisuals.VisualState, FaxMachineVisualState.Printing);

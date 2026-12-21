@@ -23,7 +23,7 @@ public sealed class SpaceSuitUniformVisualTests
                 ("ClothingOuterHardsuitEngineering", true),
                 ("ClothingOuterHardsuitEVA", true),
                 ("ClothingOuterSuitEmergency", true),
-                ("ClothingModsuitChestplateStandard", true),
+                ("ClothingModsuitChestplateStandard", false), // Open plates leave the uniform visible.
                 ("ClothingOuterHardsuitM86Mk4", true),
                 ("ClothingOuterHardsuitUIEnforcerMKII", true),
                 ("ClothingOuterSuitSpaceNinja", true),

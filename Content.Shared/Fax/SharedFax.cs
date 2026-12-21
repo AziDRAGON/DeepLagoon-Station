@@ -52,7 +52,7 @@ public sealed class FaxFileMessage : BoundUserInterfaceMessage
 public static class FaxFileMessageValidation
 {
     public const int MaxLabelSize = 50; // parity with Content.Server.Labels.Components.HandLabelerComponent.MaxLabelChars
-    public const int MaxContentSize = 10000;
+    public const int MaxContentSize = 40000;
 }
 
 [Serializable, NetSerializable]

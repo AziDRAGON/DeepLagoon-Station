@@ -4,26 +4,33 @@ using Robust.Shared.Serialization;
 
 namespace Content.Shared.Paper;
 
-[RegisterComponent, NetworkedComponent, AutoGenerateComponentState]
+[RegisterComponent, NetworkedComponent]
 public sealed partial class PaperComponent : Component
 {
+    public override bool SessionSpecific => true;
+
     public PaperAction Mode;
-    [DataField("content"), AutoNetworkedField]
+
+    // A non-reader knows the sheet is written without receiving the text.
+    public bool ContentHidden;
+    public bool HasContent => ContentHidden || Content.Length != 0;
+
+    [DataField("content")]
     public string Content { get; set; } = "";
 
     [DataField("contentSize")]
     public int ContentSize { get; set; } = 6000;
 
-    [DataField("stampedBy"), AutoNetworkedField]
+    [DataField("stampedBy")]
     public List<StampDisplayInfo> StampedBy { get; set; } = new();
 
     /// <summary>
     ///     Stamp to be displayed on the paper, state from bureaucracy.rsi
     /// </summary>
-    [DataField("stampState"), AutoNetworkedField]
+    [DataField("stampState")]
     public string? StampState { get; set; }
 
-    [DataField, AutoNetworkedField]
+    [DataField]
     public bool EditingDisabled;
 
     /// <summary>
@@ -44,18 +51,13 @@ public sealed partial class PaperComponent : Component
     // End Frontier
 
     [Serializable, NetSerializable]
-    public sealed class PaperBoundUserInterfaceState : BoundUserInterfaceState
+    public sealed class PaperComponentState(PaperComponent paper, bool reading) : ComponentState
     {
-        public readonly string Text;
-        public readonly List<StampDisplayInfo> StampedBy;
-        public readonly PaperAction Mode;
-
-        public PaperBoundUserInterfaceState(string text, List<StampDisplayInfo> stampedBy, PaperAction mode = PaperAction.Read)
-        {
-            Text = text;
-            StampedBy = stampedBy;
-            Mode = mode;
-        }
+        public readonly string? Text = paper.ContentHidden || !reading && paper.HasContent ? null : paper.Content;
+        public readonly StampDisplayInfo[] StampedBy = paper.StampedBy.ToArray();
+        public readonly string? StampState = paper.StampState;
+        public readonly bool EditingDisabled = paper.EditingDisabled;
+        public readonly PaperAction Mode = reading ? paper.Mode : PaperAction.Read;
     }
 
     [Serializable, NetSerializable]

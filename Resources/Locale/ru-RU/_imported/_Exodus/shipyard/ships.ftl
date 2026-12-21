@@ -42,11 +42,11 @@ ent-CrateAmmoBox35mmHe = ящик фугасных боеприпасов AC-35
 ent-ShipVoucherLuda = LPC «Луда» [T4]
     .desc = Позволяет заказать стратегический ракетный эсминец ТСФ «Луда».
 
-ent-ShipVoucherVGKeelback = LPC «Килбэк» [T2]
-    .desc = Позволяет заказать корвет «Вайперов» «Килбэк».
+ent-ShipVoucherVGKeelback = LPC «VG Килеватый уж» [T2]
+    .desc = Позволяет заказать корвет «Вайперов» «VG Килеватый уж».
 
-ent-ShipVoucherVGLancehead = LPC «Лансхед» [T2]
-    .desc = Позволяет заказать артиллерийскую платформу «Вайперов» «Лансхед».
+ent-ShipVoucherVGLancehead = LPC «VG Копьеголов» [T2]
+    .desc = Позволяет заказать артиллерийскую платформу «Вайперов» «VG Копьеголов».
 
-ent-ShipVoucherVGLeviathan = LPC «Левиафан» [T3]
-    .desc = Позволяет заказать тяжёлый фрегат «Вайперов» «Левиафан».
+ent-ShipVoucherVGLeviathan = LPC «VG Левиафан» [T3]
+    .desc = Позволяет заказать тяжёлый фрегат «Вайперов» «VG Левиафан».

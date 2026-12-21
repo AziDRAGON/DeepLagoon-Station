@@ -33,12 +33,14 @@ public sealed class PaperBoundUserInterface : BoundUserInterface
         {
             _window.InitVisuals(Owner, visuals);
         }
+
+        Update();
     }
 
-    protected override void UpdateState(BoundUserInterfaceState state)
+    public override void Update()
     {
-        base.UpdateState(state);
-        _window?.Populate((PaperBoundUserInterfaceState) state);
+        if (_window != null && EntMan.TryGetComponent<PaperComponent>(Owner, out var paper))
+            _window.Populate(paper);
     }
 
     private void InputOnTextEntered(string text)

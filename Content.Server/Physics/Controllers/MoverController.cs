@@ -580,6 +580,9 @@ public sealed partial class MoverController : SharedMoverController
                 var accelMul = 0f;
                 var setMaxVel = (float?)0f;
                 var autopilotInputs = 0;
+                // Keep input sources registered, but leave transit motion to the FTL system.
+                var inTransit = FTLQuery.TryComp(uid, out var ftl) &&
+                                ftl.State is FTLState.Travelling or FTLState.Arriving;
                 foreach (var pilot in piloted.InputSources)
                 {
                     var inputsEv = new GetShuttleInputsEvent(frameTime, uid);
@@ -593,7 +596,7 @@ public sealed partial class MoverController : SharedMoverController
 
                     if (!inputsEv.GotInput)
                         toRemove.Add(pilot);
-                    else if (inputsEv.Input != null)
+                    else if (!inTransit && inputsEv.Input != null)
                     {
                         inputs.Add(inputsEv.Input.Value);
                         if (inputsEv.Autopilot)
@@ -625,7 +628,9 @@ public sealed partial class MoverController : SharedMoverController
 
                 if (count == 0)
                 {
-                    _thruster.DisableLinearThrusters(shuttle);
+                    // Clear pilot thrust in transit, but keep the braking effect set by FTL on arrival.
+                    if (ftl?.State != FTLState.Arriving)
+                        _thruster.DisableLinearThrusters(shuttle);
                     PhysicsSystem.SetSleepingAllowed(uid, body, true);
                     shuttle.AngularMultiplier = shuttle.AccelerationMultiplier = 1f;
                     if (measure)

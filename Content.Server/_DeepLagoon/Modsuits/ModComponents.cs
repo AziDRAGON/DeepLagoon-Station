@@ -14,6 +14,7 @@ public sealed partial class ModControlComponent : Component
     public int Capacity = 12;
 
     public Container Modules = default!;
+    public EntityUid? QuickEquipAction;
     public EntityUid? DeployAction;
     public EntityUid? ActivateAction;
     public EntityUid? ModuleAction;
@@ -21,7 +22,6 @@ public sealed partial class ModControlComponent : Component
     public EntityUid? HardlightStyleAction;
     public EntityUid? SelectedModule;
     public ModRadialMode RadialMode;
-    public ModDeployment? Deployment;
 
     [DataField]
     public ModHardlightParts HardlightParts;

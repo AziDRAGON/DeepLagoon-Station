@@ -283,7 +283,9 @@ public abstract partial class SharedMoverController : VirtualController
         var weightless = _gravity.IsWeightless(uid);
         var inAirHelpless = false;
 
-        if (physicsComponent.BodyStatus != BodyStatus.OnGround && !CanMoveInAirQuery.HasComponent(uid))
+        // Walking friction would cancel the jump impulse even on mobs with air control.
+        if (physicsComponent.BodyStatus != BodyStatus.OnGround &&
+            (!CanMoveInAirQuery.HasComponent(uid) || HasComp<GravityJumpingComponent>(uid)))
         {
             if (!weightless)
             {

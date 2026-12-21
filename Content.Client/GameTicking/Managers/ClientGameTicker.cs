@@ -138,6 +138,7 @@ namespace Content.Client.GameTicking.Managers
 
         private void JoinGame(TickerJoinGameEvent message)
         {
+            ActionLayoutRound = message.ActionLayoutRound;
             _stateManager.RequestStateChange<GameplayState>();
         }
 

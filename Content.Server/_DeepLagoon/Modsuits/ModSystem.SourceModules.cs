@@ -99,8 +99,9 @@ public sealed partial class ModSystem
         if (!_modZLevels.HasTileAbove(args.User)) _modZLevels.TryMoveUp(args.User);
         foreach (var uid in control.Modules.ContainedEntities)
         {
-            if (TryComp<ModModuleComponent>(uid, out var pack) && pack.Mode == ModModuleMode.Jetpack && !pack.Active)
-                EnableJetpack(host, args.User, pack);
+            if (TryComp<ModModuleComponent>(uid, out var pack) && pack.Mode == ModModuleMode.Jetpack &&
+                !pack.Active && EnableJetpack(host, args.User, pack))
+                RefreshPinnedAction(pack);
         }
     }
 

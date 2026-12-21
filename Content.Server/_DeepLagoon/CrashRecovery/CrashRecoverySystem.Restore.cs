@@ -36,6 +36,10 @@ public sealed partial class CrashRecoverySystem
         public Guid User = user;
         public int Profile = profile;
         public RecoveryAsset[] Assets = assets;
+        // Automatic delivery can outlive the prepared asset payload.
+        public readonly string[] ImplantPrototypes = incident.TransactionsOnly
+            ? assets.Where(asset => asset.BodyPath is [ImplanterComponent.ImplantSlotId]).Select(asset => asset.Prototype).ToArray()
+            : [];
         public Dictionary<Guid, EntityUid> Entities = new();
         public bool Prepared;
         public ManualIssue? Manual;
@@ -271,6 +275,28 @@ public sealed partial class CrashRecoverySystem
         using var output = new StringWriter();
         new YamlStream(new YamlDocument(document)).Save(new YamlMappingFix(new Emitter(output)), false);
         return output.ToString();
+    }
+
+    /// <summary>Do not consume a new implant while its previous copy is waiting for automatic delivery.</summary>
+    internal bool HasPendingImplantRecovery(EntityUid body, EntProtoId implant)
+    {
+        if (!_incidentsPrepared && _startupTimeoutNotified)
+            return true;
+
+        if (_bundles.Count == 0)
+            return false;
+
+        // Registration can still be resolving the character slot when the starting gear is issued.
+        TryComp<RecoveryBodyComponent>(body, out var recipient);
+        // The bank binds the character before equipment is issued, even when recovery is still pending.
+        BankCharacterComponent? bank = null;
+        if (recipient == null)
+            TryComp(body, out bank);
+        var user = recipient?.User ?? bank?.User ?? _profileUsers.GetValueOrDefault(body);
+        var profile = recipient?.Profile ?? bank?.Profile;
+        return _bundles.Any(bundle => !bundle.Failed && !bundle.ReassignProfile && bundle.Manual == null &&
+            bundle.User == user && (profile == null || bundle.Profile == profile) &&
+            bundle.ImplantPrototypes.Contains(implant.Id));
     }
 
     private void QueueDelivery(EntityUid body, Guid user, int profile)

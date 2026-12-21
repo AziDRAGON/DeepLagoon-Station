@@ -1,7 +1,7 @@
 using System.Linq;
 using Content.Client._DeepLagoon.WebUI;
 using Content.Shared._DeepLagoon.Modsuits;
-using Robust.Client.UserInterface.Controls;
+using Robust.Client.UserInterface;
 using Robust.Shared.Timing;
 
 namespace Content.Client._DeepLagoon.Modsuits;
@@ -12,7 +12,7 @@ public sealed partial class ModWindow
     private TguiPanel _tgui = default!;
     private float _webWait;
 
-    private void InitializeTgui(ScrollContainer native)
+    private void InitializeTgui(Control native)
     {
         _tgui = new TguiPanel(inheritChatAppearance: false, captureKeyboard: true, showWindowControls: false);
         _tgui.OnAction += OnTguiAction;
@@ -91,6 +91,9 @@ public sealed partial class ModWindow
                 .Bool("usable", module.Usable)
                 .Bool("requiresPower", module.RequiresPower)
                 .Bool("pinned", module.Pinned)
+                .String("removalHint", RemovalHint(module))
+                .Number("idleDraw", module.IdleDraw)
+                .Number("activeDraw", module.ActiveDraw)
                 .Number("useCharge", module.UseCharge)
                 .String("cooldown", ModuleCooldown(module))
                 .Bool("configurable", module.TargetTemperature != null)
@@ -99,6 +102,10 @@ public sealed partial class ModWindow
     }
 
     private static TguiData TguiLabels() => new TguiData()
+        .String("suitTab", Loc.GetString("mod-tab-suit"))
+        .String("serviceTab", Loc.GetString("mod-tab-service"))
+        .String("serviceRequired", Loc.GetString("mod-service-required"))
+        .String("passive", Loc.GetString("mod-module-passive"))
         .String("parameters", Loc.GetString("mod-section-parameters"))
         .String("hardware", Loc.GetString("mod-section-hardware"))
         .String("parts", Loc.GetString("mod-section-parts"))

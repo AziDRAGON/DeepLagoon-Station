@@ -44,7 +44,8 @@ public sealed partial class ModWindow : FancyWindow
     private readonly BoxContainer _parameters = Column();
     private readonly BoxContainer _hardware = Column();
     private readonly BoxContainer _infoSection = Column();
-    private readonly BoxContainer _moduleSection = Column();
+    private readonly TabContainer _tabs = new() { VerticalExpand = true, HorizontalExpand = true };
+    private readonly BoxContainer _serviceModules = Column();
     private readonly Button _hardlight = new() { Text = Loc.GetString("mod-hardlight-title") };
     private readonly Dictionary<NetEntity, (Collapsible Row, Label Cooldown)> _moduleRows = new();
     private readonly Label _suitStatus = new();
@@ -70,34 +71,21 @@ public sealed partial class ModWindow : FancyWindow
         MinSize = new Vector2(400, 300);
         SetSize = new Vector2(400, 525);
 
-        var scroll = new ScrollContainer { VerticalExpand = true, HScrollEnabled = false };
-        var body = new BoxContainer
-        {
-            Orientation = BoxContainer.LayoutOrientation.Vertical,
-            SeparationOverride = 8,
-            Margin = new Thickness(10),
-            HorizontalExpand = true,
-        };
-        scroll.AddChild(body);
-        ContentsContainer.AddChild(scroll);
-        InitializeTgui(scroll);
+        ContentsContainer.AddChild(_tabs);
+        InitializeTgui(_tabs);
 
-        body.AddChild(_parameters);
-        body.AddChild(_hardware);
-        body.AddChild(_infoSection);
-        body.AddChild(_moduleSection);
         _parameters.AddChild(Section("mod-section-parameters",
             LabeledRow("mod-panel-label-status", _suitStatus, _toggleSuit),
-            Collapsed("MODlink", _address, Row(_name, _rename), Row(_frequency, _setFrequency), _linkStatus, _contacts),
+            _power, _chargeBar));
+        _hardware.AddChild(Section("mod-section-parts", _parts));
+        _infoSection.AddChild(Section("mod-section-info", _info,
+            LabeledRow("mod-panel-label-wearer", _wearer), _hardlight));
+        AddPage("mod-tab-suit", _parameters, _hardware, _infoSection,
+            Collapsed("MODlink", _address, Row(_name, _rename), Row(_frequency, _setFrequency), _linkStatus, _contacts));
+        AddPage("mod-section-modules", LabeledRow("mod-panel-label-selected", _selected), _modules);
+        AddPage("mod-tab-service", Section("mod-section-hardware",
             LabeledRow("mod-panel-label-cover", _cover),
-            LabeledRow("mod-panel-label-selected", _selected),
-            LabeledRow("mod-panel-label-complexity", _complexity),
-            LabeledRow("mod-panel-label-wearer", _wearer),
-            _hardlight));
-        _hardware.AddChild(Section("mod-section-hardware", Collapsed(Loc.GetString("mod-section-parts"), _parts),
-            Collapsed(Loc.GetString("mod-section-cell"), _cell, _power, _chargeBar)));
-        _infoSection.AddChild(Section("mod-section-info", _info));
-        _moduleSection.AddChild(Section("mod-section-modules", _modules));
+            LabeledRow("mod-panel-label-complexity", _complexity), _cell), _serviceModules);
 
         _hardlight.OnPressed += _ => Send(ModOperation.OpenHardlightStyle);
         _toggleSuit.OnPressed += _ => Send(ModOperation.ToggleSuit);
@@ -105,6 +93,18 @@ public sealed partial class ModWindow : FancyWindow
         _setFrequency.OnPressed += _ => Send(ModOperation.SetFrequency, text: _frequency.Text);
         _name.OnTextEntered += _ => Send(ModOperation.Rename, text: _name.Text);
         _frequency.OnTextEntered += _ => Send(ModOperation.SetFrequency, text: _frequency.Text);
+    }
+
+    private void AddPage(LocId title, params Control[] children)
+    {
+        var scroll = new ScrollContainer { VerticalExpand = true, HScrollEnabled = false };
+        var body = Column(children);
+        body.Margin = new Thickness(8);
+        body.SeparationOverride = 8;
+        body.HorizontalExpand = true;
+        scroll.AddChild(body);
+        _tabs.AddChild(scroll);
+        TabContainer.SetTabTitle(scroll, Loc.GetString(title));
     }
 
     public void Update(ModUiState state)
@@ -116,10 +116,11 @@ public sealed partial class ModWindow : FancyWindow
 
         Title = state.Control ? Loc.GetString("mod-panel-title") : "MODlink";
         PublishTgui(state);
-        _suitStatus.Parent!.Visible = _cover.Parent!.Visible = _selected.Parent!.Visible =
-            _complexity.Parent!.Visible = _wearer.Parent!.Visible = state.Control;
-        _infoSection.Visible = _moduleSection.Visible = _hardware.Visible = state.Control;
-        _power.Visible = _chargeBar.Visible = state.Charge >= 0;
+        _tabs.TabsVisible = state.Control;
+        if (!state.Control)
+            _tabs.CurrentTab = 0;
+        _parameters.Visible = _hardware.Visible = _infoSection.Visible = state.Control;
+        _chargeBar.Visible = state.Charge >= 0;
         _chargeBar.Value = state.Charge < 0 ? 0 : state.Charge;
         _chargeBar.ForegroundStyleBoxOverride = state.Charge switch
         {
@@ -135,7 +136,7 @@ public sealed partial class ModWindow : FancyWindow
             state.Active ? "mod-panel-label-active" : "mod-panel-label-idle");
         _cover.Text = Loc.GetString(state.Service ? "mod-panel-label-open" : "mod-panel-label-closed");
         _selected.Text = OrNone(state.Details.SelectedModule);
-        _complexity.Text = $"{state.Complexity} ({state.Capacity})";
+        _complexity.Text = $"{state.Complexity} / {state.Capacity}";
         _wearer.Text = OrNone(state.Details.Wearer);
         _cell.Text = string.IsNullOrEmpty(state.Details.Cell)
             ? Loc.GetString("mod-power-empty")
@@ -180,9 +181,10 @@ public sealed partial class ModWindow : FancyWindow
                     part = entry;
             }
             var name = Loc.GetString($"mod-panel-part-{slot.ToLowerInvariant()}");
-            _parts.AddChild(new Label { Text = part == null ? $"{name} · {OrNone(string.Empty)}" :
-                Loc.GetString(part.Deployed ? "mod-panel-part-deployed" : "mod-panel-part-stowed",
-                    ("slot", name), ("name", part.Name)) });
+            var status = part == null ? OrNone(string.Empty) :
+                Loc.GetString(part.Deployed ? "mod-panel-label-deployed" : "mod-panel-label-stowed");
+            var partName = new Label { Text = name, ToolTip = part?.Name, HorizontalExpand = true };
+            _parts.AddChild(Row(partName, new Label { Text = status, ToolTip = part?.Name }));
         }
     }
 
@@ -205,6 +207,13 @@ public sealed partial class ModWindow : FancyWindow
     private static string ModuleCooldown(ModModuleEntry module) =>
         Loc.GetString("mod-panel-module-cooldown", ("current", module.Cooldown), ("delay", module.UseDelay));
 
+    private static string RemovalHint(ModModuleEntry module) => module.Removal switch
+    {
+        ModRemovalStatus.BuiltIn => Loc.GetString("mod-module-built-in"),
+        ModRemovalStatus.StorageOccupied => Loc.GetString("mod-module-empty-first"),
+        _ => string.Empty,
+    };
+
     private void UpdateModules(ModUiState state)
     {
         var expanded = new HashSet<NetEntity>();
@@ -216,6 +225,11 @@ public sealed partial class ModWindow : FancyWindow
 
         _moduleRows.Clear();
         _modules.RemoveAllChildren();
+        _serviceModules.RemoveAllChildren();
+        if (!state.Service)
+            _serviceModules.AddChild(Paragraph(Loc.GetString("mod-service-required")));
+        else if (state.Modules.Length == 0)
+            _serviceModules.AddChild(new Label { Text = Loc.GetString("mod-panel-no-modules") });
         if (state.Modules.Length == 0)
             _modules.AddChild(new Label { Text = Loc.GetString("mod-panel-no-modules") });
         foreach (var module in state.Modules)
@@ -224,12 +238,12 @@ public sealed partial class ModWindow : FancyWindow
             var cooldown = new Label { Text = ModuleCooldown(module) };
             var details = Column(
                 Row(
-                    ModuleStat("mod-panel-complexity-short", new Label { Text = $"{module.Complexity}/{state.Capacity}" }),
-                    ModuleStat("mod-panel-idle-draw", new Label { Text = "0" }),
-                    ModuleStat("mod-panel-active-draw", new Label { Text = "0" }),
-                    ModuleStat("mod-panel-use-draw", new Label { Text = $"{module.UseCharge:g}" }),
+                    ModuleStat("mod-panel-label-complexity", new Label { Text = $"{module.Complexity}/{state.Capacity}" }),
                     ModuleStat("mod-panel-cooldown-short", cooldown)),
-                row);
+                Row(
+                    ModuleStat("mod-panel-idle-draw", new Label { Text = $"{module.IdleDraw:g}" }),
+                    ModuleStat("mod-panel-active-draw", new Label { Text = $"{module.ActiveDraw:g}" }),
+                    ModuleStat("mod-panel-use-draw", new Label { Text = $"{module.UseCharge:g}" })));
             if (module.Usable)
             {
                 var toggle = CommandButton(module.Active ? "mod-module-stop" : "mod-module-use",
@@ -244,7 +258,14 @@ public sealed partial class ModWindow : FancyWindow
                 row.AddChild(new Label { Text = Loc.GetString(module.Active ? "mod-module-enabled" : "mod-module-passive") });
 
             if (state.Service)
-                row.AddChild(CommandButton("mod-module-remove", ModOperation.RemoveModule, module.Id));
+            {
+                var service = Column(Paragraph(module.Name));
+                if (module.Removal == ModRemovalStatus.Available)
+                    service.AddChild(Row(CommandButton("mod-module-remove", ModOperation.RemoveModule, module.Id)));
+                else
+                    service.AddChild(new Label { Text = RemovalHint(module) });
+                _serviceModules.AddChild(service);
+            }
 
             if (module.TargetTemperature is {} targetTemperature)
             {
@@ -255,14 +276,19 @@ public sealed partial class ModWindow : FancyWindow
                 target.OnTextEntered += _ => Send(ModOperation.ConfigureModule, module.Id, target.Text);
                 details.AddChild(Row(new Label { Text = Loc.GetString("mod-module-temperature") }, target, apply));
             }
-            var description = new RichTextLabel { HorizontalExpand = true };
-            description.SetMessage(Robust.Shared.Utility.FormattedMessage.FromUnformatted(module.Description));
-            details.AddChild(description);
+            details.AddChild(Paragraph(module.Description));
             var entry = Collapsed(module.Name, details);
             entry.BodyVisible = expanded.Contains(module.Id);
             _moduleRows.Add(module.Id, (entry, cooldown));
-            _modules.AddChild(entry);
+            _modules.AddChild(Column(entry, row));
         }
+    }
+
+    private static RichTextLabel Paragraph(string value)
+    {
+        var label = new RichTextLabel { HorizontalExpand = true };
+        label.SetMessage(Robust.Shared.Utility.FormattedMessage.FromUnformatted(value));
+        return label;
     }
 
     private void UpdateContacts(ModUiState state)

@@ -1,3 +1,4 @@
+using System.Linq;
 using Content.Server.PowerCell;
 using Content.Shared.Access.Systems;
 using Content.Shared.Access.Components;
@@ -16,6 +17,7 @@ using Content.Shared.Examine;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Interaction;
 using Content.Shared.Inventory;
+using Content.Shared.Materials;
 using Content.Shared.Popups;
 using Content.Shared.Storage;
 using Content.Shared.Tools.Systems;
@@ -57,6 +59,7 @@ public sealed partial class ModSystem : EntitySystem
         SubscribeLocalEvent<ModControlComponent, ClothingSealAttemptEvent>(OnSealAttempt);
         SubscribeLocalEvent<ModControlComponent, GetVerbsEvent<EquipmentVerb>>(OnRescueVerb);
         SubscribeLocalEvent<ModControlComponent, ClothingControlSealCompleteEvent>(OnSealComplete);
+        SubscribeLocalEvent<ModControlComponent, ContainerIsInsertingAttemptEvent>(OnModuleSlotInsert);
         SubscribeLocalEvent<ModControlComponent, EntInsertedIntoContainerMessage>(OnContainerInserted);
         SubscribeLocalEvent<ModControlComponent, EntRemovedFromContainerMessage>(OnContainerRemoved);
         SubscribeLocalEvent<ModLinkedToolComponent, ContainerGettingInsertedAttemptEvent>(OnToolInsertAttempt);
@@ -64,6 +67,7 @@ public sealed partial class ModSystem : EntitySystem
         SubscribeLocalEvent<ModModuleComponent, StorageInteractAttemptEvent>(OnModuleStorageInteract);
         SubscribeLocalEvent<ModModuleComponent, BoundUIOpenedEvent>(OnModuleStorageUiOpened);
         SubscribeLocalEvent<ModModuleComponent, ContainerIsInsertingAttemptEvent>(OnModuleStorageInsert);
+        SubscribeLocalEvent<ModModuleComponent, ContainerGettingInsertedAttemptEvent>(OnModuleReclaimAttempt);
         InitializeLink();
         InitializeEmp();
         InitializeCloak();
@@ -221,13 +225,7 @@ public sealed partial class ModSystem : EntitySystem
             return;
         }
 
-        if (suit.Comp.Deployment != null)
-        {
-            args.Cancel();
-            return;
-        }
-
-        if (!IsSealed(suit) && !HasCore(suit))
+        if (!args.Stowing && !IsSealed(suit) && !HasCore(suit))
         {
             args.Cancel();
             Notify(suit, args.User, "mod-core-missing");
@@ -249,6 +247,25 @@ public sealed partial class ModSystem : EntitySystem
             RefreshSuitActionIcons(suit);
         }
         RefreshUi(suit);
+    }
+
+    private void OnModuleReclaimAttempt(Entity<ModModuleComponent> module, ref ContainerGettingInsertedAttemptEvent args)
+    {
+        if (args.Container.ID == SharedMaterialReclaimerSystem.ActiveReclaimerContainerId &&
+            (module.Comp.Host != null || RemovalStatus(module.Owner, module.Comp) != ModRemovalStatus.Available))
+            args.Cancel();
+    }
+
+    private void OnModuleSlotInsert(Entity<ModControlComponent> suit, ref ContainerIsInsertingAttemptEvent args)
+    {
+        if (args.Container != suit.Comp.Modules)
+            return;
+
+        // A loose item leaving nested storage can fall back to its parent container.
+        // Cargo must not disappear into the module list or install itself as a spare.
+        if (!HasComp<ModModuleComponent>(args.EntityUid) ||
+            TryComp<ModModuleComponent>(Transform(args.EntityUid).ParentUid, out var source) && source.Host == suit.Owner)
+            args.Cancel();
     }
 
     private void OnContainerInserted(Entity<ModControlComponent> suit, ref EntInsertedIntoContainerMessage args)
@@ -291,6 +308,16 @@ public sealed partial class ModSystem : EntitySystem
         RefreshUi(device);
     }
 
+    private ModRemovalStatus RemovalStatus(EntityUid item, ModModuleComponent module)
+    {
+        if (!module.Removable)
+            return ModRemovalStatus.BuiltIn;
+
+        return TryComp<StorageComponent>(item, out var storage) && storage.Container.Count > 0
+            ? ModRemovalStatus.StorageOccupied
+            : ModRemovalStatus.Available;
+    }
+
     private void OnUiMessage(Entity<ModLinkComponent> device, ref ModUiMessage args)
     {
         var user = args.Actor;
@@ -313,13 +340,17 @@ public sealed partial class ModSystem : EntitySystem
 
             if (args.Operation == ModOperation.RemoveModule)
             {
-                if (!CanService(device) || !module.Removable)
+                if (!CanService(device))
                     return;
 
-                if (TryComp<StorageComponent>(target, out var storage) && storage.Container.Count > 0)
+                switch (RemovalStatus(target.Value, module))
                 {
-                    Notify(device, user, "mod-empty-storage");
-                    return;
+                    case ModRemovalStatus.BuiltIn:
+                        Notify(device, user, "mod-module-built-in");
+                        return;
+                    case ModRemovalStatus.StorageOccupied:
+                        Notify(device, user, "mod-empty-storage");
+                        return;
                 }
 
                 if (_containers.Remove(target.Value, suit.Modules))
@@ -356,6 +387,9 @@ public sealed partial class ModSystem : EntitySystem
             return;
         }
 
+        if (!seal.IsCurrentlySealed && !ReadyToSeal(suit, user))
+            return;
+
         _seal.TryStartSealToggleProcess((suit.Owner, seal), user);
     }
 
@@ -381,10 +415,10 @@ public sealed partial class ModSystem : EntitySystem
                         module.StartPinned = false;
                     }
                     if (TryComp<SealableClothingControlComponent>(uid, out var seal) &&
-                        (seal.IsCurrentlySealed || seal.IsInProcess) &&
+                        (seal.IsCurrentlySealed || seal.IsInProcess && !seal.IsStowing) &&
                         (!HasCore(uid) || !_power.HasCharge(uid, 0.01f)))
                     {
-                        _seal.ResetSeal((uid, seal));
+                        _seal.ResetSeal((uid, seal), preserveStow: true);
                         Notify(uid, user, "mod-power-depleted");
                     }
 
@@ -412,6 +446,7 @@ public sealed partial class ModSystem : EntitySystem
             : -1;
 
         var isSuit = TryComp<ModControlComponent>(uid, out var suit);
+        var service = CanService(uid);
         var modules = new List<ModModuleEntry>();
         var parts = new List<ModHardwarePart>();
         int? bodyTemperature = null;
@@ -435,7 +470,9 @@ public sealed partial class ModSystem : EntitySystem
                     module.Active, module.Mode != ModModuleMode.Passive, module.Mode != ModModuleMode.Storage,
                     module.PinnedAction != null, module.UseCharge,
                     (int) Math.Max(0, Math.Ceiling((module.NextUse - _timing.CurTime).TotalSeconds)), (float) module.UseDelay.TotalSeconds,
-                    module.Mode == ModModuleMode.ThermalRegulator ? module.TargetTemperature : null));
+                    module.Mode == ModModuleMode.ThermalRegulator ? module.TargetTemperature : null,
+                    service ? RemovalStatus(item, module) : ModRemovalStatus.Available,
+                    module.IdleCharge, module.Mode == ModModuleMode.Passive ? module.IdleCharge : module.ActiveCharge));
                 if (module.Mode == ModModuleMode.ThermalRegulator && module.Active &&
                     TryComp<TemperatureComponent>(link.Wearer, out var temperature))
                     bodyTemperature = (int) MathF.Round(temperature.CurrentTemperature - Atmospherics.T0C);
@@ -462,7 +499,7 @@ public sealed partial class ModSystem : EntitySystem
             cell is {} cellUid ? Name(cellUid) : string.Empty,
             suit?.SelectedModule is {} selected && Exists(selected) ? Name(selected) : string.Empty,
             bodyTemperature);
-        var state = new ModUiState(charge, isSuit, IsSealed(uid), busy, link.Wearer != null, CanService(uid), suit?.Capacity ?? 0,
+        var state = new ModUiState(charge, isSuit, IsSealed(uid), busy, link.Wearer != null, service, suit?.Capacity ?? 0,
             isSuit ? Complexity((uid, suit!)) : 0, modules.ToArray(), link.Number, link.Label, link.Frequency, frequencyTool,
             contacts, call, peer, parts.ToArray(), details);
         SetUiIfChanged(uid, link, state);

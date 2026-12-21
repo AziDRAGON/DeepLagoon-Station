@@ -43,6 +43,8 @@ public sealed partial class ContentAudioSystem : SharedContentAudioSystem
 
     private void OnRoundCleanup(RoundRestartCleanupEvent ev)
     {
+        _roundEnded = false;
+        ResetMusic();
         _fadingOut.Clear();
 
         // Preserve lobby music but everything else should get dumped.
@@ -97,6 +99,13 @@ public sealed partial class ContentAudioSystem : SharedContentAudioSystem
         // Just in case
         // TODO: Maybe handle the removals by making it seamless?
         _fadingIn.Remove(stream.Value);
+        // A muted slider produces negative infinity and cannot be faded in dB.
+        if (component.Volume <= MinVolume)
+        {
+            _audio.Stop(stream, component);
+            return;
+        }
+
         var diff = component.Volume - MinVolume;
         _fadingOut.Add(stream.Value, diff / duration);
     }

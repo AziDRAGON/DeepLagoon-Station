@@ -27,6 +27,7 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
     {
         base.Initialize();
 
+        SubscribeLocalEvent<StoragePaintComponent, ComponentStartup>(RestoreStoragePaint);
         SubscribeLocalEvent<SprayPainterComponent, SprayPainterPipeDoAfterEvent>(OnPipeDoAfter);
 
         SubscribeLocalEvent<AtmosPipeColorComponent, InteractUsingEvent>(OnPipeInteract);
@@ -35,6 +36,24 @@ public sealed partial class SprayPainterSystem : SharedSprayPainterSystem
         {
             subs.Event<SprayPainterPlaceDecalMessage>(OnPlaceDecal);
         });
+    }
+
+    protected override void ApplyStoragePaint(EntityUid target, Color color, SprayPainterMode mode, byte style)
+    {
+        var paint = EnsureComp<StoragePaintComponent>(target);
+        paint.Color = color;
+        paint.Crate = mode == SprayPainterMode.Crates ? (CratePaintStyle) style : null;
+        paint.Locker = mode == SprayPainterMode.Lockers ? (LockerPaintStyle) style : null;
+        base.ApplyStoragePaint(target, color, mode, style);
+    }
+
+    private void RestoreStoragePaint(Entity<StoragePaintComponent> ent, ref ComponentStartup args)
+    {
+        // Freshly added components have neither style. Loaded snapshots can have Original (zero).
+        if (ent.Comp.Crate is { } crate)
+            base.ApplyStoragePaint(ent, ent.Comp.Color, SprayPainterMode.Crates, (byte) crate);
+        else if (ent.Comp.Locker is { } locker)
+            base.ApplyStoragePaint(ent, ent.Comp.Color, SprayPainterMode.Lockers, (byte) locker);
     }
 
     private void OnPipeDoAfter(Entity<SprayPainterComponent> ent, ref SprayPainterPipeDoAfterEvent args)

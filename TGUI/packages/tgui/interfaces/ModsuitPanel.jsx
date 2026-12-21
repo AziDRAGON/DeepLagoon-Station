@@ -2,20 +2,13 @@ import { useState } from 'react';
 
 import { useBackend } from '../backend';
 import {
-  Box, Button, Collapsible, Input, LabeledList, ProgressBar, Section, Stack, Table,
+  Box, Button, Collapsible, Input, LabeledList, ProgressBar, Section, Stack, Tabs,
 } from '../components';
 import { Layout } from '../layouts/Layout';
 import { Window } from '../layouts/Window';
 
 const partSlots = ['head', 'outerClothing', 'gloves', 'shoes'];
-const statColumns = [
-  ['save', 'complexity'],
-  ['plug', 'idleDraw'],
-  ['lightbulb', 'activeDraw'],
-  ['bolt', 'useDraw'],
-  ['hourglass-half', 'cooldown'],
-  ['tasks', 'actions'],
-];
+const statColumns = ['complexity', 'idleDraw', 'activeDraw', 'useDraw', 'cooldown'];
 
 function EditableValue({ initialValue, label, placeholder, onApply }) {
   const [draft, setDraft] = useState(initialValue);
@@ -79,7 +72,7 @@ function LinkControls({ data, act, view }) {
 }
 
 function Parameters({ data, act }) {
-  const { labels, control, active, busy, service, wearable, selected, wearer, complexity, capacity } = data;
+  const { labels, control, active, busy, service, wearable, wearer } = data;
   const [linkView, setLinkView] = useState('');
   const toggleLinkView = view => setLinkView(previous => previous === view ? '' : view);
   const hasCall = data.call !== 'Idle';
@@ -120,9 +113,6 @@ function Parameters({ data, act }) {
         )}
         {control && (
           <>
-            <LabeledList.Item label={labels.cover}>{service ? labels.open : labels.closed}</LabeledList.Item>
-            <LabeledList.Item label={labels.selected}>{selected || labels.none}</LabeledList.Item>
-            <LabeledList.Item label={labels.complexity}>{complexity} ({capacity})</LabeledList.Item>
             <LabeledList.Item label={labels.wearer}>{wearer || labels.none}</LabeledList.Item>
             {wearable && (
               <LabeledList.Item label="Hardlight">
@@ -137,111 +127,141 @@ function Parameters({ data, act }) {
 }
 
 function Hardware({ data }) {
-  const { labels, name, parts, cell, charge } = data;
+  const { labels, name, parts, charge } = data;
   return (
-    <Section title={labels.hardware}>
-      <Collapsible title={labels.parts}>
-        <LabeledList>
-          <LabeledList.Item label={labels.control}>{name}</LabeledList.Item>
-          {partSlots.map(slot => {
-            const part = parts.find(entry => entry.slot === slot);
-            return (
-              <LabeledList.Item key={slot} label={labels[slot]}>
-                {part ? part.name : labels.none}
-                {part && <Box inline ml={0.5} color="label">({part.deployed ? labels.deployed : labels.stowed})</Box>}
-              </LabeledList.Item>
-            );
-          })}
-        </LabeledList>
-      </Collapsible>
-      <Collapsible title={labels.cell}>
-        {charge < 0 ? <Box color="bad" textAlign="center">{labels.empty}</Box> : (
-          <LabeledList>
-            <LabeledList.Item label={labels.cellType}>{cell}</LabeledList.Item>
-            <LabeledList.Item label={labels.cellCharge}>
-              <ProgressBar value={charge / 100} ranges={{ good: [0.6, 1], average: [0.3, 0.6], bad: [0, 0.3] }}>
-                {charge}%
-              </ProgressBar>
+    <Section title={labels.parts}>
+      {charge < 0 ? <Box color="bad">{labels.empty}</Box> : (
+        <ProgressBar value={charge / 100} ranges={{ good: [0.6, 1], average: [0.3, 0.6], bad: [0, 0.3] }}>
+          {labels.cellCharge} {charge}%
+        </ProgressBar>
+      )}
+      <LabeledList>
+        <LabeledList.Item label={labels.control}>{name}</LabeledList.Item>
+        {partSlots.map(slot => {
+          const part = parts.find(entry => entry.slot === slot);
+          return (
+            <LabeledList.Item key={slot} label={labels[slot]}>
+              {part ? (
+                <Box title={part.name} color={part.deployed ? 'good' : 'label'}>
+                  {part.deployed ? labels.deployed : labels.stowed}
+                </Box>
+              ) : labels.none}
             </LabeledList.Item>
-          </LabeledList>
-        )}
-      </Collapsible>
+          );
+        })}
+      </LabeledList>
     </Section>
   );
 }
 
 function Module({ module, data, act }) {
   const { id, active, name, usable, requiresPower, pinned, configurable, temperature } = module;
-  const { labels, capacity, wearable, service, busy } = data;
-  const [configure, setConfigure] = useState(false);
+  const { labels, capacity, wearable, busy } = data;
   const send = (operation, value) => act(operation, { target: id, value });
 
   return (
-    <Collapsible title={name}>
-      <Section>
-        <Table>
-          <Table.Row header>
-            {statColumns.map(([icon, key]) => (
-              <Table.Cell key={key} textAlign="center">
-                <Button icon={icon} tooltip={labels[key]} color="transparent" />
-              </Table.Cell>
-            ))}
-          </Table.Row>
-          <Table.Row>
-            <Table.Cell textAlign="center">{module.complexity}/{capacity}</Table.Cell>
-            <Table.Cell textAlign="center">0</Table.Cell>
-            <Table.Cell textAlign="center">0</Table.Cell>
-            <Table.Cell textAlign="center">{module.useCharge}</Table.Cell>
-            <Table.Cell textAlign="center">{module.cooldown}</Table.Cell>
-            <Table.Cell textAlign="center">
-              <Button icon="bullseye" tooltip={active ? labels.stop : labels.use} selected={active}
-                disabled={!usable || !wearable || (requiresPower && (!data.active || busy))}
-                onClick={() => send('ToggleModule')} />
-              <Button icon="thumbtack" tooltip={pinned ? labels.pinned : labels.pin} selected={pinned}
-                disabled={!usable || pinned || !wearable} onClick={() => send('PinModule')} />
-              <Button icon="cog" tooltip={labels.configure} selected={configure} disabled={!configurable || !wearable}
-                onClick={() => setConfigure(!configure)} />
-              {service && <Button icon="eject" tooltip={labels.remove} onClick={() => send('RemoveModule')} />}
-            </Table.Cell>
-          </Table.Row>
-        </Table>
-        {configure && configurable && wearable && (
-          <LabeledList>
+    <Box mb={1}>
+      <Collapsible title={name} marginBottom={0.25}>
+        <LabeledList>
+          {statColumns.map(key => (
+            <LabeledList.Item key={key} label={labels[key]}>
+              {key === 'complexity' ? module.complexity + '/' + capacity
+                : key === 'useDraw' ? module.useCharge : module[key]}
+            </LabeledList.Item>
+          ))}
+          {configurable && wearable && (
             <LabeledList.Item label={labels.temperature}>
               <EditableValue key={temperature} initialValue={String(temperature)} label={labels.applyTemperature}
                 onApply={value => send('ConfigureModule', value)} />
             </LabeledList.Item>
-          </LabeledList>
-        )}
+          )}
+        </LabeledList>
         <Box>{module.description}</Box>
+      </Collapsible>
+      {usable ? (
+        <>
+          <Button icon="bullseye" selected={active}
+            disabled={requiresPower && (!wearable || !data.active || busy)}
+            onClick={() => send('ToggleModule')}>
+            {active ? labels.stop : labels.use}
+          </Button>
+          <Button icon="thumbtack" selected={pinned} disabled={pinned || !wearable}
+            onClick={() => send('PinModule')}>
+            {pinned ? labels.pinned : labels.pin}
+          </Button>
+        </>
+      ) : <Box color="label">{active ? labels.active : labels.passive}</Box>}
+    </Box>
+  );
+}
+
+function Maintenance({ data, act }) {
+  const { labels, service, modules, complexity, capacity, cell } = data;
+  return (
+    <>
+      <Section title={labels.hardware}>
+        <LabeledList>
+          <LabeledList.Item label={labels.cover}>{service ? labels.open : labels.closed}</LabeledList.Item>
+          <LabeledList.Item label={labels.complexity}>{complexity} / {capacity}</LabeledList.Item>
+          <LabeledList.Item label={labels.cellType}>{cell || labels.empty}</LabeledList.Item>
+        </LabeledList>
       </Section>
-    </Collapsible>
+      <Section title={labels.modules}>
+        {!service && <Box color="label">{labels.serviceRequired}</Box>}
+        {service && modules.length === 0 && <Box>{labels.noModules}</Box>}
+        {service && modules.map(module => (
+          <Box key={module.id} mb={1}>
+            <Box>{module.name}</Box>
+            {module.removalHint ? <Box color="label">{module.removalHint}</Box> : (
+              <Button icon="eject" onClick={() => act('RemoveModule', { target: module.id })}>{labels.remove}</Button>
+            )}
+          </Box>
+        ))}
+      </Section>
+    </>
   );
 }
 
 export const ModsuitPanel = () => {
   const { data, act } = useBackend();
   const { labels, control, info, modules } = data;
+  const [page, setPage] = useState('suitTab');
+  const current = control ? page : 'suitTab';
+
   return (
     <Layout className="Window">
-      <Window.Content scrollable>
+      <Window.Content>
         {data.ready && labels && (
           <Stack vertical fill>
-            <Stack.Item><Parameters data={data} act={act} /></Stack.Item>
             {control && (
-              <>
-                <Stack.Item><Hardware data={data} /></Stack.Item>
-                <Stack.Item>
-                  <Section title={labels.info}><Box textAlign="center">{info || labels.noInfo}</Box></Section>
-                </Stack.Item>
-                <Stack.Item grow>
-                  <Section title={labels.modules} fill>
-                    {modules.length === 0 && <Box textAlign="center">{labels.noModules}</Box>}
+              <Stack.Item>
+                <Tabs fluid>
+                  {['suitTab', 'modules', 'serviceTab'].map(key => (
+                    <Tabs.Tab key={key} selected={current === key} onClick={() => setPage(key)}>
+                      {labels[key]}
+                    </Tabs.Tab>
+                  ))}
+                </Tabs>
+              </Stack.Item>
+            )}
+            <Stack.Item grow style={{ overflowY: 'auto', minHeight: 0 }}>
+              {/* Keep editors mounted so changing tabs preserves drafts and expanded modules. */}
+              <div hidden={current !== 'suitTab'}>
+                {control && <Hardware data={data} />}
+                <Parameters data={data} act={act} />
+                {control && !!info && <Section title={labels.info}>{info}</Section>}
+              </div>
+              {control && (
+                <div hidden={current !== 'modules'}>
+                  <Section title={labels.modules}>
+                    <Box mb={1}>{labels.selected} · {data.selected || labels.none}</Box>
+                    {modules.length === 0 && <Box>{labels.noModules}</Box>}
                     {modules.map(module => <Module key={module.id} module={module} data={data} act={act} />)}
                   </Section>
-                </Stack.Item>
-              </>
-            )}
+                </div>
+              )}
+              {current === 'serviceTab' && <Maintenance data={data} act={act} />}
+            </Stack.Item>
           </Stack>
         )}
       </Window.Content>

@@ -1,5 +1,6 @@
 using Content.Server.Administration.Logs;
 using Content.Server.Ghost;
+using Content.Server.Preferences.Managers;
 using Content.Shared.Bed.Sleep;
 using Content.Shared.Database;
 using Content.Shared.Ghost;
@@ -15,6 +16,7 @@ namespace Content.Server._NF.CryoSleep;
 public sealed partial class CryoSleepSystem
 {
     [Dependency] private IAdminLogManager _adminLogger = default!;
+    [Dependency] private IServerPreferencesManager _preferences = default!;
 
     private void InitReturning()
     {
@@ -50,12 +52,23 @@ public sealed partial class CryoSleepSystem
                     {
                         Id = body.Id,
                         Name = body.Name,
+                        Slot = TryGetBodyCharacterSlot(body.Body, session.UserId, out var slot) ? slot : null,
                         IsSsd = false
                     });
                 }
             }
 
             AddSsdCharacters(session.UserId, response);
+
+            // The picker is advisory. Normal late join rechecks the selected slot and job.
+            if (response.Characters.Count > 0 && _preferences.TryGetCachedPreferences(session.UserId, out var prefs))
+            {
+                foreach (var slot in prefs.Characters.Keys)
+                {
+                    if (GetCharacterSpawnBlock(session.UserId, slot) == null)
+                        response.SpawnableSlots.Add(slot);
+                }
+            }
         }
 
         RaiseNetworkEvent(response, session);

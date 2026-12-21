@@ -76,10 +76,6 @@ public sealed partial class ModSystem
     {
         if (TryComp<ModControlComponent>(device, out var suit))
         {
-            var step = suit.Deployment?.Step;
-            suit.Deployment = null;
-            if (step != null)
-                _modDoAfter.Cancel(step);
             StopModules((device.Owner, suit));
             foreach (var item in suit.Modules.ContainedEntities)
             {

@@ -26,6 +26,7 @@ public partial class ChatBox : UIWidget
     private readonly ILocalizationManager _loc; // WD EDIT
 
     public bool Main { get; set; }
+    internal bool ComposerOpen => _composer != null;
 
     public ChatSelectChannel SelectedChannel => ChatInput.ChannelSelector.SelectedChannel;
     private bool _changingDraftChannel;

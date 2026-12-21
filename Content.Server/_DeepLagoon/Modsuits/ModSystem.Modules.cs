@@ -70,6 +70,8 @@ public sealed partial class ModSystem
             comp.NextUse = _timing.CurTime + comp.UseDelay;
             if (!_power.TryUseCharge(suit, comp.UseCharge))
                 StopModule(module);
+            else if (comp.Active)
+                RefreshPinnedAction(comp);
         }
     }
 
@@ -296,6 +298,8 @@ public sealed partial class ModSystem
             return;
 
         comp.Active = false;
+        RefreshPinnedAction(comp);
+
         var host = comp.Host;
         var target = comp.EffectTarget;
         comp.EffectTarget = null;

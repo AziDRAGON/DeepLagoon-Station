@@ -1,8 +1,12 @@
 using System.Globalization;
 using System.Linq;
+using Content.Client.Actions;
+using Content.Shared.ActionBlocker;
+using Content.Shared.Actions;
 using Content.Shared.Chat;
 using Content.Shared.Chat.Prototypes;
 using Content.Shared.Speech;
+using Content.Shared.Speech.Components;
 using Content.Shared.Whitelist;
 using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
@@ -80,10 +84,26 @@ public sealed partial class EmoteShortcutSystem : EntitySystem
         return CanPlay(player, speech, emote);
     }
 
-    public bool TryPlay(string id)
+    public bool TryPlay(string id, bool fromKey = false)
     {
         if (!CanPlay(id))
             return false;
+
+        if (fromKey)
+        {
+            if (_player.LocalEntity is not { } uid || !EntityManager.System<ActionBlockerSystem>().CanEmote(uid))
+                return false;
+
+            // Preserve the actor's own scream action, including mute and cooldown checks.
+            if (TryComp<VocalComponent>(uid, out var vocal) && vocal.ScreamId.Id == id && vocal.ScreamAction != null)
+            {
+                if (vocal.ScreamActionEntity is not { } action || !TryComp<InstantActionComponent>(action, out var instant))
+                    return false;
+
+                EntityManager.System<ActionsSystem>().TriggerAction(action, instant);
+                return true;
+            }
+        }
 
         RaisePredictiveEvent(new PlayEmoteMessage(new ProtoId<EmotePrototype>(id)));
         return true;

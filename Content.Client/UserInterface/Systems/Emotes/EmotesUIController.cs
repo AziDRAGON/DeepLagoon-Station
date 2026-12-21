@@ -1,14 +1,19 @@
-﻿using Content.Client.Chat.UI;
+﻿using System.Linq;
+using Content.Client._DeepLagoon.WebUI;
+using Content.Client.Chat.UI;
 using Content.Client.Gameplay;
 using Content.Client.UserInterface.Controls;
+using Content.Client.UserInterface.Systems.Chat;
 using Content.Shared.Chat;
 using Content.Shared.Chat.Prototypes;
 using Content.Shared.Input;
 using JetBrains.Annotations;
 using Robust.Client.Graphics;
 using Robust.Client.Input;
+using Robust.Client.Player;
 using Robust.Client.UserInterface.Controllers;
 using Robust.Client.UserInterface.Controls;
+using Robust.Shared.Configuration;
 using Robust.Shared.Input.Binding;
 using Robust.Shared.Prototypes;
 
@@ -20,12 +25,59 @@ public sealed partial class EmotesUIController : UIController, IOnStateChanged<G
     [Dependency] private IEntityManager _entityManager = default!;
     [Dependency] private IClyde _displayManager = default!;
     [Dependency] private IInputManager _inputManager = default!;
+    [Dependency] private IPlayerManager _player = default!;
+    [Dependency] private IConfigurationManager _config = default!;
 
     private MenuButton? EmotesButton => UIManager.GetActiveUIWidgetOrNull<MenuBar.Widgets.GameTopMenuBar>()?.EmotesButton;
     private EmotesMenu? _menu;
+    private EmoteBindings? _binds;
+
+    private void CloseEmoteMenu(EntityUid uid)
+    {
+        _menu?.Close();
+    }
+
+    internal string? BindingLabel(string id)
+    {
+        if (_binds == null || !_binds.TryGet(id, out var key))
+            return null;
+
+        var label = key.Label(_inputManager);
+        if (!_binds.IsActive(key))
+            label = Loc.GetString("dl-emote-bind-paused", ("key", label));
+        return label;
+    }
+
+    internal bool TryApplyBinding(EmotesMenu menu, string id, EmoteKey? key)
+    {
+        if (_menu != menu || _binds is not { } binds || _player.LocalEntity == null)
+            return true;
+
+        if (key == null)
+            binds.Clear(id);
+        else if (!_entityManager.System<EmoteShortcutSystem>().CanPlay(id))
+            return true;
+        else if (!binds.TryAssign(id, key.Value))
+            return false;
+
+        _config.SetCVar(EmoteBindCVars.Bindings, binds.Save());
+        _config.SaveToFile();
+        return true;
+    }
+
+    private void PlayBinding(string id)
+    {
+        if (_menu?.IsBinding == true || UIManager.KeyboardFocused != null ||
+            UIManager.GetUIController<ChatUIController>().Chats.Any(box => box.ComposerOpen))
+            return;
+
+        _entityManager.System<EmoteShortcutSystem>().TryPlay(id, fromKey: true);
+    }
 
     public void OnStateEntered(GameplayState state)
     {
+        _binds = new EmoteBindings(_inputManager, _config.GetCVar(EmoteBindCVars.Bindings), PlayBinding);
+        _player.LocalPlayerDetached += CloseEmoteMenu;
         CommandBinds.Builder
             .Bind(ContentKeyFunctions.OpenEmotesMenu,
                 InputCmdHandler.FromDelegate(_ => ToggleEmotesMenu(false)))
@@ -34,11 +86,18 @@ public sealed partial class EmotesUIController : UIController, IOnStateChanged<G
 
     public void OnStateExited(GameplayState state)
     {
+        _player.LocalPlayerDetached -= CloseEmoteMenu;
+        _menu?.Close();
+        _binds?.Dispose();
+        _binds = null;
         CommandBinds.Unregister<EmotesUIController>();
     }
 
     private void ToggleEmotesMenu(bool centered)
     {
+        if (_menu?.IsBinding == true)
+            return;
+
         if (_menu == null)
         {
             // setup window

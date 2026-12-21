@@ -12,6 +12,8 @@ public abstract partial class SharedCryoSleepSystem : EntitySystem
     {
         public Guid Id;
         public string Name = string.Empty;
+        // Display only. Wake-up and deep sleep still require the owner's opaque body ID.
+        public int? Slot;
         public bool Revived;
         public bool IsSsd;
     }
@@ -58,6 +60,7 @@ public abstract partial class SharedCryoSleepSystem : EntitySystem
     public sealed class CryoCharacterListResponse : EntityEventArgs
     {
         public List<CryoCharacterEntry> Characters = new();
+        public List<int> SpawnableSlots = new();
     }
 
     [Serializable, NetSerializable]

@@ -54,17 +54,9 @@ public sealed class ModArmorTests
             Assert.That(armor.Host, Is.EqualTo(suit));
             Assert.That(armor.Active, Is.False);
             Assert.That(armor.DamageCoefficients["Heat"], Is.EqualTo(0.9f));
-            em.EventBus.RaiseLocalEvent(suit, new ModSuitActionEvent
-            {
-                Performer = wearer,
-                Kind = ModActionKind.Deploy,
-                Alternate = true,
-            });
+            ModSuitControlTests.QuickEquip(em, suit, wearer);
         });
-        await pair.RunSeconds(4);
-        await pair.Server.WaitAssertion(() => em.EventBus.RaiseLocalEvent(suit,
-            new ModUiMessage(ModOperation.ToggleSuit) { Actor = wearer, UiKey = ModUiKey.Key }));
-        await pair.RunSeconds(5);
+        await pair.RunSeconds(ModSuitControlTests.FullCycleWait);
         await pair.Server.WaitAssertion(() =>
         {
             var armor = em.GetComponent<ModModuleComponent>(module);
@@ -125,16 +117,9 @@ public sealed class ModArmorTests
             wearer = em.SpawnEntity("MobHuman", map.GridCoords);
             suit = em.SpawnEntity("ClothingModsuitStandartPowerCell", map.GridCoords);
             Assert.That(em.System<InventorySystem>().TryEquip(wearer, suit, "back", silent: true, force: true), Is.True);
-            em.EventBus.RaiseLocalEvent(suit, new ModSuitActionEvent
-            {
-                Performer = wearer,
-                Kind = ModActionKind.Deploy,
-                Alternate = true,
-            });
+            ModSuitControlTests.QuickEquip(em, suit, wearer);
         });
-        await pair.RunSeconds(4);
-        await pair.Server.WaitAssertion(ToggleSuit);
-        await pair.RunSeconds(5);
+        await pair.RunSeconds(ModSuitControlTests.FullCycleWait);
         await pair.Server.WaitAssertion(() =>
         {
             module = em.SpawnEntity(prototype, map.GridCoords);
@@ -213,8 +198,6 @@ public sealed class ModArmorTests
         });
         await pair.CleanReturnAsync();
 
-        void ToggleSuit() => em.EventBus.RaiseLocalEvent(suit,
-            new ModUiMessage(ModOperation.ToggleSuit) { Actor = wearer, UiKey = ModUiKey.Key });
 
         // Keep projectiles alive for the assertion only, before the next physics step.
         void SpawnShots()

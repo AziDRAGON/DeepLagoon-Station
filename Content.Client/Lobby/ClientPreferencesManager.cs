@@ -128,23 +128,14 @@ namespace Content.Client.Lobby
             _netManager.ClientSendMessage(msg);
         }
 
-        public void CreateCharacter(ICharacterProfile profile)
+        public int CreateCharacter(ICharacterProfile profile)
         {
-            var characters = new Dictionary<int, ICharacterProfile>(Preferences.Characters);
-            var lowest = Enumerable.Range(0, Settings.MaxCharacterSlots)
-                .Except(characters.Keys)
-                .FirstOrNull();
+            var slot = Enumerable.Range(0, Settings.MaxCharacterSlots)
+                .Except(Preferences.Characters.Keys)
+                .FirstOrNull() ?? throw new InvalidOperationException("Out of character slots!");
 
-            if (lowest == null)
-            {
-                throw new InvalidOperationException("Out of character slots!");
-            }
-
-            var l = lowest.Value;
-            characters.Add(l, profile);
-            Preferences = new PlayerPreferences(characters, Preferences.SelectedCharacterIndex, Preferences.AdminOOCColor, Preferences.ChatPanelSettings);
-
-            UpdateCharacter(profile, l);
+            UpdateCharacter(profile, slot);
+            return slot;
         }
 
         public void DeleteCharacter(ICharacterProfile profile)

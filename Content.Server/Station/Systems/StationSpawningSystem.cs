@@ -1,4 +1,8 @@
 using Content.Server.Access.Systems;
+using Content.Server.CartridgeLoader;
+using Content.Server.Implants;
+using Content.Server._DeepLagoon.CrashRecovery;
+using Content.Shared.Implants.Components;
 using Content.Server.Humanoid;
 using Content.Server.IdentityManagement;
 using Content.Server.Mind.Commands;
@@ -159,6 +163,7 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
     {
         _prototypeManager.TryIndex(job ?? string.Empty, out var prototype);
         RoleLoadout? loadout = null;
+        HashSet<ProtoId<LoadoutPrototype>>? installations = null;
 
         // Need to get the loadout up-front to handle names if we use an entity spawn override.
         var jobLoadout = LoadoutSystem.GetJobPrototype(prototype?.ID);
@@ -166,6 +171,7 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
         if (_prototypeManager.TryIndex(jobLoadout, out RoleLoadoutPrototype? roleProto))
         {
             profile?.Loadouts.TryGetValue(jobLoadout, out loadout);
+            var hasSavedLoadout = loadout != null;
 
             // Set to default if not present
             if (loadout == null)
@@ -177,6 +183,8 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
             {
                 loadout = loadout.Clone();
                 loadout.EnsureValid(profile, session, _dependencyCollection);
+                if (deferStartingGear && hasSavedLoadout)
+                    installations = PrepareInstallations(loadout, _prototypeManager);
             }
         }
 
@@ -272,8 +280,7 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
                 foreach (var item in group.Value)
                 {
                     if (!_prototypeManager.TryIndex(item.Prototype, out var equipment) ||
-                        EntityManager.System<Content.Shared._DeepLagoon.Loadouts.PersonalLoadoutSystem>()
-                            .FullyUnequipped(equipment, loadout.UnequippedSlots))
+                        EntityManager.System<PersonalLoadoutSystem>().FullyUnequipped(equipment, loadout.UnequippedSlots))
                         continue;
                     if (equipment.Price <= plannedBalance && (equipment.Price <= 0 || hasBalance))
                         plannedBalance -= Math.Max(0, equipment.Price);
@@ -300,8 +307,7 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
                     }
 
                     // Handle any extra data here.
-                    if (EntityManager.System<Content.Shared._DeepLagoon.Loadouts.PersonalLoadoutSystem>()
-                        .FullyUnequipped(loadoutProto, loadout.UnequippedSlots))
+                    if (EntityManager.System<PersonalLoadoutSystem>().FullyUnequipped(loadoutProto, loadout.UnequippedSlots))
                     {
                         // An explicitly empty slot satisfies the user's choice;
                         // do not charge for removed gear or restore a fallback.
@@ -315,8 +321,12 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
                     if (loadoutProto.Price <= bankBalance && (loadoutProto.Price <= 0 || hasBalance))
                     {
                         bankBalance -= int.Max(0, loadoutProto.Price); // Treat negatives as zero.
+                        var firstStorageItem = storageItems.Count;
                         EquipStartingGear(entity.Value, loadoutProto, raiseEvent: false, customization: items.Customization,
                             unequippedSlots: loadout.UnequippedSlots, deferredStorage: storageItems, deferredInhand: handItems);
+                        // Mark the issued item only after payment. Never scan the character's other belongings.
+                        if (installations?.Contains(items.Prototype) == true && storageItems.Count == firstStorageItem + 1)
+                            storageItems[firstStorageItem] = storageItems[firstStorageItem] with { InstallOnSpawn = true };
                         equippedItems.Add(loadoutProto.ID);
 
                         // Add support for IPC encryption keys from loadout headsets
@@ -491,6 +501,47 @@ public sealed partial class StationSpawningSystem : SharedStationSpawningSystem
 
         var ev = new StartingGearEquippedEvent(entity);
         RaiseLocalEvent(entity, ref ev);
+    }
+
+    /// <summary>Filter only the validated spawn copy, before both cost planning and issue.</summary>
+    internal static HashSet<ProtoId<LoadoutPrototype>> PrepareInstallations(RoleLoadout role, IPrototypeManager prototypes)
+    {
+        var installations = new HashSet<ProtoId<LoadoutPrototype>>();
+        foreach (var (group, choices) in role.SelectedLoadouts)
+        {
+            if (group.Id is not ("ContractorCartridge" or "ContractorImplanter"))
+                continue;
+
+            choices.RemoveAll(choice =>
+            {
+                if (!prototypes.TryIndex(choice.Prototype, out var item) || item.StartingGear != null ||
+                    item.Inhand.Count != 0 || item.Equipment.Count != 0 || item.Components.Count != 0 ||
+                    item.Storage.Count != 1 || !item.Storage.TryGetValue("back", out var items) || items.Count != 1)
+                    return false;
+
+                if (role.BackpackLayout.Count > 0 && GetStartingGearStorageItems(item).Single().Key is { } key &&
+                    role.BackpackLayout.GetValueOrDefault(key).Removed)
+                    return true;
+
+                return !installations.Add(choice.Prototype);
+            });
+        }
+        return installations;
+    }
+
+    protected override bool TryUseStartingItem(EntityUid entity, EntityUid item)
+    {
+        if (TryComp<ImplanterComponent>(item, out var implanter))
+        {
+            // The empty implanter is still an item. On failure it keeps its original implant.
+            if (implanter.Implant is { } implant &&
+                !EntityManager.System<CrashRecoverySystem>().HasPendingImplantRecovery(entity, implant))
+                EntityManager.System<ImplanterSystem>().TryImplantSelfOnSpawn(entity, item);
+            return false;
+        }
+
+        return InventorySystem.TryGetSlotEntity(entity, "id", out var pda) && HasComp<PdaComponent>(pda) &&
+            EntityManager.System<CartridgeLoaderSystem>().TryInstallStartingCartridge(pda.Value, item);
     }
 
     private void DoJobSpecials(ProtoId<JobPrototype>? job, EntityUid entity)

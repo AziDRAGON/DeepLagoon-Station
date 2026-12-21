@@ -8,6 +8,7 @@ using Content.Server.Temperature.Components;
 using Content.Shared._DeepLagoon.Modsuits;
 using Content.Shared._Goobstation.Clothing.Components;
 using Content.Shared._Shitmed.Targeting;
+using Content.Shared.Actions;
 using Content.Shared.Armor;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.EntitySystems;
@@ -33,7 +34,7 @@ public sealed class BitrunEliteModTests
         var map = await pair.CreateTestMap();
         var em = pair.Server.EntMan;
         EntityUid user = default, suit = default, cell = default, jump = default, helmet = default, hat = default;
-        NetEntity hatNet = default;
+        NetEntity hatNet = default, jetButton = default;
         await pair.Server.WaitAssertion(() =>
         {
             var maps = em.System<SharedMapSystem>();
@@ -50,19 +51,17 @@ public sealed class BitrunEliteModTests
             Assert.That(control.Modules.Count, Is.EqualTo(12));
             Assert.That(em.System<InventorySystem>().TryEquip(user, suit, "back", force: true), Is.True);
             Deploy();
-            Assert.That(control.Deployment, Is.Null, "A user without Syndicate access cannot deploy the elite suit.");
+            Assert.That(em.System<ToggleableClothingSystem>().GetAttachedToggleStatus(suit), Is.EqualTo(ToggleableClothingAttachedStatus.NoneToggled), "A user without Syndicate access cannot deploy the elite suit.");
             var id = em.SpawnEntity("SyndicateIDCard", map.GridCoords);
             Assert.That(em.System<InventorySystem>().TryEquip(user, id, "id", force: true), Is.True);
             Assert.That(em.System<PowerCellSystem>().TryGetBatteryFromSlot(suit, out var battery, out _), Is.True);
             cell = battery!.Value;
             Assert.That(em.GetComponent<BatteryComponent>(cell).MaxCharge, Is.EqualTo(400000));
             Deploy();
-            Assert.That(control.Deployment, Is.Not.Null);
+            Assert.That(em.GetComponent<SealableClothingControlComponent>(suit).IsInProcess, Is.True);
             jump = control.Modules.ContainedEntities.Single(uid => em.GetComponent<ModModuleComponent>(uid).Mode == ModModuleMode.JumpJet);
         });
-        await pair.RunSeconds(4);
-        await pair.Server.WaitAssertion(() => Send(ModOperation.ToggleSuit));
-        await pair.RunSeconds(5);
+        await pair.RunSeconds(ModSuitControlTests.FullCycleWait);
         await pair.Server.WaitAssertion(() =>
         {
             Assert.That(em.GetComponent<SealableClothingControlComponent>(suit).IsCurrentlySealed, Is.True);
@@ -91,6 +90,11 @@ public sealed class BitrunEliteModTests
             Assert.That(em.System<InventorySystem>().TryGetSlotEntity(user, "suitstorage", out _), Is.True,
                 em.TryGetComponent<ModMagneticHarnessComponent>(user, out var harness) ? harness.LastReturnFailure : "The wearer lost the active harness effect.");
             Assert.That(em.HasComponent<ModJumpJetFlightComponent>(user), Is.True);
+            var jetpack = em.GetComponent<ModControlComponent>(suit).Modules.ContainedEntities
+                .Select(uid => em.GetComponent<ModModuleComponent>(uid)).Single(m => m.Mode == ModModuleMode.Jetpack);
+            Assert.That(jetpack.Active, Is.True);
+            Assert.That(jetpack.PinnedAction, Is.Not.Null);
+            jetButton = em.GetNetEntity(jetpack.PinnedAction!.Value);
             Assert.That(em.GetComponent<MovementIgnoreGravityComponent>(user).Weightless, Is.True);
             Assert.That(em.GetComponent<ModModuleComponent>(jump).NextUse, Is.GreaterThan(pair.Server.Timing.CurTime));
             Assert.That(em.GetComponent<BatteryComponent>(cell).CurrentCharge, Is.LessThan(399750));
@@ -107,6 +111,7 @@ public sealed class BitrunEliteModTests
         await pair.Client.WaitAssertion(() =>
         {
             var client = pair.Client.EntMan;
+            Assert.That(client.GetComponent<InstantActionComponent>(client.GetEntity(jetButton)).Toggled, Is.True);
             var hatId = client.GetEntity(hatNet);
             Assert.That(client.HasComponent<ModMountedHatComponent>(hatId), Is.True);
             var visual = new GetEquipmentVisualsEvent(client.GetComponent<TransformComponent>(hatId).ParentUid, "helmetcover");
@@ -128,7 +133,7 @@ public sealed class BitrunEliteModTests
         });
         await pair.CleanReturnAsync();
 
-        void Deploy() => em.EventBus.RaiseLocalEvent(suit, new ModSuitActionEvent { Performer = user, Kind = ModActionKind.Deploy, Alternate = true });
+        void Deploy() => ModSuitControlTests.QuickEquip(em, suit, user);
         void Send(ModOperation operation)
         {
             var message = new ModUiMessage(operation) { Actor = user, UiKey = ModUiKey.Key };

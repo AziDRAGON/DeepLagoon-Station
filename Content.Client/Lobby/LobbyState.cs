@@ -10,6 +10,7 @@ using Content.Shared.Audio;
 using Robust.Shared.Prototypes;
 using System.Linq;
 using Content.Shared.CCVar;
+using Content.Shared.Preferences;
 using Robust.Client;
 using Robust.Client.Console;
 using Robust.Client.ResourceManagement;
@@ -35,6 +36,7 @@ namespace Content.Client.Lobby
         [Dependency] private IGameTiming _gameTiming = default!;
         [Dependency] private IVoteManager _voteManager = default!;
         [Dependency] private IPrototypeManager _prototypes = default!;
+        [Dependency] private IClientPreferencesManager _preferences = default!;
 
         private ClientGameTicker _gameTicker = default!;
         private ContentAudioSystem _contentAudioSystem = default!;
@@ -109,7 +111,7 @@ namespace Content.Client.Lobby
         private void OnCryoCharactersReceived(
             CryoCharacterListResponse response)
         {
-            if (Lobby == null)
+            if (Lobby == null || _userInterfaceManager.GetUIController<LobbyUIController>().IsCharacterEditorOpen)
                 return;
 
             if (response.Characters.Count == 0)
@@ -122,7 +124,7 @@ namespace Content.Client.Lobby
 
             var window = new DefaultWindow
             {
-                Title = "Выбор персонажа",
+                Title = Loc.GetString("cryo-picker-title"),
                 MinWidth = 350
             };
 
@@ -134,7 +136,9 @@ namespace Content.Client.Lobby
                 SeparationOverride = 8
             };
 
-            window.Contents.AddChild(content);
+            var scroll = new ScrollContainer { HScrollEnabled = false, ReturnMeasure = true, MaxHeight = 460 };
+            scroll.AddChild(content);
+            window.Contents.AddChild(scroll);
 
             content.AddChild(new Label
             {
@@ -143,12 +147,12 @@ namespace Content.Client.Lobby
 
             foreach (var character in response.Characters)
             {
-
+                var name = character.Slot is { } slot
+                    ? Loc.GetString("cryo-picker-profile", ("slot", slot + 1), ("name", character.Name))
+                    : character.Name;
                 var button = new Button
                 {
-                    Text = character.IsSsd
-                        ? $"{character.Name} — вернуться в тело (ССД)"
-                        : $"{character.Name} — пробудиться"
+                    Text = Loc.GetString(character.IsSsd ? "cryo-picker-ssd" : "cryo-picker-wake", ("name", name))
                 };
 
                 button.OnPressed += _ =>
@@ -168,12 +172,6 @@ namespace Content.Client.Lobby
                     SeparationOverride = 6
                 };
                 row.AddChild(button);
-
-                if (character.IsSsd)
-                {
-                    content.AddChild(row);
-                    continue;
-                }
 
                 var confirmed = false;
                 var deepSleep = new Button
@@ -199,20 +197,70 @@ namespace Content.Client.Lobby
                 content.AddChild(row);
             }
 
-            content.AddChild(new Label
+            if (_preferences.Preferences is { } prefs)
             {
-                Text = "Или начните игру за нового персонажа:"
-            });
+                foreach (var slot in response.SpawnableSlots.OrderBy(index => index))
+                {
+                    if (!prefs.Characters.TryGetValue(slot, out var profile))
+                        continue;
 
-            var newCharacter = new Button
-            {
-                Text = "Войти за нового персонажа"
-            };
+                    var join = new Button
+                    {
+                        Text = Loc.GetString("cryo-picker-join", ("slot", slot + 1), ("name", profile.Name))
+                    };
+                    join.OnPressed += _ =>
+                    {
+                        if (!window.IsOpen)
+                            return;
 
-            newCharacter.OnPressed += _ =>
-                OpenNewCharacterPicker();
+                        if (_preferences.Preferences?.Characters.GetValueOrDefault(slot) != profile)
+                        {
+                            _cryoLobby.RequestCharacters();
+                            return;
+                        }
 
-            content.AddChild(newCharacter);
+                        _preferences.SelectCharacter(slot);
+                        _userInterfaceManager.GetUIController<LobbyUIController>().ReloadCharacterSetup();
+                        OpenNewCharacterPicker();
+                    };
+                    content.AddChild(join);
+                }
+
+                bool CanCreate() => _preferences.Settings is { } settings &&
+                    _preferences.Preferences is { } current && current.Characters.Count < settings.MaxCharacterSlots;
+
+                var create = new Button
+                {
+                    Text = Loc.GetString("cryo-picker-create"),
+                    Disabled = !CanCreate()
+                };
+                create.OnPressed += args =>
+                {
+                    if (!window.IsOpen || create.Disabled)
+                        return;
+
+                    if (!CanCreate())
+                    {
+                        _cryoLobby.RequestCharacters();
+                        return;
+                    }
+
+                    create.Disabled = true;
+                    var slot = _preferences.CreateCharacter(HumanoidCharacterProfile.Random());
+                    _preferences.SelectCharacter(slot);
+                    OnSetupPressed(args);
+                };
+                content.AddChild(create);
+                if (create.Disabled)
+                    content.AddChild(new Label { Text = Loc.GetString("cryo-picker-full") });
+
+                var edit = new Button
+                {
+                    Text = Loc.GetString("cryo-picker-edit", ("slot", prefs.SelectedCharacterIndex + 1))
+                };
+                edit.OnPressed += OnSetupPressed;
+                content.AddChild(edit);
+            }
 
             _cryoStatus = new Label();
             content.AddChild(_cryoStatus);
@@ -290,6 +338,7 @@ namespace Content.Client.Lobby
 
         private void OnSetupPressed(BaseButton.ButtonEventArgs args)
         {
+            _cryoWindow?.Close();
             SetReady(false);
             Lobby?.SwitchState(LobbyGui.LobbyGuiState.CharacterSetup);
         }

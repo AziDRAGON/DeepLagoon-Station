@@ -34,6 +34,8 @@ namespace Content.Shared.GameTicking
         // Probably most useful for replays, round end info, and probably things like lobby menus.
         [ViewVariables]
         public int RoundId { get; protected set; }
+        // A server restart can reuse both round numbers and network entity IDs.
+        public Guid ActionLayoutRound { get; protected set; }
         [ViewVariables] public TimeSpan RoundStartTimeSpan { get; protected set; }
 
         public override void Initialize()
@@ -69,6 +71,7 @@ namespace Content.Shared.GameTicking
     [Serializable, NetSerializable]
     public sealed class TickerJoinGameEvent : EntityEventArgs
     {
+        public Guid ActionLayoutRound { get; init; }
     }
 
     [Serializable, NetSerializable]

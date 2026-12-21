@@ -2,6 +2,7 @@ using Content.Shared._Goobstation.Clothing.Components;
 using Content.Shared.ActionBlocker;
 using Content.Shared.Actions;
 using Content.Shared.Clothing;
+using Content.Shared.Clothing.Components;
 using Content.Shared.Clothing.EntitySystems;
 using Content.Shared.DoAfter;
 using Content.Shared.IdentityManagement;
@@ -244,13 +245,15 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
         }
 
         if (args.Target is not {} part || !TryComp<SealableClothingComponent>(part, out var clothing) ||
-            comp.AllowPartialActivation && !comp.IsCurrentlySealed && Transform(part).ParentUid != comp.WearerEntity)
+            comp.Deployment != null && !TryDeployStep(control, part) ||
+            comp.Deployment == null && comp.AllowPartialActivation && !comp.IsCurrentlySealed &&
+            Transform(part).ParentUid != comp.WearerEntity)
         {
             CancelSealCycle(control);
             return;
         }
 
-        SetPartSeal((part, clothing), !comp.IsCurrentlySealed);
+        SetPartSeal((part, clothing), TargetSealState(comp));
         _audioSystem.PlayPvs(clothing.IsSealed ? clothing.SealUpSound : clothing.SealDownSound, control.Owner);
         NextSealProcess(control);
     }
@@ -261,6 +264,11 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
     private void OnToggleClothingAttempt(Entity<SealableClothingControlComponent> control, ref ToggleClothingAttemptEvent args)
     {
         var (uid, comp) = control;
+
+        // Only the controller can move a part synchronously between two lock steps.
+        if (comp.IsInProcess && comp.Deployment != null && comp.ActiveSealStep == null &&
+            args.ControlledDeployment && args.User == comp.WearerEntity)
+            return;
 
         // Popup if currently sealing
         if (comp.IsInProcess)
@@ -291,7 +299,8 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
     /// </summary>
     /// <param name="control"></param>
     /// <returns></returns>
-    public bool TryStartSealToggleProcess(Entity<SealableClothingControlComponent> control, EntityUid? user = null)
+    public bool TryStartSealToggleProcess(Entity<SealableClothingControlComponent> control, EntityUid? user = null,
+        EntityUid[]? partOrder = null, bool stow = false)
     {
         var (uid, comp) = control;
 
@@ -302,7 +311,11 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
         if (user == null)
             user = comp.WearerEntity;
 
-        var ev = new ClothingSealAttemptEvent(user.Value);
+        if (stow && partOrder == null || partOrder != null &&
+            (_netManager.IsClient || !comp.AllowPartialActivation || user != comp.WearerEntity))
+            return false;
+
+        var ev = new ClothingSealAttemptEvent(user.Value, stow);
         RaiseLocalEvent(control, ev);
 
         if (ev.Cancelled)
@@ -313,7 +326,7 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
         if (!comp.IsCurrentlySealed)
         {
             var status = _toggleableSystem.GetAttachedToggleStatus(uid);
-            if (status == ToggleableClothingAttachedStatus.NoneToggled ||
+            if (partOrder == null && status == ToggleableClothingAttachedStatus.NoneToggled ||
                 !comp.AllowPartialActivation && status != ToggleableClothingAttachedStatus.AllToggled)
             {
                 _popupSystem.PopupClient(Loc.GetString(comp.ToggleFailedPopup), uid, user);
@@ -338,6 +351,19 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
         if (sealeableList == null)
             return false;
 
+        if (partOrder != null)
+        {
+            // Validate the permutation against this control's own parts before moving anything.
+            if (partOrder.Length != sealeableList.Count)
+                return false;
+            foreach (var part in partOrder)
+            {
+                if (!sealeableList.Remove(part))
+                    return false;
+            }
+            sealeableList.AddRange(partOrder);
+        }
+
         foreach (var sealeable in sealeableList)
         {
             if (!HasComp<SealableClothingComponent>(sealeable))
@@ -351,10 +377,13 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
                 return false;
             }
 
-            if (!comp.AllowPartialActivation || Transform(sealeable).ParentUid == comp.WearerEntity)
+            if (!comp.AllowPartialActivation || partOrder != null && !stow ||
+                Transform(sealeable).ParentUid == comp.WearerEntity)
                 comp.ProcessQueue.Enqueue(GetNetEntity(sealeable));
         }
 
+        if (partOrder != null)
+            comp.Deployment = (partOrder.Length, stow, new List<EntityUid>(partOrder.Length));
         comp.IsInProcess = true;
         Dirty(control);
 
@@ -363,23 +392,70 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
         return true;
     }
 
-    /// <summary>
-    ///     Recursively seals/unseals all parts of sealable clothing
-    /// </summary>
-    /// <param name="control"></param>
+    private static bool TargetSealState(SealableClothingControlComponent comp)
+    {
+        return comp.Deployment is {} plan ? !plan.Stowing : !comp.IsCurrentlySealed;
+    }
+
+    private bool TryDeployStep(Entity<SealableClothingControlComponent> control, EntityUid part)
+    {
+        if (control.Comp.Deployment is not {} deployment || control.Comp.WearerEntity is not {} user ||
+            !TryComp<ToggleableClothingComponent>(control, out var parts) ||
+            parts.ClothingUids.Count != deployment.Count || !ToggleableClothingSystem.TryGetAttachedSlot(parts, part, out _))
+            return false;
+
+        // Access, power and the core can change while a lock is moving.
+        var attempt = new ClothingSealAttemptEvent(user, deployment.Stowing);
+        RaiseLocalEvent(control, attempt);
+        if (attempt.Cancelled)
+            return false;
+
+        var worn = Transform(part).ParentUid == user;
+        if (worn && !deployment.Stowing)
+            return true;
+        if (!worn && deployment.Stowing ||
+            !_toggleableSystem.SetPartDeployed(user, (control.Owner, parts), part, !deployment.Stowing))
+            return false;
+
+        deployment.Moved.Add(part);
+        return true;
+    }
+
+    private void RollBackDeployment(Entity<SealableClothingControlComponent> control)
+    {
+        var comp = control.Comp;
+        var deployment = comp.Deployment;
+        comp.Deployment = null;
+        if (deployment is not {} plan || comp.WearerEntity is not {} wearer ||
+            !TryComp<ToggleableClothingComponent>(control, out var parts))
+            return;
+
+        for (var i = plan.Moved.Count - 1; i >= 0; i--)
+        {
+            var part = plan.Moved[i];
+            if (!TerminatingOrDeleted(part))
+                _toggleableSystem.SetPartDeployed(wearer, (control.Owner, parts), part, plan.Stowing);
+        }
+    }
+
     /// <summary>Opens the control and its attached parts, including any partially completed seal.</summary>
-    public void ResetSeal(Entity<SealableClothingControlComponent> control)
+    public void ResetSeal(Entity<SealableClothingControlComponent> control, bool preserveStow = false)
     {
         var comp = control.Comp;
         if (!comp.IsInProcess && !comp.IsCurrentlySealed)
             return;
 
-        comp.IsInProcess = false;
-        comp.ProcessQueue.Clear();
-        if (comp.ActiveSealStep is {} step)
+        // A power failure opens every lock immediately. Folding the open parts needs no power.
+        var keepFolding = preserveStow && comp.IsStowing;
+        if (!keepFolding)
         {
-            comp.ActiveSealStep = null;
-            _doAfterSystem.Cancel(control, step);
+            comp.IsInProcess = false;
+            comp.ProcessQueue.Clear();
+            if (comp.ActiveSealStep is {} step)
+            {
+                comp.ActiveSealStep = null;
+                _doAfterSystem.Cancel(control, step);
+            }
         }
 
         foreach (var part in _toggleableSystem.GetAttachedClothingsList(control) ?? [])
@@ -388,6 +464,8 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
                 SetPartSeal((part, clothing), false);
         }
 
+        if (!keepFolding)
+            RollBackDeployment(control);
         if (comp.IsCurrentlySealed)
             SetControlSeal(control, false);
         else
@@ -396,7 +474,7 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
 
     private void CancelSealCycle(Entity<SealableClothingControlComponent> control)
     {
-        if (!control.Comp.AllowPartialActivation)
+        if (!control.Comp.AllowPartialActivation || control.Comp.Deployment != null)
         {
             ResetSeal(control);
             return;
@@ -469,14 +547,19 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
             return;
         }
 
-        // If part is sealed when control trying to seal - it should just skip this part
-        if (sealableComponent.IsSealed != comp.IsCurrentlySealed)
+        // Even an open piece needs its own step to fold into the pack.
+        if (!comp.IsStowing && sealableComponent.IsSealed == TargetSealState(comp))
         {
             NextSealProcess(control);
             return;
         }
 
         if (!StartSealStep(control, processingPart, comp.PartSealingTime ?? sealableComponent.SealingTime) || _netManager.IsClient)
+            return;
+
+        // The moving parts and their sounds already show progress during quick equip.
+        // Four overlapping lock messages would obscure the wearer.
+        if (comp.Deployment != null)
             return;
 
         _popupSystem.PopupEntity(Loc.GetString(comp.IsCurrentlySealed ? sealableComponent.SealDownPopup : sealableComponent.SealUpPopup,
@@ -486,12 +569,28 @@ public abstract partial class SharedSealableClothingSystem : EntitySystem
     private void FinishSealCycle(Entity<SealableClothingControlComponent> control)
     {
         var comp = control.Comp;
+        var sealedState = TargetSealState(comp);
+        var completedDeployment = comp.Deployment != null;
         comp.IsInProcess = false;
-        var sealedState = !comp.IsCurrentlySealed;
-        if (comp.WearerEntity is {} wearer)
-            _audioSystem.PlayEntity(sealedState ? comp.SealCompleteSound : comp.UnsealCompleteSound, wearer, control.Owner);
+        comp.Deployment = null;
+        if (comp.IsCurrentlySealed == sealedState)
+        {
+            // Folding an open suit or completing a powered partial suit does not toggle power.
+            Dirty(control);
+        }
+        else
+        {
+            if (comp.WearerEntity is {} wearer)
+                _audioSystem.PlayEntity(sealedState ? comp.SealCompleteSound : comp.UnsealCompleteSound, wearer, control.Owner);
 
-        SetControlSeal(control, sealedState);
+            SetControlSeal(control, sealedState);
+        }
+
+        if (completedDeployment)
+        {
+            var ev = new ClothingDeploymentCompleteEvent();
+            RaiseLocalEvent(control.Owner, ref ev);
+        }
     }
 
     private bool StartSealStep(Entity<SealableClothingControlComponent> control, EntityUid part, TimeSpan duration)
@@ -548,12 +647,19 @@ public readonly record struct ClothingPartSealCompleteEvent(bool IsSealed)
     public readonly bool IsSealed = IsSealed;
 }
 
+/// <summary>Raised after a timed equip or stow completes successfully.</summary>
+[ByRefEvent]
+public readonly record struct ClothingDeploymentCompleteEvent;
+
 public sealed partial class ClothingSealAttemptEvent : CancellableEntityEventArgs
 {
     public EntityUid User;
 
-    public ClothingSealAttemptEvent(EntityUid user)
+    public readonly bool Stowing;
+
+    public ClothingSealAttemptEvent(EntityUid user, bool stowing = false)
     {
         User = user;
+        Stowing = stowing;
     }
 }

@@ -251,7 +251,7 @@ namespace Content.Server.GameTicking
                 }
             }
 
-            RaiseNetworkEvent(new TickerJoinGameEvent(), session.Channel);
+            RaiseNetworkEvent(new TickerJoinGameEvent { ActionLayoutRound = ActionLayoutRound }, session.Channel);
             EntityManager.System<ParkingSystem>().NotifyAutoParkedOwner(session);
         }
 
