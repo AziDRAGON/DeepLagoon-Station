@@ -26,6 +26,9 @@ namespace Content.Client.VendingMachines.UI
 
         private readonly StyleBoxFlat _styleBox = new() { BackgroundColor = new Color(70, 73, 102) };
         private readonly FuzzyFilter _fuzzy = new(); // DeepLagoon: fuzzy search
+        private readonly Dictionary<int, (Button Button, string Name)> _categoryButtons = new();
+        private List<VendorItemsListData> _items = [];
+        private int? _selectedCategory;
 
         public VendingMachineMenu()
         {
@@ -33,8 +36,11 @@ namespace Content.Client.VendingMachines.UI
             RobustXamlLoader.Load(this);
             IoCManager.InjectDependencies(this);
 
-            VendingContents.SearchBar = SearchBar;
-            VendingContents.DataFilterCondition += DataFilterCondition;
+            SearchBar.OnTextChanged += _ =>
+            {
+                VendingContents.ScrollToTop();
+                FilterCatalogue();
+            };
             VendingContents.GenerateItem += GenerateButton;
             VendingContents.ItemKeyBindDown += (args, data) => OnItemSelected?.Invoke(args, data);
         }
@@ -56,15 +62,67 @@ namespace Content.Client.VendingMachines.UI
             _dummies.Clear();
         }
 
-        private bool DataFilterCondition(string filter, ListData data)
+        private void FilterCatalogue()
         {
-            if (data is not VendorItemsListData { ItemText: var text })
-                return false;
+            var filter = SearchBar.Text;
+            var searching = !string.IsNullOrEmpty(filter);
+            var matches = searching ? _items.Where(item => _fuzzy.Test(filter, item.ItemText)).ToList() : _items;
+            foreach (var (id, (button, name)) in _categoryButtons)
+            {
+                var text = searching ? $"{name} ({matches.Count(item => item.Category == id)})" : name;
+                button.Text = text;
+                button.ToolTip = text;
+            }
 
-            if (string.IsNullOrEmpty(filter))
-                return true;
+            var rows = _selectedCategory is { } category ? matches.Where(item => item.Category == category).ToList() : matches;
+            VendingContents.Visible = rows.Count != 0;
+            NoResults.Visible = _items.Count != 0 && rows.Count == 0;
+            VendingContents.PopulateList(rows);
+        }
 
-            return _fuzzy.Test(filter, text); // DeepLagoon: fuzzy search
+        private void UpdateCategoryTabs(VendingMachineInventoryPrototype? pack)
+        {
+            var categories = VendingMachineCategoryTabs.GetVisible(pack, _items.Select(item => item.Category)).ToList();
+            if (categories.SequenceEqual(_categoryButtons.Select(entry => (entry.Key, entry.Value.Name))))
+                return;
+
+            CategoryTabs.DisposeAllChildren();
+            _categoryButtons.Clear();
+            CategoryTabs.Visible = categories.Count > 0;
+            var group = new ButtonGroup();
+            foreach (var (id, name) in categories)
+            {
+                var button = new Button { ToggleMode = true, Group = group, ClipText = true, HorizontalExpand = true, MinHeight = 24 };
+                button.OnPressed += _ => SelectCategory(id);
+                _categoryButtons.Add(id, (button, name));
+                CategoryTabs.AddChild(button);
+            }
+
+            if (_selectedCategory is { } selected && _categoryButtons.TryGetValue(selected, out var current))
+            {
+                current.Button.Pressed = true;
+                return;
+            }
+
+            _selectedCategory = null;
+            if (categories.Count > 0)
+            {
+                _selectedCategory = categories[0].Id;
+                _categoryButtons[categories[0].Id].Button.Pressed = true;
+            }
+
+            VendingContents.ScrollToTop();
+        }
+
+        public void SelectCategory(int category)
+        {
+            if (_selectedCategory == category || !_categoryButtons.TryGetValue(category, out var tab))
+                return;
+
+            _selectedCategory = category;
+            tab.Button.Pressed = true;
+            VendingContents.ScrollToTop();
+            FilterCatalogue();
         }
 
         private void GenerateButton(ListData data, ListContainerButton button)
@@ -72,7 +130,7 @@ namespace Content.Client.VendingMachines.UI
             if (data is not VendorItemsListData { ItemProtoID: var protoID, ItemText: var text })
                 return;
 
-            button.AddChild(new VendingMachineItem(protoID, text));
+            button.AddChild(new VendingMachineItem(protoID, text, fixedPreviewSize: _categoryButtons.Count > 0));
 
             button.ToolTip = text;
             button.StyleBoxOverride = _styleBox;
@@ -82,31 +140,11 @@ namespace Content.Client.VendingMachines.UI
         /// Populates the list of available items on the vending machine interface
         /// and sets icons based on their prototypes
         /// </summary>
-        public void Populate(List<VendingMachineInventoryEntry> inventory, float priceModifier, long balance, int? cashSlotBalance, bool requiresCash) // Frontier: add balance, cashSlotBalance
+        public void Populate(List<VendingMachineInventoryEntry> inventory, float priceModifier, long balance, int? cashSlotBalance,
+            bool requiresCash, VendingMachineInventoryPrototype? pack)
         {
             UpdateBalance(balance); // Frontier
             UpdateCashSlotBalance(cashSlotBalance); // Frontier
-
-            if (inventory.Count == 0 && VendingContents.Visible)
-            {
-                SearchBar.Visible = false;
-                VendingContents.Visible = false;
-
-                var outOfStockLabel = new Label()
-                {
-                    Text = Loc.GetString("vending-machine-component-try-eject-out-of-stock"),
-                    Margin = new Thickness(4, 4),
-                    HorizontalExpand = true,
-                    VerticalAlignment = VAlignment.Stretch,
-                    HorizontalAlignment = HAlignment.Center
-                };
-
-                MainContainer.AddChild(outOfStockLabel);
-
-                SetSizeAfterUpdate(outOfStockLabel.Text.Length, 0);
-
-                return;
-            }
 
             var longestEntry = string.Empty;
             var listData = new List<VendorItemsListData>();
@@ -143,11 +181,15 @@ namespace Content.Client.VendingMachines.UI
                 if (itemText.Length > longestEntry.Length)
                     longestEntry = itemText;
 
-                listData.Add(new VendorItemsListData(prototype!.ID, itemText, i)); // Frontier: prototype<prototype!
+                listData.Add(new VendorItemsListData(prototype.ID, itemText, i, pack?.CategoryIndex(entry) ?? int.MaxValue));
             }
 
             _fuzzy.SetCorpus(listData.Select(data => data.ItemText)); // DeepLagoon: fuzzy search
-            VendingContents.PopulateList(listData);
+            _items = listData;
+            UpdateCategoryTabs(pack);
+            SearchBar.Visible = listData.Count > 0;
+            EmptyCatalogue.Visible = listData.Count == 0;
+            FilterCatalogue();
 
             SetSizeAfterUpdate(longestEntry.Length, inventory.Count);
         }
@@ -174,4 +216,4 @@ namespace Content.Client.VendingMachines.UI
     }
 }
 
-public record VendorItemsListData(EntProtoId ItemProtoID, string ItemText, int ItemIndex) : ListData;
+public record VendorItemsListData(EntProtoId ItemProtoID, string ItemText, int ItemIndex, int Category) : ListData;

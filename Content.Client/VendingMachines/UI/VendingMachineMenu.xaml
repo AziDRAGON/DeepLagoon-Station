@@ -33,10 +33,15 @@
         </GridContainer>
         </PanelContainer>
         <!-- End Frontier: balance -->
+        <GridContainer Name="CategoryTabs" Columns="3" Margin="4 4 4 0" Visible="False" />
         <controls:StripeBack MinSize="48 48">
         <LineEdit Name="SearchBar" PlaceHolder="{Loc 'vending-machine-component-search-filter'}" HorizontalExpand="True"  Margin ="4 4"/>
         </controls:StripeBack>
-        <co:SearchListContainer Name="VendingContents" VerticalExpand="True" Margin="4 4"/>
+        <co:ListContainer Name="VendingContents" VerticalExpand="True" Margin="4 4"/>
+        <Label Name="EmptyCatalogue" Text="{Loc 'vending-machine-component-try-eject-out-of-stock'}"
+               Visible="False" Margin="4 4" HorizontalAlignment="Center" />
+        <Label Name="NoResults" Text="{Loc 'dl-vending-no-results'}" Visible="False"
+               VerticalExpand="True" Margin="4 4" HorizontalAlignment="Center" />
          <!-- Footer -->
         <BoxContainer Orientation="Vertical">
             <PanelContainer StyleClasses="LowDivider" />

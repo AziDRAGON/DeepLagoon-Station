@@ -61,6 +61,8 @@ public class ListContainer : Control
 
     public int ScrollSpeedY { get; set; } = 50;
 
+    public void ScrollToTop() => _vScrollBar.Value = 0;
+
     private int ActualSeparation
     {
         get

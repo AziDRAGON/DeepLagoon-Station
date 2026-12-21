@@ -21,3 +21,5 @@ dl-vending-no-image = No preview
 dl-vending-payment = Card · cash
 dl-vending-payment-lc = Lagoon Coin payment
 dl-vending-search = Find a product…
+dl-vending-categories = Product categories
+dl-vending-other = Other

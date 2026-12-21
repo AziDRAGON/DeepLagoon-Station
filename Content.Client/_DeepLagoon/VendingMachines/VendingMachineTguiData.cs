@@ -38,10 +38,17 @@ public sealed class VendingMachineTguiData(IEntityManager entities)
                data.TryInt("price", out var quoted) && quoted == price && data.String("currency") == entry.Currency;
     }
 
-    public string BuildStatic(IEnumerable<VendingMachineInventoryEntry> inventory, float modifier, bool requiresCash)
+    public string BuildStatic(IEnumerable<VendingMachineInventoryEntry> inventory, float modifier, bool requiresCash,
+        VendingMachineInventoryPrototype? pack = null)
     {
         var items = new List<TguiData>();
-        foreach (var entry in inventory)
+        var entries = inventory.Select(entry => (Entry: entry, Category: pack?.CategoryIndex(entry) ?? int.MaxValue));
+        var categorized = pack?.Categories.Count > 0;
+        if (categorized)
+            entries = entries.OrderBy(item => item.Category);
+
+        var visibleCategories = new HashSet<int>();
+        foreach (var (entry, category) in entries)
         {
             if (!_prototypes.TryIndex<EntityPrototype>(entry.ID, out var prototype))
                 continue;
@@ -55,6 +62,11 @@ public sealed class VendingMachineTguiData(IEntityManager entities)
                 .String("name", ItemName(prototype)).String("description", prototype.Description)
                 .Number("price", price).String("priceText", priceText).String("currency", entry.Currency)
                 .String("code", SlotCode(items.Count));
+            if (categorized)
+            {
+                item.Number("category", category);
+                visibleCategories.Add(category);
+            }
             if (needsQuote && entry.Price == null)
                 item.Bool("pricePending", true);
             // Only the three initially visible rows travel with the catalogue.
@@ -64,12 +76,16 @@ public sealed class VendingMachineTguiData(IEntityManager entities)
         }
 
         var labels = new TguiData();
-        foreach (var key in new[] { "subtitle", "catalogue", "preview", "balance", "no-account", "cash", "free", "buy",
+        foreach (var key in new[] { "subtitle", "catalogue", "categories", "preview", "balance", "no-account", "cash", "free", "buy",
                      "unavailable", "remaining", "unlimited", "empty", "no-results", "select", "chute", "off", "broken",
                      "busy", "denied", "no-image", "payment", "payment-lc", "search" })
             labels.String(key, Loc.GetString("dl-vending-" + key));
 
-        return new TguiData().Array("items", items).Object("labels", labels).ToString();
+        var data = new TguiData().Array("items", items).Object("labels", labels);
+        if (categorized)
+            data.Array("categories", VendingMachineCategoryTabs.GetVisible(pack, visibleCategories).Select(category =>
+                new TguiData().Number("id", category.Id).String("name", category.Name)));
+        return data.ToString();
     }
 
     private static string ItemName(EntityPrototype prototype)

@@ -70,11 +70,11 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
     await page.goto(`http://127.0.0.1:${server.address().port}/interface.html`);
     await page.waitForFunction(() => window.__tguiAppBooted__);
     let presentation = 0;
-    const publish = (dynamic, catalogue = items, reopen = true) => page.evaluate(({ dynamic, catalogue, labels, presentation }) => window.update(JSON.stringify({ type: 'update', payload: {
+    const publish = (dynamic, catalogue = items, reopen = true, categories) => page.evaluate(({ dynamic, catalogue, labels, presentation, categories }) => window.update(JSON.stringify({ type: 'update', payload: {
       replaceData: true, replaceStaticData: true, resetPartialData: true,
       config: { interface: 'VendingMachine', title: dynamic.title, presentation, status: 2, window: { key: 'deeplagoon', fancy: false } },
-      static_data: { items: catalogue, labels }, data: dynamic,
-    } })), { dynamic, catalogue, labels, presentation: reopen ? ++presentation : presentation });
+      static_data: { items: catalogue, labels, categories }, data: dynamic,
+    } })), { dynamic, catalogue, labels, categories, presentation: reopen ? ++presentation : presentation });
     const update = data => page.evaluate(data => window.update(JSON.stringify({ type: 'update', payload: { data } })), data);
     await publish(initial);
     await page.waitForFunction(() => window.__sent.some(message => message.type === 'health/presented' && message.payload.presentation === 1));
@@ -345,6 +345,53 @@ const initial = { title: 'Getmore — торговый автомат', hasBankA
     await publish(initial, [{ ...inlined[0], price: 0, priceText: labels.free }], false);
     await page.waitForFunction(label => document.querySelector('.VendingMachine__buy')?.textContent.includes(label), labels.free);
     assert(await buy.isEnabled());
+
+    const categoryNames = ['Одежда', 'Химия', 'Мебель', 'Игрушки', 'Особое', 'КОНТРАБАНДА'];
+    const categories = categoryNames.map((name, id) => ({ id, name }));
+    const categorized = items.slice(0, 30).map((item, index) => ({ ...item, category: index < 22 ? 0 : 1 + Math.floor((index - 22) / 2) }));
+    const contraband = { ...items.at(-1), category: 5 };
+    const tabBar = page.getByRole('group', { name: labels.categories });
+    const tabs = tabBar.getByRole('button');
+    const shelf = page.locator('.VendingMachine__shelves');
+    const search = page.getByRole('searchbox');
+    await publish(initial, categorized, true, categories.slice(0, 5));
+    await tabs.first().waitFor();
+    assert.deepEqual(await tabs.allTextContents(), categoryNames.slice(0, 5));
+    assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true');
+    await buttons.first().click();
+    await buy.waitFor();
+    const tabsTop = (await tabBar.boundingBox()).y;
+    await shelf.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await buttons.getByText(categorized[21].code, { exact: true }).waitFor();
+    assert.equal((await tabBar.boundingBox()).y, tabsTop, 'The tab bar stays above the scrolling shelves');
+    const chemistry = tabBar.getByRole('button', { name: 'Химия', exact: true });
+    await chemistry.click();
+    await buttons.getByText(categorized[22].code, { exact: true }).waitFor();
+    assert.equal(await chemistry.getAttribute('aria-pressed'), 'true');
+    assert.equal(await buttons.getByText(categorized[21].code, { exact: true }).count(), 0);
+    assert.equal(await shelf.evaluate(element => element.scrollTop), 0);
+    assert.equal(await buy.count(), 0, 'Switching tabs clears the previous item preview');
+    await search.fill(categorized[28].code);
+    const special = tabBar.getByRole('button', { name: /^Особое \([1-9]/ });
+    await special.click();
+    await buttons.getByText(categorized[28].code, { exact: true }).waitFor();
+    assert.equal(await search.inputValue(), categorized[28].code);
+    assert.equal(await tabs.count(), 5);
+    await search.fill('');
+    await page.setViewportSize({ width: 420, height: 420 });
+    await publish(initial, [...categorized, contraband], false, categories);
+    const restricted = tabBar.getByRole('button', { name: 'КОНТРАБАНДА', exact: true });
+    await restricted.waitFor();
+    assert.equal(await restricted.evaluate(button => button.scrollWidth > button.clientWidth), false);
+    await restricted.click();
+    await buttons.getByText(contraband.code, { exact: true }).click();
+    await buy.click();
+    assert.equal(await page.evaluate(() => window.__sent.filter(message => message.type === 'act/vend').at(-1).payload.type), contraband.type);
+    await publish(initial, categorized, false, categories.slice(0, 5));
+    await restricted.waitFor({ state: 'detached' });
+    assert.deepEqual(await tabs.allTextContents(), categoryNames.slice(0, 5));
+    assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true');
+    assert.equal(await buy.count(), 0);
     assert.deepEqual(errors,[]);
     report.checks = ['glass brand screen with local lamp matrix and no redundant labels','upright products without tilt','click-only selection and persistent cell lighting','hover and focus never change selection','stable wear and new pattern per window','physical cabinet frame','hover tooltip','explicit purchase and inventory type','fuzzy search preserves clicked selection','unlimited and empty stock','power and dispensing state','incremental payment updates','hidden stock removal','metal texture and red buy button','no JS errors'];
     console.log(JSON.stringify(report));

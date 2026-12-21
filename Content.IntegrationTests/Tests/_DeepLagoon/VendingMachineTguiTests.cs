@@ -4,10 +4,13 @@ using System.Linq;
 using System.Text.Json;
 using Content.Client._DeepLagoon.VendingMachines;
 using Content.Client.VendingMachines;
+using Content.Client.VendingMachines.UI;
 using Content.Client._DeepLagoon.WebUI;
+using Content.Client.UserInterface.Controls;
 using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Labels.Components;
 using Content.Shared.VendingMachines;
+using Robust.Client.UserInterface.Controls;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Localization;
 using Robust.Shared.Prototypes;
@@ -17,6 +20,74 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class VendingMachineTguiTests
 {
+    [Test]
+    public async Task LustWishCategoriesMatchInBothCatalogues()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, PreloadClientResources = true });
+        await pair.Client.WaitAssertion(() =>
+        {
+            var entities = pair.Client.EntMan;
+            var prototypes = pair.Client.ResolveDependency<IPrototypeManager>();
+            var vendor = prototypes.Index<EntityPrototype>("VendingMachineLustWish");
+            Assert.That(vendor.TryGetComponent<VendingMachineComponent>(out var machine), Is.True);
+            var pack = prototypes.Index(machine!.PackPrototypeId);
+            var regular = pack.StartingInventory.Select(entry =>
+                new VendingMachineInventoryEntry(InventoryType.Regular, entry.Key, entry.Value)).ToList();
+            Assert.That(pack.Categories.SelectMany(category => category.Items), Is.EquivalentTo(pack.StartingInventory.Keys));
+            Assert.That(pack.Categories.Select(category => category.Name.Id), Is.EqualTo(new[] { "clothing", "chemistry", "furniture", "toys", "special", "contraband" }
+                .Select(category => $"dl-lustwish-vending-{category}")));
+
+            using var menu = new VendingMachineMenu();
+            var contents = menu.FindControl<ListContainer>("VendingContents");
+            var tabs = menu.FindControl<GridContainer>("CategoryTabs");
+            var search = menu.FindControl<LineEdit>("SearchBar");
+            var catalogue = new VendingMachineTguiData(entities);
+            void Verify(List<VendingMachineInventoryEntry> inventory, int categoryCount, int selectedCategory)
+            {
+                menu.Populate(inventory, 1, 0, null, false, pack);
+                using var snapshot = JsonDocument.Parse(catalogue.BuildStatic(inventory, 1, false, pack));
+                var names = pack.Categories.Take(categoryCount).Select(category => Loc.GetString(category.Name)).ToArray();
+                var buttons = tabs.Children.OfType<Button>().ToArray();
+                Assert.That(buttons.Select(button => button.Text), Is.EqualTo(names));
+                Assert.That(buttons.Single(button => button.Pressed).Text, Is.EqualTo(names[selectedCategory]));
+                Assert.That(snapshot.RootElement.GetProperty("categories").EnumerateArray()
+                    .Select(category => category.GetProperty("name").GetString()), Is.EqualTo(names));
+                var webItems = snapshot.RootElement.GetProperty("items").EnumerateArray().ToArray();
+                Assert.That(webItems.Length, Is.EqualTo(inventory.Count));
+                for (var category = 0; category < categoryCount; category++)
+                {
+                    menu.SelectCategory(category);
+                    var nativeItems = contents.Data.OfType<VendorItemsListData>().ToArray();
+                    Assert.That(nativeItems, Is.Not.Empty);
+                    Assert.That(nativeItems.Select(item => item.Category), Is.All.EqualTo(category));
+                    Assert.That(webItems.Where(item => item.GetProperty("category").GetInt32() == category)
+                        .Select(item => item.GetProperty("key").GetString()),
+                        Is.EqualTo(nativeItems.Select(item => VendingMachineTguiData.Key(inventory[item.ItemIndex]))));
+                }
+            }
+
+            Verify(regular, 5, 0);
+            var wire = pack.ContrabandInventory!.Select(entry =>
+                new VendingMachineInventoryEntry(InventoryType.Contraband, entry.Key, entry.Value));
+            var emag = pack.EmaggedInventory!.Select(entry =>
+                new VendingMachineInventoryEntry(InventoryType.Emagged, entry.Key, entry.Value));
+            Verify(regular.Concat(wire).ToList(), 6, 4);
+            Verify(regular.Concat(emag).ToList(), 6, 5);
+            Verify(regular.Concat(wire).Concat(emag).ToList(), 6, 5);
+            Verify(regular, 5, 0);
+
+            var query = prototypes.Index<EntityPrototype>("DLLustWishCamphorPill").Name;
+            search.SetText(query, invokeEvent: true);
+            Assert.That(tabs.Children.OfType<Button>().Count(), Is.EqualTo(5));
+            menu.SelectCategory(1);
+            var matches = contents.Data.OfType<VendorItemsListData>().ToArray();
+            Assert.That(matches.Any(item => item.ItemProtoID == "DLLustWishCamphorPill"), Is.True);
+            Assert.That(matches.Select(item => item.Category), Is.All.EqualTo(1));
+            Assert.That(search.Text, Is.EqualTo(query));
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task PurchaseRequiresCurrentPresentationQuoteStockAndUniqueSequence()
     {

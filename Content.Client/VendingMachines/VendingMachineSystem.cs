@@ -1,9 +1,11 @@
 using Content.Client._DeepLagoon.VendingMachines;
 using Content.Client._DeepLagoon.WebUI;
 using Content.Shared._Mono.Economy.Components;
+using Content.Shared.Emag.Components;
 using Content.Shared.VendingMachines;
 using Robust.Client.Animations;
 using Robust.Client.GameObjects;
+using Robust.Client.UserInterface;
 using Robust.Shared.Containers;
 
 namespace Content.Client.VendingMachines;
@@ -13,6 +15,7 @@ public sealed partial class VendingMachineSystem : SharedVendingMachineSystem
     [Dependency] private AnimationPlayerSystem _animationPlayer = default!;
     [Dependency] private SharedAppearanceSystem _appearanceSystem = default!;
     [Dependency] private SharedUserInterfaceSystem _uiSystem = default!;
+    [Dependency] private IUserInterfaceManager _uiManager = default!;
 
     // Only the client's existing one-document cache keeps a closed storefront alive.
     private WeakReference<VendingMachineTguiWindow>? _storefront;
@@ -58,11 +61,28 @@ public sealed partial class VendingMachineSystem : SharedVendingMachineSystem
         SubscribeLocalEvent<VendingMachineComponent, AppearanceChangeEvent>(OnAppearanceChange);
         SubscribeLocalEvent<VendingMachineComponent, AnimationCompletedEvent>(OnAnimationCompleted);
         SubscribeLocalEvent<VendingMachineComponent, AfterAutoHandleStateEvent>(OnVendingAfterState);
+        SubscribeLocalEvent<EmaggedComponent, AfterAutoHandleStateEvent>(OnEmagAfterState);
+        SubscribeLocalEvent<EmaggedComponent, ComponentRemove>(OnEmagRemoved);
         SubscribeLocalEvent<VendingMachineComponent, EntInsertedIntoContainerMessage>(OnEntityInserted); // Frontier
         SubscribeLocalEvent<VendingMachineComponent, EntRemovedFromContainerMessage>(OnEntityRemoved); // Frontier
     }
 
     private void OnVendingAfterState(EntityUid uid, VendingMachineComponent component, ref AfterAutoHandleStateEvent args)
+        => RefreshOpenWindow(uid);
+
+    private void OnEmagAfterState(EntityUid uid, EmaggedComponent component, ref AfterAutoHandleStateEvent args)
+    {
+        if (HasComp<VendingMachineComponent>(uid))
+            RefreshOpenWindow(uid);
+    }
+
+    private void OnEmagRemoved(EntityUid uid, EmaggedComponent component, ComponentRemove args)
+    {
+        if (HasComp<VendingMachineComponent>(uid))
+            _uiManager.DeferAction(() => RefreshOpenWindow(uid));
+    }
+
+    private void RefreshOpenWindow(EntityUid uid)
     {
         if (_uiSystem.TryGetOpenUi<VendingMachineBoundUserInterface>(uid, VendingMachineUiKey.Key, out var bui))
         {

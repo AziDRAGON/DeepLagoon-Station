@@ -37,11 +37,11 @@ public sealed partial class VendingMachineBoundUserInterface
         _tguiData = new VendingMachineTguiData(EntMan);
         _readyWait = _refreshWait = 0;
         var vendors = EntMan.System<VendingMachineSystem>();
-        _cachedInventory = vendors.GetAllInventory(Owner);
+        RefreshInventory();
         RefreshPaymentState();
         PrepareInventory();
         _catalogueKey = CatalogueKey();
-        var window = vendors.TakeStorefront(Owner, _tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash), _stockData);
+        var window = vendors.TakeStorefront(Owner, _tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash, _inventoryPack), _stockData);
         window.Title = _title;
         _tguiWindow = window;
         window.OnClose += Close;
@@ -92,7 +92,7 @@ public sealed partial class VendingMachineBoundUserInterface
         _stockData = new TguiData().Array("stock", VendingMachineTguiData.Stock(_cachedInventory));
     }
 
-    private string CatalogueKey() => _mod.ToString(CultureInfo.InvariantCulture) + ":" + _requiresCash + ":" + _inventoryKey;
+    private string CatalogueKey() => _mod.ToString(CultureInfo.InvariantCulture) + ":" + _requiresCash + ":" + _inventoryPack?.ID + ":" + _inventoryKey;
 
     private void PushTguiState(bool inventoryChanged = true)
     {
@@ -108,7 +108,7 @@ public sealed partial class VendingMachineBoundUserInterface
         if (key != _catalogueKey)
         {
             _catalogueKey = key;
-            _tguiWindow.SetCatalogue(_tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash));
+            _tguiWindow.SetCatalogue(_tguiData.BuildStatic(_cachedInventory, _mod, _requiresCash, _inventoryPack));
         }
 
         var visual = VendingMachineVisualState.Normal;

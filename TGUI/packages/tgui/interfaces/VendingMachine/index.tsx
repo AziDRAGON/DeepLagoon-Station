@@ -20,12 +20,14 @@ type Item = {
   pricePending?: boolean;
   priceText: string;
   currency: string;
+  category?: number;
   layers?: IconLayer[];
 };
 type Stock = { key: string; available: boolean; unlimited: boolean; amount: string };
 type Data = {
   title?: string;
   items?: Item[];
+  categories?: { id: number; name: string }[];
   stock?: Stock[];
   labels?: Record<string, string>;
   hasBankAccount?: boolean;
@@ -102,10 +104,18 @@ const Storefront = () => {
   const stock = useMemo(() => new Map((data.stock ?? []).map(entry => [entry.key, entry])), [data.stock]);
   const [query, setQuery] = useState('');
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<number>();
+  const categories = data.categories;
+  const activeCategory = categories?.find(category => category.id === selectedCategory)?.id ?? categories?.[0]?.id;
+  if (selectedCategory !== activeCategory) {
+    setSelectedCategory(activeCategory);
+    setPreviewKey(null);
+  }
   const deferredQuery = useDeferredValue(query);
   // Match the native vending search, including typos, word order and ё/е normalization.
   const filtered = useMemo(() => rank(items, deferredQuery, item => `${item.name} ${item.code} ${item.priceText}`), [items, deferredQuery]);
-  const preview = items.find(item => item.key === previewKey);
+  const visible = useMemo(() => activeCategory === undefined ? filtered : filtered.filter(item => item.category === activeCategory), [activeCategory, filtered]);
+  const preview = items.find(item => item.key === previewKey && (activeCategory === undefined || item.category === activeCategory));
   const currentStock = preview ? stock.get(preview.key) : undefined;
   const isUnavailable = !currentStock?.available;
   const blocked = data.status === 'off' || data.status === 'broken' || data.status === 'busy';
@@ -115,7 +125,7 @@ const Storefront = () => {
   if (!data.items || !data.labels) return <div className="VendingMachine" aria-busy="true" />;
 
   return (
-    <div className="VendingMachine" ref={cabinet} onDragStart={event => event.preventDefault()}>
+    <div className={`VendingMachine${categories?.length ? ' VendingMachine--categorized' : ''}`} ref={cabinet} onDragStart={event => event.preventDefault()}>
       <CabinetWear surface={cabinet} />
       <div className="VendingMachine__frame" aria-hidden="true">
         <span className="VendingMachine__screw is-top-left" /><span className="VendingMachine__screw is-top-right" />
@@ -125,13 +135,23 @@ const Storefront = () => {
       <header className="VendingMachine__brand" data-wear-protect="box">
         <BrandDisplay title={data.title ?? ''} powered={data.status !== 'off' && data.status !== 'broken'} />
       </header>
+      {!!categories?.length && <div className="VendingMachine__categories" role="group" aria-label={t('categories')}>
+        {categories.map(({ id, name }) => <button key={id} type="button" data-wear-protect="box"
+          aria-pressed={id === activeCategory} onClick={() => {
+            if (id === activeCategory) return;
+            setSelectedCategory(id);
+            setPreviewKey(null);
+          }}>
+          {deferredQuery ? `${name} (${filtered.filter(item => item.category === id).length})` : name}
+        </button>)}
+      </div>}
       <div className="VendingMachine__toolbar">
         <input type="search" value={query} placeholder={t('search')} aria-label={t('search')} data-wear-protect="box" onChange={event => setQuery(event.target.value)} />
         <span className="VendingMachine__count" data-wear-protect="box">{filtered.length} / {items.length}</span>
       </div>
       <main className="VendingMachine__body">
         <section className="VendingMachine__glass" data-wear-protect="box" aria-label={t('catalogue')}>
-          <ProductShelves items={filtered} resetKey={deferredQuery}
+          <ProductShelves items={visible} resetKey={`${activeCategory ?? ''}:${deferredQuery}`}
             empty={<p className="VendingMachine__empty" role="status">{t(items.length ? 'no-results' : 'empty')}</p>}
             renderItem={item => <ProductCard key={item.key} item={item} entry={stock.get(item.key)}
               selected={previewKey === item.key} labels={labels} onSelect={setPreviewKey} />} />

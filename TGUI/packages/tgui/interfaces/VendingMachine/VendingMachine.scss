@@ -35,7 +35,7 @@
   button:focus-visible, input:focus-visible { outline: 2px solid #d0bf69; outline-offset: 2px; }
 
   &__wear { position: absolute; inset: 0; pointer-events: none; z-index: 0; background-repeat: no-repeat; background-size: 100% 100%; }
-  &__brand, &__toolbar, &__body, &__footer { position: relative; z-index: 1; }
+  &__brand, &__categories, &__toolbar, &__body, &__footer { position: relative; z-index: 1; }
   &__frame { position: absolute; inset: 0; z-index: 5; pointer-events: none;
     &::before { content: ''; position: absolute; inset: 4px; border: 2px solid; border-color: #b4be934d #0b1408 #0b1408 #84976666; border-radius: 2px;
       box-shadow: inset 0 1px #15200f, 0 1px #677a4d66; }
@@ -74,6 +74,12 @@
   &__brand-title svg { display: block; }
   &__brand-bulbs { fill: #f5d99a; filter: drop-shadow(0 0 1.5px #ffd88799) drop-shadow(0 0 5px #e5b95566); }
   &__brand-title.is-off &__brand-bulbs { fill: #28281a; filter: none; }
+  &__categories { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding-top: 6px; }
+  &__categories button {
+    min-width: 0; min-height: 28px; padding: 3px 4px; border: 1px solid var(--vm-edge); border-radius: 2px;
+    background: #192219; color: var(--vm-text); overflow-wrap: anywhere;
+  }
+  &__categories button[aria-pressed='true'] { border-color: var(--vm-accent); background: #35442b; color: #fff; }
   &__toolbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 0; }
   &__toolbar input { width: 100%; min-width: 0; flex: 1; height: 34px; padding: 6px 9px; border: 2px inset #647055; border-radius: 2px; color: #e0e9d2; background: #121a13; }
   &__toolbar input::placeholder { color: #a1b096; }
@@ -173,6 +179,7 @@
 }
 .VendingMachine__tip { max-width: 320px; font: 12px/1.4 'Verdana', sans-serif; p { margin: 5px 0; white-space: pre-line; } > span { color: #d8dfc6; } }
 @container (max-width: 600px) {
+  .VendingMachine__categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .VendingMachine__body { grid-template-columns: minmax(0, 1fr) 184px; gap: 8px; }
   .VendingMachine__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .VendingMachine__footer { grid-template-columns: minmax(0, 1fr) 184px; gap: 8px; }
@@ -194,7 +201,7 @@
   .VendingMachine__side { gap: 6px; }
   .VendingMachine__details { padding: 7px; }
   .VendingMachine__details > .VendingMachine__caption { display: none; }
-  .VendingMachine h2 { font-size: 13px; margin: 4px 0 6px; }
+  .VendingMachine__details h2 { font-size: 13px; margin: 4px 0 6px; }
   .VendingMachine__buy { min-height: 34px; padding: 6px; }
   .VendingMachine__toolbar { padding: 7px 0; }
   .VendingMachine__display { padding: 7px; }
@@ -202,6 +209,10 @@
   .VendingMachine__footer { padding-top: 6px; }
   .VendingMachine__chute { height: 34px; }
   .VendingMachine__price { margin: 4px 0; gap: 4px; }
+  .VendingMachine--categorized .VendingMachine__brand { height: 49px; }
+  .VendingMachine__categories button { min-height: 23px; padding: 2px 3px; }
+  .VendingMachine--categorized .VendingMachine__display { padding: 4px; }
+  .VendingMachine--categorized .VendingMachine__price { margin: 2px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .VendingMachine__sprite, .VendingMachine__buy, .VendingMachine__niche-lamp, .VendingMachine__light-beam,

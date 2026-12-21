@@ -1,5 +1,85 @@
 - type: vendingMachineInventory
   id: DLLustWishInventory
+  categories:
+  - name: dl-lustwish-vending-clothing
+    items:
+    - DLLustWishChaps
+    - DLLustWishBunnySuit
+    - DLLustWishBunnySuitWhite
+    - DLLustWishRabbitEars
+    - DLLustWishKittyEars
+    - DLLustWishDominaCap
+    - DLLustWishDominaHeels
+    - DLLustWishEveningGloves
+    - DLLustWishHarness
+    - DLLustWishKneeBoots
+    - DLLustWishLatexSuit
+    - DLLustWishCorset
+    - DLLustWishLatexHalfSuit
+    - DLLustWishLatexGloves
+    - DLLustWishLatexHeels
+    - DLLustWishLatexSocks
+    - DLLustWishMaidHeadband
+    - DLLustWishMaidUniform
+    - DLLustWishLatexMaid
+    - DLLustWishLoincloth
+    - DLLustWishClothLoincloth
+    - DLLustWishToelessBoots
+    - DLLustWishBelt
+    - DLLustWishStageOutfit
+    - DLLustWishNiceGoggles
+    - DLLustWishCollar
+    - DLLustWishChoker
+    - DLLustWishThinChoker
+    - DLLustWishBellCollar
+    - DLLustWishCowCollar
+    - DLLustWishCrossCollar
+    - DLLustWishSpikeCollar
+    - DLLustWishKinkCollar
+    - DLLustWishColorMaid
+    - DLLustWishColorClubSuit
+  - name: dl-lustwish-vending-chemistry
+    items:
+    - DLLustWishCrocinPill
+    - DLLustWishCamphorPill
+    - DLLustWishCrocinBottle
+    - DLLustWishCamphorBottle
+    - DLLustWishDLButtGrowthBottle
+    - DLLustWishDLBellyGrowthBottle
+    - DLLustWishDLBreastsGrowthBottle
+    - DLLustWishDLPenisGrowthBottle
+  - name: dl-lustwish-vending-furniture
+    items:
+    - DLLustWishPillow
+    - DLLustWishPaddedBedKit
+    - DLLustWishXStandKit
+    - DLLustWishRopeStandKit
+    - DLLustWishDancePoleKit
+  - name: dl-lustwish-vending-toys
+    items:
+    - DLLustWishBlindfold
+    - DLLustWishHandcuffs
+    - DLLustWishMassager
+    - DLLustWishFeather
+    - DLLustWishMittens
+    - DLLustWishHypnoGlasses
+    - DLLustWishSensoryHood
+    - DLLustWishHeadphones
+    - DLLustWishRope
+    - DLLustWishAnkleRope
+    - DLLustWishLeash
+    - DLLustWishKey
+    - DLLustWishRemote
+    - DLLustWishRemoteMassager
+    - DLLustWishShockCollar
+  - name: dl-lustwish-vending-special
+    items:
+    - DLBlueMoonCondom
+    - DLBlueMoonChastityCage
+    - DLLustWishPortalKit
+    - DLLustWishWipePack
+  - name: dl-lustwish-vending-contraband
+    restricted: true
   startingInventory:
     DLBlueMoonCondom: 20
     DLBlueMoonChastityCage: 4

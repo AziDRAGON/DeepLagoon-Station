@@ -1,5 +1,7 @@
 dl-vending-subtitle = Автоматическая выдача товаров
 dl-vending-catalogue = Витрина товаров
+dl-vending-categories = Категории товаров
+dl-vending-other = Прочее
 dl-vending-preview = Просмотр товара
 dl-vending-balance = Баланс карты
 dl-vending-no-account = Нет счёта
