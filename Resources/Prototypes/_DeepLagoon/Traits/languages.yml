@@ -1,0 +1,14 @@
+- type: trait
+  id: Dwarven
+  points: -1
+  slots: 1
+  name: trait-language-Dwarven-name
+  description: trait-language-Dwarven-desc
+  category: LanguageTraits
+  cost: 1
+  components:
+  - type: LanguageSpeaker
+  languagesSpoken:
+  - Dwarven
+  languagesUnderstood:
+  - Dwarven

@@ -56,8 +56,10 @@
   - type: LanguageKnowledge # Einstein Engines - Languages
     speaks:
     - TauCetiBasic
+    - Dwarven
     understands:
     - TauCetiBasic
+    - Dwarven
   - type: HumanoidAppearance
     species: Human
     hideLayersOnEquip:
