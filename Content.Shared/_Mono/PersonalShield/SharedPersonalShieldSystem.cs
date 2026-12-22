@@ -7,6 +7,7 @@ using Content.Shared.Item.ItemToggle.Components;
 using Content.Shared.Power.Components;
 using Content.Shared.Power.EntitySystems;
 using Content.Shared.Projectiles;
+using Content.Shared.Silicons.Borgs.Components;
 using Robust.Shared.Network;
 using Robust.Shared.Player;
 using Robust.Shared.Timing;
@@ -36,9 +37,35 @@ public sealed partial class SharedPersonalShieldSystem : EntitySystem
         SubscribeLocalEvent<ProjectileComponent, ProjectileHitEvent>(OnProjectileHit);
     }
 
+    private bool UsesEntityToggle(EntityUid uid)
+    {
+        return _itemToggleQuery.HasComp(uid) && !HasComp<BorgChassisComponent>(uid);
+    }
+
     private void OnAction(Entity<PersonalShieldComponent> ent, ref PersonalShieldActionEvent ev)
     {
-        _toggle.Toggle((ent, _itemToggleQuery.Comp(ent)), ev.Performer);
+        if (UsesEntityToggle(ent))
+        {
+            _toggle.Toggle((ent, _itemToggleQuery.Comp(ent)), ev.Performer);
+            return;
+        }
+
+        if (ent.Comp.Activated)
+        {
+            ent.Comp.Activated = false;
+            Dirty(ent);
+            return;
+        }
+
+        if (!_inventory.InSlotWithFlags(ent.Owner, ent.Comp.Shield.RequiredSlot))
+            return;
+
+        var runtime = ent.Comp.Runtime;
+        if (runtime.Offline > 0f || runtime.Shatter > 0f)
+            return;
+
+        ent.Comp.Activated = true;
+        Dirty(ent);
     }
 
     private void OnBeforeDamageChanged(Entity<PersonalShieldComponent> ent, ref InventoryRelayedEvent<BeforeDamageChangedEvent> ev)
@@ -181,7 +208,9 @@ public sealed partial class SharedPersonalShieldSystem : EntitySystem
             }
 
             var running = _inventory.InSlotWithFlags(uid, shield.Shield.RequiredSlot)
-                          && (!_itemToggleQuery.TryComp(uid, out var toggle) || toggle.Activated)
+                          && (UsesEntityToggle(uid)
+                              ? _itemToggleQuery.Comp(uid).Activated
+                              : shield.Activated)
                           && TryDrawPower(ent, stats.PowerDraw, frameTime);
 
             var step = frameTime / MathF.Max(stats.SpinupTime, 0.01f);
@@ -226,8 +255,10 @@ public sealed partial class SharedPersonalShieldSystem : EntitySystem
         ent.Comp.Runtime.Shatter = float.Epsilon;
         ent.Comp.Runtime.Charge = 0f;
         ent.Comp.Runtime.Offline = GetStats(ent).BreakCooldown;
+        ent.Comp.Activated = false;
         Dirty(ent, ent.Comp);
-        _toggle.TryDeactivate(ent.Owner);
+        if (UsesEntityToggle(ent.Owner))
+            _toggle.TryDeactivate(ent.Owner);
     }
 
     private void DirtyIfChanged(Entity<PersonalShieldComponent> ent, PersonalShieldRuntime before)

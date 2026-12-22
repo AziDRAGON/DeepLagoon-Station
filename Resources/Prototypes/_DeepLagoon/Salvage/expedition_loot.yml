@@ -170,6 +170,22 @@
     - NanoManipulatorStockPart
     - AdvancedMatterBinStockPart
     - SalvagePartsT2Spawner
+
+    # CM13 clothing drops - representative samples
+    # Standard armor
+    - DLClothingOuterArmoredVest
+    - DLClothingOuterRiot
+    - DLClothingOuterBulletproofVest
+    - DLClothingOuterSecurityArmor
+
+    # Headgear (non-armored)
+    - DLClothingHeadBeret
+    - DLClothingHeadBlackCap
+    - DLClothingHeadOfficer
+
+    # CM13 clothing & armor
+    - SpawnDungeonLootClothesCM13
+
     3:
     - PhalanxFlatpack
     - FlareFlatpack
@@ -366,6 +382,34 @@
     - PicoManipulatorStockPart
     - SuperMatterBinStockPart
     - SalvagePartsT3Spawner
+
+    # CM13 heavy armor & helmets
+    - DLClothingOuterM3Eod
+    - DLClothingOuterM3B12
+    - DLClothingOuterM3G4
+    - DLClothingOuterM3TankerClassic
+    - DLClothingOuterM3TankerDesert
+    - DLClothingOuterM3TankerJungle
+    - DLClothingOuterM3TankerSnow
+    - DLClothingOuterM3TankerUrban
+    - DLClothingOuterM3Warden
+    - DLClothingOuterM3Standard
+    - DLClothingOuterM3StandardCarrier
+    - DLClothingOuterM3UnM1BodyArmor
+    - DLClothingOuterM35
+    - DLClothingOuterM2Officer
+    - DLClothingOuterMl66a
+    - DLClothingOuterMarsoc
+    - DLClothingOuterPilot
+    - DLClothingOuterPmcHeavy
+    - DLClothingOuterPmcCommando
+    - DLClothingOuterPmcSniper
+    - DLClothingHeadHelmet
+    - DLClothingHeadHeavy
+    - DLClothingHeadCommandoAlt
+    - DLClothingHeadRiot
+    - DLClothingHeadSniper
+
     4:
     - AK820Flatpack
     - CyrexaFlatpack
@@ -549,16 +593,37 @@
     ClothingOuterArmorReflective: ClothingOuterArmorBulletproof
     ClothingOuterArmorRiot: ClothingOuterArmorBasic
     ClothingOuterHardsuitEngineering: ClothingOuterArmorBasic
+
+    # CM13 clothing - replacements for when items are downgraded on lower difficulty
+    DLClothingOuterArmoredVest: ClothingOuterArmorBasic
+    DLClothingOuterBulletproofVest: ClothingOuterArmorBulletproof
+    DLClothingOuterM2Officer: ClothingOuterArmorBasic
+    DLClothingOuterM3Standard: ClothingOuterArmorBulletproof
+    DLClothingOuterM3TankerClassic: ClothingOuterArmorHeavy
+    DLClothingOuterM3TankerDesert: ClothingOuterArmorHeavy
+    DLClothingOuterM3TankerJungle: ClothingOuterArmorHeavy
+    DLClothingOuterM3TankerSnow: ClothingOuterArmorHeavy
+    DLClothingOuterM3TankerUrban: ClothingOuterArmorHeavy
+    DLClothingOuterM3Eod: ClothingOuterArmorHeavy
+    DLClothingOuterM3B12: ClothingOuterArmorHeavy
+    DLClothingOuterM3G4: ClothingOuterArmorHeavy
+    DLClothingOuterM3Warden: ClothingOuterArmorHeavy
+    DLClothingOuterM3StandardCarrier: ClothingOuterArmorBulletproof
+    DLClothingOuterM3UnM1BodyArmor: ClothingOuterArmorBasic
+    DLClothingOuterM35: ClothingOuterArmorBulletproof
+    DLClothingOuterMl66a: ClothingOuterArmorBasic
+    DLClothingOuterMarsoc: ClothingOuterArmorBasic
+    DLClothingOuterPilot: ClothingOuterArmorBasic
+    DLClothingOuterPmcHeavy: ClothingOuterArmorHeavy
+    DLClothingOuterPmcCommando: ClothingOuterArmorBulletproof
+    DLClothingOuterPmcSniper: ClothingOuterArmorBulletproof
+    DLClothingHeadHelmet: ClothingOuterArmorBasic
+    DLClothingHeadHeavy: ClothingOuterArmorBulletproof
+    DLClothingHeadCommandoAlt: ClothingOuterArmorBasic
+    DLClothingHeadRiot: ClothingOuterArmorBasic
+    DLClothingHeadSniper: ClothingOuterArmorBulletproof
+
     ClothingOuterHardsuitEngineeringWhite: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitLuxury: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitMaximPrototype: ClothingOuterHardsuitSalvage
-    ClothingOuterHardsuitMedical: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitMercenary: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitPrivateSecurity: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitSalvage: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitScaf: ClothingOuterHardsuitSpatio
-    ClothingOuterHardsuitSpatio: ClothingOuterArmorBasic
-    CognizineChemistryBottle: HandheldHealthAnalyzer
     CrossbowModernHand: SheetSteel10
     Cutlass: CombatKnife
     EnergyCutlass: PlasteelArmingSword

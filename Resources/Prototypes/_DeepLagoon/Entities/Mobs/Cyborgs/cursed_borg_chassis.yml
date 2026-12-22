@@ -1,0 +1,718 @@
+﻿# Sprites imported from the CursedBorgs RSI set, originally from Sandstorm Station-13.
+# See each RSI meta.json for original authors and license.
+# The three Drake RSIs are BY-NC-SA 3.0; all others are AGPL v3.
+
+# Generic
+- type: entity
+  id: DLCursedBorgGenericBadBoy
+  parent: BorgChassisGeneric
+  name: "Bad Boy cyborg"
+  description: A feral-looking cyborg built for intimidation and violence. Its maw vents heat, its claws tear doors apart, and it keeps trophies in a hidden internal stash.
+  components:
+  - type: BorgChassis
+    hasMindState: BadBoyLight
+    noMindState: BadBoyVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_generic_badboy
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Generic/BadBoy.rsi
+    layers:
+    - state: BadBoyStatic
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: BadBoyVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: BadBoyLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: Storage
+    grid:
+    - 0,0,5,3
+    maxItemSize: Huge
+    clickInsert: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: NoSlip
+  - type: Prying
+    pryPowered: true
+    force: true
+    speedModifier: 1.5
+    useSound:
+      path: /Audio/Items/crowbar.ogg
+  - type: UseDelay # For prying doors
+    delay: 1
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 2.5
+    baseSprintSpeed: 4.8
+  - type: MeleeWeapon
+    altDisarm: false
+    soundHit:
+      collection: MetalThud
+    animation: WeaponArcBite
+    damage:
+      types:
+        Piercing: 12
+        Slash: 8
+        Heat: 4
+  - type: IgniteOnMeleeHit
+    fireStacks: 1
+  - type: Firestarter
+    ignitionRadius: 4
+    ignitionEffect: DLCursedBorgFireBurstEffect
+  - type: Gun
+    fireRate: 1.5
+    useKey: false
+    selectedMode: SemiAuto
+    availableModes:
+    - SemiAuto
+    soundGunshot:
+      path: /Audio/Magic/fireball.ogg
+  - type: Battery
+    maxCharge: 100
+    startingCharge: 100
+  - type: BatterySelfRecharger
+    autoRecharge: true
+    autoRechargeRate: 2
+  - type: ProjectileBatteryAmmoProvider
+    proto: ProjectileAnomalyFireball
+    fireCost: 25
+
+- type: entity
+  id: DLCursedBorgGenericRaptorPC
+  parent: BorgChassisGeneric
+  name: "Raptor PC cyborg"
+  components:
+  - type: BorgChassis
+    hasMindState: RaptorPCLight
+    noMindState: RaptorPCVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_generic_raptorpc
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Generic/RaptborgPC.rsi
+    layers:
+    - state: RaptorPC
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: RaptorPCVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: RaptorPCLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+
+# Cargo / salvage
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: Storage
+    grid:
+    - 0,0,3,3
+    maxItemSize: Huge
+    clickInsert: false
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+- type: entity
+  id: DLCursedBorgMiningCargoHound
+  parent: BorgChassisMining
+  name: "Cargo Hound cyborg"
+  description: A heavy cargo hound chassis fitted with utility gear for salvage work and hauling.
+  components:
+  - type: BorgChassis
+    hasMindState: CargoHoundLight
+    noMindState: CargoHoundVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_mining_cargohound
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Cargo/CargoHound.rsi
+    layers:
+    - state: CargoHound
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: CargoHoundVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: CargoHoundLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: Storage
+    grid:
+    - 0,0,9,4
+    maxItemSize: Huge
+    clickInsert: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.RadarConsoleUiKey.Key:
+        type: RadarConsoleBoundUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: DLCursedBorgModuleMiningUtility
+    - id: OreBag
+    - id: MiningDrill
+    - id: Shovel
+    - id: MineralScannerUnpowered
+
+- type: entity
+  id: DLCursedBorgMiningRaptorCargo
+  parent: BorgChassisMining
+  name: "Raptor cargo cyborg"
+  components:
+  - type: BorgChassis
+    hasMindState: RaptorPCLight
+    noMindState: RaptorPCVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_mining_raptorcargo
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Cargo/RaptborgCrg.rsi
+    layers:
+    - state: RaptorCrg
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: RaptorPCVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: RaptorPCLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+
+# Engineering
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: Storage
+    grid:
+    - 0,0,5,3
+    maxItemSize: Huge
+    clickInsert: false
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: OreBag
+    - id: MiningDrill
+    - id: MineralScannerUnpowered
+- type: entity
+  id: DLCursedBorgEngineeringEngHound
+  parent: BorgChassisEngineer
+  name: "Engineering Hound cyborg"
+  components:
+  - type: BorgChassis
+    hasMindState: EngHoundLight
+    noMindState: EngHoundVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_engineering_enghound
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Engineering/EngHound.rsi
+    layers:
+    - state: EngHound
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: EngHoundVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: EngHoundLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: Storage
+    grid:
+    - 0,0,7,4
+    maxItemSize: Huge
+    clickInsert: false
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: trayScanner
+    - id: RCDRecharging
+    - id: Multitool
+    - id: WelderIndustrial
+- type: entity
+  id: DLCursedBorgEngineeringDrake
+  parent: BorgChassisEngineer
+  name: "Drake engineering cyborg"
+  components:
+  - type: BorgChassis
+    hasMindState: DrakeEngLightStatic
+    noMindState: DrakeEngVisStatic
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_engineering_drake
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Engineering/DrakeEng.rsi
+    layers:
+    - state: DrakeEngStatic
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: DrakeEngVisStatic
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: DrakeEngLightStatic
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: Storage
+    grid:
+    - 0,0,7,4
+    maxItemSize: Huge
+    clickInsert: false
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: trayScanner
+    - id: RCDRecharging
+    - id: Multitool
+    - id: WelderIndustrialAdvanced
+    - id: PowerDrill
+- type: entity
+  id: DLCursedBorgEngineeringRaptor
+  parent: BorgChassisEngineer
+  name: "Raptor engineering cyborg"
+  description: An engineering raptor chassis carrying field repair tools and utility gear.
+  components:
+  - type: BorgChassis
+    hasMindState: RaptorPCLight
+    noMindState: RaptorPCVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_engineering_raptor
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Engineering/RaptBorgEng.rsi
+    layers:
+    - state: RaptorEng
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: RaptorPCVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: RaptorPCLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: Storage
+    grid:
+    - 0,0,7,4
+    maxItemSize: Huge
+    clickInsert: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.RadarConsoleUiKey.Key:
+        type: RadarConsoleBoundUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: DLCursedBorgModuleEngineeringKit
+    - id: JawsOfLife
+    - id: PowerDrill
+    - id: Multitool
+    - id: WelderExperimental
+    - id: RCDRecharging
+
+# Janitor
+- type: entity
+  id: DLCursedBorgJanitorRaptor
+  parent: BorgChassisJanitor
+  name: "Raptor janitor cyborg"
+  components:
+  - type: BorgChassis
+    hasMindState: RaptorPCLight
+    noMindState: RaptorPCVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_janitor_raptor
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Janitor/RaptborgJan.rsi
+    layers:
+    - state: RaptorJan
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: RaptorPCVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: RaptorPCLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+
+# Medical
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: Storage
+    grid:
+    - 0,0,5,3
+    maxItemSize: Huge
+    clickInsert: false
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: MopItem
+    - id: TrashBag
+    - id: SprayBottleSpaceCleaner
+- type: entity
+  id: DLCursedBorgMedicalDrake
+  parent: BorgChassisMedical
+  name: "Drake medical cyborg"
+  description: A draconic medical chassis with integrated support supplies and a gentle restorative spray.
+  components:
+  - type: BorgChassis
+    hasMindState: DrakeMedLightStatic
+    noMindState: DrakeMedVisStatic
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_medical_drake
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Medical/DrakeMed.rsi
+    layers:
+    - state: DrakeMedStatic
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: DrakeMedVisStatic
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: DrakeMedLightStatic
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: Storage
+    grid:
+    - 0,0,7,4
+    maxItemSize: Huge
+    clickInsert: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.RadarConsoleUiKey.Key:
+        type: RadarConsoleBoundUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: DLCursedBorgModuleMedicalDrakeSupport
+    - id: BorgHypo
+    - id: DLCursedBorgHealingSpray
+    - id: Syringe
+    - id: Brutepack10Lingering
+    - id: Ointment10Lingering
+
+- type: entity
+  id: DLCursedBorgMedicalRaptor
+  parent: BorgChassisMedical
+  name: "Raptor medical cyborg"
+  description: A medical raptor chassis with hands, treatment supplies, and a built-in hypospray kit.
+  components:
+  - type: BorgChassis
+    hasMindState: RaptorPCLight
+    noMindState: RaptorPCVis
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_medical_raptor
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Medical/RaptborgMed.rsi
+    layers:
+    - state: RaptorMed
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: RaptorPCVis
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: RaptorPCLight
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: Storage
+    grid:
+    - 0,0,7,4
+    maxItemSize: Huge
+    clickInsert: false
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.RadarConsoleUiKey.Key:
+        type: RadarConsoleBoundUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: DLCursedBorgModuleMedicalSupport
+    - id: BorgHypo
+    - id: Syringe
+    - id: Brutepack10Lingering
+    - id: Ointment10Lingering
+    - id: Gauze10Lingering
+    - id: Bloodpack10Lingering
+
+# Service (the security Drake is exposed as a service cyborg)
+- type: entity
+  id: DLCursedBorgServiceDrake
+  parent: BorgChassisService
+  name: "Drake security cyborg"
+  description: A draconic security chassis with incendiary capabilities, a personal shield, and built-in ranged weaponry.
+  components:
+  - type: BorgChassis
+    hasMindState: DrakeSecLightStatic
+    noMindState: DrakeSecVisStatic
+  - type: BorgSwitchableSubtype
+    borgSubtype: dl_cursed_service_drake
+  - type: Sprite
+    sprite: _DeepLagoon/Cursed/Mobs/Silicon/Security/DrakeSec.rsi
+    layers:
+    - state: DrakeSecStatic
+      map: ["enum.BorgVisualLayers.Body", "movement"]
+    - state: DrakeSecVisStatic
+      map: ["enum.BorgVisualLayers.Light", "movement_light"]
+      shader: unshaded
+      visible: false
+    - state: DrakeSecLightStatic
+      shader: unshaded
+      map: ["light", "enum.BorgVisualLayers.LightStatus", "movement_lightstatus"]
+      visible: false
+  - type: NoSlip
+  - type: MeleeWeapon
+    altDisarm: false
+    soundHit:
+      collection: MetalThud
+    animation: WeaponArcClaw
+    damage:
+      types:
+        Slash: 10
+        Heat: 6
+  - type: IgniteOnMeleeHit
+    fireStacks: 0.5
+  - type: Firestarter
+    ignitionRadius: 3
+  - type: PersonalShield
+    shield:
+      requiredSlot: NONE
+      maxCharge: 120
+      regenRate: 4
+      spinupTime: 1
+      breakCooldown: 8
+      powerDraw: 0
+  - type: ActionGrant
+    actions:
+    - ActionActivatePersonalShield
+  - type: Gun
+    fireRate: 2
+    useKey: false
+    selectedMode: SemiAuto
+    availableModes:
+    - SemiAuto
+    soundGunshot:
+      path: /Audio/Weapons/Guns/Gunshots/laser.ogg
+  - type: Battery
+    maxCharge: 200
+    startingCharge: 200
+  - type: BatterySelfRecharger
+    autoRecharge: true
+    autoRechargeRate: 5
+  - type: ProjectileBatteryAmmoProvider
+    proto: RedLaser
+    fireCost: 20
+  - type: ContainerContainer
+    containers:
+      borg_brain: !type:ContainerSlot { }
+      cell_slot: !type:ContainerSlot { }
+      borg_module: !type:Container { }
+      part-container: !type:Container
+      storagebase: !type:Container
+        ents: []
+  - type: Storage
+    grid:
+    - 0,0,5,3
+    maxItemSize: Huge
+    clickInsert: false
+  - type: UserInterface
+    interfaces:
+      enum.SiliconLawsUiKey.Key:
+        type: SiliconLawBoundUserInterface
+        requireInputValidation: false
+      enum.BorgUiKey.Key:
+        type: BorgBoundUserInterface
+      enum.StrippingUiKey.Key:
+        type: StrippableBoundUserInterface
+      enum.BorgSwitchableTypeUiKey.SelectBorgType:
+        type: BorgSelectTypeUserInterface
+      enum.StorageUiKey.Key:
+        type: StorageBoundUserInterface
+  - type: StorageFill
+    contents:
+    - id: Stunbaton
+    - id: Zipties
+    - id: Zipties
+

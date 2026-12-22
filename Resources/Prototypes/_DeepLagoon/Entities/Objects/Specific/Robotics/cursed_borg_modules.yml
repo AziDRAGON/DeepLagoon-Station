@@ -1,0 +1,123 @@
+﻿# Cursed borg support modules. Keep tags aligned with parent borg module whitelists.
+
+- type: entity
+  id: DLCursedBorgModuleMiningUtility
+  parent: [ BaseBorgModuleCargo, BaseProviderBorgModule ]
+  name: cursed mining utility cyborg module
+  description: A rugged utility module with mining tools and ore handling gear.
+  components:
+  - type: Sprite
+    layers:
+    - state: cargo
+    - state: icon-mining
+  - type: ItemBorgModule
+    moduleId: DLCursedMiningUtility
+    items:
+    - MiningDrill
+    - Shovel
+    - MineralScannerUnpowered
+    - Crowbar
+    - Wrench
+    - RadioHandheldNF
+  - type: DroppableBorgModule
+    moduleId: DLCursedMiningUtility
+    items:
+    - id: OreBag
+      whitelist:
+        components:
+        - NFOreBag
+  - type: BorgModuleIcon
+    icon: { sprite: Interface/Actions/actions_borg.rsi, state: mining-module }
+
+- type: entity
+  id: DLCursedBorgModuleMedicalSupport
+  parent: [ BaseBorgModuleMedical, BaseProviderBorgModule ]
+  name: cursed medical support cyborg module
+  description: A medical support module with a refillable hypospray and basic treatment supplies.
+  components:
+  - type: Sprite
+    layers:
+    - state: medical
+    - state: icon-treatment
+  - type: ItemBorgModule
+    moduleId: DLCursedMedicalSupport
+    items:
+    - HandheldHealthAnalyzerUnpowered
+    - BorgHypo
+    - BorgDropper
+    - Syringe
+    - Brutepack10Lingering
+    - Ointment10Lingering
+    - Gauze10Lingering
+    - Bloodpack10Lingering
+  - type: DroppableBorgModule
+    moduleId: DLCursedMedicalSupport
+    items:
+    - id: Beaker
+      whitelist:
+        tags:
+        - GlassBeaker
+    - id: Beaker
+      whitelist:
+        tags:
+        - GlassBeaker
+  - type: BorgModuleIcon
+    icon: { sprite: Interface/Actions/actions_borg.rsi, state: adv-diagnosis-module }
+
+- type: entity
+  id: DLCursedBorgModuleMedicalDrakeSupport
+  parent: [ BaseBorgModuleMedical, BaseProviderBorgModule ]
+  name: cursed drake medical support cyborg module
+  description: A draconic medical support module with a refillable hypospray and a regenerating healing spray.
+  components:
+  - type: Sprite
+    layers:
+    - state: medical
+    - state: icon-chemist
+  - type: ItemBorgModule
+    moduleId: DLCursedMedicalDrakeSupport
+    items:
+    - HandheldHealthAnalyzerUnpowered
+    - BorgHypo
+    - BorgDropper
+    - Syringe
+    - DLCursedBorgHealingSpray
+  - type: DroppableBorgModule
+    moduleId: DLCursedMedicalDrakeSupport
+    items:
+    - id: Beaker
+      whitelist:
+        tags:
+        - GlassBeaker
+    - id: Beaker
+      whitelist:
+        tags:
+        - GlassBeaker
+  - type: BorgModuleIcon
+    icon: { sprite: Interface/Actions/actions_borg.rsi, state: adv-diagnosis-module }
+
+- type: entity
+  id: DLCursedBorgModuleEngineeringKit
+  parent: [ BaseBorgModuleEngineering, BaseProviderBorgModule ]
+  name: cursed engineering kit cyborg module
+  description: An engineering kit module with advanced tools for field repairs.
+  components:
+  - type: Sprite
+    layers:
+    - state: engineering
+    - state: icon-tools-adv
+  - type: ItemBorgModule
+    moduleId: DLCursedEngineeringKit
+    items:
+    - JawsOfLife
+    - PowerDrill
+    - Multitool
+    - WelderExperimental
+    - RemoteSignaller
+    - GasAnalyzer
+    - GeigerCounter
+    - trayScanner
+    - HolofanProjector
+    - RCDRecharging
+  - type: BorgModuleIcon
+    icon: { sprite: Interface/Actions/actions_borg.rsi, state: adv-tools-module }

@@ -25,6 +25,11 @@ public sealed partial class FirestarterComponent : Component
 
     [DataField] public EntityUid? FireStarterActionEntity;
 
+    /// <summary>
+    /// Optional effect entity spawned at the ignition origin to make the fire burst visible.
+    /// </summary>
+    [DataField]
+    public EntProtoId? IgnitionEffect;
 
     /// <summary>
     /// Radius of objects that will be ignited if flammable.

@@ -76,7 +76,8 @@ public sealed partial class BorgSystem : SharedBorgSystem
         if (!_appearance.TryGetData<bool>(uid, BorgVisuals.HasPlayer, out var hasPlayer, appearance))
             hasPlayer = false;
 
-        sprite.LayerSetVisible(BorgVisualLayers.Light, component.BrainEntity != null || hasPlayer);
+        var brainEntity = component.BrainContainer?.ContainedEntity;
+        sprite.LayerSetVisible(BorgVisualLayers.Light, brainEntity != null || hasPlayer);
         sprite.LayerSetState(BorgVisualLayers.Light, hasPlayer ? component.HasMindState : component.NoMindState);
     }
 

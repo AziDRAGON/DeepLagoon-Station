@@ -30,7 +30,7 @@ public partial class SubtypeSelection : Control
         MainContainer.Visible = true;
         foreach (var borgSubtype in _prototype
                      .EnumeratePrototypes<BorgSubtypePrototype>()
-                     .Where(s => s.ParentBorgType == parentPrototype))
+                     .Where(s => s.ParentBorgType == parentPrototype && !s.Hidden))
         {
             var button = new Button();
             button.Group = group;

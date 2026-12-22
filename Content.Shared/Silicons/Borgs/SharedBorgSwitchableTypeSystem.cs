@@ -112,11 +112,18 @@ public abstract partial class SharedBorgSwitchableTypeSystem : EntitySystem
         if (ent.Comp.SelectedBorgType != null)
             return;
 
-        if (!Prototypes.HasIndex(args.Prototype) || !Prototypes.HasIndex(args.Subtype))
+        if (!Prototypes.TryIndex(args.Prototype, out _))
+            return;
+
+        if (!Prototypes.TryIndex(args.Subtype, out var subtype))
+            return;
+
+        // Hidden subtypes are admin-only (direct spawn/assignment), not selectable through the standard UI.
+        if (subtype.Hidden)
             return;
 
         // A client must not select a skin belonging to another borg type.
-        if (Prototypes.Index(args.Subtype).ParentBorgType != args.Prototype)
+        if (subtype.ParentBorgType != args.Prototype)
             return;
         //Mono: Selectable borg whitelist - Validation
         if (ent.Comp.TypeWhitelist.Count == 0)
