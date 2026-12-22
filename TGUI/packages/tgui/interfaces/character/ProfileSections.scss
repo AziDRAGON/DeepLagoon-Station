@@ -1,0 +1,109 @@
+.CharacterEditor.Graphite .GraphiteScroll {
+  .GraphiteBasic {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(8px, 1.6vh, 15px);
+    .CharacterEditor__field, .CharacterEditor__speciesRow, .CharacterEditor__nameRow,
+    .CharacterEditor__grid, small, details { margin: 0; }
+    .CharacterEditor__nameRow .GraphiteAction { min-height: var(--editor-control-height); }
+    .CharacterEditor__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: end;
+      gap: 10px 16px;
+      @container (max-width: 410px) { grid-template-columns: minmax(0, 1fr); }
+    }
+    .CharacterEditor__field { gap: 4px; }
+    summary { padding: .6em .8em; color: var(--fg); }
+    summary:hover { background: var(--raised); }
+    details[open] .CharacterEditor__grid { padding: 10px 0; }
+    .BlueMoonPreferences input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+    .GraphiteRow .GraphiteAction { font-size: .94em; }
+  }
+
+  &[data-page=company] { overflow: hidden; scrollbar-gutter: auto; }
+  .GraphiteCompanies {
+    height: 100%; display: flex; flex-direction: column; gap: 9px;
+    > small { margin: 0; }
+    .GraphiteSearch { flex: none; }
+    .CharacterEditor__companies {
+      flex: 1; min-height: 0; overflow-y: auto;
+      scrollbar-width: thin; scrollbar-gutter: stable;
+    }
+    .GraphiteCompany {
+      position: relative; border-bottom: 1px solid var(--edge);
+      details { margin: 0; }
+      summary {
+        min-height: calc(var(--button) + 10px); padding: .8em 7.3em .8em .6em;
+        color: var(--fg); background: transparent; border: 0;
+      }
+      summary:hover, details[open] summary { background: var(--raised); }
+      summary::marker { color: var(--muted); }
+      > .GraphiteAction {
+        position: absolute; top: 5px; right: 4px; width: 6.8em; padding-inline: 5px;
+      }
+      details[open] { padding-bottom: 10px; }
+      .GraphiteCompanyText { margin-block: 10px; white-space: pre-wrap; line-height: 1.45; }
+      img { display: block; max-width: 100%; max-height: 200px; margin-bottom: 10px; }
+    }
+  }
+
+  .GraphiteSpeech {
+    display: flex; flex-direction: column; gap: 10px;
+    .CharacterEditor__voiceToggle, .CharacterEditor__bubbleSettings, small { margin: 0; }
+    input[type=checkbox] { flex: none; margin: 0; width: 18px; height: 18px; accent-color: var(--accent); }
+    .GraphiteCurrentVoice { justify-content: space-between; }
+    .GraphiteSearch { flex: none; }
+    .GraphiteVoices {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 12em), 1fr));
+      align-content: start; gap: 6px; padding: 6px;
+      height: clamp(106px, 24vh, 204px); overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable;
+      background: var(--input); border-radius: var(--r); border: 1px solid var(--edge);
+      .GraphiteAction {
+        position: relative; font-size: .96em; text-align: left; justify-content: flex-start;
+        min-height: 36px; padding: 6px 2em 6px 10px;
+        .GraphiteIcon { position: absolute; right: 7px; width: 1.1em; }
+        &:hover { background: var(--raised); border-color: var(--muted); }
+        &[aria-pressed=true] {
+          color: var(--accent); background: var(--selected); border-color: var(--accent);
+          box-shadow: inset 3px 0 var(--accent);
+        }
+      }
+      > span { grid-column: 1 / -1; color: var(--muted); padding: 10px; }
+    }
+    .CharacterEditor__voiceParameter {
+      grid-template-columns: minmax(0, 10em) minmax(68px, 1fr) 3.5em;
+      margin: 0;
+      input { accent-color: var(--accent); height: 28px; min-height: 28px; }
+      @container (max-width: 380px) {
+        grid-template-columns: minmax(0, 1fr) auto; gap: 0;
+        input { grid-column: 1 / -1; grid-row: 2; }
+      }
+    }
+    .CharacterEditor__bubbleSettings { border-top: 1px solid var(--edge); padding-top: 10px; }
+    .CharacterEditor__bubbleSettings .CharacterEditor__field { flex: 1 1 190px; }
+  }
+
+  .GraphiteDescription {
+    .GraphiteSub { display: flex; flex-wrap: wrap; }
+    .GraphiteDescriptionActions {
+      margin-block: 10px;
+      small { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .GraphiteAction:first-child { width: min(100%, 12em); }
+      .GraphiteAction:last-child { margin-left: auto; }
+      @container (max-width: 555px) {
+        .GraphiteAction:last-child { order: 1; margin-left: 0; }
+        small { order: 2; margin-left: auto; }
+      }
+    }
+    .CharacterText:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+    .CharacterTextEditor__tools { gap: 4px; }
+    .CharacterTextEditor__tools .Button { font-size: .92em; min-height: 30px; padding: .4em .65em; }
+    textarea, .CharacterText {
+      margin-top: 10px; padding: 12px; line-height: 1.5;
+      height: clamp(150px, 100vh - 350px, 740px); overflow-y: auto;
+      border: 1px solid var(--edge); background: var(--input);
+    }
+    .CharacterEditor__headshotActions .Button { padding: 8px; min-height: var(--button); font: inherit; }
+  }
+}

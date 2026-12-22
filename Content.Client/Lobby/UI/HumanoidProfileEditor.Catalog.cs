@@ -93,11 +93,7 @@ public sealed partial class HumanoidProfileEditor
         if (_catalogWindow == null) return;
         if (Profile == null || _catalogSlot != CharacterSlot) { CloseCatalog(); return; }
         var key = $"{_catalogKind}|{Profile.Species.Id}|{Profile.Sex}|{Profile.UnrestrictedMarkings}|{IoCManager.Resolve<ILocalizationManager>().DefaultCulture?.Name}";
-        if (key != _selectionCatalogKey)
-        {
-            _selectionCatalogKey = key;
-            _catalogWindow.Panel.SetStaticData(CreateTguiCatalogState().SelectFields(CatalogFields).ToString());
-        }
-        _catalogWindow.Panel.SetIncrementalState("CharacterCatalog", CreateTguiCatalogState(includeCatalogs: false));
+        PublishProfileState(_catalogWindow.Panel, _catalogKind == "markings" ? "markings" : "appearance",
+            key, ref _selectionCatalogKey, _catalogKind);
     }
 }

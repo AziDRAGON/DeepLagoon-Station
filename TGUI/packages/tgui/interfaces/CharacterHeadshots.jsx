@@ -7,7 +7,7 @@ export const CharacterHeadshots = ({ data, act }) => {
     {data.headshot && <img className="CharacterEditor__headshot" src={data.headshot} alt="Headshot персонажа" />}
     <div className="CharacterEditor__headshotActions">
       <Button onClick={() => act('headshot-upload')}>{images.length ? 'Заменить изображение' : 'Загрузить изображение'}</Button>
-      <Button onClick={() => act('character-card')}>Просмотр профиля</Button>
+      <Button onClick={() => act('character-card')}>Карточка персонажа</Button>
       <Button disabled={!images.length} onClick={() => act('headshot-download')}>Скачать изображение</Button>
       {(gallery.library || gallery.activeCapacity > 1) && <Button selected={data.libraryOpen} onClick={() => act('headshot-library')}>{gallery.library ? 'Моя библиотека' : 'Изображения профиля'}</Button>}
     </div>

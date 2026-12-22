@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useBackend } from '../backend';
 import { Button } from '../components';
 import { EmbeddedSelect } from '../components/EmbeddedSelect';
-import { LazySprite } from '../components/LazySprite';
+import { HairThumbnail } from './character/HairThumbnail';
 import { playerTheme } from '../components/PlayerTheme';
 import { editorAppearance } from './CharacterEditorSettings';
 import { MarkingChoices } from './CharacterAppearance';
@@ -81,8 +81,7 @@ export const CharacterCatalog = () => {
           <h3>{category}</h3><MarkingChoices options={filtered.filter(option => option.category === category)} selected={data.markings || []} act={act} />
         </section>) : <div className="CharacterEditor__catalogGrid HairCarousel__catalog">{filtered.map(option => <button type="button" key={option.id}
           aria-pressed={data[key + 'Style'] === option.id} onClick={() => act(key + '-style', { value: option.id })}>
-          <div className="CharacterEditor__sprite">{data.hairPreviewImage && <img className="HairCarousel__face" src={data.hairPreviewImage} alt="" />}
-            {option.iconId && <LazySprite id={option.iconId} color={color} />}</div><span>{option.name}</span>
+          <HairThumbnail face={data.hairPreviewImage} item={option} color={color} /><span>{option.name}</span>
         </button>)}</div>}
         {!filtered.length && <p role="status">Ничего не найдено</p>}
       </div>

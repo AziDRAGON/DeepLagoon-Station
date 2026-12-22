@@ -35,3 +35,288 @@
 .TattooStudio__switch { position: fixed; inset: 0; z-index: 99999; background: #0009; display: grid; place-items: center; padding: 12px;
   > div { max-width: 480px; background: #17232e; border: 1px solid #78bce9; padding: 16px; } button { margin: 4px; }
 }
+
+// Only the character editor shares its window with the preview. Keep the
+// drawing surface and its actions still while browsing layers and brushes.
+.CharacterEditor.Graphite .GraphiteWork {
+  --tattoo-header: 38px;
+
+  .GraphiteScroll[data-page=tattoos] {
+    display: flex;
+    flex-direction: column;
+    padding-block: 4px 8px;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+    .GraphiteSub { flex: none; margin-bottom: 4px; }
+  }
+
+  .GraphiteTattoos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: var(--tattoo-header) minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    align-items: center;
+    > strong { font-size: .94em; }
+    > .Button {
+      color: var(--danger);
+      background: transparent;
+      min-height: 26px;
+      padding: 4px 8px;
+      font-size: .9em;
+    }
+  }
+
+  // The pending-drawing warning replaces the disabled clear command.
+  // Reserve precisely the same height before and after the first stroke.
+  .GraphiteInk {
+    flex: 0 0 var(--tattoo-header);
+    padding: 2px 6px;
+  }
+  .GraphiteInk ~ .GraphiteScroll .GraphiteTattoos {
+    grid-template-rows: 0 minmax(0, 1fr);
+    > strong, > .Button { display: none; }
+  }
+
+  .GraphiteTattoos .TattooStudio {
+    grid-area: 2 / 1 / 3 / -1;
+    align-self: stretch;
+    min-height: 0;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(126px, 40%, 400px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: 0;
+    gap: 8px 12px;
+    font-size: clamp(13px, .92em, 16px);
+    button {
+      min-width: 0;
+      min-height: 30px;
+      line-height: 1.2;
+      border-radius: var(--r);
+      overflow-wrap: anywhere;
+      &:disabled { cursor: default; }
+    }
+    input[type=checkbox] {
+      flex: none;
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+    input[type=range] { margin: 0; accent-color: var(--accent); }
+    &__tools, &__history, &__commit {
+      display: flex;
+      align-items: stretch;
+      flex-wrap: nowrap;
+      gap: 5px;
+      margin: 0;
+    }
+    &__tools {
+      grid-column: 1 / -1;
+      > span { align-self: center; color: var(--muted); line-height: 1.35; }
+      > button[aria-pressed=true] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--input);
+        &:enabled:hover { background: var(--accent); filter: brightness(1.09); }
+      }
+    }
+    &__hint { margin-left: 8px; }
+    &__newImport button { width: 100%; }
+    &__history {
+      margin-left: auto;
+      b { display: none; }
+    }
+    &__commit {
+      grid-area: 3 / 1 / 4 / -1;
+      justify-content: flex-end;
+      button:first-child {
+        background: var(--accent);
+        color: var(--input);
+        font-weight: bold;
+        &:enabled:hover { filter: brightness(1.09); }
+      }
+    }
+    &__drawing {
+      display: grid;
+      min-height: 0;
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
+    }
+    &__viewportTools {
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      b { font-weight: inherit; }
+    }
+    &__paper {
+      container-type: size;
+      display: grid;
+      place-items: center;
+      background: var(--input);
+      border-radius: var(--r);
+    }
+    &__canvas {
+      width: min(100cqw, 100cqh);
+      height: min(100cqw, 100cqh);
+      border-color: var(--edge);
+    }
+    &__side {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-left: 1px solid var(--edge);
+      > p {
+        max-height: 35%;
+        margin: 0 0 5px;
+        padding-inline: 8px;
+        color: var(--gold);
+        overflow: auto;
+        scrollbar-width: thin;
+        flex: none;
+      }
+    }
+    &__inspector {
+      flex: 1;
+      container: ink / inline-size;
+      overflow: auto;
+      overflow-anchor: none;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-gutter: stable;
+      scrollbar-color: var(--muted) transparent;
+      padding: 0 6px 6px 11px;
+      min-height: 0;
+      min-width: 0;
+      small { color: var(--muted); font-size: .95em; }
+      summary { color: var(--accent); cursor: pointer; padding-block: 4px; }
+      label, fieldset, .ColorSquare { min-width: 0; }
+      button { max-width: 100%; }
+      .ColorSquare { display: flex; flex-wrap: wrap; margin: 0; }
+      .ColorSquare__popover { padding: 6px; flex: 1 0 100%; min-width: 0; background: var(--panel); }
+      .PlayerColorPicker__wheel { height: auto; }
+      .PlayerColorPicker__rgb {
+        flex-wrap: wrap;
+        input { flex: 1; width: 52px; padding: 4px; }
+      }
+    }
+    &__locations {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      label { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+      label button { flex: auto; }
+      > button { border-color: var(--accent); color: var(--accent); }
+    }
+    &__views, &__files {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+      gap: 4px;
+      margin: 0;
+    }
+    &__list {
+      max-height: none;
+      overflow: visible;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      &:empty { display: none; }
+    }
+    &__brushSettings, &__placement fieldset, &__files {
+      border-top: 1px solid var(--edge);
+      padding-block: 9px;
+    }
+    &__brushSettings {
+      display: grid;
+      gap: 8px;
+      &:first-child { border-top: 0; padding-top: 0; }
+      > label { display: flex; align-items: center; gap: 6px; }
+      > label input[type=range] { flex: 1; min-width: 34px; }
+    }
+    &__placement {
+      margin-bottom: 10px;
+      > p:first-child { color: var(--muted); }
+      label:has(input[type=checkbox]) { flex-direction: row; align-items: center; gap: 6px; }
+    }
+    &__importWarning small { color: inherit; }
+  }
+
+  @container ink (min-width: 306px) {
+    .GraphiteTattoos .TattooStudio {
+      &__locations:has(.TattooStudio__newImport) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        .TattooStudio__views { grid-column: 1 / -1; }
+      }
+      &__views { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      &__views button { padding-inline: 3px; }
+      &__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      &__list:empty { display: none; }
+      &__placement fieldset {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: center;
+        gap: 6px;
+        padding-block: 7px;
+        > small, &:not(.TattooStudio__layers) > label, > button:only-of-type { grid-column: 1 / -1; }
+        &:not(.TattooStudio__layers) > label {
+          display: grid;
+          grid-template-columns: 55% minmax(0, 1fr);
+          align-items: center;
+        }
+      }
+      &__layers > label:first-child { flex-direction: row; align-items: center; }
+      &__layers button[role=combobox] {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      &__brushSettings {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 6px;
+        .ColorSquare:has(.ColorSquare__popover), .ColorSquare:has(.ColorSquare__popover) + label {
+          grid-column: 1 / -1;
+        }
+      }
+      &__placement { margin-bottom: 2px; }
+    }
+  }
+  @container ink (max-width: 170px) {
+    .TattooStudio__brushSettings > label:first-of-type { flex-wrap: wrap; }
+    .TattooStudio__brushSettings > label:first-of-type input { order: 1; flex-basis: 100%; }
+    .ColorSquare__popover .PlayerColorPicker label { gap: 3px; flex-wrap: wrap; }
+    .ColorSquare__popover .PlayerColorPicker input { padding-inline: 3px; }
+  }
+  @container (max-width: 870px) {
+    .GraphiteTattoos .TattooStudio__hint { display: none; }
+  }
+  @container (max-width: 530px) {
+    .GraphiteTattoos .TattooStudio {
+      gap: 5px;
+      &__viewportTools b, &__history span { display: none; }
+      &__history b { display: inline; font-size: 17px; line-height: 1; }
+      &__inspector { padding-inline: 5px 2px; }
+      &__tools, &__history { gap: 3px; }
+    }
+  }
+  @container (max-width: 390px) {
+    .GraphiteTattoos {
+      > strong, > .Button { font-size: 12px; }
+      > .Button { padding: 3px; }
+      .TattooStudio {
+        font-size: 12px;
+        button { padding: 4px 3px; }
+        &__tools, &__viewportTools { gap: 2px; }
+        &__history button { padding: 2px; min-width: 24px; }
+        &__commit button { flex: 1; }
+      }
+    }
+    .GraphiteInk { font-size: 12px; }
+  }
+  @media (max-height: 510px) {
+    --tattoo-header: 32px;
+    .GraphiteScroll[data-page=tattoos] { padding-block: 2px 4px; }
+    .GraphiteTattoos .TattooStudio {
+      row-gap: 3px;
+      button { min-height: 24px; padding-block: 3px; }
+    }
+  }
+}

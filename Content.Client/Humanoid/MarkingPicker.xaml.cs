@@ -67,6 +67,10 @@ public sealed partial class MarkingPicker : Control
 
     public bool Forced { get; set; }
 
+    // The character editor keeps species validation active while its native
+    // controls are hidden. The fallback repopulates both lists on entry.
+    internal bool DeferNativeLists { get; set; }
+
     private bool _ignoreSpecies;
 
     public bool IgnoreSpecies
@@ -206,6 +210,7 @@ public sealed partial class MarkingPicker : Control
 
     public void Populate(string filter)
     {
+        if (DeferNativeLists) return;
         SetupCategoryButtons();
 
         CMarkingsUnused.Clear();
@@ -213,7 +218,7 @@ public sealed partial class MarkingPicker : Control
 
         // DeepLagoon: fuzzy search, the id matches only as a substring
         var sortedMarkings = FuzzySearch.Rank(
-            GetMarkings(_selectedMarkingCategory).Values.OrderBy(p => Loc.GetString(GetMarkingName(p))),
+            GetMarkings(_selectedMarkingCategory).Values.OrderBy(GetMarkingName),
             filter,
             m => GetMarkingName(m),
             m => m.ID);
@@ -245,6 +250,7 @@ public sealed partial class MarkingPicker : Control
             _currentMarkings.EnsureSpecies(_currentSpecies, null, _markingManager, ignoreSpecies: IgnoreSpecies);
         }
 
+        if (DeferNativeLists) return;
         // walk backwards through the list for visual purposes
         foreach (var marking in _currentMarkings.GetReverseEnumerator(_selectedMarkingCategory))
         {

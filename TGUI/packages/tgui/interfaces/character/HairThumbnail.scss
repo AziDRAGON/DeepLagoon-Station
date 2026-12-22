@@ -1,0 +1,20 @@
+.CharacterEditor :is(.HairCarousel__catalog, .GraphiteHeads) .CharacterEditor__sprite.HairThumbnail {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  .HairThumbnail__frame {
+    position: relative;
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    img {
+      inset: 50% auto auto 50%;
+      width: var(--head-size, 100%);
+      height: var(--head-size, 100%);
+      transform: translate(var(--head-x, -50%), var(--head-y, -50%));
+      max-width: none;
+      image-rendering: pixelated;
+      pointer-events: none;
+    }
+  }
+}

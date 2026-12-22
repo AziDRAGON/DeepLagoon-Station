@@ -9,8 +9,15 @@ export const CharacterSavePrompt = () => {
   const theme = playerTheme(appearance);
   return <div className={'CharacterEditor CharacterEditor--save Chat ' + theme.className} style={{ ...theme.style, ...editorAppearance(appearance) }}>
     <header className="CharacterEditor__windowTitle">Несохранённые изменения</header>
-    <main><p>Сохранить изменения персонажа перед выходом?</p>
-      <div className="CharacterEditor__saveActions"><Button color="good" onClick={() => act('save')}>Сохранить</Button><Button onClick={() => act('discard')}>Не сохранять</Button><Button onClick={() => act('cancel')}>Отмена</Button></div>
+    <main>
+      <p>{data.drawing ? 'Рисунок татуировки ещё не завершён. Вернитесь к нему, чтобы сохранить правки.' :
+        data.canSave === false ? 'Сейчас сохранить изменения нельзя. Вернитесь в редактор или выйдите без сохранения.' :
+        'Сохранить изменения персонажа перед выходом?'}</p>
+      <div className="CharacterEditor__saveActions">
+        {!data.drawing && <Button color="good" disabled={data.canSave === false} onClick={() => act('save')}>Сохранить</Button>}
+        <Button onClick={() => act('discard')}>Не сохранять</Button>
+        <Button onClick={() => act('cancel')}>{data.drawing ? 'К рисунку' : 'Отмена'}</Button>
+      </div>
     </main>
   </div>;
 };

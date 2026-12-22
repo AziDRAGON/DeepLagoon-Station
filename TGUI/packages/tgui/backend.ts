@@ -27,6 +27,8 @@ import { gridEditorUpdate } from './interfaces/gridEditorTabs.mjs';
 import { displayData } from './textPresentation.mjs';
 
 const logger = createLogger('backend');
+// The draft tracks acknowledgments by exact text. These inputs are never rendered as HTML.
+const editorText = new Set(['flavorText', 'oocNotes']);
 
 export const backendUpdate = createAction('backend/update');
 export const backendSetSharedState = createAction('backend/setSharedState');
@@ -65,10 +67,14 @@ export const backendReducer = (state = initialState, action) => {
   const { type, payload } = action;
 
   if (type === 'backend/update') {
-    const presentation = { ...payload, data: displayData(payload.data), static_data: displayData(payload.static_data) };
-    const incomingData = gridEditorUpdate(state.data, presentation);
-    // Merge config
     const config = payload.config ? { ...state.config, ...payload.config } : state.config;
+    const verbatim = config.interface === 'CharacterEditor' ? editorText : undefined;
+    const presentation = {
+      ...payload,
+      data: displayData(payload.data, '', verbatim),
+      static_data: displayData(payload.static_data, '', verbatim),
+    };
+    const incomingData = gridEditorUpdate(state.data, presentation);
     // Merge data
     const newInterface = payload.config?.interface && payload.config.interface !== state.config?.interface;
     const staticBase = newInterface || payload.replaceStaticData ? {} : state.staticData;

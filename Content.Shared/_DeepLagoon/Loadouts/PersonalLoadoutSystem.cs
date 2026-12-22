@@ -28,8 +28,14 @@ public sealed partial class PersonalLoadoutSystem : EntitySystem
         : Enumerable.Empty<Loadout>();
 
     public bool CanUse(LoadoutPrototype prototype, HumanoidCharacterProfile profile, string job, ICommonSession? session, out string reason)
+        => CanUse(prototype, profile, job, session, out reason, out _);
+
+    /// <summary>Expose the failed rule for localized presentation without re-evaluating the conditions.</summary>
+    public bool CanUse(LoadoutPrototype prototype, HumanoidCharacterProfile profile, string job, ICommonSession? session,
+        out string reason, out PersonalLoadoutRequirement? failed)
     {
         reason = string.Empty;
+        failed = null;
         if (!HasAccess(prototype, session))
         {
             reason = Loc.GetString("dl-loadout-private");
@@ -57,6 +63,7 @@ public sealed partial class PersonalLoadoutSystem : EntitySystem
         {
             if (!Check(requirement, profile, job, times, session))
             {
+                failed = requirement;
                 reason = Loc.GetString("dl-loadout-requirement", ("requirement", Describe(requirement)));
                 return false;
             }

@@ -10,6 +10,18 @@ namespace Content.Tests.Client;
 [TestFixture]
 public sealed class CharacterWindowFrameTest
 {
+    [TestCase(1920, 1080)]
+    [TestCase(1280, 720)]
+    [TestCase(850, 480)]
+    [TestCase(420, 360)]
+    [TestCase(390, 320)]
+    public void EditorUsesAvailableSpace(int width, int height)
+    {
+        var size = CharacterEditorWindow.OpeningSize(new Vector2(width, height));
+        Assert.That(size.X, Is.InRange(width * .95f, (float) width));
+        Assert.That(size.Y, Is.InRange(height * .95f, (float) height));
+    }
+
     [TestCase(0, 0)]
     [TestCase(0, 250)]
     [TestCase(540, 0)]

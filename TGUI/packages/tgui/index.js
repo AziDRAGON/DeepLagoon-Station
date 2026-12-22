@@ -42,37 +42,45 @@ window.__pushTguiDebugEvent__?.('bundleLoaded', {
 
 const store = configureStore();
 
+let paintedEditorViewport;
+const editorViewport = () => [window.innerWidth, window.innerHeight, window.devicePixelRatio].join('/');
+const forgetEditorViewport = () => { paintedEditorViewport = null; };
+
 // Confirm a committed interface, then allow a paint before the native host reveals it.
 const PresentationReady = ({ interfaceName, presentation }) => {
   useLayoutEffect(() => {
     if (presentation === undefined) return;
     let frame;
     let repaint;
-    const reportAfterPaint = () => {
-      frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => sendMessage({ type: 'health/presented', payload: { presentation } }));
-      });
+    const viewport = interfaceName === 'CharacterEditor' ? editorViewport() : null;
+    const report = () => {
+      // A resize and a restore to the initial dimensions also replace the CEF texture.
+      paintedEditorViewport = viewport && viewport === editorViewport() ? viewport : null;
+      if (paintedEditorViewport) {
+        window.addEventListener('resize', forgetEditorViewport, { once: true });
+      }
+      sendMessage({ type: 'health/presented', payload: { presentation } });
     };
-    if (interfaceName === 'CharacterEditor') {
+    if (viewport && paintedEditorViewport !== viewport) {
       // The signed off-screen WebView can retain only the damaged rectangles
       // after its initial resize. Damage the whole viewport behind the native
       // cover, then let CEF paint the unobscured editor before revealing it.
       repaint = document.createElement('div');
       repaint.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:rgba(127,127,127,0.12)';
       document.body.appendChild(repaint);
-      const repaintUntil = performance.now() + 100;
-      const finishRepaint = (now) => {
-        if (now < repaintUntil) {
-          frame = requestAnimationFrame(finishRepaint);
-          return;
-        }
-        repaint.remove();
-        reportAfterPaint();
-      };
-      frame = requestAnimationFrame(finishRepaint);
-    } else {
-      reportAfterPaint();
     }
+    // One complete paint after removing the temporary layer. On reuse, the
+    // first callback is already enough to schedule the clean paint.
+    frame = requestAnimationFrame(() => {
+      if (!repaint) {
+        frame = requestAnimationFrame(report);
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        repaint.remove();
+        frame = requestAnimationFrame(report);
+      });
+    });
     return () => {
       cancelAnimationFrame(frame);
       repaint?.remove();
@@ -92,10 +100,12 @@ const renderApp = createRenderer(() => {
   const Component = getRoutedComponent(store, renderAppIfIdle);
   // Acknowledge only a mounted route. Discard the old controls while switching.
   if (!Component) return null;
-  const config = store.getState()?.backend?.config;
+  const { config, suspended } = store.getState()?.backend || {};
+  const editor = config?.interface === 'CharacterEditor';
+  if (editor && suspended) return null;
   return (
     <>
-      <InterfaceErrorBoundary key={config?.interface}>
+      <InterfaceErrorBoundary key={editor ? config.presentation : config?.interface}>
         <Component />
       </InterfaceErrorBoundary>
       <PresentationReady interfaceName={config?.interface} presentation={config?.presentation} />

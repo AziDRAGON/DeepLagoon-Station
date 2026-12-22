@@ -24,10 +24,6 @@
   .Button { white-space: normal; text-align: center; }
   .Button__content { text-align: center; }
   button { border-radius: 6px; }
-  .CharacterEditor__editorTabs { display: flex; flex-wrap: wrap; gap: 10px; padding-bottom: 0; border-bottom: 2px solid #667; }
-  &__editorTabs > button { flex: 1 1 140px; min-width: 0; padding: 12px 10px; min-height: 46px; font: bold 16px Arial; color: #eaf2ff; background: #344c66; border: 1px solid #6883a0; border-bottom: 4px solid transparent; border-radius: 6px 6px 0 0; cursor: pointer; }
-  &__editorTabs > button[aria-selected=true] { background-color: #405b77; color: #fff; }
-  &__editorTabs > button:hover, &__editorTabs > button:focus-visible { background: #527da7; outline: 2px solid #a7d2ff; outline-offset: -2px; }
   &--identity { padding: 4px; .Section { margin: 5px 0; } }
   &__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; margin-bottom: 15px; }
   &__field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; min-width: 0; }
@@ -50,10 +46,6 @@
   }
   &__voiceSlider { width: 100%; min-width: 0; margin: 0; }
   &__rangeValue { text-align: center; }
-  &__hair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 8px; margin: 15px 0;
-    > .Section { min-width: 0; }
-    > small { grid-column: 1 / -1; }
-  }
   &__color { border: 1px solid #646473; border-radius: 3px; padding: 8px; min-width: 0; margin: 8px 0; }
   &__colorLine { display: flex; align-items: center; gap: 8px; }
   &__swatch { display: block; flex: 0 0 32px; height: 28px; border: 2px solid #ddd; border-radius: 3px; }
@@ -66,118 +58,12 @@
   &__close.Button:hover, &__close.Button:focus { background: #d03535; outline: 2px solid #fff; }
   &__close > span { font-size: 24px; line-height: 1; }
   &__profileRow { margin: 6px 0; }
-  &__job { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(150px, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; }
-  &__traits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 3px; }
   &__points { margin-bottom: 8px; progress { display: block; width: 100%; height: 6px; margin-top: 3px; accent-color: #7ac779; } }
-  &__traitTools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  &__traitTabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 8px 0 10px;
-    border-bottom: 1px solid #56677b;
-
-    > button {
-      flex: 1 1 auto;
-      padding: 9px 12px;
-      border: 1px solid #516378;
-      border-bottom: 3px solid transparent;
-      border-radius: 4px 4px 0 0;
-      background: #273644;
-      color: #d8e6f3;
-      font: inherit;
-      cursor: pointer;
-    }
-
-    > button:hover, > button[aria-selected=true] { background: #344c63; }
-    > button[aria-selected=true] {
-      color: #f2f7ff;
-      border-bottom-color: var(--editor-accent, #a7d2ff);
-      font-weight: 700;
-    }
-  }
-  &__traitBody {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    align-items: start;
-    gap: 12px;
-  }
-  &__traitList {
-    display: grid;
-    gap: 4px;
-    max-height: min(64vh, 38rem);
-    overflow-y: auto;
-    margin: 0;
-    padding: 0 4px 0 0;
-    list-style: none;
-  }
-  &__traitTone--gain { --trait-tone: #90dfa7; }
-  &__traitTone--cost { --trait-tone: #f1a6a6; }
-  &__traitTone--neutral { --trait-tone: #b6c9de; }
-  &__traitOption {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 35px;
-    padding: 6px 8px;
-    border: 1px solid #425264;
-    border-left: 3px solid var(--trait-tone);
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--trait-tone) 10%, #1c252f);
-    color: #edf1f5;
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
-
-    &:hover, &[aria-pressed=true] {
-      background: color-mix(in srgb, var(--trait-tone) 23%, #1c252f);
-    }
-  }
-  &__traitName { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  &__traitValue { color: var(--trait-tone); font-weight: 700; font-variant-numeric: tabular-nums; }
-  &__traitDetail {
-    min-width: 0;
-    padding: 14px;
-    border: 1px solid #536375;
-    border-radius: 5px;
-    background: #202a35;
-    overflow-wrap: anywhere;
-
-    > h3 { margin: 0 0 8px; color: #f2f7ff; }
-    > .Button { margin-top: 4px; padding: 6px 12px; }
-  }
-  &__traitDescription, &__traitReason { white-space: pre-wrap; }
-  &__traitReason { color: #f1b4a0; }
-  &__traitParameters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0;
-
-    > div { padding: 7px 10px; border: 1px solid #44566a; border-radius: 4px; background: #19222c; }
-    dt { color: #b6c9de; }
-    dd { margin: 3px 0 0; color: var(--trait-tone, #f2f7ff); font-weight: 700; }
-  }
   &__description { white-space: pre-wrap; padding: 10px; }
   &__companyImage { display: block; object-fit: contain; max-width: min(100%, 500px); max-height: 260px; margin: 10px auto; }
 }
-@container (max-width: 350px) { .CharacterEditor__job { grid-template-columns: 1fr auto; > :first-child { grid-column: 1 / -1; } } }
-@container (max-width: 660px) {
-  .CharacterEditor__traitBody { gap: 6px; }
-  .CharacterEditor__traitList { max-height: min(42vh, 18rem); }
-  .CharacterEditor__traitDetail { padding: 8px; }
-}
 
 .CharacterEditor {
-  &__preview {width:260px;flex:0 0 260px;display:flex;flex-direction:column;min-height:0;}
-  &__previewSpace {height:340px;flex-shrink:0;}
-  &__rotation {display:flex;justify-content:center;gap:8px;flex-shrink:0;}
-  &__slots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:auto;min-height:0;margin-top:12px;
-    button {border:1px solid #68788a;background:var(--player-surface);color:inherit;cursor:pointer;min-width:0;padding:3px;}
-    button[aria-pressed=true] {border:2px solid #83bbfa;}span {font-size:10px;display:block;}.CharacterEditor__sprite {width:40px;height:40px;}
-  }
-  &__content {flex:1;min-width:0;overflow-y:auto;overflow-x:hidden;padding-right:4px;}
   &__tabs, &__identity {display:flex;flex-wrap:wrap;gap:5px;padding-bottom:8px;border-bottom:1px solid #667;margin-bottom:10px;}
   &__identity .CharacterEditor__field {flex:1;min-width:160px;}
   &__tiles {display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;padding:8px 0;
@@ -192,16 +78,6 @@
 .CharacterEditor--save {display:block;overflow:hidden;}
 .CharacterEditor__tiles .CharacterEditor__sprite {background:#89919d;border-radius:3px;}
 
-.CharacterEditor__preview {width:400px;flex-basis:400px;position:relative;}
-@media (max-width: 699px), (max-height: 519px) {
-  .CharacterEditor__preview { display: none; }
-}
-.CharacterEditor__slots {position:absolute;inset:0 0 0;display:grid;grid-template-columns:64px 1fr 64px;grid-auto-rows:64px;align-content:start;gap:8px;margin:0;overflow-x:hidden;overflow-y:auto;
-  button {padding:2px;background:#202632;border:2px solid #394357;box-shadow:inset 0 0 0 2px #10151b;}
-  .CharacterEditor__sprite {width:100%;height:100%;margin:0;}
-}
-.CharacterEditor__previewControls {position:absolute;top:408px;left:72px;right:72px;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;}
-.CharacterEditor__previewControls > .CharacterEditor__rotation {width:100%;min-width:0;flex-wrap:wrap;}
 .CharacterEditor__hands {
   display: flex;
   flex-wrap: wrap;
@@ -237,10 +113,7 @@
   .CharacterEditor__hands--compact { display: flex; }
 }
 .CharacterEditor .CharacterEditor__previewArousal {display:block;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;margin:0 auto;padding:5px 8px;font-size:12px;line-height:1.3;white-space:normal;}
-.CharacterEditor__anatomyPreview > .CharacterEditor__previewArousal {margin-top:8px;}
 .CharacterEditor__identity {align-items:center; .Button {display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:28px;height:auto;line-height:1.3;padding:6px 10px;}}
-.HairCarousel {display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;gap:6px;padding:8px 0;box-sizing:border-box;width:100%;max-width:520px;min-width:0;>button {min-width:0;padding:3px 0;cursor:pointer;}}
-.HairCarousel__track {display:flex;gap:6px;overflow:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth;min-width:0;width:100%;>button {box-sizing:border-box;flex:0 0 calc((100% - 18px)/4);min-width:0;scroll-snap-align:start;background:var(--player-surface);color:inherit;border:1px solid #68788a;cursor:pointer;white-space:normal;overflow-wrap:anywhere;padding:3px;} >button[aria-pressed=true] {border:2px solid #83bbfa;}.CharacterEditor__sprite {max-width:100%;background:#89919d;}}
 
 .CharacterEditor--flavor textarea {height:180px;box-sizing:border-box;}
 .CharacterEditor__headshot {display:block;max-width:min(100%,320px);max-height:240px;object-fit:contain;margin:0 auto 12px;}
@@ -252,17 +125,12 @@
 
 .CharacterEditor {
   &__windowTitle {position:absolute !important;top:16px;left:16px;right:170px;font-size:1.4em;font-weight:bold;cursor:move;user-select:none;}
-  &__floor {position:absolute;top:48px;left:72px;right:72px;height:320px;background-color:#555c67;background-repeat:repeat;background-size:auto 96px;image-rendering:pixelated;border:2px solid #79818e;border-radius:var(--editor-radius,6px);box-sizing:border-box;pointer-events:none;}
-  &__slots {z-index:1;}
-  &--smooth &__content, &--smooth &__slots {scroll-behavior:smooth;}
   &--hover button:hover, &--hover .Button:hover {box-shadow:0 0 8px var(--editor-accent);}
   input:not([type=range]), textarea, .Dropdown__control, .Dropdown__menu {background:var(--editor-control-bg);color:var(--editor-control-text);font:inherit;}
   button, .Button, .Section, details, summary, input, textarea, .Dropdown__control, .CharacterEditor__color {border-radius:var(--editor-radius,6px);}
   button, .Button, .Dropdown {font-family:inherit;}
   .Button, .Section__title {font-size:1em;}
-  &__editorTabs > button {font-family:inherit;font-size:max(16px,1em);}
   button[aria-pressed=true] {border-color:var(--editor-accent);}
-  button[aria-pressed=true].CharacterEditor__traitOption { border-left-color: var(--trait-tone); }
   input:focus, textarea:focus, .Dropdown__control:focus {outline-color:var(--editor-accent);}
   small {font-size:0.9em;line-height:inherit;}
   &__close.Button {position:fixed;}
@@ -272,19 +140,10 @@
 
 .CharacterEditor.Chat .CharacterEditor__windowTitle {color:#eaf2ff;z-index:2;}
 
-.CharacterEditor .CharacterEditor__tabs > button, .CharacterEditor .CharacterEditor__tabs > .Button { @include station.tab; }
 
 // Shared button finish, without changing compact icon/swatch button dimensions.
-.CharacterEditor button:not(.CharacterEditor__close),
-.CharacterEditor .Button:not(.CharacterEditor__close) { @include station.tab(null); }
-.CharacterEditor .CharacterEditor__editorTabs > button {
-  flex-basis: 119px;
-  min-height: 39.1px;
-  border-width: .85px;
-  border-bottom-width: 3.4px;
-  padding: 10.2px 13.6px;
-  font-size: max(13.6px, .85em);
-}
+.CharacterEditor:not(.Graphite) button:not(.CharacterEditor__close),
+.CharacterEditor:not(.Graphite) .Button:not(.CharacterEditor__close) { @include station.tab(null); }
 .CharacterEditor {
   --editor-control-height: max(32px, calc(1em * 1.4 + 12px));
   input:not([type=checkbox]):not([type=radio]), .Dropdown__control {
@@ -297,10 +156,6 @@
 }
 
 .CharacterEditor input[type=range] { font: inherit; }
-
-.CharacterEditor .CharacterEditor__tabs:not(.CharacterEditor__editorTabs) > .Button { font-size: .85em; padding-inline: 13.6px; }
-
-.CharacterEditor .CharacterEditor__tabs > .Button--selected { background-color: #405b77; color: #fff; }
 
 .CharacterEditor--library { display: block; }
 .CharacterEditor__libraryContent { height: 100%; overflow-y: auto; padding: 0 8px 12px; }
@@ -334,15 +189,7 @@
   width: fit-content;
 }
 .CharacterEditor--markings {
-  .CharacterEditor__content { padding-inline: 0; }
-  .CharacterEditor__anatomy { min-width: 0; }
-  .CharacterEditor__anatomySides { display: grid; grid-template-columns: minmax(0, 1fr) clamp(112px, 24vw, 232px); gap: 12px; align-items: start; }
   .CharacterEditor__anatomySelection { min-width: 0; }
-  .CharacterEditor__anatomyPreview { min-width: 0; position: sticky; top: 0; text-align: center; }
-  .CharacterEditor__anatomySpace { height: clamp(210px, 34vw, 320px); position: relative; border-radius: 5px; }
-  .CharacterEditor__anatomyFloor { position: absolute; width: 128px; max-width: 100%; height: 64px; left: 50%; bottom: 8px; transform: translateX(-50%); background-size: 64px; image-rendering: pixelated; opacity: .35; }
-  .CharacterEditor__anatomyRotation { display: flex; justify-content: center; gap: 8px; margin: 8px 0; }
-  .CharacterEditor__anatomyLower { margin-top: 18px; min-width: 0; }
   .CharacterEditor__tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 100px), 1fr)); }
   .CharacterEditor__tiles button { overflow-wrap: anywhere; min-width: 0; }
   .CharacterEditor__markingRow { display: flex; align-items: center; gap: 5px; margin: 8px 0; min-width: 0; }
@@ -366,21 +213,15 @@
 .CharacterColorDialog .PlayerColorPicker__rgb { flex-direction: column; }
 .CharacterColorDialog .PlayerColorPicker__rgb input { flex: 1; width: auto; }
 @media (max-width: 699px) {
-  .CharacterEditor--markings .CharacterEditor__anatomySides { gap: 6px; }
   .CharacterEditor--markings .CharacterEditor__markingRow { gap: 3px; flex-wrap: wrap; }
   .CharacterEditor--markings .CharacterEditor__markingActions { width: 100%; justify-content: flex-end; }
   .CharacterEditor--markings .CharacterEditor__markingColors .ColorSquare > button { width: 22px; height: 22px; flex-basis: 22px; }
 }
-.HairCarousel__browser { width:100%; max-width:520px; min-width:0; >input { width:100%; box-sizing:border-box; } }
 .HairCarousel__face { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
-.HairCarousel__track .CharacterEditor__sprite { width:100%; height:72px; overflow:hidden; img { width:96px; height:96px; max-width:none; left:calc(50% - 48px); top:0; } }
 
 .CharacterEditor__speciesRow { display:flex; align-items:flex-end; gap:6px; min-width:0; margin-bottom:8px; }
 .CharacterEditor__speciesRow > .CharacterEditor__field { flex:1; min-width:0; margin:0; }
 .CharacterEditor .CharacterEditor__speciesGuide.Button { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:var(--editor-control-height); margin:0; padding:5px 8px; font-size:.85em; white-space:nowrap; }
-.HairCarousel__searchRow { display:flex; align-items:center; gap:6px; min-width:0; }
-.HairCarousel__searchRow > input { flex:1; min-width:0; }
-.HairCarousel__searchRow > .Button { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:var(--editor-control-height); margin:0; padding:5px 10px; }
 .CharacterEditor__catalogToolbar { display:flex; align-items:center; gap:8px; flex-shrink:0; padding:10px; }
 .CharacterEditor__catalogToolbar input[type=search] { flex:1; min-width:0; box-sizing:border-box; border:1px solid #646473; border-radius:4px; background:var(--editor-control-bg,#252b35); color:inherit; padding:7px; font:inherit; }
 .CharacterEditor__catalogToolbar > .Button { flex-shrink:0; margin:0; }
@@ -410,12 +251,6 @@
 .CharacterEditor .CharacterEditor__categoryNav > button[aria-pressed=true] { background-color:#405b77; border-color:var(--editor-accent); }
 @media(max-width:560px) { .CharacterEditor__categoryBrowser { grid-template-columns:minmax(0,1fr) minmax(100px,115px); gap:8px; } .CharacterEditor__categoryContent .CharacterEditor__tiles { grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); } }
 @media(max-width:420px) { .CharacterEditor .CharacterEditor__speciesGuide.Button { font-size:.75em; padding-inline:5px; } }
-.CharacterEditor__sizeRail { position:absolute; z-index:12; display:flex; align-items:center; justify-content:center; }
-.CharacterEditor__preview > .CharacterEditor__floor { right:104px; }
-.CharacterEditor__preview > .CharacterEditor__sizeRail--height { top:64px; right:74px; width:24px; height:288px; }
-.CharacterEditor__preview > .CharacterEditor__sizeRail--width { top:376px; left:72px; right:104px; height:24px; }
-.CharacterEditor .CharacterEditor__sizeRail > input.CharacterEditor__sizeSlider[type=range] { box-sizing:border-box; display:block; padding:0; margin:0; min-height:0; width:100%; height:24px; }
-.CharacterEditor .CharacterEditor__sizeRail--height > input.CharacterEditor__sizeSlider[type=range] { writing-mode:vertical-lr; direction:rtl; width:24px; height:100%; min-width:0; }
 .CharacterEditor--catalog { display:block; .CharacterEditor__catalogBody { height:100%; display:flex; flex-direction:column; min-height:0; } .CharacterEditor__catalogContent { flex:1; } }
 
 .CharacterEditor--catalog .CharacterEditor__sprite { width:80px; height:80px; }
@@ -426,7 +261,6 @@
 .CharacterEditor .CharacterEditor__appearanceActions > .Button { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:36px; padding:8px 14px; margin:0; font-size:inherit; }
 .CharacterEditor .CharacterEditor__appearanceActions > .Button:first-child { min-width:150px; }
 .CharacterEditor .CharacterEditor__appearanceActions > .CharacterEditor__combineMarkings { box-sizing:border-box; min-height:36px; margin:0; }
-.CharacterEditor__anatomyPreview > .Button { box-sizing:border-box; max-width:100%; white-space:normal; }
 .CharacterEditor__catalogCategories { display:flex; flex-flow:row wrap; gap:6px; padding:0 10px 10px; flex-shrink:0; }
 .CharacterEditor__catalogCategories > button { width:auto; border:1px solid #6883a0; border-radius:4px; background:#344c66; color:inherit; padding:6px 10px; font:inherit; cursor:pointer; }
 .CharacterEditor__catalogCategories > button[aria-pressed=true] { background:#405b77; border-color:var(--editor-accent,#a7d2ff); }

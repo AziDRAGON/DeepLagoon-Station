@@ -110,11 +110,22 @@ public sealed partial class PersonalLoadoutSystem
     {
         if (!profile.Loadouts.TryGetValue(Role, out var stored))
             return profile;
-        var personal = stored.Clone();
-        var removed = 0;
-        foreach (var group in personal.SelectedLoadouts.Values)
-            removed += group.RemoveAll(item => _prototypes.TryIndex(item.Prototype, out var proto) && Conflicts(profile, proto, jobItem, item.Customization?.Slot));
-        return removed == 0 ? profile : profile.WithLoadout(personal);
+        // Most catalogue rows have no conflict. Do not copy all personal groups just to
+        // discover that the original draft is already the correct trial profile.
+        RoleLoadout? personal = null;
+        foreach (var (group, choices) in stored.SelectedLoadouts)
+        {
+            for (var i = choices.Count - 1; i >= 0; i--)
+            {
+                var choice = choices[i];
+                if (!_prototypes.TryIndex(choice.Prototype, out var proto) ||
+                    !Conflicts(profile, proto, jobItem, choice.Customization?.Slot))
+                    continue;
+                personal ??= stored.Clone();
+                personal.SelectedLoadouts[group].RemoveAt(i);
+            }
+        }
+        return personal == null ? profile : profile.WithLoadout(personal);
     }
 
     public RoleLoadout RemoveJobConflicts(HumanoidCharacterProfile profile, RoleLoadout stored, LoadoutPrototype personal, string? targetSlot = null)
@@ -147,12 +158,24 @@ public sealed partial class PersonalLoadoutSystem
     public IEnumerable<LoadoutPrototype> Catalogue(HumanoidCharacterProfile profile, string job, ICommonSession? session)
     {
         var selected = GetSelections(profile).Select(choice => choice.Prototype.Id).ToHashSet();
+        return CatalogueGroups(profile, session).Select(group => CatalogueVariant(group, selected,
+            item => CanUse(item, profile, job, session, out _)));
+    }
+
+    // The editor invalidates these groups when species, prototypes or private access change.
+    public IEnumerable<IEnumerable<LoadoutPrototype>> CatalogueGroups(HumanoidCharacterProfile profile, ICommonSession? session)
+    {
         return _prototypes.EnumeratePrototypes<LoadoutPrototype>().Where(item => item.PersonalItems.Count > 0 && HasAccess(item, session))
             .GroupBy(item => (PrivateId: item.PersonalPrivate ? item.ID : null, Items: string.Join("\n", item.PersonalItems), Slot: PersonalSlot(profile, item),
-                item.PersonalCost, item.PersonalExclusive, item.PersonalDonor, item.PersonalDonorTier, item.PersonalHeirloom))
-            .Select(group => group.OrderByDescending(item => CanUse(item, profile, job, session, out _))
-                .ThenByDescending(item => selected.Contains(item.ID))
-                .ThenBy(item => item.PersonalRequirements.Count).ThenBy(item => item.ID, StringComparer.Ordinal).First());
+                item.PersonalCost, item.PersonalExclusive, item.PersonalDonor, item.PersonalDonorTier, item.PersonalHeirloom));
+    }
+
+    public static LoadoutPrototype CatalogueVariant(IEnumerable<LoadoutPrototype> group, IReadOnlySet<string> selected,
+        Func<LoadoutPrototype, bool> canUse)
+    {
+        return group.OrderByDescending(canUse)
+            .ThenByDescending(item => selected.Contains(item.ID))
+            .ThenBy(item => item.PersonalRequirements.Count).ThenBy(item => item.ID, StringComparer.Ordinal).First();
     }
 
     public void RemovePersonalSlotConflicts(RoleLoadout role, HumanoidCharacterProfile profile, LoadoutPrototype item, string? requested)
@@ -168,6 +191,11 @@ public sealed partial class PersonalLoadoutSystem
     {
         if (role.Id == Role || !profile.Loadouts.TryGetValue(Role, out var personal))
             return false;
+        if (item.Equipment.Count == 0 &&
+            (!_prototypes.TryIndex(item.StartingGear, out var gear) || gear.Equipment.Count == 0))
+            return false;
+        if (!MayOverride(profile, personal, item))
+            return false;
         var job = _prototypes.EnumeratePrototypes<JobPrototype>().FirstOrDefault(p => LoadoutSystem.GetJobPrototype(p.ID) == role.Id);
         if (job == null)
             return false;
@@ -175,5 +203,29 @@ public sealed partial class PersonalLoadoutSystem
         valid.EnsureValid(profile, session, IoCManager.Instance!);
         return valid.SelectedLoadouts.Values.SelectMany(group => group).Any(selection =>
             _prototypes.TryIndex(selection.Prototype, out var proto) && CanUse(proto, profile, job.ID, session, out _) && Conflicts(profile, proto, item, selection.Customization?.Slot));
+    }
+
+    // With no defaults or effects, EnsureValid can only remove selections and sanitize
+    // their customizations. A conflict is then impossible if none could occupy this slot.
+    // Keep the full validation path for any possible overlap or unrecognized role.
+    private bool MayOverride(HumanoidCharacterProfile profile, RoleLoadout personal, LoadoutPrototype item)
+    {
+        if (personal.Role.Id != Role || !_prototypes.TryIndex(personal.Role, out var role))
+            return true;
+        foreach (var choices in personal.SelectedLoadouts.Values)
+        {
+            foreach (var selection in choices)
+            {
+                if (!_prototypes.TryIndex(selection.Prototype, out var proto))
+                    continue;
+                if (proto.Effects.Count > 0 || proto.HideEffects.Count > 0 ||
+                    Conflicts(profile, proto, item, Limit(selection.Customization?.Slot, 64)))
+                    return true;
+            }
+        }
+        foreach (var id in role.Groups)
+            if (!_prototypes.TryIndex(id, out var group) || group.MinLimit > 0)
+                return true;
+        return false;
     }
 }

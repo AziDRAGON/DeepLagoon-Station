@@ -1,0 +1,8 @@
+- files: ["orbit-clouds.png"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Original procedural cloud density map for the Graphite character editor, DeepLagoon Station."
+  source: "https://github.com/DeepLagoon/DeepLagoon-Station"
+- files: ["character-orbit.webp"]
+  license: "CC-BY-SA-3.0"
+  copyright: "Original orbital background for the Graphite character editor, DeepLagoon Station."
+  source: "https://github.com/DeepLagoon/DeepLagoon-Station"

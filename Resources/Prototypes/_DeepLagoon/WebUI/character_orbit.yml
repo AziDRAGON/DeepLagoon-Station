@@ -1,0 +1,9 @@
+- type: shader
+  id: DeepLagoonCharacterOrbit
+  kind: source
+  path: /Textures/_DeepLagoon/Shaders/character_orbit.swsl
+
+- type: shader
+  id: DeepLagoonCharacterClouds
+  kind: source
+  path: /Textures/_DeepLagoon/Shaders/character_clouds.swsl

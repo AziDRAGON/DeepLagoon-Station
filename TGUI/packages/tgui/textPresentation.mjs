@@ -25,7 +25,7 @@ export function displayText(value) {
 }
 
 /** Normalize presentation strings at the common backend boundary, with structural sharing. */
-export function displayData(value, key = '') {
+export function displayData(value, key = '', verbatim) {
   if (rawFields.has(key)) return value;
   if (typeof value === 'string') return displayText(value);
   if (!value || typeof value !== 'object') return value;
@@ -40,6 +40,7 @@ export function displayData(value, key = '') {
     return result;
   }
   for (const name of Object.keys(value)) {
+    if (verbatim?.has(name) && typeof value[name] === 'string') continue;
     const next = displayData(value[name], name);
     if (next === value[name]) continue;
     // Copy only changed branches. Object spread keeps JSON keys as own data properties.

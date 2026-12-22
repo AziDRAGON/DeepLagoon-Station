@@ -41,9 +41,11 @@ public sealed partial class PersonalLoadoutEditor
         if (hands.Length == 0)
             yield break;
 
-        var placed = _jobRole == null
+        // The portrait needs only what is in the hands, not the catalogue of alternatives.
+        var role = PreviewJobRole();
+        var placed = role == null
             ? new Dictionary<string, HandChoice>()
-            : PreviewHands(_jobRole, GetRole());
+            : PreviewHands(role, GetRole());
         foreach (var hand in hands.OrderBy(hand => hand.Location))
         {
             var held = placed.GetValueOrDefault(hand.Name);
@@ -95,25 +97,16 @@ public sealed partial class PersonalLoadoutEditor
 
     private IEnumerable<HandChoice> SelectedHandChoices(RoleLoadout role, RoleLoadout personal)
     {
-        var groups = _prototypes.Index(role.Role).Groups;
-        var balance = _profile!.BankBalance;
-        foreach (var (group, choices) in role.SelectedLoadouts.OrderBy(entry => groups.IndexOf(entry.Key)))
+        var system = _entities.System<PersonalLoadoutSystem>();
+        foreach (var (group, item, customization) in LobbyUIController.AffordableJobItems(role, _profile!.BankBalance, _prototypes, system))
         {
-            foreach (var choice in choices)
-            {
-                var item = _prototypes.Index(choice.Prototype);
-                if (item.Price > balance)
-                    continue;
-                balance -= Math.Max(0, item.Price);
-                foreach (var held in JobHandChoices(item, group, choice.Customization))
-                    yield return held;
-            }
+            foreach (var held in JobHandChoices(item, group, customization))
+                yield return held;
         }
         if (_prototypes.TryIndex<JobPrototype>(_job, out var job) && _prototypes.TryIndex(job.StartingGear, out var gear))
             foreach (var held in SharedStationSpawningSystem.GetStartingGearHandItems(gear))
                 yield return new HandChoice(held, null, null);
 
-        var system = _entities.System<PersonalLoadoutSystem>();
         var points = system.GetPoints(_session);
         foreach (var (group, choices) in personal.SelectedLoadouts.OrderBy(entry => entry.Key.Id))
         {
@@ -141,17 +134,15 @@ public sealed partial class PersonalLoadoutEditor
 
     private IEnumerable<HandChoice> HandCatalogue(RoleLoadout role, RoleLoadout personal)
     {
-        var system = _entities.System<PersonalLoadoutSystem>();
-        var groups = _prototypes.Index(personal.Role).Groups;
+        EnsurePersonalGroups();
         var choices = _jobEntries.SelectMany(entry => JobHandChoices(entry.Item, entry.Group.ID))
-            .Concat(system.Catalogue(_profile!, _job, _session).Where(item => item.PersonalInhand)
-                .SelectMany(item => groups.Where(group => _prototypes.Index(group).Loadouts.Contains(item.ID)).Take(1)
-                    .SelectMany(group => PersonalHandChoices(item, group))));
+            .Concat(PersonalCatalogue(handsOnly: true).Where(item => item.PersonalInhand && _personalGroups.ContainsKey(item.ID))
+                .SelectMany(item => PersonalHandChoices(item, _personalGroups[item.ID].ID)));
         return SelectedHandChoices(role, personal).Concat(choices)
             .DistinctBy(choice => choice.Item.Key).Where(choice => _prototypes.Index(choice.Item.Prototype).TryGetComponent<ItemComponent>(out _));
     }
 
-    private bool CanSelectHandChoice(HandChoice choice, RoleLoadout role, RoleLoadout personal, out string? reason)
+    private bool CanSelectHandChoice(HandChoice choice, RoleLoadout role, RoleLoadout personal, out string? reason, PersonalBudget? budget = null)
     {
         reason = null;
         if (choice.Loadout is not { } loadout || choice.Group is not { } group)
@@ -160,15 +151,16 @@ public sealed partial class PersonalLoadoutEditor
         var system = _entities.System<PersonalLoadoutSystem>();
         if (choice.Personal)
         {
-            if (!system.CanUse(loadout, _profile!, _job, _session, out reason))
+            if (!CanUsePersonal(loadout, out reason))
                 return false;
-            if (CanAffordPersonal(loadout, personal))
+            if (budget?.CanAfford(loadout) ?? CanAffordPersonal(loadout, personal))
                 return true;
             reason = Loc.GetString("dl-loadout-insufficient-points");
             return false;
         }
 
-        if (!role.IsValid(system.RemovePersonalConflicts(_profile!, loadout), _session, loadout.ID, IoCManager.Instance!, out var failure))
+        if (!role.CanSelect(system.RemovePersonalConflicts(_profile!, loadout), _session, group, loadout,
+                IoCManager.Instance!, out var failure))
         {
             reason = failure?.ToString();
             return false;
@@ -179,20 +171,21 @@ public sealed partial class PersonalLoadoutEditor
         return false;
     }
 
-    private IEnumerable<TguiData> CreateTguiHandChoices(RoleLoadout role, RoleLoadout personal)
+    private IEnumerable<TguiData> CreateTguiHandChoices(RoleLoadout role, RoleLoadout personal, string hand)
     {
         var placed = PreviewHands(role, personal);
-        placed.TryGetValue(_handFilter!, out var held);
+        placed.TryGetValue(hand, out var held);
         var options = HandCatalogue(role, personal);
         var budgetRole = role.Clone();
         var budgetPersonal = personal.Clone();
         if (held != null)
             RemoveHandChoice(held, budgetRole, budgetPersonal);
+        var budget = BudgetFor(budgetPersonal);
         foreach (var choice in options)
         {
             var selected = choice.Item.Key == held?.Item.Key;
             string? reason = null;
-            var allowed = selected || CanSelectHandChoice(choice, budgetRole, budgetPersonal, out reason);
+            var allowed = selected || CanSelectHandChoice(choice, budgetRole, budgetPersonal, out reason, budget);
             var entity = _prototypes.Index(choice.Item.Prototype);
             var item = choice.Loadout;
             var name = item != null && !choice.Personal && IsSingleHandLoadout(item, false) ? JobItemName(item) : entity.Name;
@@ -201,17 +194,21 @@ public sealed partial class PersonalLoadoutEditor
                 .String("iconId", "item/" + entity.ID).String("group", choice.Group?.Id)
                 .Bool("jobItem", !choice.Personal).Bool("selected", selected).Bool("allowed", allowed)
                 .Bool("canSelect", allowed)
-                .Number("cost", item == null ? 0 : choice.Personal ? item.PersonalCost : item.Price)
+                .Number("cost", item == null ? 0 : choice.Personal ? item.PersonalCost :
+                    item.PointsCost > 0 ? item.PointsCost : item.Price)
+                .Bool("costInPoints", !choice.Personal && item?.PointsCost > 0)
                 .Bool("canPaint", item != null).Bool("canRename", item != null)
                 .String("color", choice.Item.Customization?.Color);
         }
     }
 
-    private bool EquipTguiHand(string key)
+    private bool EquipTguiHand(string key, string? hand)
     {
-        if (_profile == null || _handFilter == null || _jobRole == null)
+        if (_profile == null || hand == null || _jobRole == null ||
+            !_entities.System<PersonalLoadoutSystem>().StartingHands(_profile).Any(h => h.Name == hand))
             return false;
 
+        PrepareAccess(_profile);
         var role = _jobRole.Clone();
         var personal = GetRole();
         var choice = HandCatalogue(role, personal).FirstOrDefault(choice => choice.Item.Key == key);
@@ -219,7 +216,7 @@ public sealed partial class PersonalLoadoutEditor
             return false;
 
         var placed = PreviewHands(role, personal);
-        placed.TryGetValue(_handFilter, out var previous);
+        placed.TryGetValue(hand, out var previous);
         if (previous != null)
             RemoveHandChoice(previous, role, personal);
         LoadoutPrototype? jobChoice = null;
@@ -236,10 +233,14 @@ public sealed partial class PersonalLoadoutEditor
                 if (!choice.Personal)
                     jobChoice = loadout;
             }
-            foreach (var conflict in role.HandAssignments.Where(entry => entry.Value == _handFilter).Select(entry => entry.Key).ToArray())
+            foreach (var conflict in role.HandAssignments.Where(entry => entry.Value == hand).Select(entry => entry.Key).ToArray())
                 role.HandAssignments.Remove(conflict);
-            role.HandAssignments[key] = _handFilter;
+            role.HandAssignments[key] = hand;
         }
+
+        // Removing a required item also stores an explicit empty assignment.
+        if (role.HandAssignments.Count > 64)
+            return false;
 
         var profile = _profile.WithLoadout(personal).WithLoadout(role);
         if (jobChoice != null)

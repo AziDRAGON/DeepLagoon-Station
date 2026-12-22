@@ -6,6 +6,7 @@ using Content.Client.Inventory;
 using Content.Client.Lobby.UI;
 using Content.Client.Players.PlayTimeTracking;
 using Content.Client.Station;
+using Content.Shared._DeepLagoon.Loadouts;
 using Content.Shared._Mono.Company;
 using Content.Shared.CCVar;
 using Content.Shared.Clothing;
@@ -24,6 +25,7 @@ using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controllers;
 using Robust.Shared.Configuration;
 using Robust.Shared.Map;
+using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
 
@@ -126,6 +128,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         {
             _profileEditor.RefreshAntags();
             _profileEditor.RefreshJobs();
+            _profileEditor.RefreshTguiRequirements();
         }
     }
 
@@ -170,13 +173,24 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         if (_stateManager.CurrentState is not LobbyState)
             return;
 
-        ReloadCharacterSetup();
+        RefreshLobbyPreview();
+        if (_editorWindow is not { IsOpen: true })
+            return;
+
+        if (_profileEditor?.TryRefreshServerFields() == true)
+        {
+            _characterSetup?.ReloadCharacterPickers();
+            return;
+        }
+
+        _savePanel?.Close();
+        BindCharacterEditor();
     }
 
     public void OnStateEntered(LobbyState state)
     {
         PreviewPanel?.SetLoaded(_preferencesManager.ServerDataLoaded);
-        ReloadCharacterSetup();
+        RefreshLobbyPreview();
 
         EnsureCoinSubscription();
         _lagoonCoins.RequestBalance();
@@ -201,18 +215,28 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
     public void ReloadCharacterSetup()
     {
         RefreshLobbyPreview();
+        BindCharacterEditor();
+    }
+
+    private void BindCharacterEditor(bool open = false)
+    {
         var (characterGui, profileEditor) = EnsureGui();
+        if (open)
+        {
+            // Start the local document only on an explicit open. CEF can read the
+            // interface while the client prepares the catalog and dressed preview.
+            _editorWindow?.ShowEditor();
+            profileEditor.StartEditorDocument();
+        }
         characterGui.ReloadCharacterPickers();
-        profileEditor.SetProfile(
-            (HumanoidCharacterProfile?)_preferencesManager.Preferences?.SelectedCharacter,
-            _preferencesManager.Preferences?.SelectedCharacterIndex);
+        var selected = CharacterDraftHistory.Selected(_preferencesManager.Preferences);
+        profileEditor.SetProfile(selected, selected == null ? null : _preferencesManager.Preferences?.SelectedCharacterIndex);
     }
 
     public void OpenCharacterEditor()
     {
         if (_editorWindow is { IsOpen: true }) { _editorWindow.MoveToFront(); return; }
-        ReloadCharacterSetup();
-        _editorWindow?.ShowEditor();
+        BindCharacterEditor(open: true);
     }
 
     public void OpenEquipmentReview(StartingEquipmentReviewEvent review, Action<StartingEquipmentReviewReply> reply)
@@ -247,9 +271,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
             return;
 
         // Get selected character, load it, then set it
-        var character = _preferencesManager.Preferences?.SelectedCharacter;
-
-        if (character is not HumanoidCharacterProfile humanoid)
+        if (CharacterDraftHistory.Selected(_preferencesManager.Preferences) is not { } humanoid)
         {
             PreviewPanel.SetSprite(EntityUid.Invalid);
             PreviewPanel.SetSummaryText(string.Empty);
@@ -308,12 +330,11 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         if (EditedProfile == null || EditedSlot == null)
             return;
 
-        var selected = _preferencesManager.Preferences?.SelectedCharacterIndex;
-
-        if (selected == null)
+        var preferences = _preferencesManager.Preferences;
+        if (preferences?.SelectedCharacterIndex != EditedSlot || CharacterDraftHistory.Selected(preferences) is not { } saved)
             return;
 
-        _preferencesManager.UpdateCharacter(EditedProfile, EditedSlot.Value);
+        _preferencesManager.UpdateCharacter(CharacterDraftHistory.WithServerFields(EditedProfile, saved), EditedSlot.Value);
         ReloadCharacterSetup();
     }
 
@@ -332,30 +353,55 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         }
     }
 
-    private void OpenSavePanel()
+    private void OpenSavePanel(int? switchTo = null)
     {
         if (_savePanel is { IsOpen: true })
             return;
 
-        _savePanel = new CharacterSetupGuiSavePanel(_profileEditor?.EditorAppearanceState());
+        var panel = _savePanel = new CharacterSetupGuiSavePanel(_profileEditor?.EditorAppearanceState(), _profileEditor?.UnfinishedDrawing == true,
+            nativeOnly: _profileEditor?.UsingNativeEditor == true, canSave: _profileEditor?.CanSaveDraft == true);
 
-        _savePanel.SaveRequested += () =>
+        void Continue()
         {
+            if (switchTo is { } slot)
+                SelectProfile(slot);
+            else
+                CloseProfileEditor();
+        }
+
+        panel.SaveRequested += () =>
+        {
+            if (panel != _savePanel || !panel.IsOpen) return;
+            if (_profileEditor?.CanSaveDraft != true)
+            {
+                panel.Close();
+                return;
+            }
             SaveProfile();
+            panel.Close();
+            if (_profileEditor.IsDirty) return;
 
-            _savePanel.Close();
-
-            CloseProfileEditor();
+            Continue();
         };
 
-        _savePanel.DiscardRequested += () =>
+        panel.DiscardRequested += () =>
         {
-            _savePanel.Close();
+            if (panel != _savePanel || !panel.IsOpen) return;
+            panel.Close();
 
-            CloseProfileEditor();
+            Continue();
         };
 
-        _savePanel.OpenCentered();
+        panel.OpenCentered();
+    }
+
+    private void SelectProfile(int slot)
+    {
+        if (_preferencesManager.Preferences?.Characters.ContainsKey(slot) != true || slot == EditedSlot)
+            return;
+
+        _preferencesManager.SelectCharacter(slot);
+        ReloadCharacterSetup();
     }
 
     private (CharacterSetupGui, HumanoidProfileEditor) EnsureGui()
@@ -391,7 +437,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         void RequestCloseEditor()
         {
             // Open the save panel if we have unsaved changes.
-            if (_profileEditor.Profile != null && _profileEditor.IsDirty)
+            if (_profileEditor.Profile != null && (_profileEditor.IsDirty || _profileEditor.UnfinishedDrawing))
             {
                 OpenSavePanel();
 
@@ -406,8 +452,13 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
 
         _characterSetup.SelectCharacter += args =>
         {
-            _preferencesManager.SelectCharacter(args);
-            ReloadCharacterSetup();
+            if (_savePanel is { IsOpen: true }) return;
+            // TGUI resolves switches in NavigateSetup. The native picker uses the same
+            // save/discard/cancel dialog as closing the editor.
+            if (_profileEditor.UsingNativeEditor && (_profileEditor.IsDirty || _profileEditor.UnfinishedDrawing))
+                OpenSavePanel(args);
+            else
+                SelectProfile(args);
         };
 
         _characterSetup.DeleteCharacter += args =>
@@ -431,6 +482,19 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
 
     #region Helpers
 
+    // GetLoadoutOrDefault fills missing groups and resets points on an existing role.
+    // A read for the preview or catalogue must leave the character draft untouched.
+    internal static RoleLoadout PreviewLoadout(HumanoidCharacterProfile profile, string id,
+        ICommonSession? session, IEntityManager entities, IPrototypeManager prototypes)
+    {
+        if (!profile.Loadouts.TryGetValue(id, out var stored))
+            return profile.GetLoadoutOrDefault(id, session, profile.Species, entities, prototypes);
+
+        var preview = stored.Clone();
+        preview.SetDefault(profile, session, prototypes);
+        return preview;
+    }
+
     /// <summary>
     /// Applies the highest priority job's clothes to the dummy.
     /// </summary>
@@ -441,8 +505,9 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
 
         if (_prototypeManager.HasIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(job.ID)))
         {
-            var loadout = profile.GetLoadoutOrDefault(LoadoutSystem.GetJobPrototype(job.ID), _playerManager.LocalSession, profile.Species, EntityManager, _prototypeManager);
-            GiveDummyLoadout(dummy, loadout);
+            var loadout = PreviewLoadout(profile, LoadoutSystem.GetJobPrototype(job.ID),
+                _playerManager.LocalSession, EntityManager, _prototypeManager);
+            GiveDummyLoadout(dummy, loadout, profile.BankBalance);
         }
     }
 
@@ -454,21 +519,30 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         return _prototypeManager.Index<JobPrototype>(SharedGameTicker.PreferredEquipmentJob(profile));
     }
 
-    public void GiveDummyLoadout(EntityUid uid, RoleLoadout? roleLoadout)
+    // Both the doll and the hand picker spend the preview budget in spawn order.
+    // Leave unaffordable selections in the draft in case the balance recovers.
+    internal static IEnumerable<(ProtoId<LoadoutGroupPrototype> Group, LoadoutPrototype Item, PersonalLoadoutCustomization? Customization)>
+        AffordableJobItems(RoleLoadout role, long balance, IPrototypeManager prototypes, PersonalLoadoutSystem system)
     {
-        if (roleLoadout == null)
-            return;
-
-        foreach (var group in roleLoadout.SelectedLoadouts.Values)
+        var groups = prototypes.Index(role.Role).Groups;
+        foreach (var (group, choices) in role.SelectedLoadouts.OrderBy(entry => groups.IndexOf(entry.Key)))
         {
-            foreach (var loadout in group)
+            foreach (var choice in choices)
             {
-                if (!_prototypeManager.TryIndex(loadout.Prototype, out var loadoutProto))
+                if (!prototypes.TryIndex(choice.Prototype, out var item) || item.Price > balance ||
+                    system.FullyUnequipped(item, role.UnequippedSlots))
                     continue;
-
-                _spawn.EquipStartingGear(uid, loadoutProto, customization: loadout.Customization, unequippedSlots: roleLoadout.UnequippedSlots);
+                balance -= Math.Max(0, item.Price);
+                yield return (group, item, choice.Customization);
             }
         }
+    }
+
+    private void GiveDummyLoadout(EntityUid uid, RoleLoadout role, long balance)
+    {
+        var system = EntityManager.System<PersonalLoadoutSystem>();
+        foreach (var (_, item, customization) in AffordableJobItems(role, balance, _prototypeManager, system))
+            _spawn.EquipStartingGear(uid, item, customization: customization, unequippedSlots: role.UnequippedSlots);
     }
 
     /// <summary>
@@ -551,9 +625,24 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         }
     }
 
-    /// <summary>
-    /// Loads the profile onto a dummy entity.
-    /// </summary>
+    // These are preview dolls in nullspace. Never edit the draft or its equipped slots.
+    private static readonly string[] FaceSlots = { "head", "mask", "eyes" };
+
+    internal bool HasFaceEquipment(EntityUid doll)
+    {
+        foreach (var slot in FaceSlots)
+            if (_inventory.TryGetSlotEntity(doll, slot, out _)) return true;
+        return false;
+    }
+
+    internal void UncoverPreviewFace(EntityUid doll)
+    {
+        foreach (var slot in FaceSlots)
+            if (_inventory.TryUnequip(doll, slot, out var item, silent: true, force: true, reparent: false))
+                EntityManager.DeleteEntity(item.Value);
+    }
+
+    /// <summary>Loads the profile onto a dummy entity.</summary>
     public EntityUid LoadProfileEntity(HumanoidCharacterProfile? humanoid, JobPrototype? job, bool jobClothes)
     {
         EntityUid dummyEnt;
@@ -588,13 +677,7 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
         {
             DebugTools.Assert(job != null);
 
-            GiveDummyJobClothes(dummyEnt, humanoid, job);
-
-            if (_prototypeManager.HasIndex<RoleLoadoutPrototype>(LoadoutSystem.GetJobPrototype(job.ID)))
-            {
-                var loadout = humanoid.GetLoadoutOrDefault(LoadoutSystem.GetJobPrototype(job.ID), _playerManager.LocalSession, humanoid.Species, EntityManager, _prototypeManager);
-                GiveDummyLoadout(dummyEnt, loadout);
-            }
+            GiveDummyJobClothesLoadout(dummyEnt, job, humanoid);
         }
 
         if (humanoid != null && jobClothes)

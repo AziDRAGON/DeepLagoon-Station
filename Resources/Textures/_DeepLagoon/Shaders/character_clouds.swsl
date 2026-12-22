@@ -1,0 +1,28 @@
+light_mode unshaded;
+
+// This quad covers the lower half of the sky. Map its UVs into the same
+// 480 x 960 projection, leaving the lit edge of the illustration stationary.
+void fragment() {
+    highp vec2 p = (vec2(UV.x * 0.5, 1.0 - UV.y * 0.5) - vec2(-0.24679, 1.42491)) / 0.91921;
+    highp float r2 = dot(p, p);
+    if (r2 >= 1.0) {
+        COLOR = vec4(0.0);
+    } else {
+        highp vec3 n = vec3(p, sqrt(1.0 - r2));
+        highp vec3 pole = normalize(vec3(0.19, -0.07, 1.0));
+        highp vec3 east = normalize(vec3(pole.z, 0.0, -pole.x));
+        highp vec3 north = cross(pole, east);
+        highp float latitude = asin(clamp(dot(n, pole), -1.0, 1.0)) * 0.31830989 + 0.5;
+        highp float longitude = atan(dot(n, north), dot(n, east)) * 0.15915494;
+        // The cloud map wraps in longitude. Two layers move right at different speeds.
+        highp float base = zTexture(vec2(fract(longitude - TIME * 0.0038), latitude)).r;
+        highp float veil = zTexture(vec2(fract(longitude - TIME * 0.0045 + 0.32), 1.0 - latitude)).r;
+        highp float day = max(dot(n, vec3(0.08, -0.81, -0.58)), 0.0);
+        highp float density = 0.9 * base + 0.48 * smoothstep(0.21, 0.72, veil);
+        highp vec3 surface = vec3(0.004, 0.006, 0.008)
+            + (0.25 + day) * (vec3(0.01, 0.015, 0.02) + density * vec3(0.14, 0.175, 0.19));
+        highp float rim = 1.0 - smoothstep(0.0, 0.34, n.z);
+        surface += vec3(0.084, 0.118, 0.126) * rim * rim;
+        COLOR = vec4(surface, smoothstep(0.055, 0.15, n.z));
+    }
+}

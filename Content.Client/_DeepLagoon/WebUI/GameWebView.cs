@@ -46,7 +46,10 @@ public sealed class GameWebView : Control
     // Other windows retain the stock module's default close-on-hide behavior.
     internal bool ReuseDocument { get; set; }
     internal bool ResumePending => ReuseDocument && _warmSuspended;
-    private bool CanKeepWarm => _suspendWhenHidden && (WebViewCapabilities.NativeLifecycle || ReuseDocument);
+    internal bool ReuseEditorDocument { get; set; }
+    private bool CanKeepWarm => _suspendWhenHidden && (ReuseEditorDocument
+        ? _devOrigin == null && _ready && !_healthFailed && !_recovering && !AwaitingPresentation
+        : WebViewCapabilities.NativeLifecycle || ReuseDocument);
     private readonly bool _suspendWhenHidden;
     private readonly bool _captureKeyboard;
     private readonly NativeChatBackground _background;
@@ -61,7 +64,8 @@ public sealed class GameWebView : Control
     public bool BrowserActive => _view?.IsInsideTree == true;
     public bool IsReady => _ready;
     public bool IsPresented => _ready && VisibleInTree && !_warmSuspended && !AwaitingPresentation;
-    private bool AwaitingPresentation => _presentationCover?.Visible == true;
+    internal bool AwaitingPresentation => _presentationCover?.Visible == true;
+    internal event Action? Presented;
     private float HealthTimeout => !_ready || AwaitingPresentation ? FirstPresentationTimeout : HeartbeatTimeout;
     public event Action<string, string>? Message;
     public event Action? Ready;
@@ -222,6 +226,7 @@ public sealed class GameWebView : Control
         lock (_incoming)
         {
             if (_disposed || _shuttingDown || _incoming.Count >= 64) return false;
+            if (ReuseEditorDocument && _warmSuspended) return true;
             _incoming.Enqueue(message);
             return true;
         }
@@ -231,6 +236,8 @@ public sealed class GameWebView : Control
     {
         if (!_disposed) Sending?.Invoke(type, payloadJson);
         if (_disposed || _shuttingDown) return;
+        // The panel retains its latest state. Do not replay old patches on a fresh draft.
+        if (ReuseEditorDocument && _warmSuspended) return;
         if (CanKeepWarm && !VisibleInTree && type == "chat/message") return;
         var json = "{\"type\":" + Quote(type) + ",\"payload\":" + payloadJson + "}";
         if (!_ready || CanKeepWarm && !VisibleInTree)
@@ -244,7 +251,16 @@ public sealed class GameWebView : Control
 
     public void Reload()
     {
-        if (_disposed || _shuttingDown || !BrowserActive) return;
+        if (_disposed || _shuttingDown || WebViewLifetime.IsShuttingDown) return;
+        if (!BrowserActive)
+        {
+            // Creation can fail before a document exists. Only an explicit retry
+            // should allow another attempt, and only while this panel is visible.
+            if (!_healthFailed) return;
+            _healthFailed = false;
+            AttachVisibleDocument();
+            return;
+        }
         _ready = false;
         _healthWait = _pingWait = 0;
         _healthFailed = false;
@@ -281,29 +297,36 @@ public sealed class GameWebView : Control
         builder.Append('"');
     }
 
+    internal void AttachVisibleDocument()
+    {
+        if (_disposed || _shuttingDown || _healthFailed || _view?.Parent != null ||
+            !VisibleInTree || WebViewLifetime.IsShuttingDown) return;
+        try
+        {
+            _view ??= CreateView();
+            AddChild(_view);
+            _viewportPending = true;
+            _presentationCover?.SetPositionLast();
+            if (!ReuseEditorDocument && CanKeepWarm) _view.AlwaysActive = true;
+        }
+        catch (Exception e)
+        {
+            // AddChild assigns Parent before starting CEF. Release a partially attached view before retry.
+            SuspendBrowser();
+            _healthFailed = true;
+            Robust.Shared.Log.Logger.GetSawmill("tgui").Error($"TGUI browser could not start: {e.GetType().Name}");
+            UserInterfaceManager.DeferAction(() => { if (!_disposed && !_shuttingDown && _healthFailed) Failed?.Invoke(); });
+        }
+    }
+
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
         if (_disposed || _shuttingDown || WebViewLifetime.IsShuttingDown) return;
-        // Attach only once the visible viewport is laid out. Hidden editors do
-        // not create background CEF browsers, even while their UI stays in tree.
         if (VisibleInTree && _view?.Parent == null && !_healthFailed)
         {
-            try
-            {
-                _view ??= CreateView();
-                AddChild(_view);
-                _viewportPending = true;
-                _presentationCover?.SetPositionLast();
-                if (CanKeepWarm) _view.AlwaysActive = true;
-            }
-            catch (Exception e)
-            {
-                _healthFailed = true;
-                Robust.Shared.Log.Logger.GetSawmill("tgui").Error($"TGUI browser could not start: {e.GetType().Name}");
-                UserInterfaceManager.DeferAction(() => { if (!_disposed && !_shuttingDown) Failed?.Invoke(); });
-                return;
-            }
+            AttachVisibleDocument();
+            if (_healthFailed) return;
         }
         if (VisibleInTree && _view?.IsInsideTree == true &&
             (_viewportPending || _viewportScale != _view.UIScale) && WebViewLifetime.InitializeViewport(_view))
@@ -314,7 +337,7 @@ public sealed class GameWebView : Control
         if (_warmSuspended && VisibleInTree)
         {
             if (_view != null) WebViewLifetime.Resume(_view);
-            _warmSuspended = false;
+            lock (_incoming) _warmSuspended = false;
             _healthWait = _pingWait = 0;
             if (_ready)
             {
@@ -396,9 +419,15 @@ public sealed class GameWebView : Control
                         presented!.TryInt("presentation", out var presentation) && presentation == Presentation &&
                         _presentationCover != null)
                     {
+                        var firstPaint = _presentationCover.Visible;
                         _presentationCover.Visible = false;
                         _healthWait = 0;
                         _recovering = false;
+                        // AlwaysActive is the stock control's public lifetime switch.
+                        // Never start a hidden browser or keep a failed/cold one alive.
+                        if (firstPaint && ReuseEditorDocument && CanKeepWarm && _view is { IsInsideTree: true })
+                            _view.AlwaysActive = true;
+                        if (firstPaint) Presented?.Invoke();
                     }
                     break;
                 case "ready":
@@ -484,7 +513,7 @@ public sealed class GameWebView : Control
     protected override void ExitedTree()
     {
         base.ExitedTree();
-        if (CanKeepWarm && !_disposed && !_shuttingDown && _view?.AlwaysActive == true)
+        if ((_warmSuspended || CanKeepWarm) && !_disposed && !_shuttingDown && _view?.AlwaysActive == true)
         {
             KeepWarm();
             return;
@@ -506,7 +535,7 @@ public sealed class GameWebView : Control
             return;
         }
         if (_view?.Parent == null) return;
-        if (CanKeepWarm && _view.AlwaysActive)
+        if ((_warmSuspended || CanKeepWarm) && _view.AlwaysActive)
         {
             KeepWarm();
             return;
@@ -520,6 +549,12 @@ public sealed class GameWebView : Control
 
     private void KeepWarm()
     {
+        if (_warmSuspended)
+        {
+            // The window can reopen and close again before its next frame.
+            WebViewLifetime.KeepWarm(_view!, CloseWarmBrowser);
+            return;
+        }
         InvalidatePresentation();
         ReleaseTextInput();
         _view?.ReleaseKeyboardFocus();
@@ -544,7 +579,22 @@ public sealed class GameWebView : Control
                 }
             }
         }
-        _warmSuspended = true;
+        if (ReuseEditorDocument)
+        {
+            // Discard the draft view and all queued work before retaining the document.
+            // New content arrives only as a full snapshot on resume.
+            lock (_incoming)
+            {
+                _warmSuspended = true;
+                while (_incoming.TryDequeue(out _)) { }
+            }
+            _chunks.Reset();
+            _outgoing.Clear();
+            _background.Reset();
+            Dispatch("{\"type\":\"suspend\"}");
+        }
+        else
+            _warmSuspended = true;
         WebViewLifetime.KeepWarm(_view!, CloseWarmBrowser);
     }
 

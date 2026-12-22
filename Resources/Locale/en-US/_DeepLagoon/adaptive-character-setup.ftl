@@ -5,6 +5,7 @@ dl-loadout-job-equipment = Job equipment
 dl-loadout-job-count = Job loadouts: { $count }. Prices are shown in money.
 
 dl-character-editor-tab-settings = Settings
+dl-character-editor-opening = Opening character editor…
 dl-character-editor-tab-appearance = General
 dl-character-editor-tab-jobs = Jobs
 dl-character-editor-tab-traits = Traits
@@ -14,3 +15,5 @@ dl-character-editor-tab-equipment = Equipment
 dl-character-editor-tab-saved = Saved items
 dl-character-editor-tab-flavor = Description
 dl-character-card-title = Character profile
+dl-character-editor-quick-unavailable = This slot is currently unavailable.
+dl-character-editor-quick-failed = The list has changed. Please select an item again.
