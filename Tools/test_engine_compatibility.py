@@ -112,6 +112,20 @@ class EngineCompatibilityTests(unittest.TestCase):
         self.assertEqual(self.contract["official_engine_version"],
                          gate.check(self.root, development_engine=self.engine)["engine_version"])
 
+    def test_console_guard_requires_content_review(self):
+        for path in (
+            "Robust.Server/Console/ConGroupController.cs",
+            "Robust.Server/Console/IConGroupControllerImplementation.cs",
+            "Robust.Shared/Network/Messages/MsgConCmd.cs",
+            "Robust.Shared/Network/Messages/MsgConCompletion.cs",
+            "Robust.Shared/Toolshed/Syntax/Expression.cs",
+            "Robust.Shared/Toolshed/Syntax/ParserContext.cs",
+            "Robust.Shared/Toolshed/ToolshedManager.cs",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(path, gate.REVIEWED_SOURCE_SHA256)
+                self.assertNotIn(path, gate.REVIEWED_DEVELOPMENT_ENGINE_PATHS)
+
     def test_reviewed_contact_and_pvs_pool_experiments_are_accepted(self):
         self.changed = [
             "Robust.Server/GameStates/PvsComponentChangePool.cs",

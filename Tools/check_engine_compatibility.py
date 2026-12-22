@@ -36,6 +36,26 @@ REVIEWED_SOURCE_SHA256 = {
         "f39c0bbb5670fc7386b6a296cf256e34f72039e241018c53e0d14233031e5725",
     "Robust.Shared/Upload/SharedNetworkResourceManager.cs":
         "699a38c96282de59f58b1e9b6474f7f0d459fb367231ceef6d095abd453f9262",
+    # Bound remote input and Toolshed recursion. Completion warnings and moderation
+    # are server-only. The request and response wire formats are unchanged.
+    "Robust.Server/Console/ConGroupController.cs":
+        "720922f79c112dfe98e76e3598ea83aa1ba4902ad123732ee97cbc312f2eff70",
+    "Robust.Server/Console/IConGroupControllerImplementation.cs":
+        "43c4c917ce4f577e153b7290622b792a38f7168fbfb699ee3d5014d0b3cb508c",
+    "Robust.Shared/Network/Messages/MsgConCmd.cs":
+        "7d6a45d249ebcca24979291d26b9804b6fa4a9d229687949acddfd04eb4868b8",
+    "Robust.Shared/Network/Messages/MsgConCompletion.cs":
+        "da2fcdd780f67dc3527e16c1effde8beb58e86dd1dae365485eee491313195c9",
+    "Robust.Shared/Toolshed/Syntax/Expression.cs":
+        "7bce8b8e11ca58478de83060a1226b1f9d2a783e35fc9598c72b4bdc4caa0adc",
+    "Robust.Shared/Toolshed/Syntax/ParserContext.cs":
+        "4fb07a26a2164521dec8bea64b6c8284c0a6e58f470847079e607968cb2fc9fa",
+    "Robust.Shared/Toolshed/ToolshedManager.cs":
+        "9be212a35f31eede858a88d5af40946e51f51ee05c59a3e54dd10c893c76a993",
+    "Robust.Shared.IntegrationTests/Networking/RemoteConsoleTest.cs":
+        "c8ed571d54789c0f6e32e931168b0e33727e37a6f43f119f5fad40b46d80f12f",
+    "Robust.Shared.IntegrationTests/Toolshed/ToolshedParserTest.Depth.cs":
+        "d3d2ed8003e405a9cac1ab6489eaef0c62bc03520e0f493c458dc82f503e18a2",
 }
 
 
