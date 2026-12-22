@@ -46,6 +46,7 @@ public sealed partial class MagnetPickupSystem : EntitySystem
     // Keep dense industrial searches from making every portable bag clear a large table.
     private HashSet<EntityUid> _nearby = new();
     private HashSet<EntityUid> _industrialNearby = new();
+    private readonly HashSet<EntityUid> _palletCargo = new();
     private uint _nextIndustrialPhase;
     private uint _nextPortablePhase;
 
@@ -145,6 +146,9 @@ public sealed partial class MagnetPickupSystem : EntitySystem
     {
         base.Update(frameTime);
 
+        // Overlapping ore magnets can share pallet rejections only for this update.
+        _palletCargo.Clear();
+
         var query = EntityQueryEnumerator<
             MagnetPickupComponent,
             StorageComponent,
@@ -189,7 +193,7 @@ public sealed partial class MagnetPickupSystem : EntitySystem
                         continue;
 
                     if (!_materialStorage.TryInsertMaterialEntity(
-                            connectedSilo, stored, connectedSilo))
+                            connectedSilo, stored, connectedSilo, fromOreMagnet: comp.RestrictToMiningAndOwnGrid))
                         continue;
 
                     count++;
@@ -243,18 +247,30 @@ public sealed partial class MagnetPickupSystem : EntitySystem
                     continue;
 
                 var nearXform = Transform(near);
-                if (comp.RestrictToMiningAndOwnGrid && nearXform.GridUid is { } grid &&
-                    (grid == rejectedGrid || !_materialStorage.CanMagnetCollect(xform, nearXform, includeDebris: true)))
+                if (comp.RestrictToMiningAndOwnGrid && nearXform.GridUid is { } grid && grid != xform.GridUid)
                 {
-                    rejectedGrid = grid;
-                    continue;
+                    if (grid == rejectedGrid || _palletCargo.Contains(near))
+                        continue;
+
+                    if (!_materialStorage.CanMagnetCollect(xform, nearXform, includeDebris: true))
+                    {
+                        rejectedGrid = grid;
+                        continue;
+                    }
+
+                    // A pallet protects its cargo, not every loose item on the same asteroid.
+                    if (_materialStorage.IsOnSalePallet(grid, near, nearXform))
+                    {
+                        _palletCargo.Add(near);
+                        continue;
+                    }
                 }
 
                 // DeepLagoon: send ore directly to the linked silo.
                 if (silo is { } targetSilo && IsTransferableOre(near))
                 {
                     if (_materialStorage.TryInsertMaterialEntity(
-                            targetSilo, near, targetSilo))
+                            targetSilo, near, targetSilo, fromOreMagnet: comp.RestrictToMiningAndOwnGrid))
                     {
                         count++;
                         continue;

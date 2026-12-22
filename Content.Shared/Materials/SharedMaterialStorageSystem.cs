@@ -39,6 +39,8 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
 
     protected virtual bool IsMiningGrid(EntityUid grid, bool includeDebris) => false;
 
+    public virtual bool IsOnSalePallet(EntityUid grid, EntityUid item, TransformComponent xform) => false;
+
     /// <inheritdoc/>
     public override void Initialize()
     {
@@ -370,7 +372,8 @@ public abstract partial class SharedMaterialStorageSystem : EntitySystem
         EntityUid receiver,
         MaterialStorageComponent? storage = null,
         MaterialComponent? material = null,
-        PhysicalCompositionComponent? composition = null)
+        PhysicalCompositionComponent? composition = null,
+        bool fromOreMagnet = false)
     {
         if (!Resolve(receiver, ref storage))
             return false;

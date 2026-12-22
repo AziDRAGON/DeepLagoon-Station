@@ -100,6 +100,8 @@ public sealed partial class MaterialStorageSystem
 
     public override void Update(float frameTime)
     {
+        UpdateOreMagnetSummaries();
+
         if (_spills.Count == 0)
             return;
 

@@ -215,6 +215,8 @@ namespace Content.Shared.Popups
         ///     but is not life-threatening.
         /// </summary>
         Large,
-        LargeCaution
+        LargeCaution,
+        /// <summary>A compact ore magnet report above the receiving silo.</summary>
+        Summary
     }
 }

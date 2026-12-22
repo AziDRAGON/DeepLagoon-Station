@@ -18,6 +18,7 @@ public sealed class PopupUIController : UIController, IOnStateEntered<GameplaySt
     private Font _smallFont = default!;
     private Font _mediumFont = default!;
     private Font _largeFont = default!;
+    private Font _summaryFont = default!;
 
     private PopupRootControl? _popupControl;
 
@@ -29,6 +30,7 @@ public sealed class PopupUIController : UIController, IOnStateEntered<GameplaySt
         _smallFont = new VectorFont(cache.GetResource<FontResource>("/Fonts/NotoSans/NotoSans-Italic.ttf"), 10);
         _mediumFont = new VectorFont(cache.GetResource<FontResource>("/Fonts/NotoSans/NotoSans-Italic.ttf"), 12);
         _largeFont = new VectorFont(cache.GetResource<FontResource>("/Fonts/NotoSans/NotoSans-BoldItalic.ttf"), 14);
+        _summaryFont = new VectorFont(cache.GetResource<FontResource>("/Fonts/NotoSans/NotoSans-Italic.ttf"), 9);
     }
 
     public void OnStateEntered(GameplayState state)
@@ -47,7 +49,46 @@ public sealed class PopupUIController : UIController, IOnStateEntered<GameplaySt
         _popupControl = null;
     }
 
-    public void DrawPopup(PopupSystem.PopupLabel popup, DrawingHandleScreen handle, Vector2 position, float scale)
+    private void DrawSummary(DrawingHandleScreen handle, ReadOnlySpan<char> text, Vector2 position,
+        float scale, UIBox2i viewport, Color color)
+    {
+        if (viewport.Width <= 0 || viewport.Height <= 0)
+            return;
+
+        // Anchor the last line like a small popup. Keep the whole list visible near the screen edges.
+        var rows = text.Count('\n') + 1;
+        scale = MathF.Min(scale, viewport.Height / (15f * rows + 2f));
+        var step = MathF.Floor(15f * scale);
+        var height = _summaryFont.GetLineHeight(scale);
+        var above = (rows - 1) * step;
+        var y = Math.Clamp(position.Y - above - height / 2f, viewport.Top,
+            MathF.Max(viewport.Top, viewport.Bottom - above - height));
+
+        while (!text.IsEmpty)
+        {
+            var end = text.IndexOf('\n');
+            var line = end < 0 ? text : text[..end];
+            var width = handle.GetDimensions(_summaryFont, line, scale).X;
+            var lineScale = scale;
+            if (width > viewport.Width)
+            {
+                lineScale *= viewport.Width / width;
+                width = handle.GetDimensions(_summaryFont, line, lineScale).X;
+            }
+
+            var x = Math.Clamp(position.X - width / 2f, viewport.Left,
+                MathF.Max(viewport.Left, viewport.Right - width));
+            handle.DrawString(_summaryFont, new Vector2(x, y), line, lineScale, color);
+            if (end < 0)
+                break;
+
+            text = text[(end + 1)..];
+            y += step;
+        }
+    }
+
+    public void DrawPopup(PopupSystem.PopupLabel popup, DrawingHandleScreen handle, Vector2 position,
+        float scale, UIBox2i? viewport = null)
     {
         var lifetime = PopupSystem.GetPopupLifetime(popup);
 
@@ -60,6 +101,9 @@ public sealed class PopupUIController : UIController, IOnStateEntered<GameplaySt
 
         switch (popup.Type)
         {
+            case PopupType.Summary when viewport is { } bounds:
+                DrawSummary(handle, popup.Text, updatedPosition, scale, bounds, color);
+                return;
             case PopupType.SmallCaution:
                 color = Color.Red;
                 break;
