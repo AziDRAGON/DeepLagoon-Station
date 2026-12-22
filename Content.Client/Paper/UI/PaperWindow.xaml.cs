@@ -240,47 +240,39 @@ namespace Content.Client.Paper.UI
         ///     Initialize the paper contents, i.e. the text typed by the
         ///     user and any stamps that have peen put on the page.
         /// </summary>
-        public void Populate(PaperComponent.PaperBoundUserInterfaceState state)
+        public void Populate(PaperComponent state)
         {
-            bool isEditing = state.Mode == PaperComponent.PaperAction.Write;
+            bool isEditing = !state.ContentHidden && state.Mode == PaperComponent.PaperAction.Write;
             bool wasEditing = InputContainer.Visible;
             InputContainer.Visible = isEditing;
             EditButtons.Visible = isEditing;
 
-            var msg = new FormattedMessage();
-            msg.AddMarkupPermissive(state.Text);
-
-            // For premade documents, we want to be able to edit them rather than
-            // replace them.
-            var shouldCopyText = 0 == Input.TextLength && 0 != state.Text.Length;
-            if (!wasEditing || shouldCopyText)
+            // A second state update must not overwrite an in-progress edit, even an empty draft.
+            if (isEditing && !wasEditing)
             {
-                // We can get repeated messages with state.Mode == Write if another
-                // player opens the UI for reading. In this case, don't update the
-                // text input, as this player is currently writing new text and we
-                // don't want to lose any text they already input.
                 Input.TextRope = Rope.Leaf.Empty;
                 Input.CursorPosition = new TextEdit.CursorPos();
-                Input.InsertAtCursor(state.Text);
+                Input.InsertAtCursor(state.Content);
+                UpdateFillState();
             }
 
-            // for (var i = 0; i <= state.StampedBy.Count * 3 + 1; i++) // Frontier
-            // { // Frontier
-            //     msg.AddMarkupPermissive("\r\n"); // Frontier
-            // } // Frontier
-
-            // Frontier: signatures shouldn't walk off the page
-            if (state.StampedBy.Count > 0)
+            if (!isEditing)
             {
-                for (int i = 0; i < 6; i++)
-                    msg.AddMarkupPermissive("\r\n");
+                var msg = new FormattedMessage();
+                msg.AddMarkupPermissive(state.Content);
+
+                // Frontier: signatures shouldn't walk off the page
+                if (state.StampedBy.Count > 0)
+                {
+                    for (int i = 0; i < 6; i++)
+                        msg.AddMarkupPermissive("\r\n");
+                }
+
+                WrittenTextLabel.SetMessage(msg, _allowedTags, DefaultTextColor);
             }
-            // End Frontier
 
-            WrittenTextLabel.SetMessage(msg, _allowedTags, DefaultTextColor);
-
-            WrittenTextLabel.Visible = !isEditing && state.Text.Length > 0;
-            BlankPaperIndicator.Visible = !isEditing && state.Text.Length == 0;
+            WrittenTextLabel.Visible = !isEditing && state.Content.Length > 0;
+            BlankPaperIndicator.Visible = !isEditing && !state.HasContent;
 
             StampDisplay.RemoveAllChildren();
             StampDisplay.RemoveStamps();

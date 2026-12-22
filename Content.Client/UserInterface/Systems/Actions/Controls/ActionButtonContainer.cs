@@ -30,7 +30,10 @@ public partial class ActionButtonContainer : GridContainer
 
     public void SetActionData(ActionsSystem system, params EntityUid?[] actionTypes)
     {
+        // A saved action position can leave a gap before a valid action.
         var uniqueCount = Math.Min(system.GetClientActions().Count(), actionTypes.Length + 1);
+        if (uniqueCount < actionTypes.Length && Array.IndexOf(actionTypes, null) >= 0)
+            uniqueCount = actionTypes.Length;
         var keys = ContentKeyFunctions.GetHotbarBoundKeys();
 
         for (var i = 0; i < uniqueCount; i++)

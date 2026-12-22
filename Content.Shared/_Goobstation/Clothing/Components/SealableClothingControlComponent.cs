@@ -47,6 +47,10 @@ public sealed partial class SealableClothingControlComponent : Component
     [AutoNetworkedField]
     public ushort? ActiveSealStep;
 
+    // Only the server moves equipment. A standalone seal action leaves the slots alone.
+    internal (int Count, bool Stowing, List<EntityUid> Moved)? Deployment;
+    public bool IsStowing => Deployment is { Stowing: true };
+
     /// <summary>
     ///     True if clothing is currently sealed and need to start unsealing process. False if opposite.
     /// </summary>

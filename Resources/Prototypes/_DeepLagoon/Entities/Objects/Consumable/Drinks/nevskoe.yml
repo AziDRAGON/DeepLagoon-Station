@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+- type: entity
+  parent: DrinkBeerBottleFull
+  id: DrinkBeerNevskoeFull
+  name: Nevskoe beer
+  suffix: Admeme
+  description: Now in a brand new bottle. But that makes absolutely no difference.
+  components:
+  - type: Sprite
+    sprite: _DeepLagoon/Objects/Consumable/Drinks/nevskoe.rsi
+  - type: Openable
+    sound: /Audio/_DeepLagoon/Items/Drinks/nevskoe.ogg

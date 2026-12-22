@@ -338,14 +338,19 @@ public abstract partial class SharedSprayPainterSystem : EntitySystem
             return;
 
         // Preserve the saved alpha, but never make a solid container invisible.
-        Appearance.SetData(target, StorageVisuals.CratePaint, args.Color.WithAlpha(1f));
-        if (args.Mode == SprayPainterMode.Lockers)
-            Appearance.SetData(target, StorageVisuals.LockerStyle, (LockerPaintStyle) args.Style);
-        else
-            Appearance.SetData(target, StorageVisuals.CrateStyle, (CratePaintStyle) args.Style);
+        ApplyStoragePaint(target, args.Color.WithAlpha(1f), args.Mode, args.Style);
         Audio.PlayPredicted(ent.Comp.SpraySound, ent, args.Args.User);
         _adminLogger.Add(LogType.Action, LogImpact.Low, $"{ToPrettyString(args.Args.User):user} painted {ToPrettyString(target):target}");
         args.Handled = true;
+    }
+
+    protected virtual void ApplyStoragePaint(EntityUid target, Color color, SprayPainterMode mode, byte style)
+    {
+        Appearance.SetData(target, StorageVisuals.CratePaint, color);
+        if (mode == SprayPainterMode.Lockers)
+            Appearance.SetData(target, StorageVisuals.LockerStyle, (LockerPaintStyle) style);
+        else
+            Appearance.SetData(target, StorageVisuals.CrateStyle, (CratePaintStyle) style);
     }
 
     private void OnAirlockInteract(Entity<PaintableAirlockComponent> ent, ref InteractUsingEvent args)

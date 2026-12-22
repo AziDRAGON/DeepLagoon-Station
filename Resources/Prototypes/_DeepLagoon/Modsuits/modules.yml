@@ -5,6 +5,9 @@
   description: An interchangeable unit for the MOD control service bay.
   abstract: true
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Steel: 100
   - type: Sprite
     sprite: _DeepLagoon/Modsuits/modules.rsi
     state: module
@@ -277,6 +280,9 @@
   name: MOD ballistic armor module
   description: Reduces bullet damage by 5% and has a 7% chance to reflect a bullet.
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Plasteel: 100
   - type: Sprite
     state: armor-bullet
   - type: ModModule
@@ -296,6 +302,9 @@
   name: MOD laser armor module
   description: Reduces heat damage by 10% and has a 7% chance to reflect a laser projectile or an energy hitscan beam.
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Plasteel: 100
   - type: Sprite
     state: armor-laser
   - type: ModModule
@@ -316,6 +325,9 @@
   name: MOD melee armor module
   description: Reduces blunt and slashing damage by 10% each.
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Plasteel: 100
   - type: Sprite
     state: armor-melee
   - type: ModModule
@@ -333,6 +345,9 @@
   name: MOD heat armor module
   description: Reinforces the suit against heat damage.
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Plasteel: 100
   - type: Sprite
     state: armor-fire
   - type: ModModule
@@ -365,6 +380,9 @@
   name: MOD prototype cloaking module
   description: Uses the suit battery to conceal its wearer.
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Plasteel: 100
   - type: Sprite
     state: cloak
   - type: ModModule
@@ -970,6 +988,9 @@
   name: MOD energy shield module
   description: Projects a rechargeable energy field around the wearer at a high battery cost.
   components:
+  - type: PhysicalComposition
+    materialComposition:
+      Plasteel: 100
   - type: Sprite
     state: bad_energy_shield
   - type: ModModule

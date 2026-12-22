@@ -32,4 +32,8 @@ public sealed partial class JumpAbilityComponent : Component
     public SoundSpecifier? JumpSound;
 }
 
+/// <summary>Marks the performer only during the throw initiated by a gravity jump.</summary>
+[RegisterComponent, NetworkedComponent]
+public sealed partial class GravityJumpingComponent : Component;
+
 public sealed partial class GravityJumpEvent : InstantActionEvent;

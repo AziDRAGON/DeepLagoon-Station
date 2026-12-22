@@ -402,10 +402,12 @@ public sealed partial class ToggleableClothingSystem : EntitySystem
             !CanToggleClothing(user, toggleable, controlledDeployment: true))
             return false;
 
+        // Controlled deployment plays its own motor sound for the wearer and nearby players.
+        // Leave the sounds of any displaced personal gear alone.
         if (deployed && comp.Container!.Contains(part))
-            EquipClothing(user, toggleable, part, slot);
+            EquipClothing(user, toggleable, part, slot, silentPart: true);
         else if (!deployed && _inventorySystem.TryGetSlotEntity(user, slot, out var equipped) && equipped == part)
-            UnequipClothing(user, toggleable, part, slot);
+            UnequipClothing(user, toggleable, part, slot, silentPart: true);
 
         return deployed
             ? _inventorySystem.TryGetSlotEntity(user, slot, out var result) && result == part
@@ -430,11 +432,11 @@ public sealed partial class ToggleableClothingSystem : EntitySystem
         return true;
     }
 
-    private void UnequipClothing(EntityUid user, Entity<ToggleableClothingComponent> toggleable, EntityUid clothing, string slot)
+    private void UnequipClothing(EntityUid user, Entity<ToggleableClothingComponent> toggleable, EntityUid clothing, string slot, bool silentPart = false)
     {
         var parent = Transform(toggleable.Owner).ParentUid;
 
-        _inventorySystem.TryUnequip(user, parent, slot, force: true);
+        _inventorySystem.TryUnequip(user, parent, slot, silent: silentPart, force: true);
 
         // If attached have clothing in container - equip it
         if (!TryComp<AttachedClothingComponent>(clothing, out var attachedComp) || attachedComp.ClothingContainer == null)
@@ -445,7 +447,7 @@ public sealed partial class ToggleableClothingSystem : EntitySystem
         if (storedClothing != null)
             _inventorySystem.TryEquip(parent, storedClothing.Value, slot, force: true);
     }
-    private void EquipClothing(EntityUid user, Entity<ToggleableClothingComponent> toggleable, EntityUid clothing, string slot)
+    private void EquipClothing(EntityUid user, Entity<ToggleableClothingComponent> toggleable, EntityUid clothing, string slot, bool silentPart = false)
     {
         var parent = Transform(toggleable.Owner).ParentUid;
         var comp = toggleable.Comp;
@@ -467,14 +469,14 @@ public sealed partial class ToggleableClothingSystem : EntitySystem
                 return;
 
             if (_containerSystem.Insert(currentClothing.Value, attachedComp.ClothingContainer) &&
-                _inventorySystem.TryEquip(user, parent, clothing, slot))
+                _inventorySystem.TryEquip(user, parent, clothing, slot, silent: silentPart))
                 return;
 
             _inventorySystem.TryEquip(parent, currentClothing.Value, slot, force: true);
             return;
         }
 
-        _inventorySystem.TryEquip(user, parent, clothing, slot);
+        _inventorySystem.TryEquip(user, parent, clothing, slot, silent: silentPart);
     }
 
     private void OnGetActions(Entity<ToggleableClothingComponent> toggleable, ref GetItemActionsEvent args)

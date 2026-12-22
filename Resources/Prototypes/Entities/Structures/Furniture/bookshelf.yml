@@ -50,13 +50,6 @@
     grid:
     - 0,0,15,3
     maxItemSize: Normal
-    whitelist:
-      tags:
-        - Document
-        - Folder
-        - Write
-        - Book
-        - Spellbook
   - type: UserInterface
     interfaces:
       enum.StorageUiKey.Key:

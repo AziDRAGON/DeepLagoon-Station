@@ -4,6 +4,7 @@ using System.Numerics;
 using Content.Client.DisplacementMap;
 using Content.Client._DeepLagoon.BodyCustomization;
 using Content.Client.Inventory;
+using Content.Shared._Goobstation.Clothing.Components;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Clothing.EntitySystems;
@@ -396,8 +397,12 @@ public sealed partial class ClientClothingSystem : ClothingSystem
 
     private bool IsUniformHidden(EntityUid uid, InventoryComponent inventory)
     {
-        return _inventorySystem.TryGetSlotEntity(uid, "outerClothing", out var outer, inventory) &&
-               TryComp<ClothingComponent>(outer, out var clothing) && clothing.HidesUniform;
+        if (!_inventorySystem.TryGetSlotEntity(uid, "outerClothing", out var outer, inventory) ||
+            !TryComp<ClothingComponent>(outer, out var clothing) || !clothing.HidesUniform)
+            return false;
+
+        // An open MOD chestplate has gaps. Its own seal changes before the whole suit finishes.
+        return !TryComp<SealableClothingComponent>(outer, out var plate) || plate.IsSealed;
     }
 
     private void RefreshUniform(EntityUid uid, InventoryComponent? inventory = null)

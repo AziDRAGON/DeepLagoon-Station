@@ -141,6 +141,11 @@ public abstract partial class SharedImplanterSystem : EntitySystem
         implantContainer.OccludesLight = false;
         _container.Insert(implant.Value, implantContainer);
 
+        FinishImplant(target, implanter, component);
+    }
+
+    protected void FinishImplant(EntityUid target, EntityUid implanter, ImplanterComponent component)
+    {
         if (component.CurrentMode == ImplanterToggleMode.Inject && !component.ImplantOnly)
             DrawMode(implanter, component);
         else

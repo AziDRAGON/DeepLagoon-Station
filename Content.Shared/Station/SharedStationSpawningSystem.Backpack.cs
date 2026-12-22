@@ -87,6 +87,9 @@ public abstract partial class SharedStationSpawningSystem
         return null;
     }
 
+    /// <summary>Returns true only when the item itself was consumed and no longer needs packing.</summary>
+    protected virtual bool TryUseStartingItem(EntityUid entity, EntityUid item) => false;
+
     public void FinishStartingGearStorage(
         EntityUid entity,
         List<StartingGearStorageItem> items,
@@ -126,6 +129,10 @@ public abstract partial class SharedStationSpawningSystem
 
             var spawned = Spawn(item.Prototype, _xformSystem.GetMapCoordinates(entity));
             equipment.Customize(spawned, item.Customization);
+            // Adding a choice through the backpack grid also records coordinates. Use them on failure.
+            if (!preview && item.InstallOnSpawn && TryUseStartingItem(entity, spawned))
+                continue;
+
             if (trackContents && item.Key != null)
             {
                 contents.Items.TryAdd(item.Key, (spawned, null));

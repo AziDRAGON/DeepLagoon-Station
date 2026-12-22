@@ -34,8 +34,17 @@ public sealed class ModUiMessage(ModOperation operation, NetEntity target = defa
 }
 
 [Serializable, NetSerializable]
+public enum ModRemovalStatus : byte
+{
+    Available,
+    BuiltIn,
+    StorageOccupied,
+}
+
+[Serializable, NetSerializable]
 public sealed record ModModuleEntry(NetEntity Id, string Name, string Description, int Complexity, bool Active,
-    bool Usable, bool RequiresPower, bool Pinned, float UseCharge, int Cooldown, float UseDelay, int? TargetTemperature);
+    bool Usable, bool RequiresPower, bool Pinned, float UseCharge, int Cooldown, float UseDelay, int? TargetTemperature,
+    ModRemovalStatus Removal, float IdleDraw, float ActiveDraw);
 
 [Serializable, NetSerializable]
 public sealed record ModHardwarePart(string Slot, string Name, bool Deployed);

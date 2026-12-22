@@ -39,6 +39,10 @@ public abstract partial class SharedPoweredSealableClothingSystem : EntitySystem
         if (!TryComp(entity, out SealableClothingControlComponent? controlComp) || !TryComp(entity, out PowerCellDrawComponent? cellDrawComp) || args.Cancelled)
             return;
 
+        // Stowing an already open suit must also work with an empty cell.
+        if (args.Stowing && !controlComp.IsCurrentlySealed)
+            return;
+
         // Prevents sealing if wires panel is opened
         if (TryComp(entity, out WiresPanelComponent? panel) && panel.Open)
         {

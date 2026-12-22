@@ -1,5 +1,6 @@
 using Content.Client.UserInterface;
 using Content.Client.UserInterface.Controls;
+using Content.Shared.ActionBlocker;
 using Content.Shared.Chemistry.Components;
 using Content.Shared.Power.EntitySystems;
 using Content.Shared.Temperature.Components;
@@ -33,6 +34,8 @@ public sealed class ThermobathBoundUserInterface : BoundUserInterface, IBuiPreTi
         _window = this.CreateWindow<ThermobathMenu>();
         _window.SetInfoFromEntity(EntMan, Owner);
 
+        var blocker = EntMan.System<ActionBlockerSystem>();
+        _window.CanAdjustSetpoint = () => PlayerManager.LocalEntity is { } actor && blocker.CanInteract(actor, Owner);
         _window.OnPowerChanged += powered => SendPredictedMessage(new ThermobathPowerChangedMessage(powered));
         _window.OnSetpointChanged += setpoint => SendPredictedMessage(new ThermobathSetpointChangedMessage(setpoint));
         // Sliders can't use predicted messsages and I don't know how to solve this with compstates
@@ -83,7 +86,7 @@ public sealed class ThermobathBoundUserInterface : BoundUserInterface, IBuiPreTi
     {
         window.SetCurrentTemperature(comp.Temperature);
         window.SetTemperatureLimits(comp.MinTemperature, comp.MaxTemperature);
-        window.SetSetpoint(comp.Setpoint, 5f); // We add tolerance to account for the temp exchange jitter
+        window.SetSetpoint(comp.Setpoint);
         window.UpdateStatusIndicators(comp.ActiveMode);
     }
 }

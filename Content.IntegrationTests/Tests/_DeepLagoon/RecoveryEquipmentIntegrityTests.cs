@@ -166,8 +166,13 @@ public sealed class RecoveryEquipmentIntegrityTests
                     Assert.That(em.GetComponent<ModModuleComponent>(module).Host, Is.EqualTo(restored));
                 var newWearer = em.SpawnEntity("MobHuman", map.GridCoords);
                 Assert.That(inventory.TryEquip(newWearer, restored, slot, force: true), Is.True);
-                Assert.That(em.EntityExists(em.GetComponent<ModControlComponent>(restored).DeployAction), Is.True);
-                Assert.That(em.EntityExists(em.GetComponent<ModControlComponent>(restored).ActivateAction), Is.True);
+                var restoredMod = em.GetComponent<ModControlComponent>(restored);
+                Assert.That(em.EntityExists(restoredMod.DeployAction), Is.True);
+                Assert.That(em.EntityExists(restoredMod.ActivateAction), Is.True);
+                Assert.That(em.EntityExists(restoredMod.QuickEquipAction), Is.True);
+                var button = em.GetComponent<InstantActionComponent>(restoredMod.QuickEquipAction!.Value);
+                Assert.That(button.EntityIcon, Is.EqualTo(restored));
+                Assert.That(button.Toggled, Is.False);
             }
             var count = result.Entities.Count;
             recovery.RepairRecoveredEquipment(restored);

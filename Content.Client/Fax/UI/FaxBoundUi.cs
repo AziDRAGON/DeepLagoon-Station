@@ -50,21 +50,11 @@ public sealed partial class FaxBoundUi : BoundUserInterface
 
         using var reader = new StreamReader(file);
 
-        var firstLine = await reader.ReadLineAsync();
         string? label = null;
-        var content = await reader.ReadToEndAsync();
+        if (reader.Peek() == '#' && await reader.ReadLineAsync() is { } header)
+            label = header[1..].Trim();
 
-        if (firstLine is { })
-        {
-            if (firstLine.StartsWith('#'))
-            {
-                label = firstLine[1..].Trim();
-            }
-            else
-            {
-                content = firstLine + "\n" + content;
-            }
-        }
+        var content = await reader.ReadToEndAsync();
 
         SendMessage(new FaxFileMessage(
             label?[..Math.Min(label.Length, FaxFileMessageValidation.MaxLabelSize)],

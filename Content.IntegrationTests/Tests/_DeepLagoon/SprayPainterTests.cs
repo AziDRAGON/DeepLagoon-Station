@@ -8,6 +8,7 @@ using Content.IntegrationTests.Tests.Interaction;
 using Content.Server.Atmos.Piping.Components;
 using Content.Server.Decals;
 using Content.Server.Storage.Components;
+using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server.Storage.EntitySystems;
 using Content.Client.Storage.Visualizers;
 using Content.Shared.Lock;
@@ -517,6 +518,147 @@ public sealed class SprayPainterTests : InteractionTest
         await Tab("Crates");
         Assert.That(tool.EyedropperActive, Is.False);
         Assert.That(CEntMan.System<DecalPlacementSystem>().GetActiveDecal().Decal, Is.Null);
+    }
+
+    [Test]
+    public async Task StoragePaintSurvivesRepeatedParking()
+    {
+        await PlaceInHands("SprayPainter");
+        await SetMode(SprayPainterMode.Crates);
+        var parking = SEntMan.System<ParkingSystem>();
+        var berth = new EntityCoordinates(MapData.MapUid, new Vector2(4, 0));
+        var grid = EntityUid.Invalid;
+        var blue = Color.FromHex("#3377CC");
+        var green = Color.FromHex("#28B379");
+        var cases = new (string Id, Color? Tint, CratePaintStyle Style, string Sheet)[]
+        {
+            ("CrateGenericSteel", null, CratePaintStyle.Original, "generic"),
+            ("CrateGenericSteel", blue, CratePaintStyle.Medical, "medical"),
+            ("CrateGenericSteel", green, CratePaintStyle.Engineering, "engineering"),
+            ("CrateGenericSteel", Color.White, CratePaintStyle.Original, "generic"),
+            ("LockerSteel", green, CratePaintStyle.Original, "closet"),
+        };
+        var targets = new EntityUid[cases.Length];
+        var identities = new Guid[cases.Length];
+        var locked = false;
+        await Server.WaitAssertion(() =>
+        {
+            var ship = MapSystem.CreateGridEntity(MapId);
+            grid = ship.Owner;
+            Transform.SetCoordinates(grid, berth);
+            var floor = new Tile(TileMan["Plating"].TileId);
+            for (var i = 0; i < cases.Length; i++)
+            {
+                MapSystem.SetTile(ship, new Vector2i(i, 0), floor);
+                MapSystem.SetTile(ship, new Vector2i(i, 1), floor);
+                var at = new EntityCoordinates(grid, i + .5f, .5f);
+                targets[i] = SEntMan.SpawnAttachedTo(cases[i].Id, at);
+                var item = SEntMan.SpawnAttachedTo("Crowbar", at);
+                Assert.That(SEntMan.System<EntityStorageSystem>().Insert(item, targets[i]));
+            }
+
+            parking.RegisterPurchasedShip(grid, Guid.NewGuid(), 1000, "", "Captain");
+            for (var i = 0; i < targets.Length; i++)
+                identities[i] = SEntMan.GetComponent<ParkingOriginalComponent>(targets[i]).Identity;
+        });
+
+        for (var i = 1; i < cases.Length; i++)
+        {
+            var (id, tint, style, _) = cases[i];
+            var target = targets[i];
+            await Server.WaitPost(() => Transform.SetCoordinates(SPlayer, new EntityCoordinates(grid, i + .5f, 1.5f)));
+            await RunTicks(5);
+
+            async Task Paint(Color color, int index)
+            {
+                await Server.WaitPost(() =>
+                {
+                    Message(new SprayPainterCustomColorMessage(color));
+                    Message(new SprayPainterSpritePickedMessage(index));
+                });
+                await Interact(target, new EntityCoordinates(grid, i + .5f, .5f));
+                await RunTicks(5);
+            }
+
+            if (id == "LockerSteel")
+            {
+                await SetMode(SprayPainterMode.Lockers);
+                await Paint(green, (int) LockerPaintStyle.Tactical);
+                locked = SEntMan.GetComponent<LockComponent>(target).Locked;
+            }
+            else if (tint is { } color)
+            {
+                if (style != CratePaintStyle.Medical)
+                    await Paint(blue, (int) CratePaintStyle.Medical);
+                await Paint(color, (int) style);
+            }
+        }
+        await Server.WaitPost(() => Transform.SetCoordinates(SPlayer, SEntMan.GetCoordinates(PlayerCoords)));
+
+        for (var cycle = 0; cycle <= 2; cycle++)
+        {
+            if (cycle > 0)
+            {
+                var snapshot = "";
+                await Server.WaitPost(() =>
+                {
+                    snapshot = parking.FilteredSnapshot(grid, preserveUpgrades: true);
+                    SEntMan.DeleteEntity(grid);
+                });
+                await RunTicks(5);
+                await Server.WaitPost(() =>
+                {
+                    grid = parking.LoadSnapshot(snapshot);
+                    Transform.SetCoordinates(grid, berth);
+                    var originals = SEntMan.GetComponent<ParkingShuttleComponent>(grid).OriginalItems;
+                    for (var i = 0; i < targets.Length; i++)
+                        targets[i] = originals[identities[i]];
+                });
+            }
+
+            await RunTicks(10);
+            await Server.WaitAssertion(() =>
+            {
+                var appearance = SEntMan.System<SharedAppearanceSystem>();
+                for (var i = 0; i < targets.Length; i++)
+                {
+                    var target = targets[i];
+                    var (id, tint, style, _) = cases[i];
+                    var storage = SEntMan.GetComponent<EntityStorageComponent>(target);
+                    Assert.That(storage.Open, Is.False);
+                    Assert.That(SEntMan.GetComponent<MetaDataComponent>(storage.Contents.ContainedEntities.Single()).EntityPrototype!.ID,
+                        Is.EqualTo("Crowbar"));
+                    var painted = appearance.TryGetData<Color>(target, StorageVisuals.CratePaint, out var actual);
+                    Assert.That(painted, Is.EqualTo(tint != null), $"Cycle {cycle}, {id}, {style}");
+                    if (tint == null)
+                        continue;
+                    Assert.That(actual, Is.EqualTo(tint.Value));
+                    if (id == "LockerSteel")
+                    {
+                        Assert.That(SEntMan.GetComponent<LockComponent>(target).Locked, Is.EqualTo(locked));
+                        Assert.That(appearance.TryGetData<LockerPaintStyle>(target, StorageVisuals.LockerStyle, out var locker));
+                        Assert.That(locker, Is.EqualTo(LockerPaintStyle.Tactical));
+                    }
+                    else
+                    {
+                        Assert.That(appearance.TryGetData<CratePaintStyle>(target, StorageVisuals.CrateStyle, out var crate));
+                        Assert.That(crate, Is.EqualTo(style));
+                    }
+                }
+            });
+            await Client.WaitAssertion(() =>
+            {
+                for (var i = 0; i < targets.Length; i++)
+                {
+                    var sprite = CEntMan.GetComponent<SpriteComponent>(ToClient(targets[i]));
+                    foreach (var key in new[] { StorageVisualLayers.Base, StorageVisualLayers.Door })
+                    {
+                        Assert.That(sprite[key].Color, Is.EqualTo(cases[i].Tint ?? Color.White));
+                        Assert.That(sprite[key].ActualRsi?.Path.ToString(), Does.EndWith($"/{cases[i].Sheet}.rsi"));
+                    }
+                }
+            });
+        }
     }
 
     [Test]

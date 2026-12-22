@@ -383,7 +383,7 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
         if (_actions.Contains(actionId))
             return;
 
-        _actions.Add(actionId);
+        AddBarAction(actionId);
     }
 
     private void OnActionRemoved(EntityUid actionId)
@@ -394,11 +394,16 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
         if (actionId == SelectingTargetFor)
             StopTargeting();
 
-        _actions.RemoveAll(x => x == actionId);
+        for (var i = _actions.Count - 1; i >= 0; i--)
+        {
+            if (i < _actions.Count && _actions[i] == actionId)
+                RemoveBarSlot(i);
+        }
     }
 
     private void OnActionsUpdated()
     {
+        RestorePendingModSlots();
         QueueWindowUpdate();
 
         if (_actionsSystem != null)
@@ -563,7 +568,7 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
             if (_container?.TryGetButtonIndex(button, out position) ?? false)
             {
                 if (_actions.Count > position && position >= 0)
-                    _actions.RemoveAt(position);
+                    RemoveBarSlot(position);
             }
         }
         else if (button.TryReplaceWith(actionId.Value, _actionsSystem) &&
@@ -594,10 +599,16 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
 
         EntityUid? swapAction = null;
         var currentlyHovered = UIManager.MouseGetControl(_input.MouseScreenPosition);
-        if (currentlyHovered is ActionButton button)
+        if (currentlyHovered is ActionButton button && TryMoveBarAction(action, button))
         {
-            swapAction = button.ActionId;
-            SetAction(button, action, false);
+            _menuDragHelper.EndDrag();
+            OnActionsUpdated();
+            return;
+        }
+        if (currentlyHovered is ActionButton destination)
+        {
+            swapAction = destination.ActionId;
+            SetAction(destination, action, false);
         }
 
         if (dragged.Parent is ActionButtonContainer)
@@ -881,14 +892,23 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
         if (_actionsSystem == null)
             return;
 
-        var actions = _actionsSystem.GetClientActions().Where(action => action.Comp.AutoPopulate).ToList();
+        LoadRoundSlots();
+        var actions = _actionsSystem.GetClientActions()
+            .Where(action => action.Comp.AutoPopulate ||
+                _savedSlots.Length > 0 && SlotKey(action.Id) is {} key && Array.IndexOf(_savedSlots, key) >= 0)
+            .ToList();
         actions.Sort(ActionComparer);
 
         _actions.Clear();
+        if (_savedSlots.Length > 0)
+        {
+            foreach (var (action, _) in actions)
+                RestoreRoundSlot(action);
+        }
         foreach (var (action, _) in actions)
         {
             if (!_actions.Contains(action))
-                _actions.Add(action);
+                AddBarAction(action);
         }
     }
 

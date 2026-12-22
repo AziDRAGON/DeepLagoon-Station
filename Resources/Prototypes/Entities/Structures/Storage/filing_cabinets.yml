@@ -9,11 +9,6 @@
     grid:
     - 0,0,9,3
     maxItemSize: Normal
-    whitelist:
-      tags:
-        - Document
-        - Folder
-        - Write
   - type: Sprite
     sprite: Structures/Storage/cabinets.rsi
     noRot: true

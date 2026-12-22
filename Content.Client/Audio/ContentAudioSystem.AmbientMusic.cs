@@ -13,8 +13,7 @@ using Robust.Shared.Configuration;
 using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
-using Content.Client.CombatMode;
-using Content.Shared.CombatMode;
+using Content.Shared.Audio.Events;
 using Robust.Shared.Timing;
 using Content.Shared.NPC.Components;
 using Content.Shared._Mono.CCVar;
@@ -35,9 +34,7 @@ public sealed partial class ContentAudioSystem
     [Dependency] private IRobustRandom _random = default!;
     [Dependency] private IStateManager _state = default!;
     [Dependency] private SharedAudioSystem _audio = default!;
-    [Dependency] private CombatModeSystem _combatModeSystem = default!; //CLIENT ONE. WHY ARE THERE 3???
 
-    //options menu ---
     private static float _volumeSliderAmbient;
     private static float _volumeSliderCombat;
     private static bool _combatMusicToggle;
@@ -64,17 +61,11 @@ public sealed partial class ContentAudioSystem
     // Time in seconds for combat music tracks to fade in. Set to 0 to play immediately.
     private float _combatMusicFadeInTime = 2f;
 
-    // Time that combat mode needs to be on to start playing music. Set to 0 to play immediately.
     private float _combatMusicTimeToStart;
-
-    // Time that combat mode needs to be off to stop combat mode. Set to 0 to turn off as soon as combat mode is off.
     private float _combatMusicTimeToEnd;
-
-    // Combat mode state before checking to switch combat music off/on.
-    // 1. We toggle combat mode. We fire SwitchCombatMusic in (timer) seconds.
-    // 2. We save the state from step 1 in _lastCombatState
-    // 3. When SwitchCombatMusic fires, we check if the current combat state is different than _lastCombatState. If it is, then we change music. If not, we keep it.
+    private CombatMusicWindow _combatWindow;
     private bool _lastCombatState = false;
+    private bool _roundEnded;
 
     private ProtoId<SpaceBiomePrototype>? _lastBiome;
     private EntityUid? _lastGrid;
@@ -93,15 +84,7 @@ public sealed partial class ContentAudioSystem
 
     private float _replayAmbientMusicTimer = 0;
     private bool _replayAmbientMusicBool;
-    private float _combatWindUpTimer = 0;
-    private bool _combatWindUpBool = false;
-    private float _combatWindDownTimer = 0;
-    private bool _combatWindDownBool = false;
 
-
-    // ok so - the parent change for the station happens too early and something fucks up
-    // so the music system plays the music but you can't hear it. this is for OnPlayerSpawn to set the replayambientmusictimer to replay it, which fixes it
-    // its hacky, but itll do for now. inb4 this line is still here 2 years later
     private const float InitialStationMusicTimeToDrop = 5f;
     private float _initialStationMusicTimer = 0f;
     private bool _initialStationMusicBool = false;
@@ -115,6 +98,14 @@ public sealed partial class ContentAudioSystem
 
         if (!_timing.IsFirstTimePredicted) //otherwise this will tick like 5x faster on client. thanks prediction
             return;
+
+        if (_combatWindow.Advance(frameTime, _combatMusicTimeToStart, _combatMusicTimeToEnd,
+                _lastCombatState, _battleStream != null && !_lastCombatState,
+                _plains ? CombatMusicWindow.ReturnSeconds : DefaultDuration,
+                _plains ? CombatMusicWindow.EnterSeconds : _combatMusicFadeInTime) is { } combat)
+            SwitchCombatMusic(combat);
+
+        UpdatePlains(frameTime);
 
         if (_initialStationMusicBool)
         {
@@ -136,33 +127,13 @@ public sealed partial class ContentAudioSystem
                 _replayAmbientMusicTimer = 0;
             }
         }
-        if (_combatWindUpBool)
-        {
-            _combatWindUpTimer += frameTime;
-            if (_combatWindUpTimer > _combatMusicTimeToStart)
-            {
-                SwitchCombatMusic(true);
-                _combatWindUpBool = false;
-                _combatWindUpTimer = 0;
-            }
-        }
-        if (_combatWindDownBool)
-        {
-            _combatWindDownTimer += frameTime;
-            if (_combatWindDownTimer > _combatMusicTimeToEnd)
-            {
-                SwitchCombatMusic(false);
-                _combatWindDownBool = false;
-                _combatWindDownTimer = 0;
-            }
-        }
     }
 
     private void InitializeAmbientMusic()
     {
         SubscribeLocalEvent<SpaceBiomeSwapMessage>(OnBiomeChange);
         SubscribeLocalEvent<PlayerParentChangedMessage>(OnPlayerParentChange);
-        SubscribeLocalEvent<ToggleCombatActionEvent>(OnCombatModeToggle);
+        SubscribeNetworkEvent<CombatMusicHitEvent>(OnCombatHit);
 
         SubscribeLocalEvent<LocalPlayerDetachedEvent>(OnPlayerDetach); //in case u die in combatmode
 
@@ -194,7 +165,7 @@ public sealed partial class ContentAudioSystem
     /// <param name="ev"></param>
     private void OnPlayerSpawn(LocalPlayerAttachedEvent ev)
     {
-        _initialStationMusicBool = true;
+        _initialStationMusicBool = !_plains && !_lastCombatState;
         _initialStationMusicTimer = 0f;
 
     }
@@ -206,7 +177,9 @@ public sealed partial class ContentAudioSystem
     /// <param name="ev"></param>
     private void OnPlayerDetach(LocalPlayerDetachedEvent ev)
     {
-        SetMusic(_lastGrid, _lastBiome, false);
+        CancelCombatTimers();
+        if (_lastCombatState)
+            SetMusic(_lastGrid, _lastBiome, false);
     }
 
 
@@ -238,29 +211,20 @@ public sealed partial class ContentAudioSystem
     }
     private void SwitchCombatMusic(bool currentCombatState)
     {
+        // A pending spawn replay would restart the combat track with ambient gain.
+        if (currentCombatState)
+            _initialStationMusicBool = false;
+
         SetMusic(_lastGrid, _lastBiome, currentCombatState);
     }
-    private void OnCombatModeToggle(ToggleCombatActionEvent ev)
+
+    private void OnCombatHit(CombatMusicHitEvent ev)
     {
-        if (_combatMusicToggle == false) // if cvar is off, don't bother
+        if (!_combatMusicToggle || _roundEnded || _state.CurrentState is not GameplayState ||
+            _player.LocalEntity is not { } body || GetNetEntity(body) != ev.Body || HasComp<GhostComponent>(body))
             return;
-        if (!_timing.IsFirstTimePredicted == true) //needed, because combat mode is predicted, and triggers 7 times otherwise.
-            return;
-        bool currentCombatState = _combatModeSystem.IsInCombatMode();
-        if (currentCombatState) //if combat mode is being turned ON
-        {
-            _combatWindUpBool = true;
-            _combatWindUpTimer = 0;
-            _combatWindDownBool = false;
-            _combatWindDownTimer = 0;
-        }
-        else //if combat mode is being turned OFF
-        {
-            _combatWindDownBool = true;
-            _combatWindDownTimer = 0;
-            _combatWindUpBool = false;
-            _combatWindUpTimer = 0;
-        }
+
+        _combatWindow.Hit();
     }
 
     /// <summary>
@@ -280,6 +244,30 @@ public sealed partial class ContentAudioSystem
         // therefore we check these top 2 bottom
 
         #region combat music
+        // The grid event can precede the default biome event in the same tick.
+        if (_plains && _lastBiome == null && newBiome?.Id == "BiomeDefault")
+            _lastBiome = newBiome;
+
+        if (_plains && (_battleStream != null || newCombatState))
+        {
+            if (_lastBiome == newBiome && !HasComp<VesselMusicComponent>(newGrid) &&
+                (!newCombatState || !TryComp<NpcFactionMemberComponent>(_player.LocalEntity, out var faction) ||
+                 faction.Factions.FirstOrDefault("").Id is not (NpcFactionPDV or NpcFactionTSFMC)) &&
+                TryBlendPlains(newCombatState))
+            {
+                _lastGrid = newGrid;
+                return;
+            }
+
+            Log.Info($"Plains left the pair. Biome {newBiome}, combat {newCombatState}.");
+            // Context changed, a faction theme takes precedence, or the variant is unavailable.
+            ClearPlains(true);
+            _lastGrid = newGrid;
+            _lastBiome = newBiome;
+            _currentlyPlaying = MusicType.None;
+            _lastCombatState = false;
+        }
+
         if (newCombatState != _lastCombatState) //we switch combat music on or off now
         {
             _lastCombatState = newCombatState; // cache combat state since its different than the last
@@ -419,8 +407,18 @@ public sealed partial class ContentAudioSystem
     /// <param name="fadein"> Seconds for the music to fade in. Put 0 for no fadein. </param>
     private void PlayMusicTrack(string path, float volume, float fadein, bool combatMode)
     {
+        ClearPlains(true);
+        _plains = !combatMode && TrySelectPlains(path);
+        if (_plains)
+        {
+            path = PlainsExplore;
+            _initialStationMusicBool = false;
+            _replayAmbientMusicTimer = 0f;
+        }
+
+        var fadeScale = combatMode || _isCombatMusicPlaying ? _combatWindow.FadeScale : 1f;
         _isCombatMusicPlaying = combatMode;
-        FadeOut(_ambientMusicStream);
+        FadeOut(_ambientMusicStream, duration: DefaultDuration * fadeScale);
 
         if (combatMode)
         {
@@ -429,7 +427,14 @@ public sealed partial class ContentAudioSystem
         }
         else
         {
-            volume += _volumeSliderAmbient;
+            if (_plains)
+            {
+                _introGain = fadein > 0 ? 0f : 1f;
+                volume = SharedAudioSystem.GainToVolume(PlainsGain(false) * _introGain);
+                Log.Info($"Plains Explore selected. Delays {_combatMusicTimeToStart}/{_combatMusicTimeToEnd} s.");
+            }
+            else
+                volume += _volumeSliderAmbient;
             _replayAmbientMusicBool = true;
         }
 
@@ -441,8 +446,8 @@ public sealed partial class ContentAudioSystem
 
         _ambientMusicStream = strim.Value.Entity; //this plays it immediately, but fadein function later makes it actually fade in.
 
-        if (fadein != 0)
-            FadeIn(_ambientMusicStream, strim.Value.Component, fadein);
+        if (!_plains && fadein != 0)
+            FadeIn(_ambientMusicStream, strim.Value.Component, combatMode ? fadein * fadeScale : fadein);
 
         _timeUntilNextAmbientTrack = (float)_audio.GetAudioLength(path).TotalSeconds;
     }
@@ -473,8 +478,19 @@ public sealed partial class ContentAudioSystem
     private void AmbienceCVarChanged(float obj)
     {
         _volumeSliderAmbient = SharedAudioSystem.GainToVolume(obj);
+        if (_battleStream != null)
+        {
+            ApplyPlainsGains();
+            return;
+        }
 
         //this changes the music volume live, while the music is playing. otherwise, the line above that changes the slider is the one that matters.
+
+        if (_plains)
+        {
+            _audio.SetGain(_ambientMusicStream, PlainsGain(false) * _introGain);
+            return;
+        }
 
         if (_ambientMusicStream != null && _musicProto != null && !_isCombatMusicPlaying)
         {
@@ -485,6 +501,11 @@ public sealed partial class ContentAudioSystem
     private void CombatCVarChanged(float obj)
     {
         _volumeSliderCombat = SharedAudioSystem.GainToVolume(obj);
+        if (_battleStream != null)
+        {
+            ApplyPlainsGains();
+            return;
+        }
 
         //this changes the music volume live, while the music is playing. otherwise, the line above that changes the slider is the one that matters.
 
@@ -512,6 +533,7 @@ public sealed partial class ContentAudioSystem
 
         if (_combatMusicToggle) // if the player turned combat music back ON, then we don't really care anymore and the system works as usual
             return;
+        CancelCombatTimers();
         if (_state.CurrentState is not GameplayState)
             return; //catches this throwing a null reference exception if u had this cvar toggled, in lobby
                     //cuz this next setmusic plays music. and well. we havent collected the music yet when we join in
@@ -524,7 +546,7 @@ public sealed partial class ContentAudioSystem
     private void ShutdownAmbientMusic()
     {
         _state.OnStateChanged -= OnStateChange;
-        _ambientMusicStream = _audio.Stop(_ambientMusicStream);
+        ResetMusic();
     }
 
     private void OnProtoReload(PrototypesReloadedEventArgs obj)
@@ -538,27 +560,44 @@ public sealed partial class ContentAudioSystem
     private void OnStateChange(StateChangedEventArgs obj)
     {
         if (obj.NewState is not GameplayState)
-            DisableAmbientMusic();
+        {
+            _roundEnded = false;
+            ResetMusic();
+        }
     }
 
     private void OnRoundEndMessage(RoundEndMessageEvent ev)
     {
-        if (_ambientMusicStream == null)
-        {
-            //_sawmill.Debug("AMBIENT MUSIC STREAM WAS NULL? FROM OnRoundEndMessage()");
-            return;
-        }
-        // If scoreboard shows then just stop the music
+        _roundEnded = true;
+        ResetMusic();
+    }
+
+    private void CancelCombatTimers() => _combatWindow = default;
+
+    private void ResetMusic()
+    {
+        CancelCombatTimers();
+        _initialStationMusicBool = _replayAmbientMusicBool = false;
+        _initialStationMusicTimer = _replayAmbientMusicTimer = 0;
+        _lastCombatState = false;
+        _currentlyPlaying = MusicType.None;
+        _lastGrid = null;
+        _lastBiome = null;
+        _musicProto = null;
+        ClearPlains(false);
         _ambientMusicStream = _audio.Stop(_ambientMusicStream);
     }
+
     public void DisableAmbientMusic()
     {
-        if (_ambientMusicStream == null)
+        if (_battleStream != null)
         {
-            return;
+            _lastCombatState = false;
+            _currentlyPlaying = MusicType.None;
+            CancelCombatTimers();
         }
+        ClearPlains(true);
         FadeOut(_ambientMusicStream);
         _ambientMusicStream = null;
     }
-
 }

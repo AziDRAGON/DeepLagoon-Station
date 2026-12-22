@@ -79,8 +79,7 @@
 - type: soundCollection
   id: CombatModeDefault
   files:
-    - /Audio/_Crescent/CombatMode/default_1.ogg
-    - /Audio/_Crescent/CombatMode/default_2.ogg
+    - /Audio/_Local/Plains/battle.ogg
 
 ## FACTION COMBAT MUSIC TRACKS
 ## ID MUST BE "combatmode<FACTION>"!

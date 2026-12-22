@@ -246,5 +246,6 @@ public sealed partial class GameTicker
 
         _taskManager.BlockWaitOnTask(task);
         RoundId = task.GetAwaiter().GetResult();
+        ActionLayoutRound = Guid.NewGuid();
     }
 }

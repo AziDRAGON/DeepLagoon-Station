@@ -11,6 +11,8 @@ using Robust.Client.ResourceManagement;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Client.UserInterface.XAML;
+using Content.Client.UserInterface.Systems.Emotes;
+using Robust.Shared.Input;
 using Robust.Shared.Player;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
@@ -68,7 +70,7 @@ public sealed partial class EmotesMenu : RadialMenu
             var button = new EmoteMenuButton
             {
                 SetSize = new Vector2(64f, 64f),
-                ToolTip = Loc.GetString(emote.Name),
+                EmoteName = Loc.GetString(emote.Name),
                 ProtoId = emote.ID,
             };
 
@@ -99,6 +101,10 @@ public sealed partial class EmotesMenu : RadialMenu
         }
 
 
+        _hint = new EmoteBindHint(this);
+        ContextualButton.AddChild(_hint);
+        ContextualButton.OnButtonUp += _ => _hint.Reset();
+
         // Set up menu actions
         foreach (var child in Children)
         {
@@ -111,6 +117,9 @@ public sealed partial class EmotesMenu : RadialMenu
         HandsCategoryTexture.Texture = spriteSystem.Frame0(new SpriteSpecifier.Rsi(new ResPath("/Textures/Clothing/Hands/Gloves/latex.rsi"), "icon"));
     }
 
+    private readonly EmoteBindHint _hint;
+    internal bool IsBinding => _hint.IsBinding;
+
     private void AddEmoteClickAction(RadialContainer container)
     {
         foreach (var child in container.Children)
@@ -118,8 +127,15 @@ public sealed partial class EmotesMenu : RadialMenu
             if (child is not EmoteMenuButton castChild)
                 continue;
 
+            _hint.Watch(castChild);
             castChild.OnButtonUp += _ =>
             {
+                if (IsBinding)
+                {
+                    _hint.Cancel();
+                    return;
+                }
+
                 OnPlayEmote?.Invoke(castChild.ProtoId);
                 Close();
             };
@@ -131,4 +147,26 @@ public sealed partial class EmotesMenu : RadialMenu
 public sealed class EmoteMenuButton : RadialMenuTextureButtonWithSector
 {
     public ProtoId<EmotePrototype> ProtoId { get; set; }
+    internal string EmoteName { get; set; } = string.Empty;
+    internal event Action? BindRequested;
+
+    protected override void KeyBindDown(GUIBoundKeyEventArgs args)
+    {
+        if (args.Function == EngineKeyFunctions.UIRightClick)
+            args.Handle();
+        else
+            base.KeyBindDown(args);
+    }
+
+    protected override void KeyBindUp(GUIBoundKeyEventArgs args)
+    {
+        if (args.Function != EngineKeyFunctions.UIRightClick)
+        {
+            base.KeyBindUp(args);
+            return;
+        }
+
+        args.Handle();
+        BindRequested?.Invoke();
+    }
 }

@@ -3,10 +3,12 @@ using Content.Shared._DeepLagoon.Modsuits;
 using Content.Shared._DeepLagoon.Radial;
 using Content.Shared._Goobstation.Clothing;
 using Content.Shared._Goobstation.Clothing.Components;
+using Content.Shared._Goobstation.Clothing.Systems;
 using Content.Shared.Actions;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Clothing.EntitySystems;
 using Content.Shared.DoAfter;
+using Content.Shared.Wires;
 using Robust.Shared.Audio;
 using Robust.Shared.Utility;
 
@@ -17,20 +19,21 @@ public sealed partial class ModSystem
     [Dependency] private SharedDoAfterSystem _modDoAfter = default!;
     [Dependency] private MetaDataSystem _metadata = default!;
 
-    private static readonly TimeSpan DeploymentDelay = TimeSpan.FromSeconds(0.9);
     private static readonly SoundSpecifier DeploySound = new SoundPathSpecifier("/Audio/Mecha/mechmove03.ogg");
+    private static readonly string[] QuickEquipOrder = ["outerClothing", "head", "shoes", "gloves"];
     private static readonly string[] DeployOrder = ["head", "outerClothing", "gloves", "shoes"];
 
     private void InitializeActions()
     {
         SubscribeLocalEvent<ModControlComponent, ModSuitActionEvent>(OnSuitAction);
-        SubscribeLocalEvent<ModControlComponent, ModDeployStepEvent>(OnDeployStep);
+        SubscribeLocalEvent<ModControlComponent, ClothingDeploymentCompleteEvent>(OnDeploymentComplete);
         SubscribeLocalEvent<ModControlComponent, RadialSelection>(OnRadialSelection);
         SubscribeLocalEvent<ModModuleComponent, ModPinnedModuleEvent>(OnPinnedModule);
     }
 
     private void AddSuitActions(ModControlComponent control, ModLinkComponent link, GetItemActionsEvent args)
     {
+        args.AddAction(ref control.QuickEquipAction, "ActionModQuickEquip");
         args.AddAction(ref control.DeployAction, "ActionModDeploy");
         args.AddAction(ref control.ActivateAction, "ActionModActivate");
         args.AddAction(ref control.ModuleAction, "ActionModModule");
@@ -39,25 +42,34 @@ public sealed partial class ModSystem
         args.AddAction(ref control.HardlightStyleAction, "ActionModHardlightStyle");
     }
 
+    private void OnDeploymentComplete(Entity<ModControlComponent> suit, ref ClothingDeploymentCompleteEvent args)
+    {
+        _actions.SetIfBiggerCooldown(suit.Comp.QuickEquipAction, TimeSpan.FromSeconds(3));
+    }
+
     private void OnSuitAction(Entity<ModControlComponent> suit, ref ModSuitActionEvent args)
     {
         var user = args.Performer;
         if (args.Handled || !IsWorn(suit, user) || !CanUse(suit, user))
             return;
 
+        if (args.Kind == ModActionKind.QuickEquip &&
+            (!TryComp<InstantActionComponent>(suit.Comp.QuickEquipAction, out var quick) || !_actions.ValidAction(quick)))
+            return;
+
         args.Handled = true;
         switch (args.Kind)
         {
+            case ModActionKind.QuickEquip:
+                if (!args.Alternate)
+                    ToggleFullSuit(suit, user);
+                break;
             case ModActionKind.Deploy:
-                if (args.Alternate)
-                    StartDeployment(suit, user);
-                else
+                if (!args.Alternate)
                     OpenRadial(suit, user, ModRadialMode.Parts);
                 break;
             case ModActionKind.Activate:
-                if (args.Alternate)
-                    StartDeployment(suit, user);
-                else
+                if (!args.Alternate)
                     ToggleSuit(suit, user);
                 break;
             case ModActionKind.Module:
@@ -173,9 +185,16 @@ public sealed partial class ModSystem
             return;
 
         _actions.SetEntityIcon(module.Comp.PinnedAction.Value, module, action);
+        RefreshPinnedAction(module.Comp);
         _metadata.SetEntityName(module.Comp.PinnedAction.Value, Name(module));
         _metadata.SetEntityDescription(module.Comp.PinnedAction.Value,
             Loc.GetString("mod-action-unpin", ("description", MetaData(module).EntityDescription)));
+    }
+
+    private void RefreshPinnedAction(ModModuleComponent module)
+    {
+        if (module.PinnedAction is {} action)
+            _actions.SetToggled(action, module.Active);
     }
 
     private void UnpinModule(ModModuleComponent module)
@@ -219,13 +238,12 @@ public sealed partial class ModSystem
 
     private bool IsSuitBusy(Entity<ModControlComponent> suit)
     {
-        return suit.Comp.Deployment != null ||
-               TryComp<SealableClothingControlComponent>(suit, out var seal) && seal.IsInProcess;
+        return TryComp<SealableClothingControlComponent>(suit, out var seal) && seal.IsInProcess;
     }
 
-    private static IEnumerable<EntityUid> GetSuitParts(ToggleableClothingComponent deployment)
+    private static IEnumerable<EntityUid> GetSuitParts(ToggleableClothingComponent deployment, string[]? order = null)
     {
-        foreach (var slot in DeployOrder)
+        foreach (var slot in order ?? DeployOrder)
         {
             foreach (var (part, partSlot) in deployment.ClothingUids)
             {
@@ -257,63 +275,53 @@ public sealed partial class ModSystem
         RefreshUi(suit);
     }
 
-    private void StartDeployment(Entity<ModControlComponent> suit, EntityUid user)
+    private void ToggleFullSuit(Entity<ModControlComponent> suit, EntityUid user)
     {
-        if (IsSuitBusy(suit) || !IsWorn(suit, user) ||
-            !TryComp<ToggleableClothingComponent>(suit, out var deployment))
+        if (IsSuitBusy(suit) || !TryComp<ToggleableClothingComponent>(suit, out var clothing) ||
+            !TryComp<SealableClothingControlComponent>(suit, out var seal) || seal.WearerEntity != user)
             return;
 
-        var parts = GetSuitParts(deployment).Where(Exists).ToArray();
-        if (parts.Length == 0)
-            return;
-
-        var deploy = parts.Any(piece => !IsPartDeployed(deployment, user, piece));
-        suit.Comp.Deployment = new ModDeployment(user, deploy,
-            new Queue<EntityUid>(parts.Where(piece => IsPartDeployed(deployment, user, piece) != deploy)));
         _ui.CloseUi(suit.Owner, ModRadialKey.Key, user);
-        NextDeploymentStep(suit);
-    }
-
-    private void NextDeploymentStep(Entity<ModControlComponent> suit)
-    {
-        if (suit.Comp.Deployment is not {} cycle)
-            return;
-
-        if (cycle.Parts.TryDequeue(out var part))
+        var parts = GetSuitParts(clothing, QuickEquipOrder).Where(part => !TerminatingOrDeleted(part)).ToArray();
+        var worn = parts.Count(part => IsPartDeployed(clothing, user, part));
+        var complete = parts.Length == QuickEquipOrder.Length &&
+            parts.Select(part => clothing.ClothingUids[part]).SequenceEqual(QuickEquipOrder);
+        // An open but fully worn suit still folds. A broken set can only be stowed.
+        var deploy = worn == 0 || complete && worn < parts.Length;
+        if (deploy && !complete)
         {
-            // The controller owns the sequence so walking and changing hands do not interrupt it.
-            var step = new DoAfterArgs(EntityManager, suit, DeploymentDelay, new ModDeployStepEvent(), suit,
-                target: part, showTo: cycle.User)
-            {
-                NeedHand = false,
-                RequireCanInteract = false,
-            };
-            if (_modDoAfter.TryStartDoAfter(step, out var id))
-            {
-                cycle.Step = id;
-                return;
-            }
-        }
-
-        suit.Comp.Deployment = null;
-        RefreshUi(suit);
-    }
-
-    private void OnDeployStep(Entity<ModControlComponent> suit, ref ModDeployStepEvent args)
-    {
-        if (suit.Comp.Deployment is not {} cycle || cycle.Step != args.DoAfter.Id)
-            return;
-
-        cycle.Step = null;
-        if (args.Cancelled || args.Target is not {} part || !IsWorn(suit, cycle.User) ||
-            !_blocker.CanInteract(cycle.User, suit) || !TryComp<ToggleableClothingComponent>(suit, out var deployment))
-        {
-            suit.Comp.Deployment = null;
+            Notify(suit, user, "mod-quick-incomplete");
             return;
         }
 
-        SetPartDeployment(suit, deployment, cycle.User, part, cycle.Deploy);
-        NextDeploymentStep(suit);
+        if (deploy && !seal.IsCurrentlySealed && !ReadyToSeal(suit, user))
+            return;
+
+        // Use the same timed steps for both directions. Each step moves exactly one slot.
+        if (!deploy)
+            System.Array.Reverse(parts);
+
+        // Each timed step already plays its own motor sound.
+        _seal.TryStartSealToggleProcess((suit.Owner, seal), user, parts, stow: !deploy);
+    }
+
+    private bool ReadyToSeal(Entity<ModControlComponent> suit, EntityUid user)
+    {
+        if (!HasCore(suit))
+        {
+            Notify(suit, user, "mod-core-missing");
+            return false;
+        }
+        if (!TryComp<SealableClothingRequiresPowerComponent>(suit, out var power))
+            return true;
+
+        if (TryComp<WiresPanelComponent>(suit, out var panel) && panel.Open)
+            Notify(suit, user, power.ClosePanelFirstPopup);
+        else if (!_power.HasDrawCharge(suit) || !_power.HasActivatableCharge(suit))
+            Notify(suit, user, power.NotPoweredPopup);
+        else
+            return true;
+        return false;
     }
 
     private void SetPartDeployment(Entity<ModControlComponent> suit, ToggleableClothingComponent deployment,
@@ -334,6 +342,7 @@ public sealed partial class ModSystem
     {
         var deployed = _deployment.GetAttachedToggleStatus(suit) == ToggleableClothingAttachedStatus.AllToggled;
         var active = IsSealed(suit);
+        _actions.SetToggled(suit.Comp.QuickEquipAction, deployed);
         _actions.SetToggled(suit.Comp.DeployAction, deployed);
         _actions.SetToggled(suit.Comp.ActivateAction, active);
         _modAppearance.SetData(suit.Owner, SealableClothingVisuals.Sealed, active && deployed);
@@ -347,9 +356,4 @@ public enum ModRadialMode : byte
     Module,
     PinModule,
     Hardlight,
-}
-
-public sealed record ModDeployment(EntityUid User, bool Deploy, Queue<EntityUid> Parts)
-{
-    public DoAfterId? Step;
 }

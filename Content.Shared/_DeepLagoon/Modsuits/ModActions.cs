@@ -23,6 +23,7 @@ public enum ModActionKind : byte
     Module,
     Hardlight,
     HardlightStyle,
+    QuickEquip,
 }
 
 public sealed partial class ModSuitActionEvent : InstantActionEvent
@@ -32,9 +33,6 @@ public sealed partial class ModSuitActionEvent : InstantActionEvent
 }
 
 public sealed partial class ModPinnedModuleEvent : InstantActionEvent;
-
-[Serializable, NetSerializable]
-public sealed partial class ModDeployStepEvent : SimpleDoAfterEvent;
 
 [Serializable, NetSerializable]
 public sealed partial class ModJumpJetEvent : SimpleDoAfterEvent;

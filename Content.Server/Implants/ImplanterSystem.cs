@@ -27,6 +27,43 @@ public sealed partial class ImplanterSystem : SharedImplanterSystem
         SubscribeLocalEvent<ImplanterComponent, DrawEvent>(OnDraw);
     }
 
+    /// <summary>
+    /// Uses an issued implanter on its recipient. A duplicate stays in the device even if
+    /// the implanter normally permits multiple copies.
+    /// </summary>
+    public bool TryImplantSelfOnSpawn(EntityUid target, EntityUid implanter)
+    {
+        if (TerminatingOrDeleted(target) || EntityManager.IsQueuedForDeletion(target)
+            || TerminatingOrDeleted(implanter) || EntityManager.IsQueuedForDeletion(implanter)
+            || !TryComp<ImplanterComponent>(implanter, out var component)
+            || component.CurrentMode != ImplanterToggleMode.Inject
+            || !CanImplant(target, target, implanter, component, out var implant, out var implantComp)
+            || implantComp.ImplantedEntity != null || TerminatingOrDeleted(implant.Value)
+            || EntityManager.IsQueuedForDeletion(implant.Value) || CheckSameImplant(target, implant.Value)
+            || component.ImplanterSlot.ContainerSlot is not { } source)
+            return false;
+
+        var destination = EnsureComp<ImplantedComponent>(target).ImplantContainer;
+        // Permanent implants block removal as soon as they have an owner. Assign it only
+        // after leaving the device, but before the insertion event grants implant actions.
+        if (!_container.Remove(implant.Value, source, reparent: false))
+            return false;
+
+        implantComp.ImplantedEntity = target;
+        if (!_container.Insert(implant.Value, destination))
+        {
+            implantComp.ImplantedEntity = null;
+            // Restore only the original locked slot. Never force insertion into the body.
+            if (source.ContainedEntity != null || !_container.Insert(implant.Value, source, force: true))
+                Log.Error($"Failed to restore {ToPrettyString(implant.Value)} to {ToPrettyString(implanter)}.");
+            return false;
+        }
+
+        Dirty(implant.Value, implantComp);
+        FinishImplant(target, implanter, component);
+        return true;
+    }
+
     private void OnImplanterAfterInteract(EntityUid uid, ImplanterComponent component, AfterInteractEvent args)
     {
         if (args.Target == null || !args.CanReach || args.Handled)

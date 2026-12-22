@@ -13,12 +13,29 @@
 
 - type: entity
   parent: ActionModSuitBase
+  id: ActionModQuickEquip
+  name: mod-action-quick-equip
+  description: mod-action-quick-equip-desc
+  components:
+  - type: InstantAction
+    priority: 8
+    useDelay: 0.25
+    itemIconStyle: BigItem
+    icon:
+      sprite: _DeepLagoon/Modsuits/actions.rsi
+      state: deploy
+    iconOn:
+      sprite: _DeepLagoon/Modsuits/actions.rsi
+      state: retract
+    event: !type:ModSuitActionEvent
+      kind: QuickEquip
+
+- type: entity
+  parent: ActionModSuitBase
   id: ActionModDeploy
   name: mod-action-deploy
   description: mod-action-deploy-desc
   components:
-  - type: ModActionButton
-    alternate: true
   - type: InstantAction
     priority: 10
     icon:
@@ -36,10 +53,9 @@
   name: mod-action-activate
   description: mod-action-activate-desc
   components:
-  - type: ModActionButton
-    alternate: true
   - type: InstantAction
-    priority: 11
+    priority: 9
+    useDelay: 0.25
     icon:
       sprite: _DeepLagoon/Modsuits/actions.rsi
       state: activate

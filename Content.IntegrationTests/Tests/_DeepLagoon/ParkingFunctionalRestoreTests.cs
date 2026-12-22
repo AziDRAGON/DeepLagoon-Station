@@ -11,6 +11,8 @@ using Content.Server.Materials;
 using Content.Shared.Ame.Components;
 using Content.Shared._Crescent.Hardpoints;
 using Content.Shared.Containers.ItemSlots;
+using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Interaction;
 using Content.Shared.Lathe;
 using Content.Shared.Materials;
 using Content.Shared.Projectiles;
@@ -34,6 +36,67 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture, NonParallelizable]
 public sealed class ParkingFunctionalRestoreTests
 {
+    [TestCase("ShuttleGunKineticFlatpack", "ShuttleGunKinetic")]
+    [TestCase("SandboxFlatpack", "WeaponTurretSandbox")]
+    public async Task ParkingKeepsShipGunsDesignedForDirectInstallation(string package, string prototype)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings());
+        var map = await pair.CreateTestMap();
+        var entities = pair.Server.EntMan;
+        await pair.Server.WaitAssertion(() =>
+        {
+            var maps = entities.System<SharedMapSystem>();
+            for (var x = 0; x < 3; x++)
+                maps.SetTile(map.Grid, new Vector2i(x, 0), map.Tile.Tile);
+
+            var parking = entities.System<ParkingSystem>();
+            parking.RegisterPurchasedShip(map.Grid, Guid.NewGuid(), 1000, "", "Captain");
+            EntityUid Unpack(string kit, float x)
+            {
+                var position = new EntityCoordinates(map.Grid, 1.5f, 0.5f);
+                var target = new EntityCoordinates(map.Grid, x, 0.5f);
+                var user = entities.SpawnAttachedTo("MobHuman", position);
+                var tool = entities.SpawnAttachedTo("Multitool", position);
+                var pack = entities.SpawnAttachedTo(kit, target);
+                Assert.That(entities.System<SharedHandsSystem>().TryPickup(user, tool), Is.True);
+                entities.System<SharedInteractionSystem>().UserInteraction(user, target, pack);
+                entities.DeleteEntity(user);
+
+                var (gun, transform) = entities.EntityQuery<GunComponent, TransformComponent>(true)
+                    .Single(entry => entry.Item2.Coordinates.Equals(target));
+                Assert.That(transform.Anchored, Is.True);
+                return gun.Owner;
+            }
+
+            var gun = Unpack(package, 0.5f);
+            Assert.That(entities.HasComponent<HardpointAnchorableOnlyComponent>(gun), Is.False);
+            var unmounted = Unpack("M381Flatpack", 2.5f);
+            Assert.That(entities.GetComponent<HardpointAnchorableOnlyComponent>(unmounted).anchoredTo, Is.Null);
+            var excluded = parking.ExcludedEntities(map.Grid);
+            Assert.That(excluded, Does.Contain(unmounted));
+            Assert.That(excluded, Does.Not.Contain(gun));
+        });
+
+        await pair.Server.WaitRunTicks(2);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var parking = entities.System<ParkingSystem>();
+            var snapshot = parking.FilteredSnapshot(map.Grid, preserveUpgrades: true);
+            foreach (var preserve in new[] { false, true })
+            {
+                var restored = parking.LoadSnapshot(snapshot);
+                parking.PrepareRedemptionEquipment(restored, preserve);
+                var (gun, transform) = entities.EntityQuery<GunComponent, TransformComponent>(true)
+                    .Single(entry => entry.Item2.GridUid == restored);
+                Assert.That(entities.GetComponent<MetaDataComponent>(gun.Owner).EntityPrototype?.ID, Is.EqualTo(prototype));
+                Assert.That(transform.Anchored, Is.True);
+                Assert.That(parking.ExcludedEntities(restored), Is.Empty);
+                entities.DeleteEntity(restored);
+            }
+        });
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task LoadedGunCanActuallyFireAcrossTwoSnapshots()
     {

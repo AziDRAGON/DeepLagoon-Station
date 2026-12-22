@@ -113,6 +113,13 @@ public sealed partial class ParkingSystem
             TryComp<HardpointComponent>(mount, out var hardpoint) && hardpoint.anchoring == entity)
             return Transform(mount).GridUid == grid && Transform(mount).Anchored;
 
+        // These ship guns install directly on the hull. Keep checking their ammunition separately.
+        if (transform.ParentUid == grid && transform.Anchored &&
+            Prototype(entity)?.ID is "ShuttleGunKinetic" or "WeaponTurretSandbox" &&
+            HasComp<FireControllableComponent>(entity) && !HasComp<HardpointAnchorableOnlyComponent>(entity) &&
+            !HasComp<ItemComponent>(entity) && !HasNamed(entity, "Contraband"))
+            return true;
+
         // Machine boards and required parts may be prohibited as loose cargo. Keep them
         // installed, including the freshly spawned parts of a downgraded shield generator.
         var parent = transform.ParentUid;

@@ -138,20 +138,22 @@ public sealed class ModSuitTests
             Assert.That(containers.Insert(crowbar, pocket), Is.True);
             Send(ModOperation.RemoveModule, em.GetNetEntity(extended));
             Assert.That(control.Modules.Contains(extended), Is.True, "Removing storage must preserve its contents.");
+            var installed = control.Modules.ContainedEntities.ToArray();
             Assert.That(containers.Remove(crowbar, pocket), Is.True);
+            Assert.That(containers.IsEntityInContainer(crowbar), Is.False);
+            Assert.That(em.GetComponent<TransformComponent>(crowbar).GridUid, Is.EqualTo(map.Grid.Owner));
+            var spare = em.SpawnAttachedTo("ModModuleFlashlight", map.GridCoords);
+            Assert.That(containers.Insert(spare, pocket), Is.True);
+            Assert.That(containers.Remove(spare, pocket), Is.True);
+            Assert.That(containers.IsEntityInContainer(spare), Is.False);
+            Assert.That(em.GetComponent<TransformComponent>(spare).GridUid, Is.EqualTo(map.Grid.Owner));
+            Assert.That(em.GetComponent<ModModuleComponent>(spare).Host, Is.Null);
+            Assert.That(control.Modules.ContainedEntities, Is.EquivalentTo(installed));
 
             Assert.That(wires.TogglePanel(suit, panel, false, wearer), Is.True);
-            em.EventBus.RaiseLocalEvent(suit, new ModSuitActionEvent
-            {
-                Performer = wearer,
-                Kind = ModActionKind.Deploy,
-                Alternate = true,
-            });
+            ModSuitControlTests.QuickEquip(em, suit, wearer);
         });
-        await pair.RunSeconds(4);
-        await pair.Server.WaitAssertion(() => Send(ModOperation.ToggleSuit));
-
-        await pair.RunSeconds(5);
+        await pair.RunSeconds(ModSuitControlTests.FullCycleWait);
         await pair.Server.WaitAssertion(() =>
         {
             var seal = em.GetComponent<SealableClothingControlComponent>(suit);
@@ -189,6 +191,25 @@ public sealed class ModSuitTests
             Assert.That(seal.IsCurrentlySealed || seal.IsInProcess, Is.False);
             Assert.That(em.GetComponent<ModModuleComponent>(flashlight).Active, Is.False);
             Assert.That(em.GetComponent<PointLightComponent>(suit).Enabled, Is.False);
+            ModSuitControlTests.QuickEquip(em, suit, wearer);
+            Assert.That(seal.IsStowing, Is.True);
+        });
+        await pair.RunSeconds(1.55f);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var inv = em.System<InventorySystem>();
+            Assert.That(inv.TryGetSlotEntity(wearer, "gloves", out _), Is.False);
+            Assert.That(inv.TryGetSlotEntity(wearer, "shoes", out _), Is.False);
+            Assert.That(inv.TryGetSlotEntity(wearer, "head", out _), Is.True);
+            Assert.That(inv.TryGetSlotEntity(wearer, "outerClothing", out _), Is.True);
+        });
+        await pair.RunSeconds(1.5f);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var seal = em.GetComponent<SealableClothingControlComponent>(suit);
+            Assert.That(seal.IsCurrentlySealed || seal.IsInProcess || seal.IsStowing, Is.False);
+            Assert.That(em.GetComponent<Content.Shared.Clothing.Components.ToggleableClothingComponent>(suit)
+                .Container!.ContainedEntities, Has.Count.EqualTo(4));
         });
 
         await pair.CleanReturnAsync();
@@ -227,17 +248,9 @@ public sealed class ModSuitTests
             em.System<SharedInteractionSystem>().InteractUsing(wearer, module, suit, map.GridCoords);
             Assert.That(em.GetComponent<ModModuleComponent>(module).Host, Is.EqualTo(suit));
             Assert.That(wires.TogglePanel(suit, panel, false, wearer), Is.True);
-            em.EventBus.RaiseLocalEvent(suit, new ModSuitActionEvent
-            {
-                Performer = wearer,
-                Kind = ModActionKind.Deploy,
-                Alternate = true,
-            });
+            ModSuitControlTests.QuickEquip(em, suit, wearer);
         });
-        await pair.RunSeconds(4);
-        await pair.Server.WaitAssertion(() => Send(ModOperation.ToggleSuit));
-
-        await pair.RunSeconds(5);
+        await pair.RunSeconds(ModSuitControlTests.FullCycleWait);
         await pair.Server.WaitAssertion(() =>
         {
             Send(ModOperation.ToggleModule, em.GetNetEntity(module));

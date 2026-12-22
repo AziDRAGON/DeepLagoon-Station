@@ -290,4 +290,8 @@ public readonly record struct StartingGearHandItem(EntProtoId Prototype, Persona
     }
 }
 
-public readonly record struct StartingGearStorageItem(string Slot, EntProtoId Prototype, PersonalLoadoutCustomization? Customization, string? Key = null);
+public readonly record struct StartingGearStorageItem(string Slot, EntProtoId Prototype, PersonalLoadoutCustomization? Customization, string? Key = null)
+{
+    // Only the server marks paid or free selections from the assigned job for installation.
+    public bool InstallOnSpawn { get; init; }
+}

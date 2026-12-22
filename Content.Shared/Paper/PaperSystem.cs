@@ -6,6 +6,7 @@ using Content.Shared.Examine;
 using Content.Shared.Interaction;
 using Content.Shared.Popups;
 using Content.Shared.Tag;
+using Robust.Shared.GameStates;
 using Robust.Shared.Player;
 using Robust.Shared.Audio.Systems;
 using static Content.Shared.Paper.PaperComponent;
@@ -42,6 +43,9 @@ public sealed partial class PaperSystem : EntitySystem
     {
         base.Initialize();
 
+        SubscribeLocalEvent<PaperComponent, ComponentGetState>(OnGetState);
+        SubscribeLocalEvent<PaperComponent, ComponentHandleState>(OnHandleState);
+        SubscribeLocalEvent<PaperComponent, BoundUIOpenedEvent>(OnUiOpened);
         SubscribeLocalEvent<PaperComponent, MapInitEvent>(OnMapInit);
         SubscribeLocalEvent<PaperComponent, ComponentInit>(OnInit);
         SubscribeLocalEvent<PaperComponent, BeforeActivatableUIOpenEvent>(BeforeUIOpen);
@@ -54,6 +58,36 @@ public sealed partial class PaperSystem : EntitySystem
         SubscribeLocalEvent<PaperComponent, GetVerbsEvent<AlternativeVerb>>(AddSignVerb); // Frontier - Sign verb hook
     }
 
+    private void OnGetState(Entity<PaperComponent> entity, ref ComponentGetState args)
+    {
+        var reading = args.ReplayState || args.Player.AttachedEntity is { } actor &&
+            _uiSystem.IsUiOpen(entity.Owner, PaperUiKey.Key, actor);
+        args.State = new PaperComponentState(entity.Comp, reading);
+    }
+
+    private void OnHandleState(Entity<PaperComponent> entity, ref ComponentHandleState args)
+    {
+        if (args.Current is not PaperComponentState state)
+            return;
+
+        var paper = entity.Comp;
+        paper.ContentHidden = state.Text == null;
+        paper.Content = state.Text ?? "";
+        paper.Mode = state.Mode;
+        paper.StampedBy = new(state.StampedBy);
+        paper.StampState = state.StampState;
+        paper.EditingDisabled = state.EditingDisabled;
+
+        if (_uiSystem.TryGetOpenUi(entity.Owner, PaperUiKey.Key, out var ui))
+            ui.Update();
+    }
+
+    private void OnUiOpened(EntityUid uid, PaperComponent component, BoundUIOpenedEvent args)
+    {
+        if (args.UiKey is PaperUiKey.Key)
+            Dirty(uid, component);
+    }
+
     private void OnMapInit(Entity<PaperComponent> entity, ref MapInitEvent args)
     {
         if (!string.IsNullOrEmpty(entity.Comp.Content))
@@ -64,12 +98,9 @@ public sealed partial class PaperSystem : EntitySystem
 
     private void OnInit(Entity<PaperComponent> entity, ref ComponentInit args)
     {
-        entity.Comp.Mode = PaperAction.Read;
-        UpdateUserInterface(entity);
-
         if (TryComp<AppearanceComponent>(entity, out var appearance))
         {
-            if (entity.Comp.Content != "")
+            if (entity.Comp.HasContent)
                 _appearance.SetData(entity, PaperVisuals.Status, PaperStatus.Written, appearance);
 
             if (entity.Comp.StampState != null)
@@ -80,7 +111,7 @@ public sealed partial class PaperSystem : EntitySystem
     private void BeforeUIOpen(Entity<PaperComponent> entity, ref BeforeActivatableUIOpenEvent args)
     {
         entity.Comp.Mode = PaperAction.Read;
-        UpdateUserInterface(entity);
+        Dirty(entity);
     }
 
     private void OnExamined(Entity<PaperComponent> entity, ref ExaminedEvent args)
@@ -90,7 +121,7 @@ public sealed partial class PaperSystem : EntitySystem
 
         using (args.PushGroup(nameof(PaperComponent)))
         {
-            if (entity.Comp.Content != "")
+            if (entity.Comp.HasContent)
             {
                 args.PushMarkup(
                     Loc.GetString(
@@ -182,7 +213,7 @@ public sealed partial class PaperSystem : EntitySystem
 
                 entity.Comp.Mode = PaperAction.Write;
                 _uiSystem.OpenUi(entity.Owner, PaperUiKey.Key, args.User);
-                UpdateUserInterface(entity);
+                Dirty(entity);
                 args.Handled = true;
                 return;
             }
@@ -225,8 +256,6 @@ public sealed partial class PaperSystem : EntitySystem
                 if (stampComp.Protected)
                     _tagSystem.AddTag(entity, "NFPaperStampProtected");
                 // End Frontier
-
-                UpdateUserInterface(entity);
             } // Frontier: added an indent level
         }
     }
@@ -266,7 +295,7 @@ public sealed partial class PaperSystem : EntitySystem
         }
 
         entity.Comp.Mode = PaperAction.Read;
-        UpdateUserInterface(entity);
+        Dirty(entity);
     }
 
     private void OnPaperWrite(Entity<ActivateOnPaperOpenedComponent> entity, ref PaperWriteEvent args)
@@ -385,8 +414,6 @@ public sealed partial class PaperSystem : EntitySystem
             _adminLogger.Add(LogType.Verb, LogImpact.Low,
                 $"{ToPrettyString(signer):player} has signed {ToPrettyString(paper):paper}.");
 
-            UpdateUserInterface(paper);
-
             DelayStamp(pen); // prevent stamp spam
 
             return true;
@@ -399,7 +426,6 @@ public sealed partial class PaperSystem : EntitySystem
     {
         entity.Comp.Content = content;
         Dirty(entity);
-        UpdateUserInterface(entity);
 
         if (!TryComp<AppearanceComponent>(entity, out var appearance))
             return;
@@ -409,11 +435,6 @@ public sealed partial class PaperSystem : EntitySystem
             : PaperStatus.Written;
 
         _appearance.SetData(entity, PaperVisuals.Status, status, appearance);
-    }
-
-    private void UpdateUserInterface(Entity<PaperComponent> entity)
-    {
-        _uiSystem.SetUiState(entity.Owner, PaperUiKey.Key, new PaperBoundUserInterfaceState(entity.Comp.Content, entity.Comp.StampedBy, entity.Comp.Mode));
     }
 }
 

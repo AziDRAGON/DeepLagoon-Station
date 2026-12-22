@@ -15,6 +15,7 @@
       map: ["enum.PaperVisualLayers.Stamp"]
       visible: false
   - type: Paper
+    contentSize: 40000
   - type: PaperLabelType
   - type: ActivatableUI
     key: enum.PaperUiKey.Key

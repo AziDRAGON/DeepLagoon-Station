@@ -68,6 +68,8 @@ public sealed partial class LobbyUIController : UIController, IOnStateEntered<Lo
 
     private int? EditedSlot => _profileEditor?.CharacterSlot;
 
+    internal bool IsCharacterEditorOpen => _editorWindow is { IsOpen: true };
+
     public override void Initialize()
     {
         base.Initialize();

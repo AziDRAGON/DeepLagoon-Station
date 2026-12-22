@@ -4,6 +4,7 @@
  */
 
 using Content.Shared._CE.ZLevels.Core.Components;
+using Content.Shared.Movement.Components;
 using Content.Shared.Throwing;
 using Robust.Shared.Physics.Components;
 
@@ -160,7 +161,8 @@ public abstract partial class CESharedZLevelsSystem
         if (zPhysicsComponent.VelocityGravity)
         {
             var targetStatus = distanceToGround > AirborneHeightThreshold ? BodyStatus.InAir : BodyStatus.OnGround;
-            if (entity.Comp2.BodyStatus != targetStatus)
+            // The jump throw owns the airborne state even below the height threshold at takeoff and landing.
+            if (entity.Comp2.BodyStatus != targetStatus && !HasComp<GravityJumpingComponent>(entity))
             {
                 _physicsSystem.SetBodyStatus(entity, entity.Comp2, targetStatus);
                 var statusEv = new CEZBodyStatusChangedEvent(targetStatus);
