@@ -1,0 +1,12 @@
+- type: entity
+  id: DwarvenTranslator
+  parent: TranslatorPoweredBase
+  name: Dwarven translator
+  description: Translates speech between Dwarven and Tau-Ceti Basic.
+  components:
+  - type: ToggleCellDraw
+  - type: HandheldTranslator
+    toggleOnInteract: false
+    spoken: [TauCetiBasic, Dwarven]
+    understood: [TauCetiBasic, Dwarven]
+    requires: [TauCetiBasic, Dwarven]

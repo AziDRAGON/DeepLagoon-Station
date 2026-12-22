@@ -191,6 +191,9 @@ language-Ariral-description = Родной язык ариралов.
 language-Demon-name = Язык аркана
 chat-language-Demon-name = АРК
 language-Demon-description = Родной язык аркана.
+language-Dwarven-name = Дворфийский
+chat-language-Dwarven-name = ДВР
+language-Dwarven-description = Родной язык дворфов.
 
 marking-MobDemonTailColorAnimated = обычный, хвост (движущийся, другой цвет)
 ent-ActionAriralLayEgg = Отложить яйцо

@@ -1,4 +1,5 @@
 using Robust.Client.GameObjects;
+using System.Linq;
 using System.Numerics;
 using Content.Client.Chat.Managers;
 using Content.Shared._DeepLagoon.Speech;
@@ -8,6 +9,7 @@ using Content.Shared.Speech;
 using Robust.Client.Graphics;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
+using Robust.Client.UserInterface.RichText;
 using Robust.Shared.Configuration;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
@@ -256,6 +258,36 @@ namespace Content.Client.Chat.UI
                 IoCManager.Resolve<IConfigurationManager>());
         }
 
+        private const string RunicFont = "MinecraftEnchantment";
+        private static readonly Type[] RunicTags = [typeof(ColorTag), typeof(FontTag)];
+
+        private static void SetSpeechContent(RichTextLabel label, ChatMessage message, Color? fontColor)
+        {
+            var content = ExtractAndFormatSpeechSubstring(message, "BubbleContent", fontColor);
+            if (!message.Message.Any(c => c is >= 'ᚠ' and <= 'ᛪ') ||
+                !content.Any(node => node.Name == "font" && node.Value.StringValue == RunicFont))
+            {
+                label.SetMessage(content);
+                return;
+            }
+
+            // Default bubble tags ignore fonts, and whisper italics replace the font.
+            // Keep the speech color and supply only a fixed, client-selected font.
+            var runic = new FormattedMessage();
+            runic.PushTag(new MarkupNode("font", new MarkupParameter(RunicFont), null));
+            foreach (var node in content)
+            {
+                if (node.IsPlainText)
+                    runic.AddText(node.Value.StringValue ?? string.Empty);
+                else if (node.Name == "color" && node.Closing)
+                    runic.Pop();
+                else if (node.Name == "color")
+                    runic.PushTag(node);
+            }
+            runic.Pop();
+            label.SetMessage(runic, RunicTags);
+        }
+
         private static Control BuildContent(ChatMessage message, string speechStyleClass, Color? fontColor, bool showSpeaker,
             SpeechBubbleStyle style, IConfigurationManager configuration)
         {
@@ -266,7 +298,7 @@ namespace Content.Client.Chat.UI
                     MaxWidth = SpeechMaxWidth
                 };
 
-                label.SetMessage(ExtractAndFormatSpeechSubstring(message, "BubbleContent", fontColor));
+                SetSpeechContent(label, message, fontColor);
 
                 var unfanciedPanel = new PanelContainer
                 {
@@ -287,7 +319,7 @@ namespace Content.Client.Chat.UI
             };
 
             //We'll be honest. *Yes* this is hacky. Doing this in a cleaner way would require a bottom-up refactor of how saycode handles sending chat messages. -Myr
-            bubbleContent.SetMessage(ExtractAndFormatSpeechSubstring(message, "BubbleContent", fontColor));
+            SetSpeechContent(bubbleContent, message, fontColor);
 
             //As for below: Some day this could probably be converted to xaml. But that is not today. -Myr
             var mainPanel = new PanelContainer

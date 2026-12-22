@@ -17,3 +17,77 @@
   speech:
     color: "#FF8AA6"
     allowRadio: true
+
+- type: language
+  id: Dwarven
+  isVisibleLanguage: true
+  obfuscation:
+    !type:SyllableObfuscation
+    minSyllables: 1
+    maxSyllables: 3
+    replacement:
+    - ᛒᚨᚱ
+    - ᛒᛟᚱ
+    - ᛒᚱᚢᛗ
+    - ᛒᚱᛟᚲ
+    - ᛒᚨᛚ
+    - ᛞᚢᚱ
+    - ᛞᚨᚱ
+    - ᛞᚢᚾ
+    - ᛞᛟᚲ
+    - ᛞᚱᚨᚲ
+    - ᚷᚨᚱ
+    - ᚷᛟᚱ
+    - ᚷᚱᛁᛗ
+    - ᚷᚱᚢᛗ
+    - ᚷᚢᚾᛞ
+    - ᚲᚺᚨᚱ
+    - ᚲᚺᚨᛉ
+    - ᚲᛟᚱ
+    - ᚲᚱᚨᚷ
+    - ᚲᚨᛉ
+    - ᚦᛟᚱ
+    - ᚦᚢᛚ
+    - ᛏᚱᚨᚲ
+    - ᚱᚢᛗ
+    - ᚱᚨᚲ
+    - ᛋᚲᚨᛚᛞ
+    - ᚺᚱᚨᚷ
+    - ᚹᚨᛚᛞ
+    - ᛟᚱᚾ
+    - ᚢᛚᚠ
+    - ᚨᚾ
+    - ᚨᚲ
+    - ᚢᚱ
+    - ᛁᚾ
+    - ᚨᛞ
+    - ᚢᛗ
+    - ᚨᚱ
+    - ᛟᚲ
+    - ᚨᚷ
+    - ᛖᚱ
+    - ᚹᚨᚱ
+    - ᚱᚢᚾ
+    - ᚲᚨᛚᛞ
+    - ᚾᚨᚱ
+    - ᚷᚨᚾ
+    - ᚷᚢᛚ
+    - ᛋᚲᚨᚱ
+    - ᚹᛖᚲ
+    - ᛗᚢᚱ
+    - ᚺᚨᛚ
+    - ᛏᛟᚱ
+    - ᛞᛁᚾ
+    - ᛉᚨᚷ
+    - ᛞᚱᛟᚲ
+    - ᚨᚱᚲ
+    - ᚱᛁᚠ
+    - ᛒᛟᛚ
+    - ᛒᚢᚱ
+    - ᛉᚨᚱ
+    - ᛟᛞ
+    - ᚱᛖᚲ
+  speech:
+    color: "#D49A45"
+    fontId: MinecraftEnchantment
+    allowRadio: true

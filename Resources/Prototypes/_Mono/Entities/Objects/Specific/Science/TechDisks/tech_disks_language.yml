@@ -22,6 +22,7 @@
     - BubblishTranslator # Slimes
     - NekomimeticTranslator # Oni/Felinids
     - DraconicTranslator # Lizards
+    - DwarvenTranslator
     - RootSpeakTranslator # Dionae
     - MofficTranslator # Moths
     - ValyrianStandardTranslator # Harpies
@@ -54,6 +55,7 @@
     - BubblishTranslator
     - NekomimeticTranslator
     - DraconicTranslator
+    - DwarvenTranslator
     #- SolCommonTranslator # Rogues dont have craftable freespeak translators, why should TSF?
     - RootSpeakTranslator
     - MofficTranslator
