@@ -16,3 +16,13 @@
   femaleSounds: [final_f1, final_f2, final_f3]
   unsexedSounds: [final_f1, final_f2, final_f3]
   unknownSounds: [final_f1, final_f2, final_f3]
+
+- type: soundCollection
+  id: AriralPanelTrills
+  files:
+  - /Audio/_DeepLagoon/Voice/Ariral/trill1.ogg
+  - /Audio/_DeepLagoon/Voice/Ariral/trill2.ogg
+  - /Audio/_DeepLagoon/Voice/Ariral/trill3.ogg
+  - /Audio/_DeepLagoon/Voice/Ariral/trill4.ogg
+  - /Audio/_DeepLagoon/Voice/Ariral/trill5.ogg
+  - /Audio/_DeepLagoon/Voice/Ariral/trill6.ogg

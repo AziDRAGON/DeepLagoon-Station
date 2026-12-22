@@ -360,6 +360,10 @@ class GameplayImport:
         if not parent or not parent.startswith('Clothing'):
             parent = f'BitrunImportedClothing{family_base}Base'
         components = []
+        if path == '/obj/item/clothing/suit/space' or path.startswith('/obj/item/clothing/suit/space/'):
+            components.append({'type': 'InteractionPanelCoverage', 'coversBody': True})
+        if path == '/obj/item/clothing/under/syndicate/skirt':
+            components.append({'type': 'InteractionPanelCoverage', 'openHem': True})
         if path == '/obj/item/clothing/gloves/fingerless/punch_mitts':
             components.extend([{'type': 'BitrunHunterMitts'}, {'type': 'MeleeWeapon',
                 'mustBeEquippedToUse': True, 'attackRate': 1.25, 'damage': {'types': {'Blunt': 5}}}])

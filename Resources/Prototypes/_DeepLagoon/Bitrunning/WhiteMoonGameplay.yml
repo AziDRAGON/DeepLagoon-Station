@@ -10851,6 +10851,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Armor
     modifiers:
       coefficients:
@@ -10904,6 +10906,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Armor
     modifiers:
       coefficients:
@@ -10957,6 +10961,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Armor
     modifiers:
       coefficients:
@@ -11011,6 +11017,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Armor
     modifiers:
       coefficients:
@@ -11063,6 +11071,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Armor
     modifiers:
       coefficients:
@@ -11115,6 +11125,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Armor
     modifiers:
       coefficients:
@@ -12750,6 +12762,8 @@
   categories:
   - HideSpawnMenu
   components:
+  - type: InteractionPanelCoverage
+    openHem: true
   - type: Armor
     modifiers:
       coefficients:

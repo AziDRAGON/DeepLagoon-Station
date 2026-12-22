@@ -146,6 +146,8 @@
   name: base hardsuit helmet
   categories: [ HideSpawnMenu ]
   components:
+  - type: InteractionPanelCoverage
+    covers: [neck]
   - type: BreathMask
   - type: Sprite
     state: icon # default state used by most inheritors

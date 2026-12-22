@@ -1,3 +1,6 @@
+using Content.Server.IdentityManagement;
+using Content.Shared.IdentityManagement;
+using Content.Shared.IdentityManagement.Components;
 using Content.Shared.Database;
 using Content.Shared.GameTicking;
 using Content.Server.Chat.Managers;
@@ -6,8 +9,12 @@ using Robust.Shared.Utility;
 using System.Linq;
 using System.Numerics;
 using Content.Server.Popups;
+using Content.Server._DeepLagoon.Species.Ariral;
 using Content.Shared._DeepLagoon.InteractionPanel;
 using Content.Shared.ActionBlocker;
+using Content.Shared.Clothing;
+using Content.Shared.Inventory;
+using Content.Shared.Inventory.Events;
 using Content.Shared.Examine;
 using Content.Shared.Humanoid;
 using Content.Shared.Interaction;
@@ -18,6 +25,7 @@ using Robust.Server.Audio;
 using Robust.Shared.Audio;
 using Robust.Shared.Map;
 using Robust.Shared.Player;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 using Robust.Shared.Random;
 
@@ -25,12 +33,14 @@ namespace Content.Server._DeepLagoon.InteractionPanel;
 
 public sealed partial class InteractionPanelSystem : EntitySystem
 {
+    [Dependency] private IdentitySystem _identity = default!;
     [Dependency] private SharedInteractionSystem _interaction = default!;
     [Dependency] private ActionBlockerSystem _blocker = default!;
     [Dependency] private PopupSystem _popup = default!;
     [Dependency] private AudioSystem _audio = default!;
     [Dependency] private IChatManager _chat = default!;
     [Dependency] private InteractionPanelArousalSystem _arousal = default!;
+    [Dependency] private AriralContactSystem _ariralContact = default!;
     [Dependency] private InteractionPanelCoverageSystem _coverage = default!;
     [Dependency] private Content.Server._DeepLagoon.LustWish.LustWishPortalSystem _portals = default!;
     [Dependency] private IGameTiming _timing = default!;
@@ -38,6 +48,7 @@ public sealed partial class InteractionPanelSystem : EntitySystem
 
     private readonly Dictionary<EntityUid, Panel> _panels = new();
     private readonly Dictionary<(EntityUid User, InteractionPanelCategory Category), TimeSpan> _cooldowns = new();
+    private static readonly InteractionPanelCategory[] RepeatCategories = Enum.GetValues<InteractionPanelCategory>();
     private readonly Dictionary<(EntityUid User, InteractionPanelCategory Category), Repeat> _repeats = new();
     private TimeSpan _nextUpdate;
     private sealed record Panel(EntityUid Target, ICommonSession Session, TimeSpan Expires);
@@ -71,7 +82,11 @@ public sealed partial class InteractionPanelSystem : EntitySystem
         SubscribeLocalEvent<InteractionPanelArousalComponent, BlueMoonClimaxDoAfterEvent>(OnClimaxDoAfter);
         SubscribeLocalEvent<InteractionPanelArousalComponent, ComponentShutdown>((uid, _, _) => { _nextManualClimax.Remove(uid); });
         SubscribeLocalEvent<HumanoidAppearanceComponent, Content.Shared._DeepLagoon.BodyCustomization.BodyCustomizationChangedEvent>(OnBodyChanged);
-        SubscribeLocalEvent<InteractionPanelPreferencesComponent, InteractionPanelCoverageChangedEvent>((uid, _, _) => RefreshAvailability(uid));
+        SubscribeLocalEvent<PrototypesReloadedEventArgs>(OnActionsReloaded);
+        SubscribeLocalEvent<InteractionPanelPreferencesComponent, DidEquipEvent>((uid, _, ev) => OnPanelEquipmentChanged(uid, ev.SlotFlags, ev.Equipment));
+        SubscribeLocalEvent<InteractionPanelPreferencesComponent, DidUnequipEvent>((uid, _, ev) => OnPanelEquipmentChanged(uid, ev.SlotFlags, ev.Equipment));
+        SubscribeLocalEvent<InteractionPanelPreferencesComponent, IdentityChangedEvent>(OnIdentityChanged);
+        SubscribeLocalEvent<InteractionPanelPreferencesComponent, WearerMaskToggledEvent>(OnMaskToggled);
         SubscribeLocalEvent<HumanoidAppearanceComponent, SexChangedEvent>((uid, _, _) => RefreshAvailability(uid));
     }
 
@@ -113,16 +128,88 @@ public sealed partial class InteractionPanelSystem : EntitySystem
 
     private Sex? BodySex(EntityUid uid) => TryComp<HumanoidAppearanceComponent>(uid, out var appearance) ? appearance.Sex : null;
 
+    private readonly record struct PanelAccess(InteractionPanelCoverageSystem.Coverage Coverage, bool Mouth);
+
+    private PanelAccess GetAccess(EntityUid uid)
+    {
+        var coverage = _coverage.GetCoverage(uid);
+        return new PanelAccess(coverage, _arousal.CanExposePart(uid, "mouth", coverage));
+    }
+
+    private string[] AvailableActions(EntityUid user, EntityUid target)
+    {
+        var first = GetAccess(user);
+        var second = user == target ? first : GetAccess(target);
+        var actions = StandardActions();
+        var available = new List<string>(actions.Length);
+        foreach (var action in actions)
+            if (CheckAction(user, target, action, first, second))
+                available.Add(action.Id);
+        return available.ToArray();
+    }
+
     private bool Allowed(EntityUid user, EntityUid target, InteractionPanelActionDefinition action) =>
+        CheckAction(user, target, action, null, null);
+
+    private bool CheckAction(EntityUid user, EntityUid target, InteractionPanelActionDefinition action,
+        PanelAccess? first, PanelAccess? second) =>
         (!action.RequiresRecovered || !TryComp<InteractionPanelArousalComponent>(user, out var arousal) || arousal.RecoveryUntil <= _timing.CurTime) &&
         (action.Category == InteractionPanelCategory.Neutral ||
             Consent(user, InteractionPanelCategory.Erotic) != InteractionPanelConsent.No && Consent(user, action.Category) != InteractionPanelConsent.No) &&
-        !Covered(user, target, action) &&
-        action.Supports(user == target, HasComp<HumanoidAppearanceComponent>(target)) && action.SupportsSexTraits(BodySexTraits(user), BodySexTraits(target));
+        !Covered(user, target, action, first, second) &&
+        action.Supports(user == target, HasComp<HumanoidAppearanceComponent>(target)) &&
+        action.SupportsBodies(CompOrNull<HumanoidAppearanceComponent>(user), CompOrNull<HumanoidAppearanceComponent>(target));
 
-    private bool Covered(EntityUid user, EntityUid target, InteractionPanelActionDefinition action) =>
-        _coverage.IsCovered(user, action.UserBodyPart) || _coverage.IsCovered(target, action.TargetBodyPart) ||
-        _coverage.IsCovered(user, action.UserFluidDestination) || _coverage.IsCovered(target, action.TargetFluidDestination);
+    private void OnPanelEquipmentChanged(EntityUid uid, SlotFlags slots, EntityUid item)
+    {
+        if (_panels.Count == 0) return;
+        const SlotFlags relevant = SlotFlags.MASK | SlotFlags.HEAD | SlotFlags.EYES |
+            SlotFlags.INNERCLOTHING | SlotFlags.UNDERWEARBOTTOM;
+        if ((slots & relevant) != 0 || HasComp<InteractionPanelCoverageComponent>(item))
+            RefreshAvailability(uid);
+    }
+
+    // IdentitySystem queues equipment changes until the next tick. Resolve fresh names for
+    // opens and messages so a mask equipped in the same tick already hides the wearer.
+    private string VisibleName(EntityUid uid) => HasComp<IdentityComponent>(uid)
+        ? _identity.GetEntityIdentity(uid)
+        : Identity.Name(uid, EntityManager);
+
+    private void OnIdentityChanged(EntityUid uid, InteractionPanelPreferencesComponent component, ref IdentityChangedEvent args)
+    {
+        foreach (var (user, panel) in _panels)
+        {
+            if (panel.Target != uid || panel.Expires <= _timing.CurTime || panel.Session.AttachedEntity != user)
+                continue;
+
+            RaiseNetworkEvent(new InteractionPanelIdentityEvent(GetNetEntity(uid), Identity.Name(uid, EntityManager)), panel.Session);
+        }
+    }
+
+    private void OnMaskToggled(EntityUid uid, InteractionPanelPreferencesComponent component, ref WearerMaskToggledEvent args)
+        => RefreshAvailability(uid);
+
+    private bool Covered(EntityUid user, EntityUid target, InteractionPanelActionDefinition action,
+        PanelAccess? first, PanelAccess? second)
+    {
+        // A destination describes where that participant's fluid goes on the other body.
+        if ((action.UserNeedsMouth || action.TargetFluidDestination == "mouth" || action.UserBodyPart == "mouth") &&
+            !(first?.Mouth ?? _arousal.CanExposePart(user, "mouth")))
+            return true;
+        if ((action.TargetNeedsMouth || action.UserFluidDestination == "mouth" || action.TargetBodyPart is "mouth" or "cheek") &&
+            !(second?.Mouth ?? _arousal.CanExposePart(target, "mouth")))
+            return true;
+
+        return Blocks(user, first, action.UserBodyPart, action.TargetFluidDestination) ||
+            Blocks(target, second, action.TargetBodyPart, action.UserFluidDestination);
+    }
+
+    private bool Blocks(EntityUid uid, PanelAccess? access, string? part, string? destination)
+    {
+        if (part == null && destination is null or "mouth" or "surface") return false;
+        var coverage = access?.Coverage ?? _coverage.GetCoverage(uid);
+        return coverage.Covers(part) || coverage.Covers(destination);
+    }
 
     private void OnVerbs(EntityUid uid, InteractionPanelPreferencesComponent component, GetVerbsEvent<InteractionVerb> args)
     {
@@ -149,8 +236,8 @@ public sealed partial class InteractionPanelSystem : EntitySystem
         }
         Stop(user);
         _panels[user] = new Panel(target, actor.PlayerSession, _timing.CurTime + TimeSpan.FromMinutes(10));
-        var actions = InteractionPanelActionCatalog.Load(_prototypes).Where(a => Allowed(user, target, a)).Select(a => a.Id).ToArray();
-        RaiseNetworkEvent(new InteractionPanelPanelEvent(GetNetEntity(target), Name(target), actions, user == target, InteractionPanelActions.DebugConsentOverride, HasComp<HumanoidAppearanceComponent>(target), BodySex(user), BodySex(target), BodySexTraits(user), BodySexTraits(target)), actor.PlayerSession);
+        var actions = AvailableActions(user, target);
+        RaiseNetworkEvent(new InteractionPanelPanelEvent(GetNetEntity(target), VisibleName(target), actions, user == target, InteractionPanelActions.DebugConsentOverride, HasComp<HumanoidAppearanceComponent>(target), BodySex(user), BodySex(target), BodySexTraits(user), BodySexTraits(target)), actor.PlayerSession);
         SendBodyState(user);
     }
 
@@ -239,8 +326,10 @@ public sealed partial class InteractionPanelSystem : EntitySystem
     {
         // Все эффекты запускаются здесь, после серверных проверок; клиент не выбирает пути звуков/прототипы.
         var key = messageKey ?? action.MessageKey(user == target, _random);
-        var message = action.Template == null ? Loc.GetString(key, ("user", Name(user)), ("target", Name(target)))
-            : InteractionPanelCustomRules.Render(action.Template, Name(user), Name(target));
+        var userName = VisibleName(user);
+        var targetName = user == target ? userName : VisibleName(target);
+        var message = action.Template == null ? Loc.GetString(key, ("user", userName), ("target", targetName))
+            : InteractionPanelCustomRules.Render(action.Template, userName, targetName);
         _adminLog.Add(LogType.Chat, LogImpact.Low,
             $"InteractionPanel interaction {action.Id} [{action.Category}] from {ToPrettyString(user):Player} to {ToPrettyString(target):Player}: {message}; sound={action.Sound}");
 
@@ -248,10 +337,21 @@ public sealed partial class InteractionPanelSystem : EntitySystem
         // Invalid исключает облачко emote над мобом. Имена экранируются от markup.
         var wrapped = FormattedMessage.EscapeText(message);
         var color = Color.FromHex(action.ChatColor);
-        foreach (var participant in new[] { user, target }.Distinct())
+        void SendEmote(EntityUid participant)
+        {
             if (TryComp<ActorComponent>(participant, out var actor))
                 _chat.ChatMessageToOne(ChatChannel.Emotes, message, wrapped, EntityUid.Invalid, false, actor.PlayerSession.Channel, color);
-        _arousal.PlayActionSound(target, action);
+        }
+
+        SendEmote(user);
+        if (target != user)
+            SendEmote(target);
+        // Remote interactions and a partner opting out of ERP cannot inflict contact damage.
+        if (action.Contact != InteractionPanelContact.None &&
+            (action.Category == InteractionPanelCategory.Neutral || Consent(target, InteractionPanelCategory.Erotic) != InteractionPanelConsent.No) &&
+            _ariralContact.TryContact(user, target, action))
+            Stop(user, action.Category);
+        _arousal.PlayActionSound(user, target, action);
         _arousal.AdjustArousal(user, target, user == target ? action.UserArousalGain ?? action.TargetArousalGain ?? action.ArousalGain : action.TargetArousalGain ?? action.ArousalGain, interaction: action.RawArousalLimit == null,
             rawLimit: action.RawArousalLimit,
             bodyPart: user == target ? action.UserBodyPart ?? action.TargetBodyPart : action.TargetBodyPart,
@@ -262,41 +362,62 @@ public sealed partial class InteractionPanelSystem : EntitySystem
         if (action.Effect != null) Spawn(action.Effect, new EntityCoordinates(target, Vector2.Zero));
         if (action.Animation != null && _interaction.InRangeAndAccessible(user, target)) RaiseNetworkEvent(new InteractionPanelAnimationEvent(GetNetEntity(user), GetNetEntity(target), action.Animation.Clamped()), Filter.Pvs(user));
         if (_repeats.TryGetValue((user, action.Category), out var repeat)) repeat.Next = _timing.CurTime + TimeSpan.FromSeconds(repeat.Interval);
-        Status(user, _repeats.Keys.Any(k => k.User == user) ? "dl-interaction-panel-repeating" : "dl-interaction-panel-done");
+        Status(user);
     }
 
     // Без категории останавливаем всё (закрытие панели, потеря цели, общая кнопка Стоп).
     // С категорией затрагиваем только её повтор.
     private void Stop(EntityUid user, InteractionPanelCategory? category = null)
     {
-        foreach (var key in _repeats.Keys.Where(k => k.User == user && (category == null || k.Category == category)).ToArray())
-            _repeats.Remove(key);
+        if (category is { } single)
+        {
+            _repeats.Remove((user, single));
+            return;
+        }
+
+        foreach (var current in RepeatCategories)
+            _repeats.Remove((user, current));
     }
 
-    private void Status(EntityUid user, string key)
+    private void Status(EntityUid user, string? key = null)
     {
-        if (!TryComp<ActorComponent>(user, out var actor)) return;
-        var actions = _repeats.Where(p => p.Key.User == user).OrderBy(p => p.Key.Category).Select(p => p.Value.Action).ToArray();
-        RaiseNetworkEvent(new InteractionPanelStatusEvent(key, actions), actor.PlayerSession);
+        if (!TryComp<ActorComponent>(user, out var actor))
+            return;
+
+        // Only this user's four categories matter. Enum order is also the UI order.
+        List<string>? actions = null;
+        if (_repeats.Count != 0)
+        {
+            foreach (var category in RepeatCategories)
+                if (_repeats.TryGetValue((user, category), out var repeat))
+                    (actions ??= new(RepeatCategories.Length)).Add(repeat.Action);
+        }
+
+        key ??= actions == null ? "dl-interaction-panel-done" : "dl-interaction-panel-repeating";
+        RaiseNetworkEvent(new InteractionPanelStatusEvent(key, actions?.ToArray()), actor.PlayerSession);
     }
 
     public override void Update(float frameTime)
     {
         base.Update(frameTime);
-        if (_nextUpdate > _timing.CurTime) return;
-        _nextUpdate = _timing.CurTime + TimeSpan.FromSeconds(0.2);
-        foreach (var (user, panel) in _panels.ToArray())
+        var now = _timing.CurTime;
+        if (_nextUpdate > now) return;
+        _nextUpdate = now + TimeSpan.FromSeconds(0.2);
+
+        // Dictionary.Remove is safe during enumeration. New panels and repeats are
+        // registered by incoming requests, never by these maintenance passes.
+        foreach (var (user, panel) in _panels)
         {
-            if (panel.Expires > _timing.CurTime && panel.Session.AttachedEntity == user && CanUse(user, panel.Target)) continue;
+            if (panel.Expires > now && panel.Session.AttachedEntity == user && CanUse(user, panel.Target)) continue;
             Stop(user); _panels.Remove(user); Status(user, "dl-interaction-panel-unavailable");
         }
-        foreach (var (key, repeat) in _repeats.ToArray())
+        foreach (var (key, repeat) in _repeats)
         {
-            if (repeat.Next > _timing.CurTime) continue;
-            repeat.Next = _timing.CurTime + TimeSpan.FromSeconds(repeat.Interval);
+            if (repeat.Next > now) continue;
+            repeat.Next = now + TimeSpan.FromSeconds(repeat.Interval);
             Request(key.User, repeat.Action);
         }
-        foreach (var (key, until) in _cooldowns.ToArray())
-            if (until < _timing.CurTime || !Exists(key.User)) _cooldowns.Remove(key);
+        foreach (var (key, until) in _cooldowns)
+            if (until < now || !Exists(key.User)) _cooldowns.Remove(key);
     }
 }

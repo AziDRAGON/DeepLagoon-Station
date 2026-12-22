@@ -7,6 +7,8 @@ using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Examine;
 using Content.Shared.FixedPoint;
 using Content.Shared.Humanoid;
+using Content.Shared.IdentityManagement.Components;
+using Content.Server.Nutrition.EntitySystems;
 using Content.Shared.Mood;
 using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Forensics.Components;
@@ -45,17 +47,25 @@ public sealed partial class InteractionPanelArousalSystem
     private bool HasFeature(EntityUid uid, string part) =>
         TryComp<HumanoidAppearanceComponent>(uid, out var appearance) && appearance.BodyFeatures.Any(f => f.Part == part && f.Enabled);
 
-    public bool CanExposePart(EntityUid uid, string part)
+    public bool CanExposePart(EntityUid uid, string part, InteractionPanelCoverageSystem.Coverage? snapshot = null)
     {
         if (IsChastened(uid, part)) return false;
-        if (_coverage.IsCovered(uid, part)) return false;
+        if ((snapshot ?? _coverage.GetCoverage(uid)).Covers(part)) return false;
         if (part == "synthetic") return ProducingParts(uid).Contains(part);
-        if (part != "mouth" && !HasFeature(uid, part)) return false;
+        if (part == "mouth")
+        {
+            if (EntityManager.System<FoodSystem>().IsMouthBlocked(uid)) return false;
+            var face = new SeeIdentityAttemptEvent();
+            RaiseLocalEvent(uid, face);
+            return (face.TotalCoverage & IdentityBlockerCoverage.MOUTH) == 0;
+        }
+        if (!HasFeature(uid, part)) return false;
         if (TryComp<HumanoidAppearanceComponent>(uid, out var body)
             && body.BodyFeatures.Any(f => f.Part == part && f.Enabled && f.Visibility == 2)) return true;
         var inventory = EntityManager.System<InventorySystem>();
-        if (part == "mouth") return !inventory.TryGetSlotEntity(uid, "mask", out _);
-        return !inventory.TryGetSlotEntity(uid, "jumpsuit", out _) && !inventory.TryGetSlotEntity(uid, "outerClothing", out _);
+        // The coverage check above already distinguishes pants from an open skirt.
+        return (InteractionPanelCoverageSystem.IsIntimate(part) || !inventory.TryGetSlotEntity(uid, "jumpsuit", out _)) &&
+            !inventory.TryGetSlotEntity(uid, "outerClothing", out _);
     }
 
     public float AvailableFluid(EntityUid uid, string part)
@@ -271,7 +281,7 @@ public sealed partial class InteractionPanelArousalSystem
 
     private void OnPhysiologyExamine(EntityUid uid, BlueMoonPhysiologyComponent state, ExaminedEvent args)
     {
-        if (state.Pregnant) args.PushText(Loc.GetString("dl-arousal-pregnancy-examine", ("name", Name(uid))));
+        if (state.Pregnant) args.PushText(Loc.GetString("dl-arousal-pregnancy-examine", ("name", Content.Shared.IdentityManagement.Identity.Name(uid, EntityManager))));
         if (_solutions.TryGetSolution(uid, CoatingSolution, out _, out var coating) && coating.Volume > 0)
             args.PushText(Loc.GetString("dl-arousal-coated-examine"));
     }

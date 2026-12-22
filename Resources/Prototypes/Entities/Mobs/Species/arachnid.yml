@@ -68,9 +68,9 @@
   - type: Vocal
     wilhelmProbability: 0
     sounds:
-      Male: MaleArachnid
-      Female: FemaleArachnid
-      Unsexed: UnisexArachnid
+      Male: ArachnidPlayer
+      Female: ArachnidPlayer
+      Unsexed: ArachnidPlayer
   - type: EmoteOnDamage
     emotes: [PainCry]
     emoteChance: 0.2

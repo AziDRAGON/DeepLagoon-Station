@@ -35,6 +35,8 @@
   parent: ClothingNeckBase
   id: ClothingScarfBase
   components:
+  - type: InteractionPanelCoverage
+    covers: [neck]
   - type: Tag
     tags:
     - Scarf

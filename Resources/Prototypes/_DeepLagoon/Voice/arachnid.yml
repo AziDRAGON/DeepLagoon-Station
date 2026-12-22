@@ -1,0 +1,50 @@
+- type: soundCollection
+  id: ArachnidPain
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/pain1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/pain2.ogg
+
+- type: soundCollection
+  id: ArachnidWhimpers
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/whimper1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/whimper2.ogg
+
+- type: soundCollection
+  id: ArachnidPanelTrills
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/trill1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/trill2.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/trill3.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/trill4.ogg
+
+- type: soundCollection
+  id: ArachnidLowTrills
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/low1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/low2.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/low3.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/low4.ogg
+
+- type: soundCollection
+  id: ArachnidSoftTrills
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/soft1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/soft2.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/soft3.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/soft4.ogg
+
+- type: soundCollection
+  id: ArachnidGrumble
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/grumble1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/grumble2.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/grumble3.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/grumble4.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/grumble5.ogg
+
+- type: soundCollection
+  id: ArachnidMumble
+  files:
+  - /Audio/_DeepLagoon/Voice/Arachnid/mumble1.ogg
+  - /Audio/_DeepLagoon/Voice/Arachnid/mumble2.ogg

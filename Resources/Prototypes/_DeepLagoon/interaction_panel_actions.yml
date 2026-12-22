@@ -1,6 +1,8 @@
 # arousalGain: 10 — возбуждение цели за успешный запуск, по умолчанию 0. Legacy manaGain также поддерживается.
 # sounds: [clap, snap] — случайный ID звука; имеет приоритет над sound.
 # Ограничения пола тела (НЕ местоимений) — необязательные списки:
+# Для Erotic с userBodyPart/targetBodyPart из редактора тела проверяем наличие именно этой части
+# у соответствующего участника. При пустом списке настроек тела или без указанной части
 # Male/Female подходят по выбранному Sex ИЛИ включённым первичным частям тела:
 # penis/testicles — Male; vagina/womb — Female. Скрытые части учитываются, отключённые — нет.
 # Unsexed проверяет только выбранный Sex; вторичные признаки пол не определяют.
@@ -28,6 +30,7 @@
 
 - type: interactionPanel
   id: high-five
+  contact: BothHands
   order: 20
   body: hands
   category: Neutral
@@ -37,6 +40,7 @@
 
 - type: interactionPanel
   id: pat
+  contact: UserHand
   order: 30
   body: shoulders
   category: Neutral
@@ -45,6 +49,7 @@
 
 - type: interactionPanel
   id: hug
+  contact: Hug
   order: 40
   body: torso
   category: Neutral

@@ -359,92 +359,68 @@
     variation: 0.125
 
 - type: emoteSounds
-  id: MaleArachnid
+  id: ArachnidPlayer
   params:
-    variation: 0.125
+    variation: 0.075
   sounds:
     PainCry:
-      collection: PainScreamsShortMale
+      collection: ArachnidPain
     CriticalWhimper:
-      collection: CritWhimpersMale
+      collection: ArachnidWhimpers
     Scream:
-      collection: MaleScreams
+      path: /Audio/Voice/Arachnid/arachnid_scream.ogg
     Laugh:
-      collection: MaleLaugh
-    Sneeze:
-      collection: MaleSneezes
-    Cough:
-      collection: MaleCoughs
-    Yawn:
-      collection: MaleYawn
-    Snore:
-      collection: Snores
-    Sigh:
-      collection: MaleSigh
-    Crying:
-      collection: MaleCry
-    Whistle:
-      collection: Whistles
-    Gasp:
-      collection: MaleGasp
-    DefaultDeathgasp:
-      collection: MaleDeathGasp
+      path: /Audio/Voice/Arachnid/arachnid_laugh.ogg
     Chitter:
-      path: /Audio/Voice/Arachnid/arachnid_chitter.ogg
+      collection: ArachnidSoftTrills
     Click:
       path: /Audio/Voice/Arachnid/arachnid_click.ogg
+    Sneeze:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/sneeze.ogg
+    Cough:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/cough.ogg
+    Yawn:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/yawn.ogg
+    Snore:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/snore.ogg
+    Sigh:
+      collection: ArachnidLowTrills
+    Crying:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/crying.ogg
+    Whistle:
+      collection: ArachnidSoftTrills
+    Gasp:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/gasp.ogg
+    DefaultDeathgasp:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/death.ogg
+    Belch:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/belch.ogg
+    ExtendedChoke:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/gasp.ogg
+    ExtendedGroan:
+      collection: ArachnidLowTrills
+    ExtendedInhale:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/inhale.ogg
+    ExtendedExhale:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/exhale.ogg
+    ExtendedGrumble:
+      collection: ArachnidGrumble
+    ExtendedMumble:
+      collection: ArachnidMumble
+    ExtendedSniff:
+      path: /Audio/_DeepLagoon/Voice/Arachnid/sniff.ogg
+    ExtendedMoan:
+      collection: ArachnidPanelTrills
+    ExtendedMedic:
+      path: /Audio/Voice/Arachnid/arachnid_scream.ogg
+    ExtendedProtect:
+      path: /Audio/Voice/Arachnid/arachnid_chitter.ogg
     Weh:
       collection: Weh
     Hew:
       collection: Hew
     Honk:
       collection: BikeHorn
-    Belch:
-      collection: Belch
-
-- type: emoteSounds
-  id: FemaleArachnid
-  params:
-    variation: 0.125
-  sounds:
-    PainCry:
-      collection: PainScreamsShortFemale
-    CriticalWhimper:
-      collection: CritWhimpersFemale
-    Scream:
-      collection: FemaleScreams
-    Laugh:
-      collection: FemaleLaugh
-    Sneeze:
-      collection: FemaleSneezes
-    Cough:
-      collection: FemaleCoughs
-    Yawn:
-      collection: FemaleYawn
-    Snore:
-      collection: Snores
-    Sigh:
-      collection: FemaleSigh
-    Crying:
-      collection: FemaleCry
-    Whistle:
-      collection: Whistles
-    Gasp:
-      collection: FemaleGasp
-    DefaultDeathgasp:
-      collection: FemaleDeathGasp
-    Chitter:
-      path: /Audio/Voice/Arachnid/arachnid_chitter.ogg
-    Click:
-      path: /Audio/Voice/Arachnid/arachnid_click.ogg
-    Weh:
-      collection: Weh
-    Hew:
-      collection: Hew
-    Honk:
-      collection: BikeHorn
-    Belch:
-      collection: Belch
 
 - type: emoteSounds
   id: UnisexArachnid

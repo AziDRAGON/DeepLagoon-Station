@@ -54,6 +54,8 @@
     slots: [innerclothing]
     femaleMask: UniformTop
     preserveLegHem: true
+  - type: InteractionPanelCoverage
+    openHem: true
 
 - type: entity
   abstract: true
@@ -83,3 +85,5 @@
     slots: [innerclothing]
     femaleMask: UniformTop
     preserveLegHem: true
+  - type: InteractionPanelCoverage
+    openHem: true

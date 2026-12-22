@@ -25,12 +25,33 @@ public sealed partial class InteractionPanelSystem
         _nextLibraryWrite.Remove(owner);
     }
 
+    private InteractionPanelActionDefinition[]? _standardActions;
+    private readonly Dictionary<string, InteractionPanelActionDefinition> _standardById = new();
+
+    private InteractionPanelActionDefinition[] StandardActions()
+    {
+        if (_standardActions != null) return _standardActions;
+        _standardActions = InteractionPanelActionCatalog.Load(_prototypes);
+        foreach (var action in _standardActions)
+            _standardById.Add(action.Id, action);
+        return _standardActions;
+    }
+
+    private void OnActionsReloaded(PrototypesReloadedEventArgs args)
+    {
+        if (!args.WasModified<InteractionPanelPrototype>()) return;
+        _standardActions = null;
+        _standardById.Clear();
+    }
+
     private InteractionPanelActionDefinition? FindAction(EntityUid user, string id)
     {
-        var standard = InteractionPanelActionCatalog.Load(_prototypes).FirstOrDefault(a => a.Id == id);
-        if (standard != null) return standard;
-        return TryComp<ActorComponent>(user, out var actor) && _libraries.TryGetValue(actor.PlayerSession.UserId, out var actions)
-            ? actions.FirstOrDefault(a => a.Id == id)?.Definition() : null;
+        StandardActions();
+        if (_standardById.TryGetValue(id, out var standard)) return standard;
+        if (TryComp<ActorComponent>(user, out var actor) && _libraries.TryGetValue(actor.PlayerSession.UserId, out var actions))
+            foreach (var action in actions)
+                if (action.Id == id) return action.Definition();
+        return null;
     }
 
     private void SendLibrary(ICommonSession session, string message = "")

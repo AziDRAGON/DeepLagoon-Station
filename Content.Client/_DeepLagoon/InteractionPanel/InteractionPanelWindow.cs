@@ -93,6 +93,13 @@ public sealed class InteractionPanelWindow : BaseWindow
         return true;
     }
 
+    public void SetIdentity(InteractionPanelIdentityEvent state)
+    {
+        if (state.Target != Target || _data.Name == state.Name) return;
+        _data.Name = state.Name;
+        Publish();
+    }
+
     public void SetAvailability(InteractionPanelAvailabilityEvent state)
     {
         if (state.Target != Target) return;
@@ -221,7 +228,8 @@ public sealed class InteractionPanelWindow : BaseWindow
             .Array("categories", Enum.GetValues<InteractionPanelCategory>().Select(category => new TguiData()
                 .Number("id", (int) category).String("name", Loc.GetString("dl-interaction-panel-category-" + category.ToString().ToLowerInvariant()))))
             .Array("sounds", _sounds)
-            .Array("actions", _definitions.Where(a => _available.Contains(a.Id) && a.Supports(_data.Self, _data.Humanoid) && a.SupportsSexTraits(_data.UserSexTraits, _data.TargetSexTraits))
+            // Only the server knows both participants' current anatomy.
+            .Array("actions", _definitions.Where(a => _available.Contains(a.Id) && a.Supports(_data.Self, _data.Humanoid))
                 .Select(a => new TguiData().String("id", a.Id).String("name", ActionName(a)).String("body", a.Body)
                     .Number("category", (int) a.Category).Bool("available", _available.Contains(a.Id))
                     .Bool("favorite", _favorites.Contains(a.Id)).Bool("repeating", _repeating.Contains(a.Id))))

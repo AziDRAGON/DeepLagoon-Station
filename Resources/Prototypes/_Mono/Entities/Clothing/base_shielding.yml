@@ -42,6 +42,8 @@
   id: ClothingOuterHardsuitBaseNoPlateholder
   name: base hardsuit no plateholder
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Clothing
     hidesUniform: true
   - type: PressureProtection

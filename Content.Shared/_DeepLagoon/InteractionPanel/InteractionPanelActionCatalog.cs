@@ -21,7 +21,7 @@ public sealed partial class InteractionPanelPrototype : IPrototype
     [DataField(required: true)] public string Body = default!;
     [DataField(required: true)] public InteractionPanelCategory Category;
     [DataField(required: true)] public InteractionPanelActionFlags[] Flags = default!;
-    // Male/Female match the selected Sex or enabled primary body features. Unsexed matches the selected Sex.
+    // Sex restrictions are a fallback when a specific body part cannot be checked.
     [DataField] public Sex[]? UserSexes;
     [DataField] public Sex[]? TargetSexes;
     [DataField] public string? Sound;
@@ -36,6 +36,11 @@ public sealed partial class InteractionPanelPrototype : IPrototype
     [DataField] public string? TargetBodyPart;
     [DataField] public string? UserFluidDestination;
     [DataField] public string? TargetFluidDestination;
+    [DataField] public InteractionPanelContact Contact;
+    // Applies only when the ariral uses their mouth for this action.
+    [DataField] public float SalivaDamage;
+    [DataField] public bool UserNeedsMouth;
+    [DataField] public bool TargetNeedsMouth;
     [DataField] public bool RequiresRecovered;
     [DataField] public float? RawArousalLimit;
     // Keep existing custom catalogs compatible.
@@ -48,5 +53,6 @@ public sealed partial class InteractionPanelPrototype : IPrototype
         Flags.Aggregate(InteractionPanelActionFlags.None, (all, flag) => all | flag),
         Sound, Effect, Animation, ChatColor.ToHex(), UserSexes: UserSexes, TargetSexes: TargetSexes, ArousalGain: ArousalGain != 0 ? ArousalGain : LegacyManaGain, Sounds: Sounds, Messages: Messages, SelfMessages: SelfMessages,
         UserArousalGain: UserArousalGain, TargetArousalGain: TargetArousalGain, UserBodyPart: UserBodyPart, TargetBodyPart: TargetBodyPart,
-        UserFluidDestination: UserFluidDestination, TargetFluidDestination: TargetFluidDestination, RequiresRecovered: RequiresRecovered, RawArousalLimit: RawArousalLimit);
+        UserFluidDestination: UserFluidDestination, TargetFluidDestination: TargetFluidDestination, RequiresRecovered: RequiresRecovered, RawArousalLimit: RawArousalLimit,
+        UserNeedsMouth: UserNeedsMouth, TargetNeedsMouth: TargetNeedsMouth, Contact: Contact, SalivaDamage: SalivaDamage);
 }

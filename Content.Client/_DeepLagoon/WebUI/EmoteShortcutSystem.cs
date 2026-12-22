@@ -70,10 +70,19 @@ public sealed partial class EmoteShortcutSystem : EntitySystem
             .ToArray();
     }
 
-    private bool CanPlay(EntityUid player, SpeechComponent? speech, EmotePrototype emote) =>
-        emote.Category != EmoteCategory.Invalid && emote.ChatTriggers.Count != 0 &&
-        _whitelist.IsWhitelistPassOrNull(emote.Whitelist, player) && !_whitelist.IsBlacklistPass(emote.Blacklist, player) &&
-        (emote.Available || speech?.AllowedEmotes.Contains(emote.ID) == true);
+    internal bool CanPlay(EntityUid player, SpeechComponent? speech, EmotePrototype emote)
+    {
+        if (emote.Category == EmoteCategory.Invalid || emote.ChatTriggers.Count == 0 ||
+            !emote.Available && speech?.AllowedEmotes.Contains(emote.ID) != true ||
+            _whitelist.IsBlacklistPass(emote.Blacklist, player))
+            return false;
+
+        // Respirator is server-only. MobArachnid declares it, and the server still checks
+        // the live component before playing the emote.
+        return _whitelist.IsWhitelistPassOrNull(emote.Whitelist, player) ||
+               emote.ID == "Gasp" && emote.Whitelist?.Components is ["Respirator"] &&
+               MetaData(player).EntityPrototype?.ID == "MobArachnid";
+    }
 
     public bool CanPlay(string id)
     {

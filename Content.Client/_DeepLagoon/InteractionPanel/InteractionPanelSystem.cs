@@ -9,6 +9,7 @@ using Robust.Shared.Animations;
 using Robust.Shared.Configuration;
 using Robust.Client.UserInterface.CustomControls;
 using Robust.Shared.Player;
+using Robust.Shared.Network;
 using Content.Shared._DeepLagoon.InteractionPanel;
 using Content.Shared._DeepLagoon.LustWish;
 using Content.Shared.GameTicking;
@@ -19,6 +20,7 @@ namespace Content.Client._DeepLagoon.InteractionPanel;
 
 public sealed partial class InteractionPanelSystem : EntitySystem
 {
+    [Dependency] private IClientNetManager _net = default!;
     [Dependency] private IGameTiming _timing = default!;
     [Dependency] private IConfigurationManager _cfg = default!;
     [Dependency] private AnimationPlayerSystem _animations = default!;
@@ -36,6 +38,7 @@ public sealed partial class InteractionPanelSystem : EntitySystem
         SubscribeNetworkEvent<InteractionPanelLibraryEvent>(args => _panel?.SetLibrary(args));
         SubscribeNetworkEvent<InteractionPanelPanelEvent>(OnPanel);
         SubscribeNetworkEvent<InteractionPanelBodyStateEvent>(args => _panel?.SetBodyState(args));
+        SubscribeNetworkEvent<InteractionPanelIdentityEvent>(args => _panel?.SetIdentity(args));
         SubscribeNetworkEvent<InteractionPanelAvailabilityEvent>(args => _panel?.SetAvailability(args));
         SubscribeNetworkEvent<LustWishGearStateEvent>(args => { if (_panel?.Target == args.Target) _panel.SetGearState(args); });
         SubscribeNetworkEvent<InteractionPanelAskEvent>(OnAsk);
@@ -72,7 +75,8 @@ public sealed partial class InteractionPanelSystem : EntitySystem
         window.OnClose += () =>
         {
             SavePreferences(window);
-            if (!_replacingPanel) RaiseNetworkEvent(new InteractionPanelCloseEvent(args.Target));
+            if (!_replacingPanel && _net.IsConnected)
+                RaiseNetworkEvent(new InteractionPanelCloseEvent(args.Target));
             if (_panel == window) _panel = null;
         };
         window.SaveRequested += action => RaiseNetworkEvent(new InteractionPanelCustomSaveEvent(action));

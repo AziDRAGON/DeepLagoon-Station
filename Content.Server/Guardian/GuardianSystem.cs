@@ -8,10 +8,12 @@ using Content.Shared.Examine;
 using Content.Shared.Guardian;
 using Content.Shared.Hands.Components;
 using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Humanoid;
 using Content.Shared.Interaction;
 using Content.Shared.Interaction.Events;
 using Content.Shared.Mobs;
 using Content.Shared.Popups;
+using Content.Shared.Speech.Components;
 using Robust.Server.GameObjects;
 using Robust.Shared.Audio;
 using Robust.Shared.Audio.Systems;
@@ -251,8 +253,17 @@ namespace Content.Server.Guardian
             }
             else if (args.NewMobState == MobState.Dead)
             {
-                //TODO: Replace WithVariation with datafield
-                _audio.PlayPvs("/Audio/Voice/Human/malescream_guardian.ogg", uid, AudioParams.Default.WithVariation(0.20f));
+                if (CompOrNull<HumanoidAppearanceComponent>(uid)?.Species.Id == "Arachnid")
+                {
+                    if (TryComp<VocalComponent>(uid, out var vocal) &&
+                        vocal.EmoteSounds is { } voice && voice.Sounds.TryGetValue(vocal.ScreamId, out var scream))
+                        _audio.PlayPvs(scream, uid, voice.GeneralParams ?? scream.Params);
+                }
+                else
+                {
+                    _audio.PlayPvs("/Audio/Voice/Human/malescream_guardian.ogg", uid, AudioParams.Default.WithVariation(0.20f));
+                }
+
                 RemComp<GuardianHostComponent>(uid);
             }
         }

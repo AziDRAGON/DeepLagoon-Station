@@ -25,8 +25,7 @@
       Female: FemaleAriral
       Unsexed: FemaleAriral
   - type: InteractionPopup
-    successChance: 0.1
-    interactFailureString: petting-failure-ariral
+    successChance: 1
     interactSuccessString: hugging-success-generic
     interactSuccessSound: /Audio/Effects/thudswoosh.ogg
     messagePerceivedByOthers: null

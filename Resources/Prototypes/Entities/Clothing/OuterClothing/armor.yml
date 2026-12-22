@@ -234,6 +234,8 @@
   name: heavy armor suit
   description: A heavily armored suit that protects against excessive damage.
   components:
+  - type: InteractionPanelCoverage
+    covers: [neck]
   - type: Sprite
     sprite: Clothing/OuterClothing/Armor/heavy.rsi
   - type: Clothing

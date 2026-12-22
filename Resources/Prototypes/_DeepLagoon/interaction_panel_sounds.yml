@@ -68,6 +68,7 @@
 
 - type: interactionPanelSound
   id: came_f
+  voiceEmote: ExtendedMoan
   name: dl-interaction-panel-sound-female-final
   category: dl-interaction-panel-sounds-lewd
   paths:
@@ -77,6 +78,7 @@
 
 - type: interactionPanelSound
   id: came_m
+  voiceEmote: ExtendedMoan
   name: dl-interaction-panel-sound-female-final-m
   category: dl-interaction-panel-sounds-lewd
   paths:
@@ -93,6 +95,7 @@
 
 - type: interactionPanelSound
   id: moan_f
+  voiceEmote: ExtendedMoan
   name: dl-interaction-panel-sound-moan-f
   category: dl-interaction-panel-sounds-lewd
   paths:

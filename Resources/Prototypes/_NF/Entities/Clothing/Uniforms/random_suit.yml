@@ -18,6 +18,8 @@
   name: colorful sleeveless top and skirt
   suffix: Skirt
   components:
+  - type: InteractionPanelCoverage
+    openHem: true
   - type: RandomSprite
     available:
       - torso:
@@ -44,6 +46,8 @@
   name: colorful top and skirt
   suffix: Skirt
   components:
+  - type: InteractionPanelCoverage
+    openHem: true
   - type: RandomSprite
     available:
       - torso:
@@ -80,6 +84,8 @@
   name: colorful bra and skirt
   suffix: Skirt
   components:
+  - type: InteractionPanelCoverage
+    openHem: true
   - type: RandomSprite
     available:
       - torso:
@@ -101,6 +107,8 @@
   name: colorful skirt
   suffix: Skirt
   components:
+  - type: InteractionPanelCoverage
+    openHem: true
   - type: RandomSprite
     available:
       - torso:
@@ -114,6 +122,8 @@
   id: ClothingSkirtUniformRandomShirt
   name: colorful patterned top and skirt
   components:
+  - type: InteractionPanelCoverage
+    openHem: true
   - type: RandomSprite
     available:
       - torso:

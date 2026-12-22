@@ -32,6 +32,11 @@
           shouldHave: false
         - !type:ReagentThreshold
           min: 5
+        - !type:AriralToxinSusceptible
+        # A full dose must survive until its turn in the randomized metabolism order.
+        - !type:ReagentThreshold
+          reagent: Arinax
+          max: 9.99
         probability: 0.1
       - !type:GenericStatusEffect
         conditions:
@@ -40,6 +45,7 @@
           shouldHave: false
         - !type:ReagentThreshold
           min: 2
+        - !type:AriralToxinSusceptible
         key: SeeingRainbows
         component: SeeingRainbows
         type: Add
@@ -52,6 +58,7 @@
           shouldHave: false
         - !type:ReagentThreshold
           min: 2
+        - !type:AriralToxinSusceptible
         type: Local
         visualType: Medium
         messages: ["generic-reagent-effect-nauseous", "generic-reagent-effect-dizzy"]
@@ -63,6 +70,7 @@
           shouldHave: false
         - !type:ReagentThreshold
           min: 1
+        - !type:AriralToxinSusceptible
         damage:
           types:
             Poison: 1.25
@@ -95,7 +103,12 @@
           type: Ariral
           shouldHave: false
         - !type:ReagentThreshold
-          min: 5
+          min: 4
+        - !type:AriralToxinSusceptible
+        # A full dose must survive until its turn in the randomized metabolism order.
+        - !type:ReagentThreshold
+          reagent: Arinax
+          max: 9.99
         probability: 0.1
       - !type:GenericStatusEffect
         conditions:
@@ -103,7 +116,8 @@
           type: Ariral
           shouldHave: false
         - !type:ReagentThreshold
-          min: 2
+          min: 1.5
+        - !type:AriralToxinSusceptible
         key: SeeingRainbows
         component: SeeingRainbows
         type: Add
@@ -115,7 +129,8 @@
           type: Ariral
           shouldHave: false
         - !type:ReagentThreshold
-          min: 2
+          min: 1.5
+        - !type:AriralToxinSusceptible
         type: Local
         visualType: Medium
         messages: ["generic-reagent-effect-nauseous", "generic-reagent-effect-dizzy"]
@@ -127,6 +142,7 @@
           shouldHave: false
         - !type:ReagentThreshold
           min: 1
+        - !type:AriralToxinSusceptible
         damage:
           types:
-            Poison: 0.75
+            Poison: 2.5

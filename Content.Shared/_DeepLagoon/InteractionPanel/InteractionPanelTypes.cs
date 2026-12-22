@@ -1,6 +1,5 @@
 using Content.Shared.Preferences;
 using Content.Shared.Humanoid;
-using System.Linq;
 using Robust.Shared.Serialization;
 using Robust.Shared.Random;
 using Content.Shared._DeepLagoon.BodyCustomization;
@@ -24,11 +23,26 @@ public enum InteractionPanelActionFlags : byte
     INTERACTION_NON_HUMANOID = 8,
 }
 
+// Physical contact is declared only by the server's standard action catalog.
+// Text-only custom actions and gestures default to None.
+public enum InteractionPanelContact : byte
+{
+    None,
+    UserHand,
+    BothHands,
+    UserFeet,
+    TargetFeet,
+    Direct,
+    Hug,
+}
+
 public sealed record InteractionPanelActionDefinition(string Id, string Body, InteractionPanelCategory Category,
     InteractionPanelActionFlags Flags = InteractionPanelActionFlags.INTERACTION_OTHER | InteractionPanelActionFlags.INTERACTION_HUMANOID,
     string? Sound = null, string? Effect = null, InteractionPanelAnimationSettings? Animation = null, string ChatColor = "#C6E8DA", string? Title = null, string? Template = null, Sex[]? UserSexes = null, Sex[]? TargetSexes = null, float ArousalGain = 0, string[]? Sounds = null, string[]? Messages = null, string[]? SelfMessages = null,
     float? UserArousalGain = null, float? TargetArousalGain = null, string? UserBodyPart = null, string? TargetBodyPart = null,
-    string? UserFluidDestination = null, string? TargetFluidDestination = null, bool RequiresRecovered = false, float? RawArousalLimit = null)
+    string? UserFluidDestination = null, string? TargetFluidDestination = null, bool RequiresRecovered = false, float? RawArousalLimit = null,
+    bool UserNeedsMouth = false, bool TargetNeedsMouth = false, InteractionPanelContact Contact = InteractionPanelContact.None,
+    float SalivaDamage = 0)
 {
     public bool HasMessageVariants(bool self) => (self ? SelfMessages : Messages) is { Length: > 0 };
 
@@ -46,8 +60,43 @@ public sealed record InteractionPanelActionDefinition(string Id, string Body, In
     public bool SupportsSexTraits(InteractionPanelSexTraits user, InteractionPanelSexTraits target) =>
         Matches(UserSexes, user) && Matches(TargetSexes, target);
 
-    private static bool Matches(Sex[]? restriction, InteractionPanelSexTraits traits) =>
-        restriction == null || restriction.Any(sex => (InteractionPanelSexRules.GetTraits(sex) & traits) != 0);
+    public bool SupportsBodies(HumanoidAppearanceComponent? user, HumanoidAppearanceComponent? target) =>
+        MatchesBody(user, UserBodyPart, UserSexes) && MatchesBody(target, TargetBodyPart, TargetSexes);
+
+    private bool MatchesBody(HumanoidAppearanceComponent? body, string? part, Sex[]? restriction)
+    {
+        if (restriction is { Length: 0 })
+            return false;
+
+        // The catalog's Male/Female labels are the fallback for profiles without anatomy.
+        // A disabled feature is an explicit choice. Visibility and clothing are separate.
+        if (Category == InteractionPanelCategory.Erotic && part != null && body is { BodyFeatures.Count: > 0 })
+        {
+            var required = InteractionPanelCoverageSystem.Normalize(part);
+            if (BodyCustomizationCatalog.Names.ContainsKey(required))
+            {
+                foreach (var feature in body.BodyFeatures)
+                {
+                    if (feature.Part != required || !feature.Enabled) continue;
+                    if (restriction == null) return true;
+                    foreach (var sex in restriction)
+                        if (sex is Sex.Male or Sex.Female || sex == body.Sex) return true;
+                    return false;
+                }
+                return false;
+            }
+        }
+
+        return restriction == null || Matches(restriction, InteractionPanelSexRules.GetTraits(body?.Sex, body?.BodyFeatures));
+    }
+
+    private static bool Matches(Sex[]? restriction, InteractionPanelSexTraits traits)
+    {
+        if (restriction == null) return true;
+        foreach (var sex in restriction)
+            if ((InteractionPanelSexRules.GetTraits(sex) & traits) != 0) return true;
+        return false;
+    }
 
     public bool Supports(bool self, bool humanoid = true) =>
         (Flags & (self ? InteractionPanelActionFlags.INTERACTION_SELF : InteractionPanelActionFlags.INTERACTION_OTHER)) != 0 &&
@@ -92,6 +141,13 @@ public sealed class InteractionPanelPanelEvent(NetEntity target, string name, st
     public Sex? TargetSex = targetSex;
     public InteractionPanelSexTraits UserSexTraits = userSexTraits ?? InteractionPanelSexRules.GetTraits(userSex);
     public InteractionPanelSexTraits TargetSexTraits = targetSexTraits ?? InteractionPanelSexRules.GetTraits(targetSex);
+}
+
+[Serializable, NetSerializable]
+public sealed class InteractionPanelIdentityEvent(NetEntity target, string name) : EntityEventArgs
+{
+    public NetEntity Target = target;
+    public string Name = name;
 }
 
 [Serializable, NetSerializable]

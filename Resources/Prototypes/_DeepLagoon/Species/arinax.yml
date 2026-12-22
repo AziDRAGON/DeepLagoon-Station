@@ -1,0 +1,28 @@
+- type: reagent
+  id: Arinax
+  name: reagent-name-arinax
+  desc: reagent-desc-arinax
+  group: Medicine
+  physicalDesc: reagent-physical-desc-translucent
+  flavor: medicine
+  color: "#77DACA"
+  metabolisms:
+    Medicine:
+      metabolismRate: 10
+      effects:
+      - !type:ApplyArinax
+        conditions:
+        - !type:ReagentThreshold
+          min: 10
+
+- type: reaction
+  id: Arinax
+  reactants:
+    AriralBlood:
+      amount: 5
+    Dylovene:
+      amount: 3
+    Cryoxadone:
+      amount: 2
+  products:
+    Arinax: 10

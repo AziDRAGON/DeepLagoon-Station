@@ -1,9 +1,14 @@
 using System.Collections.Generic;
 using System.Linq;
+using Content.Client._DeepLagoon.WebUI;
+using Content.Client.Chat.UI;
+using Content.Server.Body.Components;
 using Content.Server.Chat.Systems;
 using Content.Server.Cluwne;
 using Content.Server.Speech.Components;
 using Content.Server.Traits;
+using Content.Shared.CCVar;
+using Content.Shared.Chat;
 using Content.Shared.Chat.Prototypes;
 using Content.Shared.Cluwne;
 using Content.Shared.Humanoid;
@@ -34,6 +39,98 @@ public sealed class EmoteTraitSoundTests
 
     private static readonly ProtoId<EmotePrototype> HissId = "Hiss";
     private static readonly ProtoId<EmotePrototype> ExtendedBlushId = "ExtendedBlush";
+
+    [Test]
+    public async Task ArachnidVoiceEmotesPlayFromShortcutsAndChat()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true, Destructive = true });
+        var server = pair.Server;
+        var client = pair.Client;
+        var map = await pair.CreateTestMap();
+        var entities = server.EntMan;
+        EntityUid mob = default;
+        await server.WaitPost(() =>
+        {
+            mob = entities.SpawnEntity("MobArachnid", map.GridCoords);
+            server.PlayerMan.SetAttachedEntity(pair.Player!, mob);
+        });
+        await pair.RunTicksSync(12);
+
+        var actions = new (string Id, string Trigger)[]
+        {
+            ("Click", "click"), ("Chitter", "chitter"), ("Sigh", "sigh"), ("Whistle", "whistle"),
+            ("Scream", "scream"), ("Laugh", "laugh"), ("Crying", "cry"), ("Cough", "cough"),
+            ("Yawn", "yawn"), ("Gasp", "gasp"), ("DefaultDeathgasp", "deathgasp"),
+            ("ExtendedChoke", "choke"), ("ExtendedGroan", "groan"), ("ExtendedSniff", "sniff"),
+            ("ExtendedMedic", "medic"), ("ExtendedMoan", "moan"), ("ExtendedProtect", "protect"),
+            ("ExtendedGrumble", "grumble"), ("ExtendedMumble", "mumble"),
+            ("ExtendedInhale", "inhale"), ("ExtendedExhale", "exhale"),
+        };
+        // The isolated server receives the entire shortcut catalog in a single chat rate-limit window.
+        await server.WaitPost(() => server.CfgMan.SetCVar(CCVars.ChatRateLimitCount, actions.Length));
+        await client.WaitAssertion(() =>
+        {
+            using var menu = new EmotesMenu();
+            var buttons = menu.Children.SelectMany(layer => layer.Children).OfType<EmoteMenuButton>()
+                .Select(button => button.ProtoId.Id).ToHashSet();
+            var shortcuts = client.EntMan.System<EmoteShortcutSystem>();
+            var options = shortcuts.DisplayOptions().Select(option => option.Id).ToHashSet();
+            foreach (var (id, _) in actions)
+            {
+                Assert.That(buttons, Does.Contain(id), "Radial menu");
+                Assert.That(options, Does.Contain(id), "Shortcut list");
+            }
+            Assert.That(shortcuts.CanPlay("PainCry"), Is.False);
+            Assert.That(shortcuts.CanPlay("CriticalWhimper"), Is.False);
+        });
+
+        var before = new HashSet<EntityUid>();
+        foreach (var (id, trigger) in actions)
+        {
+            await server.WaitPost(() =>
+            {
+                before.Clear();
+                var query = entities.EntityQueryEnumerator<AudioComponent>();
+                while (query.MoveNext(out var uid, out _))
+                    before.Add(uid);
+            });
+            await client.WaitAssertion(() =>
+                Assert.That(client.EntMan.System<EmoteShortcutSystem>().TryPlay(id), Is.True, id));
+            await pair.RunTicksSync(6);
+            await server.WaitAssertion(() =>
+            {
+                var files = new List<string>();
+                var query = entities.EntityQueryEnumerator<AudioComponent>();
+                while (query.MoveNext(out var uid, out var audio))
+                {
+                    if (!before.Contains(uid))
+                        files.Add(audio.FileName);
+                }
+
+                var prototypes = server.ResolveDependency<IPrototypeManager>();
+                var voice = entities.GetComponent<VocalComponent>(mob).EmoteSounds!;
+                Assert.That(voice.ID, Is.EqualTo("ArachnidPlayer"));
+                var expected = voice.Sounds[id];
+                Assert.That(files, Has.Count.EqualTo(1), $"Shortcut {id}");
+                AssertPlaysSpecifier(prototypes, expected, files[0], id);
+                Assert.That(files[0], Does.Contain("/Voice/Arachnid/"), id);
+
+                var chat = entities.System<ChatSystem>();
+                var typed = CapturePlayedFiles(entities, () =>
+                    chat.TrySendInGameICMessage(mob, trigger, InGameICChatType.Emote, false));
+                Assert.That(typed, Has.Count.EqualTo(1), $"Chat {trigger}");
+                AssertPlaysSpecifier(prototypes, expected, typed[0], trigger);
+            });
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            entities.RemoveComponent<RespiratorComponent>(mob);
+            var chat = entities.System<ChatSystem>();
+            Assert.That(CapturePlayedFiles(entities, () => chat.TryEmoteWithChat(mob, "Gasp")), Is.Empty);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task MannerismEmotesHavePlayableFallbackSounds()

@@ -1,0 +1,66 @@
+- files:
+  - pain1.ogg
+  - pain2.ogg
+  - whimper1.ogg
+  - whimper2.ogg
+  - gasp.ogg
+  - death.ogg
+  - cough.ogg
+  - sneeze.ogg
+  - yawn.ogg
+  - snore.ogg
+  - crying.ogg
+  - belch.ogg
+  - sniff.ogg
+  - trill1.ogg
+  - trill2.ogg
+  - trill3.ogg
+  - trill4.ogg
+  license: CC-BY-4.0
+  copyright: >-
+    Derived from PixelTheKermit's arachnid speech, scream and laugh (https://github.com/space-wizards/space-station-14/pull/13945)
+    and arachnid clicks and chitter by PixelTheKermit, modified by Dutch-VanDerLinde.
+    Trimmed, filtered, pitch shifted, layered and faded.
+  source: https://github.com/space-wizards/space-station-14/pull/23548
+
+- files:
+  - low1.ogg
+  - low2.ogg
+  - low3.ogg
+  - low4.ogg
+  - soft1.ogg
+  - soft2.ogg
+  - soft3.ogg
+  - soft4.ogg
+  license: CC0-1.0
+  copyright: >-
+    Spider Call by taure. Excerpts filtered, level adjusted and converted to mono Ogg Vorbis.
+    The recording overlaps with the wolf spider signals documented by A. L. Sweger and G. W. Uetz
+    (https://acoustics.org/4pab3-can-a-spider-sing-if-so-who-might-be-listening-alexander-l-sweger-george-w-uetz/).
+  source: https://freesound.org/people/taure/sounds/362780/
+
+- files:
+  - grumble1.ogg
+  - grumble2.ogg
+  - grumble3.ogg
+  - grumble4.ogg
+  - grumble5.ogg
+  license: CC-BY-4.0
+  copyright: Spider Voice.wav by columbia23. Trimmed, faded, level adjusted and converted to mono Ogg Vorbis.
+  source: https://freesound.org/people/columbia23/sounds/395395/
+
+- files:
+  - mumble1.ogg
+  - mumble2.ogg
+  license: CC0-1.0
+  copyright: Spider Chattering.wav by spookymodem. Trimmed, faded, level adjusted and converted to mono Ogg Vorbis.
+  source: https://freesound.org/people/spookymodem/sounds/202108/
+
+- files:
+  - inhale.ogg
+  - exhale.ogg
+  license: CC0-1.0
+  copyright: >-
+    Elderly female cat breathing by Sadiquecat. Trimmed, denoised, filtered,
+    retimed and faded. The exhale uses a reversed breath.
+  source: https://freesound.org/people/Sadiquecat/sounds/801960/

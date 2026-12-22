@@ -12,6 +12,8 @@
   targetArousalGain: 12
   targetBodyPart: penis
   targetFluidDestination: surface
+  contact: Direct
+  userBodyPart: thighs
   targetSexes:
   - Male
   animation: {}
@@ -39,6 +41,7 @@
   targetArousalGain: 12
   targetBodyPart: vagina
   targetFluidDestination: mouth
+  contact: Direct
   targetSexes:
   - Female
   effect: DeepLagoonInteractionPanelHearts
@@ -68,6 +71,7 @@
   targetBodyPart: penis
   userFluidDestination: penis
   targetFluidDestination: vagina
+  contact: Direct
   userSexes:
   - Female
   targetSexes:
@@ -140,6 +144,8 @@
   targetArousalGain: 0
   userBodyPart: vagina
   userFluidDestination: surface
+  contact: TargetFeet
+  targetBodyPart: feet
   userSexes:
   - Female
   animation: {}
@@ -167,6 +173,7 @@
   targetBodyPart: vagina
   userFluidDestination: vagina
   targetFluidDestination: vagina
+  contact: Direct
   userSexes:
   - Female
   targetSexes:
@@ -194,6 +201,7 @@
   targetArousalGain: 6
   userBodyPart: vagina
   userFluidDestination: mouth
+  contact: Direct
   userSexes:
   - Female
   animation: {}
@@ -218,6 +226,7 @@
   targetArousalGain: 6
   userBodyPart: vagina
   userFluidDestination: mouth
+  contact: Direct
   userSexes:
   - Female
   animation: {}
@@ -242,6 +251,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: BothHands
 - type: interactionPanel
   id: molot-lewd-do-boobjob
   order: 1000
@@ -256,6 +266,7 @@
   userBodyPart: breasts
   targetBodyPart: penis
   targetFluidDestination: breasts
+  contact: Direct
   targetSexes:
   - Male
   animation: {}
@@ -276,6 +287,7 @@
   - INTERACTION_SELF
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  userNeedsMouth: true
   userArousalGain: 6
   targetArousalGain: 0
   userBodyPart: breasts
@@ -294,9 +306,11 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  userNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 6
   targetBodyPart: breasts
+  contact: Direct
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-nipsuck-audio
@@ -330,9 +344,11 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 0
   userBodyPart: breasts
+  contact: Direct
   userSexes:
   - Female
   effect: DeepLagoonInteractionPanelHearts
@@ -354,6 +370,7 @@
   userArousalGain: 0
   targetArousalGain: 6
   targetBodyPart: breasts
+  contact: UserHand
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-titgrope-audio
@@ -370,9 +387,12 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  userNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 6
   targetBodyPart: breasts
+  contact: Direct
+  salivaDamage: 12.5
   animation: {}
   effect: DeepLagoonInteractionPanelHearts
   sounds:
@@ -395,6 +415,7 @@
   userArousalGain: 0
   targetArousalGain: 0
   targetBodyPart: breasts
+  contact: UserHand
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-slap-breasts-audio
@@ -409,6 +430,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: BothHands
   animation: {}
   sounds:
   - molot-highfive-audio
@@ -423,6 +445,8 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: Direct
+  targetBodyPart: torso
   effect: DeepLagoonInteractionPanelHearts
   messages:
   - dl-interaction-panel-result-variant-molot-lewd-nuzzle-belly-1
@@ -437,8 +461,12 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  userNeedsMouth: true
   userArousalGain: 6
   targetArousalGain: 0
+  contact: TargetFeet
+  salivaDamage: 0.5
+  targetBodyPart: feet
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-lickfeet-audio
@@ -458,6 +486,8 @@
   targetArousalGain: 12
   targetBodyPart: vagina
   targetFluidDestination: surface
+  contact: UserFeet
+  userBodyPart: feet
   targetSexes:
   - Female
   animation: {}
@@ -486,6 +516,8 @@
   targetArousalGain: 12
   targetBodyPart: penis
   targetFluidDestination: surface
+  contact: UserFeet
+  userBodyPart: feet
   targetSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -509,6 +541,8 @@
   targetArousalGain: 12
   targetBodyPart: penis
   targetFluidDestination: surface
+  contact: UserFeet
+  userBodyPart: feet
   targetSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -528,8 +562,11 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 6
+  contact: UserFeet
+  userBodyPart: feet
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-grindface-audio
@@ -545,8 +582,11 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 6
+  contact: UserFeet
+  userBodyPart: feet
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-grindmouth-audio
@@ -565,8 +605,12 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  userNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 0
+  contact: Direct
+  salivaDamage: 0.5
+  targetBodyPart: body
   animation: {}
   effect: DeepLagoonInteractionPanelHearts
   sounds:
@@ -582,6 +626,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: Hug
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-cuddle-audio
@@ -620,6 +665,7 @@
   targetArousalGain: 12
   targetBodyPart: vagina
   targetFluidDestination: surface
+  contact: UserHand
   targetSexes:
   - Female
   effect: DeepLagoonInteractionPanelHearts
@@ -643,6 +689,7 @@
   userArousalGain: 0
   targetArousalGain: 12
   targetBodyPart: anus
+  contact: UserHand
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-fingerass-audio
@@ -661,6 +708,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: UserHand
   sounds:
   - molot-headpat-audio
 - type: interactionPanel
@@ -676,6 +724,8 @@
   targetArousalGain: 12
   targetBodyPart: penis
   targetFluidDestination: surface
+  contact: Direct
+  userBodyPart: armpit
   targetSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -694,8 +744,12 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  userNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 0
+  contact: Direct
+  salivaDamage: 0.5
+  targetBodyPart: armpit
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - lick_nice
@@ -715,8 +769,11 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 0
+  contact: Direct
+  userBodyPart: armpit
   effect: DeepLagoonInteractionPanelHearts
   messages:
   - dl-interaction-panel-result-variant-molot-lewd-smother-armpit-1
@@ -733,6 +790,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: BothHands
   sounds:
   - molot-handshake-audio
 - type: interactionPanel
@@ -772,6 +830,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: BothHands
   animation: {}
 - type: interactionPanel
   id: molot-lewd-mountass
@@ -787,6 +846,7 @@
   userBodyPart: anus
   targetBodyPart: penis
   targetFluidDestination: anus
+  contact: Direct
   targetSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -826,6 +886,7 @@
   userArousalGain: 0
   targetArousalGain: 0
   targetBodyPart: butt
+  contact: UserHand
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-grope-ass-audio
@@ -838,9 +899,11 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetNeedsMouth: true
   userArousalGain: 6
   targetArousalGain: 0
-  targetBodyPart: butt
+  userBodyPart: butt
+  contact: Direct
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-mountface-audio
@@ -856,6 +919,7 @@
   userArousalGain: 0
   targetArousalGain: 0
   targetBodyPart: butt
+  contact: UserHand
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-slap-audio
@@ -870,6 +934,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: UserHand
   sounds:
   - molot-pat-audio
 - type: interactionPanel
@@ -881,6 +946,8 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetBodyPart: cheek
+  userNeedsMouth: true
   userArousalGain: 3
   targetArousalGain: 3
   rawArousalLimit: 100
@@ -903,9 +970,13 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetBodyPart: neck
+  userNeedsMouth: true
   userArousalGain: 20
   targetArousalGain: 20
   rawArousalLimit: 100
+  contact: Direct
+  salivaDamage: 12.5
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-neckkiss-audio
@@ -926,8 +997,12 @@
   - INTERACTION_OTHER
   - INTERACTION_HUMANOID
   chatColor: '#C6E8DA'
+  targetNeedsMouth: true
+  userNeedsMouth: true
   userArousalGain: 0
   targetArousalGain: 0
+  contact: Direct
+  salivaDamage: 12.5
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-lewd-kiss-audio
@@ -946,6 +1021,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: UserHand
   effect: DeepLagoonInteractionPanelHearts
   sounds:
   - molot-earscratch-audio
@@ -967,6 +1043,8 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: UserHand
+  targetBodyPart: back
   sounds:
   - molot-scratch-audio
   messages:
@@ -987,6 +1065,8 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: UserHand
+  targetBodyPart: neck
   sounds:
   - molot-neckscratch-audio
   messages:
@@ -1007,6 +1087,7 @@
   targetArousalGain: 12
   targetBodyPart: penis
   targetFluidDestination: surface
+  contact: UserHand
   targetSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -1028,6 +1109,7 @@
   chatColor: '#C6E8DA'
   userArousalGain: 0
   targetArousalGain: 0
+  contact: BothHands
   animation: {}
 - type: interactionPanel
   id: molot-lewd-facefuck
@@ -1042,6 +1124,7 @@
   targetArousalGain: 6
   userBodyPart: penis
   userFluidDestination: mouth
+  contact: Direct
   userSexes:
   - Male
   animation: {}
@@ -1089,6 +1172,7 @@
   targetArousalGain: 12
   targetBodyPart: penis
   targetFluidDestination: mouth
+  contact: Direct
   targetSexes:
   - Male
   animation: {}
@@ -1135,6 +1219,8 @@
   targetArousalGain: 0
   userBodyPart: penis
   userFluidDestination: surface
+  contact: TargetFeet
+  targetBodyPart: feet
   userSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -1159,6 +1245,7 @@
   targetBodyPart: penis
   userFluidDestination: penis
   targetFluidDestination: penis
+  contact: Direct
   userSexes:
   - Male
   targetSexes:
@@ -1180,6 +1267,7 @@
   targetArousalGain: 6
   userBodyPart: penis
   userFluidDestination: mouth
+  contact: Direct
   userSexes:
   - Male
   animation: {}
@@ -1204,6 +1292,7 @@
   targetBodyPart: vagina
   userFluidDestination: vagina
   targetFluidDestination: penis
+  contact: Direct
   userSexes:
   - Male
   targetSexes:
@@ -1226,6 +1315,7 @@
   userBodyPart: penis
   targetBodyPart: anus
   userFluidDestination: anus
+  contact: Direct
   userSexes:
   - Male
   animation: {}
@@ -1246,6 +1336,8 @@
   targetArousalGain: 6
   userBodyPart: penis
   userFluidDestination: surface
+  contact: Direct
+  targetBodyPart: thighs
   userSexes:
   - Male
   effect: DeepLagoonInteractionPanelHearts
@@ -1270,6 +1362,7 @@
   userBodyPart: penis
   targetBodyPart: breasts
   userFluidDestination: breasts
+  contact: Direct
   userSexes:
   - Male
   animation: {}

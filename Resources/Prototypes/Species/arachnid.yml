@@ -14,7 +14,7 @@
   sexes:
   - Male
   - Female
-  # Preserve the sex and voice of existing profiles.
+  # Preserve existing profiles.
   - Unsexed
 
 - type: speciesBaseSprites

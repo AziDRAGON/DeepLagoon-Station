@@ -133,6 +133,8 @@
   id: ClothingOuterHardsuitBase
   name: base hardsuit
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Clothing
     hidesUniform: true
     bodyFit: Rigid
@@ -209,6 +211,8 @@
   id: ClothingOuterEVASuitBase
   name: base EVA Suit
   components:
+  - type: InteractionPanelCoverage
+    coversBody: true
   - type: Clothing
     hidesUniform: true
     bodyFit: Rigid

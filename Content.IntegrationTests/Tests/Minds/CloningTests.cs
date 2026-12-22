@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using Content.Client.Cloning.UI;
+using Content.Server._DeepLagoon.Species.Ariral;
 using Content.Server.Cloning;
 using Content.Server.Cloning.Components;
 using Content.Server.DeviceLinking.Systems;
@@ -65,6 +66,7 @@ public sealed class CloningTests
             var minds = entities.System<SharedMindSystem>();
             mind = minds.CreateMind(session.UserId);
             minds.TransferTo(mind, original, mind: mind.Comp);
+            entities.AddComponent<ArinaxImmunityComponent>(original);
             entities.System<MobStateSystem>().ChangeMobState(original, MobState.Dead);
             if (mind.Comp.VisitingEntity == null)
                 Assert.That(entities.System<GhostSystem>().OnGhostAttempt(mind, true, mind: mind.Comp), Is.True);
@@ -115,10 +117,13 @@ public sealed class CloningTests
             Assert.That(session.AttachedEntity, Is.EqualTo(clone));
             Assert.That(entities.GetComponent<MindContainerComponent>(clone).Mind, Is.EqualTo(mind.Owner));
             Assert.That(entities.GetComponent<MindContainerComponent>(original).Mind, Is.Null);
+            var contact = entities.System<AriralContactSystem>();
+            Assert.That(contact.IsProtected(original), Is.True);
+            Assert.That(contact.IsProtected(clone), Is.False);
             if (femaleArachnid)
             {
                 Assert.That(entities.GetComponent<HumanoidAppearanceComponent>(clone).Sex, Is.EqualTo(Sex.Female));
-                Assert.That(entities.GetComponent<VocalComponent>(clone).EmoteSounds?.ID, Is.EqualTo("FemaleArachnid"));
+                Assert.That(entities.GetComponent<VocalComponent>(clone).EmoteSounds?.ID, Is.EqualTo("ArachnidPlayer"));
             }
         });
 

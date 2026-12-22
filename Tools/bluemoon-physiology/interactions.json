@@ -2,84 +2,109 @@
   "molot-lewd-titgrope": {
     "userArousalGain": 0,
     "targetArousalGain": 6,
-    "targetBodyPart": "breasts"
+    "targetBodyPart": "breasts",
+    "contact": "UserHand"
   },
   "molot-lewd-kiss-breasts": {
+    "userNeedsMouth": true,
     "userArousalGain": 0,
     "targetArousalGain": 6,
-    "targetBodyPart": "breasts"
+    "targetBodyPart": "breasts",
+    "contact": "Direct",
+    "salivaDamage": 12.5
   },
   "molot-lewd-nipsuck": {
+    "userNeedsMouth": true,
     "userArousalGain": 0,
     "targetArousalGain": 6,
-    "targetBodyPart": "breasts"
+    "targetBodyPart": "breasts",
+    "contact": "Direct"
   },
   "molot-lewd-facefuck": {
     "userArousalGain": 12,
     "targetArousalGain": 6,
     "userBodyPart": "penis",
-    "userFluidDestination": "mouth"
+    "userFluidDestination": "mouth",
+    "contact": "Direct"
   },
   "molot-lewd-thighs": {
     "userArousalGain": 12,
     "targetArousalGain": 6,
     "userBodyPart": "penis",
-    "userFluidDestination": "mouth"
+    "userFluidDestination": "mouth",
+    "contact": "Direct"
   },
   "molot-lewd-facefuck-vag": {
     "userArousalGain": 12,
     "targetArousalGain": 6,
     "userBodyPart": "vagina",
-    "userFluidDestination": "mouth"
+    "userFluidDestination": "mouth",
+    "contact": "Direct"
   },
   "molot-lewd-thighs-vagina": {
     "userArousalGain": 12,
     "targetArousalGain": 6,
     "userBodyPart": "vagina",
-    "userFluidDestination": "mouth"
+    "userFluidDestination": "mouth",
+    "contact": "Direct"
   },
   "molot-lewd-grindface": {
+    "targetNeedsMouth": true,
     "userArousalGain": 0,
-    "targetArousalGain": 6
+    "targetArousalGain": 6,
+    "contact": "UserFeet",
+    "userBodyPart": "feet"
   },
   "molot-lewd-grindmouth": {
+    "targetNeedsMouth": true,
     "userArousalGain": 0,
-    "targetArousalGain": 6
+    "targetArousalGain": 6,
+    "contact": "UserFeet",
+    "userBodyPart": "feet"
   },
   "molot-lewd-footjob": {
     "userArousalGain": 0,
     "targetArousalGain": 12,
     "targetBodyPart": "penis",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "UserFeet",
+    "userBodyPart": "feet"
   },
   "molot-lewd-footjob-double": {
     "userArousalGain": 0,
     "targetArousalGain": 12,
     "targetBodyPart": "penis",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "UserFeet",
+    "userBodyPart": "feet"
   },
   "molot-lewd-handjob": {
     "userArousalGain": 0,
     "targetArousalGain": 12,
     "targetBodyPart": "penis",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "UserHand"
   },
   "molot-lewd-footjob-vagina": {
     "userArousalGain": 0,
     "targetArousalGain": 12,
     "targetBodyPart": "vagina",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "UserFeet",
+    "userBodyPart": "feet"
   },
   "molot-lewd-finger": {
     "userArousalGain": 0,
     "targetArousalGain": 12,
     "targetBodyPart": "vagina",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "UserHand"
   },
   "molot-lewd-fingerass": {
     "userArousalGain": 0,
     "targetArousalGain": 12,
-    "targetBodyPart": "anus"
+    "targetBodyPart": "anus",
+    "contact": "UserHand"
   },
   "molot-lewd-frotting": {
     "userArousalGain": 12,
@@ -87,7 +112,8 @@
     "userBodyPart": "penis",
     "targetBodyPart": "penis",
     "userFluidDestination": "penis",
-    "targetFluidDestination": "penis"
+    "targetFluidDestination": "penis",
+    "contact": "Direct"
   },
   "molot-lewd-tribadism": {
     "userArousalGain": 12,
@@ -95,7 +121,8 @@
     "userBodyPart": "vagina",
     "targetBodyPart": "vagina",
     "userFluidDestination": "vagina",
-    "targetFluidDestination": "vagina"
+    "targetFluidDestination": "vagina",
+    "contact": "Direct"
   },
   "molot-lewd-fuck": {
     "userArousalGain": 12,
@@ -103,45 +130,63 @@
     "userBodyPart": "penis",
     "targetBodyPart": "vagina",
     "userFluidDestination": "vagina",
-    "targetFluidDestination": "penis"
+    "targetFluidDestination": "penis",
+    "contact": "Direct"
   },
   "molot-lewd-fuck-anal": {
     "userArousalGain": 12,
     "targetArousalGain": 12,
     "userBodyPart": "penis",
     "targetBodyPart": "anus",
-    "userFluidDestination": "anus"
+    "userFluidDestination": "anus",
+    "contact": "Direct"
   },
   "molot-lewd-footfuck-double": {
     "userArousalGain": 12,
     "targetArousalGain": 0,
     "userBodyPart": "penis",
-    "userFluidDestination": "surface"
+    "userFluidDestination": "surface",
+    "contact": "TargetFeet",
+    "targetBodyPart": "feet"
   },
   "molot-lewd-footfuck-vag": {
     "userArousalGain": 12,
     "targetArousalGain": 0,
     "userBodyPart": "vagina",
-    "userFluidDestination": "surface"
+    "userFluidDestination": "surface",
+    "contact": "TargetFeet",
+    "targetBodyPart": "feet"
   },
   "molot-cheekkiss": {
+    "targetBodyPart": "cheek",
+    "userNeedsMouth": true,
     "userArousalGain": 3,
     "targetArousalGain": 3,
     "rawArousalLimit": 100
   },
   "molot-lewd-neckkiss": {
+    "targetBodyPart": "neck",
+    "userNeedsMouth": true,
     "userArousalGain": 20,
     "targetArousalGain": 20,
-    "rawArousalLimit": 100
+    "rawArousalLimit": 100,
+    "contact": "Direct",
+    "salivaDamage": 12.5
   },
   "molot-lewd-lickfeet": {
-    "userArousalGain": 6,
-    "targetArousalGain": 0
-  },
-  "molot-lewd-mountface": {
+    "userNeedsMouth": true,
     "userArousalGain": 6,
     "targetArousalGain": 0,
-    "targetBodyPart": "butt"
+    "contact": "TargetFeet",
+    "salivaDamage": 0.5,
+    "targetBodyPart": "feet"
+  },
+  "molot-lewd-mountface": {
+    "targetNeedsMouth": true,
+    "userArousalGain": 6,
+    "targetArousalGain": 0,
+    "userBodyPart": "butt",
+    "contact": "Direct"
   },
   "molot-lewd-mount": {
     "userArousalGain": 12,
@@ -149,28 +194,33 @@
     "userBodyPart": "vagina",
     "targetBodyPart": "penis",
     "userFluidDestination": "penis",
-    "targetFluidDestination": "vagina"
+    "targetFluidDestination": "vagina",
+    "contact": "Direct"
   },
   "molot-lewd-mountass": {
     "userArousalGain": 12,
     "targetArousalGain": 12,
     "userBodyPart": "anus",
     "targetBodyPart": "penis",
-    "targetFluidDestination": "anus"
+    "targetFluidDestination": "anus",
+    "contact": "Direct"
   },
   "molot-lewd-oral": {
     "userArousalGain": 6,
     "targetArousalGain": 12,
     "targetBodyPart": "vagina",
-    "targetFluidDestination": "mouth"
+    "targetFluidDestination": "mouth",
+    "contact": "Direct"
   },
   "molot-lewd-oral-blowjob": {
     "userArousalGain": 6,
     "targetArousalGain": 12,
     "targetBodyPart": "penis",
-    "targetFluidDestination": "mouth"
+    "targetFluidDestination": "mouth",
+    "contact": "Direct"
   },
   "molot-lewd-self-nipsuck": {
+    "userNeedsMouth": true,
     "userArousalGain": 6,
     "targetArousalGain": 0,
     "userBodyPart": "breasts"
@@ -206,63 +256,83 @@
     "userArousalGain": 0,
     "targetArousalGain": 12,
     "targetBodyPart": "penis",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "Direct",
+    "userBodyPart": "armpit"
   },
   "molot-lewd-do-boobjob": {
     "userArousalGain": 6,
     "targetArousalGain": 12,
     "userBodyPart": "breasts",
     "targetBodyPart": "penis",
-    "targetFluidDestination": "breasts"
+    "targetFluidDestination": "breasts",
+    "contact": "Direct"
   },
   "molot-lewd-fuck-thighs": {
     "userArousalGain": 12,
     "targetArousalGain": 6,
     "userBodyPart": "penis",
-    "userFluidDestination": "surface"
+    "userFluidDestination": "surface",
+    "contact": "Direct",
+    "targetBodyPart": "thighs"
   },
   "molot-lewd-do-thighjob": {
     "userArousalGain": 6,
     "targetArousalGain": 12,
     "targetBodyPart": "penis",
-    "targetFluidDestination": "surface"
+    "targetFluidDestination": "surface",
+    "contact": "Direct",
+    "userBodyPart": "thighs"
   },
   "molot-lewd-breastfuck": {
     "userArousalGain": 12,
     "targetArousalGain": 0,
     "userBodyPart": "penis",
     "targetBodyPart": "breasts",
-    "userFluidDestination": "breasts"
+    "userFluidDestination": "breasts",
+    "contact": "Direct"
   },
   "molot-holdhand": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "BothHands"
   },
   "molot-lewd-do-breastsmother": {
+    "targetNeedsMouth": true,
     "userArousalGain": 0,
     "targetArousalGain": 0,
-    "userBodyPart": "breasts"
+    "userBodyPart": "breasts",
+    "contact": "Direct"
   },
   "molot-lewd-slap-breasts": {
     "userArousalGain": 0,
     "targetArousalGain": 0,
-    "targetBodyPart": "breasts"
+    "targetBodyPart": "breasts",
+    "contact": "UserHand"
   },
   "molot-highfive": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "BothHands"
   },
   "molot-lewd-nuzzle-belly": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "Direct",
+    "targetBodyPart": "torso"
   },
   "molot-lick": {
+    "userNeedsMouth": true,
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "Direct",
+    "salivaDamage": 0.5,
+    "targetBodyPart": "body"
   },
   "molot-cuddle": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "Hug"
   },
   "molot-sniff": {
     "userArousalGain": 0,
@@ -270,19 +340,28 @@
   },
   "molot-headpat": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "UserHand"
   },
   "molot-lewd-lick-armpit": {
+    "userNeedsMouth": true,
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "Direct",
+    "salivaDamage": 0.5,
+    "targetBodyPart": "armpit"
   },
   "molot-lewd-smother-armpit": {
+    "targetNeedsMouth": true,
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "Direct",
+    "userBodyPart": "armpit"
   },
   "molot-handshake": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "BothHands"
   },
   "molot-bird": {
     "userArousalGain": 0,
@@ -294,40 +373,54 @@
   },
   "molot-pinkypromise": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "BothHands"
   },
   "molot-lewd-grope-ass": {
     "userArousalGain": 0,
     "targetArousalGain": 0,
-    "targetBodyPart": "butt"
+    "targetBodyPart": "butt",
+    "contact": "UserHand"
   },
   "molot-lewd-slap": {
     "userArousalGain": 0,
     "targetArousalGain": 0,
-    "targetBodyPart": "butt"
+    "targetBodyPart": "butt",
+    "contact": "UserHand"
   },
   "molot-pat": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "UserHand"
   },
   "molot-lewd-kiss": {
+    "targetNeedsMouth": true,
+    "userNeedsMouth": true,
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "Direct",
+    "salivaDamage": 12.5
   },
   "molot-earscratch": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "UserHand"
   },
   "molot-scratch": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "UserHand",
+    "targetBodyPart": "back"
   },
   "molot-neckscratch": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "UserHand",
+    "targetBodyPart": "neck"
   },
   "molot-fistbump": {
     "userArousalGain": 0,
-    "targetArousalGain": 0
+    "targetArousalGain": 0,
+    "contact": "BothHands"
   }
 }

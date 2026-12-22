@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Content.Shared.Chat.Prototypes;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Serialization;
 
@@ -77,6 +78,8 @@ public sealed partial class InteractionPanelSoundPrototype : IPrototype
     [DataField] public string? Path;
     // Набор файлов для одного пункта библиотеки (доступен и в игровом конструкторе).
     [DataField] public string[]? Paths;
+    [DataField] public bool ParticipantsOnly;
+    [DataField] public ProtoId<EmotePrototype>? VoiceEmote;
     // Громкость в дБ: 0 — исходная, -5 — тише. Общая для действий с этим звуком.
     [DataField] public float Volume = -5f;
 }

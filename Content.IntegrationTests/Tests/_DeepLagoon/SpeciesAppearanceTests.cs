@@ -7,8 +7,10 @@ using Content.Client.Lobby;
 using Content.Client.Lobby.UI;
 using Content.Client.Players.PlayTimeTracking;
 using Content.Server.Administration.Systems;
+using Content.Server.Guardian;
 using Content.Server.Preferences.Managers;
 using Content.Server.Station.Systems;
+using Content.Server.Traits;
 using Content.Shared.Humanoid;
 using Content.Shared.Humanoid.Markings;
 using Content.Shared.Inventory;
@@ -35,11 +37,12 @@ namespace Content.IntegrationTests.Tests._DeepLagoon;
 [TestFixture]
 public sealed class SpeciesAppearanceTests
 {
-    [TestCase(Sex.Male, "m", "Male", "MaleArachnid")]
-    [TestCase(Sex.Female, "f", "Female", "FemaleArachnid")]
-    [TestCase(Sex.Unsexed, "m", "Male", "UnisexArachnid")]
-    public async Task ArachnidSexIsSavedAndAppliedToPreviewAndSpawn(Sex sex, string spriteSuffix, string voice, string voiceId)
+    [TestCase(Sex.Male, "m")]
+    [TestCase(Sex.Female, "f")]
+    [TestCase(Sex.Unsexed, "m")]
+    public async Task ArachnidSexIsSavedAndAppliedToPreviewAndSpawn(Sex sex, string spriteSuffix)
     {
+        const string voiceId = "ArachnidPlayer";
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { InLobby = true, Destructive = true });
         var map = await pair.CreateTestMap();
         var client = pair.Client;
@@ -79,19 +82,30 @@ public sealed class SpeciesAppearanceTests
             Assert.That(humanoid.Sex, Is.EqualTo(sex));
             Assert.That(vocal.EmoteSounds!.ID, Is.EqualTo(voiceId));
             var sounds = vocal.EmoteSounds.Sounds;
-            Assert.That(((SoundCollectionSpecifier) sounds["Gasp"]).Collection?.Id, Is.EqualTo(voice + "Gasp"));
-            Assert.That(sounds["Click"], Is.TypeOf<SoundPathSpecifier>());
-            Assert.That(sounds["Chitter"], Is.TypeOf<SoundPathSpecifier>());
-            if (sex != Sex.Unsexed)
+            Assert.That(vocal.WilhelmProbability, Is.Zero);
+            foreach (var id in new[] { "Click", "Scream", "Laugh", "Cough", "Gasp",
+                         "Crying", "Sneeze", "Snore", "Yawn", "Belch", "DefaultDeathgasp",
+                         "ExtendedChoke", "ExtendedMedic", "ExtendedProtect", "ExtendedSniff" })
+                Assert.That(((SoundPathSpecifier) sounds[id]).Path.ToString(), Does.Contain("/Voice/Arachnid/"), id);
+            var prototypes = server.ResolveDependency<IPrototypeManager>();
+            foreach (var (id, collection) in new[]
+                     {
+                         ("Chitter", "ArachnidSoftTrills"), ("Whistle", "ArachnidSoftTrills"),
+                         ("Sigh", "ArachnidLowTrills"), ("ExtendedGroan", "ArachnidLowTrills"),
+                         ("ExtendedMoan", "ArachnidPanelTrills"),
+                     })
             {
-                Assert.That(((SoundCollectionSpecifier) sounds["Scream"]).Collection?.Id, Is.EqualTo(voice + "Screams"));
-                Assert.That(((SoundCollectionSpecifier) sounds["Laugh"]).Collection?.Id, Is.EqualTo(voice + "Laugh"));
-                Assert.That(((SoundCollectionSpecifier) sounds["Cough"]).Collection?.Id, Is.EqualTo(voice + "Coughs"));
-                Assert.That(((SoundCollectionSpecifier) sounds["Sigh"]).Collection?.Id, Is.EqualTo(voice + "Sigh"));
+                var voice = (SoundCollectionSpecifier) sounds[id];
+                Assert.That(voice.Collection?.Id, Is.EqualTo(collection), id);
+                var files = prototypes.Index(voice.Collection!.Value).PickFiles;
+                Assert.That(files.Distinct().Count(), Is.EqualTo(4), id);
+                Assert.That(files.All(path => path.ToString().StartsWith("/Audio/_DeepLagoon/Voice/Arachnid/", StringComparison.Ordinal)), Is.True, id);
             }
-            Assert.That(((SoundCollectionSpecifier) sounds["PainCry"]).Collection?.Id, Is.EqualTo("PainScreamsShort" + voice));
+            Assert.That(((SoundCollectionSpecifier) sounds["PainCry"]).Collection?.Id, Is.EqualTo("ArachnidPain"));
             var whimpers = (SoundCollectionSpecifier) sounds["CriticalWhimper"];
-            Assert.That(whimpers.Collection?.Id, Is.EqualTo("CritWhimpers" + voice));
+            Assert.That(whimpers.Collection?.Id, Is.EqualTo("ArachnidWhimpers"));
+            Assert.That(prototypes.Index<TraitPrototype>("HumanEmotes")
+                .SpeciesBlacklist.Contains(humanoid.Species), Is.False);
 
             server.PlayerMan.SetAttachedEntity(pair.Player!, mob);
             var mobState = entities.System<MobStateSystem>();
@@ -119,6 +133,50 @@ public sealed class SpeciesAppearanceTests
             Assert.That(((SpriteComponent.Layer) sprite[sprite.LayerMapGet(HumanoidVisualLayers.Chest)]).ActualState!.StateId.Name,
                 Is.EqualTo("torso_" + spriteSuffix));
         }
+    }
+
+    [TestCase("MobArachnid", "/Audio/Voice/Arachnid/arachnid_scream.ogg")]
+    [TestCase("MobHuman", "/Audio/Voice/Human/malescream_guardian.ogg")]
+    public async Task GuardianHostDeathUsesExpectedScream(string species, string expected)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var mob = entities.SpawnEntity(species, map.GridCoords);
+            var host = entities.EnsureComponent<GuardianHostComponent>(mob);
+            host.HostedGuardian = entities.SpawnEntity("MobHoloparasiteGuardian", map.GridCoords);
+            entities.System<MobStateSystem>().ChangeMobState(mob, MobState.Dead);
+            var played = entities.EntityQuery<AudioComponent>().Select(a => a.FileName).ToArray();
+            Assert.That(played, Does.Contain(expected));
+            if (species == "MobArachnid")
+                Assert.That(played.Any(path => path.StartsWith("/Audio/Voice/Human/", StringComparison.Ordinal)), Is.False);
+        });
+        await pair.CleanReturnAsync();
+    }
+
+    [TestCase(Sex.Male, "MaleHuman")]
+    [TestCase(Sex.Female, "FemaleHuman")]
+    [TestCase(Sex.Unsexed, "MaleHuman")]
+    public async Task ArachnidCanChooseHumanEmotesAlongsideOtherTraits(Sex sex, string voiceId)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true });
+        var map = await pair.CreateTestMap();
+        await pair.Server.WaitAssertion(() =>
+        {
+            var entities = pair.Server.EntMan;
+            var prototypes = pair.Server.ResolveDependency<IPrototypeManager>();
+            var mob = entities.SpawnEntity("MobArachnid", map.GridCoords);
+            entities.System<SharedHumanoidAppearanceSystem>().SetSex(mob, sex);
+            var profile = HumanoidCharacterProfile.DefaultWithSpecies("Arachnid").WithSex(sex)
+                .WithTraitPreference("HumanEmotes", prototypes)
+                .WithTraitPreference("PirateAccent", prototypes);
+            entities.System<TraitSystem>().ApplyTraits(mob, "Sheriff", profile);
+            Assert.That(entities.HasComponent<Content.Server.Speech.Components.PirateAccentComponent>(mob), Is.True);
+            Assert.That(entities.GetComponent<VocalComponent>(mob).EmoteSounds?.ID, Is.EqualTo(voiceId));
+        });
+        await pair.CleanReturnAsync();
     }
 
     [TestCase(Sex.Male)]

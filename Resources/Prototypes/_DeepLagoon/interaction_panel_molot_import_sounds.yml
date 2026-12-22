@@ -124,11 +124,14 @@
   volume: -5.0
 - type: interactionPanelSound
   id: molot-lewd-slap-breasts-audio
+  participantsOnly: true
   name: dl-interaction-panel-sound-molot-lewd-slap-breasts-audio
   category: dl-interaction-panel-sounds-molot-import
   paths:
-  - /Audio/_DeepLagoon/MolotInteractions/3cb2e90dbf8712b3b0be48bea5c7678588b171a262dd8407f2143c95124a4e96.ogg
-  volume: -5.0
+  - /Audio/_DeepLagoon/Interactions/slap1.ogg
+  - /Audio/_DeepLagoon/Interactions/slap2.ogg
+  - /Audio/_DeepLagoon/Interactions/slap4.ogg
+  volume: -6.0
 - type: interactionPanelSound
   id: molot-highfive-audio
   name: dl-interaction-panel-sound-molot-highfive-audio
@@ -208,6 +211,7 @@
   volume: -5.0
 - type: interactionPanelSound
   id: molot-sniff-audio
+  voiceEmote: ExtendedSniff
   name: dl-interaction-panel-sound-molot-sniff-audio
   category: dl-interaction-panel-sounds-molot-import
   paths:
@@ -250,6 +254,7 @@
   volume: -5.0
 - type: interactionPanelSound
   id: molot-handwave-audio
+  voiceEmote: Chitter
   name: dl-interaction-panel-sound-molot-handwave-audio
   category: dl-interaction-panel-sounds-molot-import
   paths:
@@ -289,10 +294,14 @@
   volume: -5.0
 - type: interactionPanelSound
   id: molot-lewd-slap-audio
+  participantsOnly: true
   name: dl-interaction-panel-sound-molot-lewd-slap-audio
   category: dl-interaction-panel-sounds-molot-import
   paths:
-  - /Audio/_DeepLagoon/MolotInteractions/3cb2e90dbf8712b3b0be48bea5c7678588b171a262dd8407f2143c95124a4e96.ogg
+  - /Audio/_DeepLagoon/Interactions/slap1.ogg
+  - /Audio/_DeepLagoon/Interactions/slap2.ogg
+  - /Audio/_DeepLagoon/Interactions/slap3.ogg
+  - /Audio/_DeepLagoon/Interactions/slap4.ogg
   volume: -5.0
 - type: interactionPanelSound
   id: molot-pat-audio

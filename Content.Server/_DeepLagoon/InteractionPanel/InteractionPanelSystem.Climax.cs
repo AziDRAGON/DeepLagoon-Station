@@ -47,6 +47,9 @@ public sealed partial class InteractionPanelSystem
         }
         if (!_arousal.CanExposePart(user, args.Part)) return;
         var target = panel.Target == user || args.Container ? (EntityUid?)null : panel.Target;
+        if (!args.Container && (args.Destination == "mouth"
+                ? !_arousal.CanExposePart(panel.Target, "mouth")
+                : _coverage.IsCovered(panel.Target, args.Destination))) return;
         if (target is { } recipient && (!_arousal.Preferences(recipient).ReceiveFluids || !Alive(recipient))) return;
         if (completed) _arousal.TryClimax(user, target, args.Part, args.Destination, container, allParts: false, automaticCycle: false);
         else
