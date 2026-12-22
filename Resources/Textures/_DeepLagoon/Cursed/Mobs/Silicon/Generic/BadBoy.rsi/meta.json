@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "size": {
+    "x": 64,
+    "y": 32
+  },
+  "license": "AGPL v3",
+  "copyright": "Sandstorm Station-13",
+  "states": [
+    {
+      "name": "BadBoyRest",
+      "directions": 4
+    },
+    {
+      "name": "BadBoyMoving",
+      "directions": 4
+    },
+    {
+      "name": "BadBoyVisMoving",
+      "directions": 4
+    },
+    {
+      "name": "BadBoyLightMoving",
+      "directions": 4
+    },
+    {
+      "name": "BadBoyStatic",
+      "directions": 4,
+      "delays": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.0,
+          2.0
+        ]
+      ]
+    },
+    {
+      "name": "BadBoyVis",
+      "directions": 4,
+      "delays": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.0,
+          2.0
+        ]
+      ]
+    },
+    {
+      "name": "BadBoyLight",
+      "directions": 4,
+      "delays": [
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        [
+          0.2,
+          0.2,
+          0.0,
+          2.0
+        ]
+      ]
+    }
+  ]
+}

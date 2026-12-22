@@ -1,0 +1,37 @@
+﻿- type: entity
+  id: DLCursedBorgHealingSpray
+  parent: SprayBottle
+  name: drake healing spray
+  description: A built-in medical spray that slowly regenerates a soothing healing solution.
+  suffix: Filled
+  components:
+  - type: Sprite
+    sprite: Objects/Specific/Medical/medipen.rsi
+    layers:
+    - state: medipen
+  - type: Item
+    sprite: Objects/Specific/Medical/medipen.rsi
+  - type: SolutionContainerManager
+    solutions:
+      spray:
+        maxVol: 30
+        reagents:
+        - ReagentId: Omnizine
+          Quantity: 5
+  - type: SolutionRegeneration
+    solution: spray
+    generated:
+      reagents:
+      - ReagentId: Omnizine
+        Quantity: 1
+    duration: 10
+  - type: Spray
+    transferAmount: 2
+    sprayVelocity: 1.5
+    sprayDistance: 3
+    spraySound:
+      path: /Audio/Effects/spray2.ogg
+  - type: UseDelay
+    delay: 1
+  - type: ExaminableSolution
+    solution: spray

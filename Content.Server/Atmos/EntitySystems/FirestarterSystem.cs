@@ -38,6 +38,10 @@ public sealed partial class FirestarterSystem : SharedFirestarterSystem
         var xform = Transform(uid);
         var ignitionRadius = component.IgnitionRadius;
         IgniteNearby(uid, xform.Coordinates, args.Severity, ignitionRadius);
+
+        if (component.IgnitionEffect is { } effect)
+            Spawn(effect, xform.Coordinates);
+
         _audio.PlayPvs(component.IgniteSound, uid);
 
         args.Handled = true;

@@ -25,6 +25,12 @@ public sealed partial class PersonalShieldComponent : Component
     [ViewVariables, AutoNetworkedField]
     public PersonalShieldRuntime Runtime;
 
+    /// <summary>
+    /// Internal activation state used when the entity has no ItemToggleComponent (e.g. borg chassis).
+    /// </summary>
+    [DataField, AutoNetworkedField]
+    public bool Activated;
+
     /// <summary>Is the shield actually on?</summary>
     public bool IsUp => Runtime.Form >= 1f && Runtime.Shatter <= 0f;
 

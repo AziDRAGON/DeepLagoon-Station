@@ -1,0 +1,23 @@
+﻿- type: entity
+  id: DLCursedBorgFireBurstEffect
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: TimedDespawn
+    lifetime: 0.9
+  - type: Sprite
+    drawdepth: Effects
+    noRot: true
+    layers:
+    - shader: unshaded
+      map: ["enum.EffectLayers.Unshaded"]
+      sprite: Effects/fire.rsi
+      state: fire
+  - type: EffectVisuals
+  - type: Tag
+    tags:
+    - HideContextMenu
+  - type: AnimationPlayer
+  - type: PointLight
+    radius: 2.5
+    energy: 3
+    color: "#ff6a00"

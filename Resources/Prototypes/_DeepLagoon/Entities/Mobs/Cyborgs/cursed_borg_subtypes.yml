@@ -1,0 +1,156 @@
+# Sprites imported from the CursedBorgs RSI set, originally from Sandstorm Station-13.
+# See each RSI meta.json for original authors and license.
+# The three Drake RSIs are BY-NC-SA 3.0; all others are AGPL v3.
+
+# Generic subtypes
+- type: borgSubtype
+  parentBorgType: generic
+  id: dl_cursed_generic_badboy
+  hidden: true
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Generic/BadBoy.rsi
+  restBodyState: BadBoyRest
+  dummyPrototype: DLCursedBorgGenericBadBoy
+  bodyState: BadBoyStatic
+  hasMindState: BadBoyVis
+  noMindState: BadBoyVis
+  toggleLightState: BadBoyLight
+  bodyMovementState: BadBoyMoving
+  hasMindMovementState: BadBoyVisMoving
+  noMindMovementState: BadBoyVisMoving
+  toggleLightMovementState: BadBoyLightMoving
+
+- type: borgSubtype
+  parentBorgType: generic
+  id: dl_cursed_generic_raptorpc
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Generic/RaptborgPC.rsi
+  dummyPrototype: DLCursedBorgGenericRaptorPC
+  bodyState: RaptorPC
+  hasMindState: RaptorPCVis
+  noMindState: RaptorPCVis
+  toggleLightState: RaptorPCLight
+  disableMovementVisuals: true
+
+# Cargo / salvage subtypes
+- type: borgSubtype
+  parentBorgType: mining
+  id: dl_cursed_mining_cargohound
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Cargo/CargoHound.rsi
+  restBodyState: CargoHoundRest
+  dummyPrototype: DLCursedBorgMiningCargoHound
+  bodyState: CargoHound
+  hasMindState: CargoHoundVis
+  noMindState: CargoHoundVis
+  toggleLightState: CargoHoundLight
+  bodyMovementState: CargoHoundMoving
+  hasMindMovementState: CargoHoundVisMoving
+  noMindMovementState: CargoHoundVisMoving
+  toggleLightMovementState: CargoHoundLightMoving
+
+- type: borgSubtype
+  parentBorgType: mining
+  id: dl_cursed_mining_raptorcargo
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Cargo/RaptborgCrg.rsi
+  dummyPrototype: DLCursedBorgMiningRaptorCargo
+  bodyState: RaptorCrg
+  hasMindState: RaptorPCVis
+  noMindState: RaptorPCVis
+  toggleLightState: RaptorPCLight
+  disableMovementVisuals: true
+
+# Engineering subtypes
+- type: borgSubtype
+  parentBorgType: engineering
+  id: dl_cursed_engineering_enghound
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Engineering/EngHound.rsi
+  restBodyState: EngHoundRest
+  dummyPrototype: DLCursedBorgEngineeringEngHound
+  bodyState: EngHound
+  hasMindState: EngHoundVis
+  noMindState: EngHoundVis
+  toggleLightState: EngHoundLight
+  bodyMovementState: EngHoundMoving
+  hasMindMovementState: EngHoundVisMoving
+  noMindMovementState: EngHoundVisMoving
+  toggleLightMovementState: EngHoundLightMoving
+
+- type: borgSubtype
+  parentBorgType: engineering
+  id: dl_cursed_engineering_drake
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Engineering/DrakeEng.rsi
+  restBodyState: DrakeEngRest
+  dummyPrototype: DLCursedBorgEngineeringDrake
+  bodyState: DrakeEngStatic
+  hasMindState: DrakeEngVisStatic
+  noMindState: DrakeEngVisStatic
+  toggleLightState: DrakeEngLightStatic
+  bodyMovementState: DrakeEngMoving
+  hasMindMovementState: DrakeEngVisMoving
+  noMindMovementState: DrakeEngVisMoving
+  toggleLightMovementState: DrakeEngLightMoving
+
+- type: borgSubtype
+  parentBorgType: engineering
+  id: dl_cursed_engineering_raptor
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Engineering/RaptBorgEng.rsi
+  dummyPrototype: DLCursedBorgEngineeringRaptor
+  bodyState: RaptorEng
+  hasMindState: RaptorPCVis
+  noMindState: RaptorPCVis
+  toggleLightState: RaptorPCLight
+  disableMovementVisuals: true
+
+# Janitor subtypes
+- type: borgSubtype
+  parentBorgType: janitor
+  id: dl_cursed_janitor_raptor
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Janitor/RaptborgJan.rsi
+  dummyPrototype: DLCursedBorgJanitorRaptor
+  bodyState: RaptorJan
+  hasMindState: RaptorPCVis
+  noMindState: RaptorPCVis
+  toggleLightState: RaptorPCLight
+  disableMovementVisuals: true
+
+# Medical subtypes
+- type: borgSubtype
+  parentBorgType: medical
+  id: dl_cursed_medical_drake
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Medical/DrakeMed.rsi
+  restBodyState: DrakeMedRest
+  dummyPrototype: DLCursedBorgMedicalDrake
+  bodyState: DrakeMedStatic
+  hasMindState: DrakeMedVisStatic
+  noMindState: DrakeMedVisStatic
+  toggleLightState: DrakeMedLightStatic
+  bodyMovementState: DrakeMedMoving
+  hasMindMovementState: DrakeMedVisMoving
+  noMindMovementState: DrakeMedVisMoving
+  toggleLightMovementState: DrakeMedLightMoving
+
+- type: borgSubtype
+  parentBorgType: medical
+  id: dl_cursed_medical_raptor
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Medical/RaptborgMed.rsi
+  dummyPrototype: DLCursedBorgMedicalRaptor
+  bodyState: RaptorMed
+  hasMindState: RaptorPCVis
+  noMindState: RaptorPCVis
+  toggleLightState: RaptorPCLight
+  disableMovementVisuals: true
+
+# Service subtypes (no separate security borg type in the NT whitelist)
+- type: borgSubtype
+  parentBorgType: service
+  id: dl_cursed_service_drake
+  hidden: true
+  spritePath: _DeepLagoon/Cursed/Mobs/Silicon/Security/DrakeSec.rsi
+  restBodyState: DrakeSecRest
+  dummyPrototype: DLCursedBorgServiceDrake
+  bodyState: DrakeSecStatic
+  hasMindState: DrakeSecVisStatic
+  noMindState: DrakeSecVisStatic
+  toggleLightState: DrakeSecLightStatic
+  bodyMovementState: DrakeSecMoving
+  hasMindMovementState: DrakeSecVisMoving
+  noMindMovementState: DrakeSecVisMoving
+  toggleLightMovementState: DrakeSecLightMoving

@@ -52,7 +52,8 @@ public sealed partial class BorgSwitchableTypeSystem : SharedBorgSwitchableTypeS
         var noMindState = subtypePrototype.NoMindState ?? prototype.SpriteNoMindState;
         var toggleLightState = subtypePrototype.ToggleLightState ?? prototype.SpriteToggleLightState;
 
-        if (TryComp(entity, out SpriteComponent? sprite))
+        TryComp(entity, out SpriteComponent? sprite);
+        if (sprite != null)
         {
             var rsiPath = SpriteSpecifierSerializer.TextureRoot / subtypePrototype.SpritePath;
             if (_resourceCache.TryGetResource<RSIResource>(rsiPath, out var resource))
@@ -80,19 +81,57 @@ public sealed partial class BorgSwitchableTypeSystem : SharedBorgSwitchableTypeS
             }
         }
 
-        if (!subtypePrototype.DisableMovementVisuals && prototype.SpriteBodyMovementState is { } movementState)
+        var movementState = subtypePrototype.BodyMovementState ?? prototype.SpriteBodyMovementState;
+        if (!subtypePrototype.DisableMovementVisuals && movementState is { } bodyMovementState)
         {
             var spriteMovement = EnsureComp<SpriteMovementComponent>(entity);
             spriteMovement.NoMovementLayers.Clear();
+            spriteMovement.MovementLayers.Clear();
+
             spriteMovement.NoMovementLayers["movement"] = new PrototypeLayerData
             {
                 State = bodyState,
             };
-            spriteMovement.MovementLayers.Clear();
             spriteMovement.MovementLayers["movement"] = new PrototypeLayerData
             {
-                State = movementState,
+                State = bodyMovementState,
             };
+
+            // Imported borg RSIs can carry animated mind/flashlight overlays too.
+            var mindMovementState = subtypePrototype.HasMindMovementState
+                                    ?? subtypePrototype.NoMindMovementState;
+            if (mindMovementState is not null)
+            {
+                spriteMovement.NoMovementLayers["movement_light"] = new PrototypeLayerData
+                {
+                    State = hasMindState,
+                };
+                spriteMovement.MovementLayers["movement_light"] = new PrototypeLayerData
+                {
+                    State = mindMovementState,
+                };
+            }
+
+            if (subtypePrototype.ToggleLightMovementState is { } lightMovementState)
+            {
+                spriteMovement.NoMovementLayers["movement_lightstatus"] = new PrototypeLayerData
+                {
+                    State = toggleLightState,
+                };
+                spriteMovement.MovementLayers["movement_lightstatus"] = new PrototypeLayerData
+                {
+                    State = lightMovementState,
+                };
+            }
+
+            // Apply the current movement state immediately if the subtype was switched mid-move.
+            var activeLayers = spriteMovement.IsMoving
+                ? spriteMovement.MovementLayers
+                : spriteMovement.NoMovementLayers;
+            foreach (var (layer, data) in activeLayers)
+            {
+                _sprite.LayerSetData((entity.Owner, sprite), layer, data);
+            }
         }
         else
         {
