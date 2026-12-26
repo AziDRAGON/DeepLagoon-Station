@@ -9,6 +9,7 @@ using Content.Server._NF.SectorServices;
 using Content.Server._NF.StationEvents.Components;
 using Content.Server.Cargo.Systems;
 using Content.Server.GameTicking;
+using Content.Server.StationEvents;
 using Content.Server.StationEvents.Components;
 using Content.Shared._NF.Bank.BUI;
 using Content.Shared._NF.Bank.Components;
@@ -58,6 +59,42 @@ public sealed class BluespaceGridRetirementTests
 
     [Test]
     public Task NativeFourThousandItemRetirementMicrobenchmark() => RunRetirement(4096);
+
+    [Test]
+    public async Task OnlyDungeonSchedulerWaitsForRetiringGridContents()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = false, Destructive = true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var deletion = em.System<StagedMapDeletionSystem>();
+            var scheduler = em.System<BasicStationEventSchedulerSystem>();
+            var maps = em.System<SharedMapSystem>();
+            var dungeon = pair.Server.ProtoMan.Index<EntityPrototype>("BluespaceDungeonEventScheduler");
+            var salvage = pair.Server.ProtoMan.Index<EntityPrototype>("BluespaceSalvageEventScheduler");
+            Assert.That(dungeon.TryGetComponent<BasicStationEventSchedulerComponent>(out var gated, em.ComponentFactory), Is.True);
+            Assert.That(salvage.TryGetComponent<BasicStationEventSchedulerComponent>(out var normal, em.ComponentFactory), Is.True);
+            Assert.That(gated!.WaitForMapRetirement, Is.True);
+            Assert.That(normal!.WaitForMapRetirement, Is.False);
+            var before = deletion.PendingMapChildren();
+            var map = maps.CreateMap(out var id, runMapInit: false);
+            var grid = maps.CreateGridEntity(id);
+            for (var i = 0; i < 10; i++)
+                em.SpawnAttachedTo(null, new EntityCoordinates(grid.Owner, Vector2.Zero));
+            Assert.That(deletion.PendingMapChildren(), Is.EqualTo(before));
+            deletion.Queue(map);
+            Assert.That(deletion.PendingMapChildren(), Is.EqualTo(before + 11));
+            var rule = em.System<GameTicker>().AddGameRule("BluespaceDungeonEventScheduler");
+            var component = em.GetComponent<BasicStationEventSchedulerComponent>(rule);
+            var retry = typeof(BasicStationEventSchedulerComponent).GetField(nameof(component.RetirementRetry))!;
+            retry.SetValue(component, TimeSpan.MaxValue);
+            Assert.That(scheduler.RetirementReady(rule, component), Is.False);
+            retry.SetValue(component, TimeSpan.Zero);
+            Assert.That(scheduler.RetirementReady(rule, component), Is.True);
+            Assert.That(component.RetirementRetry, Is.Null);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [TestCase("BluespaceDungeonBasalt", "vgroid", typeof(BluespaceDungeonSpawnGroup))]
     [TestCase("BluespaceSalvage", "grid", typeof(BluespaceGridSpawnGroup))]

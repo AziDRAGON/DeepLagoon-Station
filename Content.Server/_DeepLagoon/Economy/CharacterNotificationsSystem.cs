@@ -35,6 +35,14 @@ public sealed partial class CharacterNotificationsSystem : EntitySystem
         => session.AttachedEntity is { } actor && Exists(pda) && Transform(pda).ParentUid == actor && HasComp<PdaComponent>(pda) &&
             _ui.IsUiOpen(pda, PdaUiKey.Key, actor) && TryComp<CartridgeLoaderComponent>(pda, out var loader) &&
             loader.ActiveProgram is { } program && HasComp<CharacterNotificationsCartridgeComponent>(program);
+
+    // Slot numbers can be reused. Require the current body and its bound profile
+    // to agree with the database before marking anything read or delivering it.
+    internal bool StillCurrent(Robust.Shared.Player.ICommonSession session, EntityUid actor, int slot, int profile)
+        => session.AttachedEntity == actor && !TerminatingOrDeleted(actor) &&
+            TryComp<BankCharacterComponent>(actor, out var owner) && owner.User == session.UserId.UserId &&
+            owner.Slot == slot && profile > 0 && owner.Profile == profile && _bank.IsCharacter(session, slot);
+
     private async void OnRequest(CharacterNotificationsRefresh request, EntitySessionEventArgs args)
     {
         var session = args.SenderSession;
@@ -45,10 +53,10 @@ public sealed partial class CharacterNotificationsSystem : EntitySystem
         {
             if (!_bank.TryGetCharacter(session, out _, out _, out var slot)) return;
             var actor = session.AttachedEntity!.Value;
-            var account = await _db.ReadEconomyAccountAsync(session.UserId.UserId, slot);
-            if (session.AttachedEntity != actor || !CanRead(session, device) || !_bank.IsCharacter(session, slot)) return;
-            var notices = await _db.ReadCharacterNotificationsAsync(session.UserId.UserId, account.Profile, request.MarkRead);
-            if (session.AttachedEntity != actor || !CanRead(session, device) || !_bank.IsCharacter(session, slot)) return;
+            if (await _db.GetCharacterProfileIdAsync(session.UserId, slot) is not { } profile ||
+                !StillCurrent(session, actor, slot, profile) || !CanRead(session, device)) return;
+            var notices = await _db.ReadCharacterNotificationsAsync(session.UserId.UserId, profile, request.MarkRead);
+            if (!StillCurrent(session, actor, slot, profile) || !CanRead(session, device)) return;
             RaiseNetworkEvent(new CharacterNotificationsSnapshot(request.Pda, GetNetEntity(actor), notices.Select(n =>
                 new CharacterNoticeView(n.Id, n.Created, n.Title, n.Text, n.Amount, n.Read)).ToArray()), session);
         }
@@ -65,19 +73,25 @@ public sealed partial class CharacterNotificationsSystem : EntitySystem
         _polling = true;
         try
         {
+            // Finish enumeration before any await. The holder is checked again
+            // after each read, including when a device changes hands mid-poll.
+            var devices = new Dictionary<EntityUid, EntityUid>();
+            var query = EntityQueryEnumerator<PdaComponent, TransformComponent>();
+            while (query.MoveNext(out var pda, out _, out var transform))
+                devices.TryAdd(transform.ParentUid, pda);
             foreach (var session in _players.Sessions.ToArray())
             {
-                if (session.AttachedEntity is not { } actor || !_bank.TryGetCharacter(session, out _, out _, out var slot)) continue;
-                var devices = EntityQuery<PdaComponent, TransformComponent>().Where(p => p.Item2.ParentUid == actor).Select(p => p.Item1.Owner).ToArray();
-                if (devices.Length == 0) continue;
-                var account = await _db.ReadEconomyAccountAsync(session.UserId.UserId, slot);
-                var notices = await _db.ReadCharacterNotificationsAsync(session.UserId.UserId, account.Profile, false);
-                if (session.AttachedEntity != actor || !_bank.IsCharacter(session, slot)) continue;
-                var key = (session.UserId.UserId, account.Profile);
+                if (session.AttachedEntity is not { } actor || !devices.TryGetValue(actor, out var device) ||
+                    !_bank.TryGetCharacter(session, out _, out _, out var slot)) continue;
+                if (await _db.GetCharacterProfileIdAsync(session.UserId, slot) is not { } profile ||
+                    !StillCurrent(session, actor, slot, profile) || !HeldBy(device, actor)) continue;
+                var notices = await _db.ReadCharacterNotificationsAsync(session.UserId.UserId, profile, false);
+                if (!StillCurrent(session, actor, slot, profile) || !HeldBy(device, actor)) continue;
+                var key = (session.UserId.UserId, profile);
                 if (!_sent.TryGetValue(key, out var sent)) _sent[key] = sent = new();
                 var fresh = notices.Where(n => !n.Read && !sent.Contains(n.Id)).ToArray();
-                if (fresh.Length > 0 && Exists(devices[0]) && Transform(devices[0]).ParentUid == actor)
-                    _loader.SendNotification(devices[0], fresh[0].Title,
+                if (fresh.Length > 0)
+                    _loader.SendNotification(device, fresh[0].Title,
                         fresh.Length == 1 ? fresh[0].Text : $"Новых уведомлений: {fresh.Length}. Откройте «Уведомления».");
                 sent.IntersectWith(notices.Select(n => n.Id));
                 sent.UnionWith(notices.Select(n => n.Id));
@@ -87,4 +101,7 @@ public sealed partial class CharacterNotificationsSystem : EntitySystem
         catch (Exception e) { Log.Warning($"PDA notification delivery deferred: {e.Message}"); }
         finally { _polling = false; }
     }
+
+    private bool HeldBy(EntityUid device, EntityUid actor)
+        => !TerminatingOrDeleted(device) && HasComp<PdaComponent>(device) && Transform(device).ParentUid == actor;
 }

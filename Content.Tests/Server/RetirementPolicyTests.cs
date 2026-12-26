@@ -12,6 +12,35 @@ public sealed class RetirementPolicyTests
     private const int All = (1 << RetirementPolicy.WeightedCount) - 1;
     private const int Maps = 1 << (int)RetirementClass.LargeMap;
 
+    [Test]
+    public void DungeonAdmissionHasSeparateStopAndResumeThresholds()
+    {
+        Assert.That(RetirementPolicy.DeferDungeon(23999, false), Is.False);
+        Assert.That(RetirementPolicy.DeferDungeon(24000, false), Is.True);
+        Assert.That(RetirementPolicy.DeferDungeon(12001, true), Is.True);
+        Assert.That(RetirementPolicy.DeferDungeon(12000, true), Is.False);
+    }
+
+    [Test]
+    public void MapPressureRedistributesTimeWithoutStarvingOtherLanes()
+    {
+        var policy = new RetirementPolicy { BoostMaps = true };
+        var shares = Run(policy, All);
+        Assert.That(shares[3], Is.EqualTo(45d / 135).Within(.005));
+        Assert.That(shares, Is.All.GreaterThan(.1));
+        policy.Reset();
+        Assert.That(policy.BoostMaps, Is.False);
+    }
+
+    [TestCase(20.7, 20.7, 47, true)]
+    [TestCase(16.9, 20.7, 58, false)]
+    [TestCase(19, 25, 50, false)]
+    [TestCase(21, 17, 47, false)]
+    [TestCase(21, 21, 61, false)]
+    [TestCase(double.NaN, 21, 45, false)]
+    public void ExtraProgressRequiresStableTicks(double tps, double reference, double work, bool expected)
+        => Assert.That(RetirementPolicy.CanAccelerate(tps, reference, work), Is.EqualTo(expected));
+
     [TestCase(true)]
     [TestCase(false)]
     public void BatchHeadroomUsesTheLiveTickEvenWithALowTrailingAverage(bool adaptive)

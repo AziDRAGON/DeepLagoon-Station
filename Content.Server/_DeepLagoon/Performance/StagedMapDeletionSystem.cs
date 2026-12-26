@@ -299,7 +299,8 @@ public sealed partial class StagedMapDeletionSystem : EntitySystem
         var emptyStages = 0;
         var smallFinalizations = 0;
         var adaptive = EntityManager.System<AdaptiveLoadSystem>();
-        using var slice = adaptive.BackgroundWork.Acquire(AdaptiveWorkKind.MapDeletion, .004 * adaptive.BackgroundFactor);
+        var catchUp = _policy.BoostMaps && RetirementPolicy.CanAccelerate(adaptive.Tps, adaptive.RecoveryTps, adaptive.TickWorkMs);
+        using var slice = adaptive.BackgroundWork.AcquireRetirement(.004 * adaptive.BackgroundFactor, catchUp);
         if (!slice.Granted)
         {
             DeniedSlices++;

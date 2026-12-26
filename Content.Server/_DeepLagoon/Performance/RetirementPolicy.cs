@@ -43,6 +43,15 @@ internal sealed class RetirementPolicy
     internal bool ReservedTurn => _extra;
 
     public bool BoostSpace { get; private set; }
+    public bool BoostMaps { get; set; }
+    // A single large basalt dungeon had ~25k direct grid children. Wait for
+    // half a dungeon of remaining work before reopening automatic admission.
+    internal static bool DeferDungeon(long children, bool waiting) =>
+        waiting ? children > 12000 : children >= 24000;
+
+    internal static bool CanAccelerate(double tps, double recoveryTps, double workMs) =>
+        double.IsFinite(tps) && double.IsFinite(recoveryTps) && recoveryTps >= 18 &&
+        tps >= Math.Max(18, .85 * recoveryTps) && workMs is > 0 and <= 60;
     public bool ThrottleSpaceCaptures { get; private set; }
     private double _previousFill;
 
@@ -62,6 +71,7 @@ internal sealed class RetirementPolicy
         Array.Clear(_credit);
         _active = -1;
         _turn = _overdueCursor = 0;
+        BoostMaps = false;
         ObservePressure(0, 0);
     }
 
@@ -89,7 +99,7 @@ internal sealed class RetirementPolicy
                 continue;
             }
 
-            var weight = Shares[i];
+            var weight = BoostMaps && i == (int)RetirementClass.LargeMap ? 45 : Shares[i];
             if ((promoted & (1 << i)) != 0)
                 weight *= 2;
             _weights[i] = weight;

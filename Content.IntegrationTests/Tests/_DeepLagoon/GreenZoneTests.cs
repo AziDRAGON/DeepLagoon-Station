@@ -4,6 +4,9 @@ using System.Numerics;
 using Content.Server._DeepLagoon.SpaceEnvironment;
 using Content.Server._NF.StationEvents.Components;
 using Content.Server.GameTicking;
+using Content.Server.Procedural;
+using Content.Server._DeepLagoon.Performance;
+using Content.Shared.Procedural;
 using Content.Server.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
 using Content.Server.Station.Systems;
@@ -126,6 +129,40 @@ public sealed class GreenZoneTests
                 maximumDistance: 2000
                 protos: [GreenZoneTestDungeon]
         """;
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FailedPlacementOrCancelledGenerationLeavesCleanupToRetirement(bool moved)
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = false, Destructive = true });
+        await pair.Server.WaitAssertion(() =>
+        {
+            var em = pair.Server.EntMan;
+            var maps = em.System<SharedMapSystem>();
+            var deletion = em.System<StagedMapDeletionSystem>();
+            var system = em.System<DungeonSystem>();
+            var stage = maps.CreateMap(out var id);
+            var grid = maps.CreateGridEntity(id);
+            var other = maps.CreateMap(out _);
+            var config = pair.Server.ProtoMan.Index<DungeonConfigPrototype>("GreenZoneTestDungeon");
+            var called = false;
+            system.GenerateDungeon(config, config.ID, grid.Owner, grid.Comp, Vector2i.Zero, 42,
+                _ => { called = true; return false; });
+            if (moved)
+            {
+                em.System<SharedTransformSystem>().SetParent(grid.Owner, other);
+                deletion.Queue(stage);
+            }
+            for (var i = 0; i < 1000 && system.PendingDungeonJobs > 0; i++)
+                system.Update(0);
+            Assert.That(system.PendingDungeonJobs, Is.Zero);
+            Assert.That(called, Is.EqualTo(!moved));
+            Assert.That(em.EntityExists(grid.Owner), Is.True);
+            Assert.That(deletion.IsPending(stage), Is.True);
+            Assert.That(deletion.IsPending(other), Is.False);
+        });
+        await pair.CleanReturnAsync();
+    }
 
     [Test]
     public async Task BluespaceEventsSpawnAtLeastFourKilometersFromGreenZoneCenter()

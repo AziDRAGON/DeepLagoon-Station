@@ -274,12 +274,34 @@ public sealed partial class StagedMapDeletionSystem
         return reserved.Value;
     }
 
+    // Sample only when an automatic dungeon is due. PendingCount alone
+    // cannot distinguish an empty transport map from a 25k-entity grid.
+    // Protected roots cannot drain until their owner leaves. Counting those
+    // could suspend automatic events for the remainder of the round.
+    internal long PendingMapChildren()
+    {
+        if (_roots.Count == 0) return 0;
+        bool Runnable(EntityUid map) => IsPending(map) && !_deferredRoots.Contains(map);
+        long children = 0;
+        var maps = AllEntityQuery<MapComponent, TransformComponent>();
+        while (maps.MoveNext(out var uid, out _, out var map))
+            if (Runnable(uid)) children += map.ChildCount;
+        var grids = AllEntityQuery<MapGridComponent, TransformComponent>();
+        while (grids.MoveNext(out var grid, out _, out var transform))
+            if (transform.MapUid is { } parent && grid != parent && Runnable(parent))
+                children += transform.ChildCount;
+        return children;
+    }
+
     private void ObserveQueues()
     {
         if (SplitQueuesEnabled)
         {
             var chunks = EntityManager.System<SpaceChunkSystem>();
             _policy.ObservePressure(chunks.RetiringRoots, chunks.RetiringEntities);
+            var maps = _lanes[(int)RetirementClass.LargeMap];
+            _policy.BoostMaps = maps.Ready.Count >= 4 ||
+                maps.Ready.First is { } head && _timing.RealTime - head.Value.Entered >= TimeSpan.FromMinutes(1);
         }
         var now = _timing.RealTime;
         if (now < _nextQueueReport) return;
@@ -298,7 +320,7 @@ public sealed partial class StagedMapDeletionSystem
             Log.Warning($"Retirement backlog: class={(RetirementClass)i} oldest={lane.Pending.First!.Value.Root} oldest_s={lane.Oldest(now):F0} pending={lane.Pending.Count} deferred={lane.Deferred} completed={lane.Completed} entities={lane.DeletedEntities}");
         }
         if (_logSummaries && (_roots.Count > 0 || admitted != _lastAdmitted || CompletedCount != _lastCompleted || cancelled != _lastCancelled))
-            Log.Info($"Retirement summary: admitted={admitted - _lastAdmitted} completed={CompletedCount - _lastCompleted} cancelled={cancelled - _lastCancelled} deleted_entities={deleted - _lastDeleted} pending={PendingCount} deferred={DeferredCount} work_ms={work - _lastWork:F2} granted_ms={GrantedBudgetMs - _lastBudget:F2} throttle={ThrottleSpaceCaptures}");
+            Log.Info($"Retirement summary: admitted={admitted - _lastAdmitted} completed={CompletedCount - _lastCompleted} cancelled={cancelled - _lastCancelled} deleted_entities={deleted - _lastDeleted} pending={PendingCount} deferred={DeferredCount} work_ms={work - _lastWork:F2} granted_ms={GrantedBudgetMs - _lastBudget:F2} throttle={ThrottleSpaceCaptures} boost_maps={_policy.BoostMaps} extra_slices_total={EntityManager.System<AdaptiveLoadSystem>().BackgroundWork.ExtraRetirementSlices}");
         _lastCompleted = CompletedCount;
         _lastDeleted = deleted;
         _lastAdmitted = admitted;

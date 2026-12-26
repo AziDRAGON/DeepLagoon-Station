@@ -25,6 +25,13 @@ public sealed partial class BasicStationEventSchedulerComponent : Component
     [DataField]
     public float TimeUntilNextEvent;
 
+    // Only opt-in schedulers defer automatic events. A due event has one retry
+    // deadline regardless of how long the queue takes to drain.
+    [DataField]
+    public bool WaitForMapRetirement;
+
+    public TimeSpan? RetirementRetry;
+
     /// <summary>
     /// The gamerules that the scheduler can choose from
     /// </summary>

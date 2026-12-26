@@ -37,6 +37,7 @@
   parent: BaseGameRule
   components:
   - type: BasicStationEventScheduler
+    waitForMapRetirement: true
     scheduledGameRules: !type:NestedSelector
       tableId: DungeonBluespaceEventsTable
     minimumTimeUntilFirstEvent: 600 # 10 minutes

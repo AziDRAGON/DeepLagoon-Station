@@ -49,6 +49,8 @@ public sealed partial class DungeonJob
             }
 
             await SuspendDungeon();
+            if (!ValidateResume())
+                return new Dungeon();
         }
 
         _maps.SetTiles(_gridUid, _grid, replacements);

@@ -128,7 +128,8 @@ public sealed partial class DungeonJob
                 }
 
                 await SuspendIfOutOfTime();
-                ValidateResume();
+                if (!ValidateResume())
+                    return new Dungeon();
             }
 
             var center = Vector2.Zero;
@@ -141,7 +142,8 @@ public sealed partial class DungeonJob
             center /= roomTiles.Count;
             rooms.Add(new DungeonRoom(roomTiles, center, roomArea, new HashSet<Vector2i>()));
             await SuspendIfOutOfTime();
-            ValidateResume();
+            if (!ValidateResume())
+                return new Dungeon();
         }
 
         _maps.SetTiles(_gridUid, _grid, tiles);

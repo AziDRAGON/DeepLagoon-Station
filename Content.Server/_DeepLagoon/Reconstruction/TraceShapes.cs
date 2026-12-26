@@ -17,11 +17,18 @@ internal sealed class TraceShapes
         public int Used;
     }
 
-    private readonly Dictionary<int, Page> _pages = new();
+    // Split the 32-bit ID into a directory, a page and a slot. Sparse IDs allocate
+    // only their own pages. Sequential scans require no hash lookups or resizing.
+    private readonly Page?[]?[] _groups = new Page[1 << (32 - 2 * Shift)][];
     public int Count { get; private set; }
 
-    private byte Slot(EntityUid uid) => _pages.TryGetValue(uid.Id >> Shift, out var page)
-        ? page.Shapes[uid.Id & (Size - 1)] : (byte)0;
+    private byte Slot(EntityUid uid)
+    {
+        var group = _groups[uid.Id >>> (2 * Shift)];
+        if (group == null) return 0;
+        var page = group[(uid.Id >> Shift) & (Size - 1)];
+        return page == null ? (byte)0 : page.Shapes[uid.Id & (Size - 1)];
+    }
 
     public bool ContainsKey(EntityUid uid) => Slot(uid) != 0;
 
@@ -37,8 +44,8 @@ internal sealed class TraceShapes
     // Zero denotes an empty slot. Even an explicitly recorded Unknown is distinguishable.
     public bool Set(EntityUid uid, TraceShape shape)
     {
-        var key = uid.Id >> Shift;
-        if (!_pages.TryGetValue(key, out var page)) _pages.Add(key, page = new());
+        var group = _groups[uid.Id >>> (2 * Shift)] ??= new Page[Size];
+        var page = group[(uid.Id >> Shift) & (Size - 1)] ??= new Page();
         ref var slot = ref page.Shapes[uid.Id & (Size - 1)];
         var first = slot == 0;
         slot = checked((byte)((int)shape + 1));
@@ -52,19 +59,20 @@ internal sealed class TraceShapes
 
     public bool Remove(EntityUid uid)
     {
-        var key = uid.Id >> Shift;
-        if (!_pages.TryGetValue(key, out var page)) return false;
+        var group = _groups[uid.Id >>> (2 * Shift)];
+        var key = (uid.Id >> Shift) & (Size - 1);
+        if (group == null || group[key] is not { } page) return false;
         ref var slot = ref page.Shapes[uid.Id & (Size - 1)];
         if (slot == 0) return false;
         slot = 0;
         Count--;
-        if (--page.Used == 0) _pages.Remove(key);
+        if (--page.Used == 0) group[key] = null;
         return true;
     }
 
     public void Clear()
     {
-        _pages.Clear();
+        Array.Clear(_groups);
         Count = 0;
     }
 }

@@ -67,8 +67,10 @@ public sealed class SafeMapRetirementTests
             em.AddComponent<ShipOwnershipComponent>(grid);
             var removal = em.System<StagedMapDeletionSystem>();
             removal.Queue(map);
+            Assert.That(removal.PendingMapChildren(), Is.EqualTo(1));
             removal.Update(0);
             Assert.That(removal.DeferredCount, Is.EqualTo(1));
+            Assert.That(removal.PendingMapChildren(), Is.Zero, "A protected ship must not block automatic dungeons.");
             Assert.That(em.GetComponent<MapComponent>(map).MapPaused, Is.True);
             Assert.That(em.IsPaused(grid), Is.True);
             var audio = em.System<Robust.Server.Audio.AudioSystem>();

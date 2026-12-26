@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Content.Server._NF.StationEvents.Events;
+using Content.Server._DeepLagoon.Performance;
 using Content.Server.Decals;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
@@ -56,6 +57,8 @@ public sealed partial class DungeonJob : Job<List<Dungeon>>
     private readonly MapGridComponent _grid;
 
     private readonly Predicate<EntityUid>? _placeGrid;
+    private readonly StagedMapDeletionSystem _retirement;
+    private readonly EntityUid? _stagingMap;
     private readonly BluespaceEventTiming? _timing;
 
     private readonly ISawmill _sawmill;
@@ -109,6 +112,9 @@ public sealed partial class DungeonJob : Job<List<Dungeon>>
         _seed = seed;
         _position = position;
         _placeGrid = placeGrid;
+        _retirement = entManager.System<StagedMapDeletionSystem>();
+        if (placeGrid != null)
+            _stagingMap = _xformQuery.Comp(gridUid).MapUid;
         _timing = timing;
         _genId = genID; // Frontier
     }
@@ -160,6 +166,8 @@ public sealed partial class DungeonJob : Job<List<Dungeon>>
 
     protected override async Task<List<Dungeon>?> Process()
     {
+        if (!ValidateResume())
+            return new List<Dungeon>();
         _sawmill.Info($"Generating dungeon {_genId} with seed {_seed} on {_entManager.ToPrettyString(_gridUid)}"); // Frontier: _gen<_genId
         _grid.CanSplit = false;
         var random = new Random(_seed);
@@ -177,13 +185,22 @@ public sealed partial class DungeonJob : Job<List<Dungeon>>
         // Post-processing after finishing loading.
         if (_placeGrid != null)
         {
-            var oldMap = _xformQuery.Comp(_gridUid).MapUid;
-            var placed = _placeGrid(_gridUid);
-            var deleteStart = _timing != null ? Stopwatch.GetTimestamp() : 0;
-            _entManager.DeleteEntity(oldMap);
-            _timing?.Deletion("delete_dungeon_staging_map", oldMap ?? EntityUid.Invalid, deleteStart);
-            if (!placed)
-                return dungeons;
+            try
+            {
+                if (!_placeGrid(_gridUid))
+                    return dungeons;
+            }
+            finally
+            {
+                // Failed placement can leave the entire dungeon attached. Never
+                // recursively delete that tree, or a new map the grid was moved to.
+                if (_stagingMap is { } stage)
+                {
+                    var deleteStart = _timing != null ? Stopwatch.GetTimestamp() : 0;
+                    _retirement.Queue(stage);
+                    _timing?.Deletion("queue_dungeon_staging_map", stage, deleteStart);
+                }
+            }
         }
 
         // Defer splitting so they don't get spammed and so we don't have to worry about tracking the grid along the way.
@@ -330,7 +347,11 @@ public sealed partial class DungeonJob : Job<List<Dungeon>>
             return false;
         }
 
-        return true;
+        // Ending an event can transfer the grid to a retirement map while
+        // generation is suspended. Its original job no longer owns that grid.
+        return _placeGrid == null || _stagingMap is { } stage &&
+            _xformQuery.Comp(_gridUid).MapUid == stage &&
+            !_retirement.IsPending(stage);
     }
 
     /// <summary>

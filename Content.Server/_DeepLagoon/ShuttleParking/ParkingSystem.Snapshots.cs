@@ -773,6 +773,14 @@ public sealed partial class ParkingSystem
                     if (step == null) yield return null;
                     else snapshot = step;
                 }
+                // Validation needs only the serialized data and UID mappings.
+                // Hand the private filter copy to staged cleanup before allocating
+                // the next hull. The parked source stays intact until commit.
+                if (backgroundEncode)
+                {
+                    RetireSnapshotClone(clone);
+                    clone = EntityUid.Invalid;
+                }
                 _savePhase = "validate_load";
                 // Validate the actual load path before committing and removing anything from the live ship.
                 EntityUid check = default;
@@ -819,11 +827,11 @@ public sealed partial class ParkingSystem
                     // Re-save the loaded copy so items returned at the console cannot also reappear on redemption.
                     (clone, check) = (check, clone);
                 }
-                finally { RetireSnapshotClone(check); }
+                finally { if (check.IsValid()) RetireSnapshotClone(check); }
             }
             throw new InvalidDataException("Проверка снимка не стабилизировалась после четырёх попыток; исходный шаттл сохранён.");
         }
-        finally { RetireSnapshotClone(clone); }
+        finally { if (clone.IsValid()) RetireSnapshotClone(clone); }
     }
     private Task<string> Save(Context context, Guid slot, Guid token)
     {

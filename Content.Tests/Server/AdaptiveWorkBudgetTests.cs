@@ -9,6 +9,63 @@ namespace Content.Tests.Server;
 public sealed class AdaptiveWorkBudgetTests
 {
     [Test]
+    public void LateMapRetirementBacksOffAfterAnExpensiveCallbackAndKeepsNormalTurns()
+    {
+        long clock = 0;
+        var budget = new AdaptiveWorkBudget(() => clock);
+        bool Tick(bool boost, int costMs)
+        {
+            budget.Begin(true, .25, 48);
+            clock += Stopwatch.Frequency / 20;
+            using var slice = budget.AcquireRetirement(.001, boost);
+            if (slice.Granted) clock += Stopwatch.Frequency * costMs / 1000;
+            return slice.Granted;
+        }
+        for (var tick = 1; tick <= 8; tick++)
+            Assert.That(Tick(tick > 4, 1), Is.EqualTo(tick is 2 or 6 or 8));
+        Assert.That(budget.ExtraRetirementSlices, Is.EqualTo(1));
+        for (var tick = 9; tick <= 20; tick++)
+            Assert.That(Tick(true, tick == 12 ? 6 : 1), Is.EqualTo(tick % 4 == 2 || tick == 12));
+        Assert.That(budget.ExtraRetirementSlices, Is.EqualTo(2));
+        clock += 5 * Stopwatch.Frequency;
+        for (var tick = 21; tick <= 24; tick++)
+            Assert.That(Tick(true, 1), Is.EqualTo(tick % 2 == 0));
+        Assert.That(budget.ExtraRetirementSlices, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void NoExtraRetirementDuringAStallOrAfterSlowNormalWork()
+    {
+        long clock = 0;
+        var budget = new AdaptiveWorkBudget(() => clock);
+        for (var tick = 1; tick <= 10; tick++)
+        {
+            budget.Begin(true, .25, 48);
+            clock += tick == 4 ? Stopwatch.Frequency : Stopwatch.Frequency / 20;
+            using var slice = budget.AcquireRetirement(.001, true);
+            Assert.That(slice.Granted, Is.EqualTo(tick % 4 == 2));
+            if (tick == 6) clock += Stopwatch.Frequency / 200;
+        }
+        Assert.That(budget.ExtraRetirementSlices, Is.Zero);
+    }
+
+    [Test]
+    public void ExtraRetirementCountsRealWorkAgainstOneSecondLimit()
+    {
+        long clock = 0;
+        var budget = new AdaptiveWorkBudget(() => clock);
+        for (var tick = 1; tick <= 20; tick++)
+        {
+            budget.Begin(true, .25, 48);
+            clock += Stopwatch.Frequency / 25;
+            using var slice = budget.AcquireRetirement(.001, true);
+            if (slice.Granted) clock += Stopwatch.Frequency / 500;
+            Assert.That(slice.Granted, Is.EqualTo(tick % 4 == 2 || tick % 4 == 0 && tick <= 16));
+        }
+        Assert.That(budget.ExtraRetirementSlices, Is.EqualTo(4));
+    }
+
+    [Test]
     public void EarlierLaneCannotConsumeReservationsAndNextTickRestoresThem()
     {
         long clock = 0;

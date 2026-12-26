@@ -83,6 +83,8 @@ public sealed partial class DungeonJob
             }
 
             await SuspendDungeon();
+            if (!ValidateResume())
+                return new Dungeon();
         }
 
         var room = new DungeonRoom(roomTiles, area.Center, area, new HashSet<Vector2i>());

@@ -1,4 +1,5 @@
 using System.Linq;
+using Content.Server._DeepLagoon.Performance;
 using Content.Server.Administration;
 using Content.Server.GameTicking;
 using Content.Server.GameTicking.Rules;
@@ -29,6 +30,7 @@ namespace Content.Server.StationEvents
             GameRuleStartedEvent args)
         {
             // A little starting variance so schedulers dont all proc at once.
+            component.RetirementRetry = null;
             component.TimeUntilNextEvent = RobustRandom.NextFloat(component.MinimumTimeUntilFirstEvent, component.MinimumTimeUntilFirstEvent + 120);
         }
 
@@ -36,6 +38,7 @@ namespace Content.Server.StationEvents
             GameRuleEndedEvent args)
         {
             component.TimeUntilNextEvent = component.MinimumTimeUntilFirstEvent;
+            component.RetirementRetry = null;
         }
 
 
@@ -58,9 +61,33 @@ namespace Content.Server.StationEvents
                     continue;
                 }
 
+                if (eventScheduler.WaitForMapRetirement && !RetirementReady(uid, eventScheduler))
+                    continue;
+
                 _event.RunRandomEvent(eventScheduler.ScheduledGameRules);
                 ResetTimer(eventScheduler);
             }
+        }
+
+        internal bool RetirementReady(EntityUid uid, BasicStationEventSchedulerComponent scheduler)
+        {
+            var now = Timing.RealTime;
+            if (scheduler.RetirementRetry is { } retry && now < retry)
+                return false;
+
+            var pending = EntityManager.System<StagedMapDeletionSystem>().PendingMapChildren();
+            if (RetirementPolicy.DeferDungeon(pending, scheduler.RetirementRetry != null))
+            {
+                if (scheduler.RetirementRetry == null)
+                    Log.Info($"Deferring automatic dungeon: scheduler={uid} pending_children={pending}");
+                scheduler.RetirementRetry = now + TimeSpan.FromMinutes(1);
+                return false;
+            }
+
+            if (scheduler.RetirementRetry != null)
+                Log.Info($"Resuming automatic dungeon: scheduler={uid} pending_children={pending}");
+            scheduler.RetirementRetry = null;
+            return true;
         }
 
         /// <summary>
