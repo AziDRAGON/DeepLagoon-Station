@@ -33,9 +33,10 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
     public override void Initialize()
     {
         base.Initialize();
+        SubscribeLocalEvent<LostFoundTerminalComponent, BoundUIOpenedEvent>(OnOpened);
+        SubscribeLocalEvent<LostFoundTerminalComponent, BoundUIClosedEvent>(OnClosed);
         SubscribeLocalEvent<LostFoundTerminalComponent, LostFoundQuery>(OnQuery);
         SubscribeLocalEvent<LostFoundTerminalComponent, LostFoundClaim>(OnClaim);
-        SubscribeLocalEvent<LostFoundTerminalComponent, BoundUIClosedEvent>((uid, _, ev) => _views.Remove((uid, ev.Actor)));
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _views.Clear());
     }
 
@@ -63,13 +64,24 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
         _actions.CanInteract(actor, terminal) && _actions.CanComplexInteract(actor) &&
         _interaction.InRangeAndAccessible(actor, terminal);
 
+    private void OnOpened(EntityUid uid, LostFoundTerminalComponent component, BoundUIOpenedEvent args)
+    {
+        // The server can send the first page even if the client predicted opening early.
+        if (Equals(args.UiKey, Key))
+            _views.TryAdd((uid, args.Actor), new View());
+    }
+
+    private void OnClosed(EntityUid uid, LostFoundTerminalComponent component, BoundUIClosedEvent args)
+    {
+        if (Equals(args.UiKey, Key))
+            _views.Remove((uid, args.Actor));
+    }
+
     private void OnQuery(EntityUid uid, LostFoundTerminalComponent component, LostFoundQuery args)
     {
         if (args.Search is not { Length: <= LostFoundPage.SearchLimit } || args.Page < 0 ||
+            !_views.TryGetValue((uid, args.Actor), out var view) ||
             !CanUse(uid, args.Actor)) return;
-        var key = (uid, args.Actor);
-        if (!_views.TryGetValue(key, out var view))
-            _views.Add(key, view = new View());
         view.Search = args.Search.Trim();
         view.Page = args.Page;
         // Coalesce typing; a flood of filter changes must never walk the

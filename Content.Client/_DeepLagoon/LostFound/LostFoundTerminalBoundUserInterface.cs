@@ -13,6 +13,7 @@ namespace Content.Client._DeepLagoon.LostFound;
 public sealed class LostFoundTerminalBoundUserInterface(EntityUid owner, Enum uiKey) : BoundUserInterface(owner, uiKey)
 {
     private LostFoundWindow? _window;
+    private LostFoundPage? _pendingPage;
 
     protected override void Open()
     {
@@ -20,13 +21,24 @@ public sealed class LostFoundTerminalBoundUserInterface(EntityUid owner, Enum ui
         _window = this.CreateWindow<LostFoundWindow>();
         _window.Query += (search, page) => SendMessage(new LostFoundQuery(search, page));
         _window.Claim += id => SendMessage(new LostFoundClaim(id));
-        SendMessage(new LostFoundQuery("", 0));
+        if (_pendingPage is { } page)
+        {
+            _pendingPage = null;
+            _window.Display(page);
+        }
     }
 
     protected override void ReceiveMessage(BoundUserInterfaceMessage message)
     {
         base.ReceiveMessage(message);
-        if (message is LostFoundPage page) _window?.Display(page);
+        if (message is not LostFoundPage page)
+            return;
+
+        // The server's page can arrive after the BUI is created but before Open runs.
+        if (_window == null)
+            _pendingPage = page;
+        else
+            _window.Display(page);
     }
 }
 

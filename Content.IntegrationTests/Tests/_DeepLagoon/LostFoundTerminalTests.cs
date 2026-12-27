@@ -5,9 +5,12 @@ using Content.Server._DeepLagoon.LostFound;
 using Content.Server.Mind;
 using Content.Shared._DeepLagoon.LostFound;
 using Content.Shared.Hands.EntitySystems;
+using Robust.Client.Input;
 using Robust.Shared.GameObjects;
+using Robust.Shared.Input;
 using Robust.Shared.Map;
 using Robust.Shared.Maths;
+using Robust.Shared.Network;
 
 namespace Content.IntegrationTests.Tests._DeepLagoon;
 
@@ -37,6 +40,64 @@ public sealed class LostFoundTerminalTests
         Assert.That(LostFoundTerminalSystem.BuildPage(entries, "док iv", 1).Rows.Single().Id, Is.EqualTo(own.Id));
         Assert.That(LostFoundTerminalSystem.BuildPage(entries, "ЛИСТЫ", 0).Rows.Single().Id, Is.EqualTo(own.Id));
         Assert.That(LostFoundTerminalSystem.BuildPage(entries, "nothing", 0).Rows, Is.Empty);
+    }
+
+    [Test]
+    public async Task AdminGhostOpeningLoadedTerminalReceivesFirstPageWithoutSearching()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        var map = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        const int publicFinds = 205;
+        NetEntity net = default;
+        await pair.Server.WaitAssertion(() =>
+        {
+            em.System<SharedMapSystem>().SetTile(map.Grid, new Vector2i(1, 0), map.Tile.Tile);
+            var floor = new EntityCoordinates(map.Grid.Owner, 1.5f, .5f);
+            var terminal = em.SpawnAttachedTo("DLLostFoundTerminal", new EntityCoordinates(map.Grid.Owner, .5f, .5f));
+            em.EnsureComponent<LostFoundZoneComponent>(map.Grid).TerminalUid = terminal;
+            net = em.GetNetEntity(terminal);
+
+            var minds = em.System<MindSystem>();
+            var owner = minds.GetOrCreateMind(pair.Server.PlayerMan.Sessions.Single().UserId);
+            minds.TransferTo(owner.Owner, em.SpawnAttachedTo("AdminObserver", floor));
+
+            var storage = em.System<LostFoundStorageSystem>();
+            for (var i = 0; i < publicFinds; i++)
+                Assert.That(storage.TryStore(terminal, em.SpawnAttachedTo("Crowbar", floor), null, "Док IV"), Is.True);
+            var other = minds.CreateMind(null);
+            Assert.That(storage.TryStore(terminal, em.SpawnAttachedTo("Screwdriver", floor), other.Owner, "Чужой резерв"), Is.True);
+        });
+        await pair.RunTicksSync(30);
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            var client = pair.Client.EntMan;
+            var terminal = client.GetEntity(net);
+            var key = EngineKeyFunctions.Use;
+            var input = pair.Client.ResolveDependency<IInputManager>();
+            var timing = pair.Client.Timing;
+            var message = new ClientFullInputCmdMessage(timing.CurTick, timing.TickFraction, input.NetworkBindMap.KeyFunctionID(key))
+            {
+                State = BoundKeyState.Down,
+                Coordinates = client.GetComponent<TransformComponent>(terminal).Coordinates,
+                Uid = terminal,
+            };
+            client.System<Robust.Client.GameObjects.InputSystem>().HandleInputCommand(pair.Client.Session, key, message);
+        });
+        await pair.RunTicksSync(15);
+
+        await pair.Client.WaitAssertion(() =>
+        {
+            var page = GetDisplayedPage(pair.Client.EntMan, net);
+            Assert.That(page.Online, Is.True);
+            Assert.That(page.Search, Is.Empty);
+            Assert.That(page.Page, Is.Zero);
+            Assert.That(page.Pages, Is.EqualTo(9));
+            Assert.That(page.Rows, Has.Length.EqualTo(LostFoundTerminalSystem.PageSize));
+            Assert.That(page.Rows.All(row => row.Area == "Док IV" && row.ReservedSeconds == 0), Is.True);
+        });
+        await pair.CleanReturnAsync();
     }
 
     [Test]
@@ -83,17 +144,12 @@ public sealed class LostFoundTerminalTests
         await pair.Client.WaitAssertion(() =>
         {
             var client = pair.Client.EntMan;
-            var ui = client.System<Robust.Client.GameObjects.UserInterfaceSystem>();
-            var machine = client.GetEntity(net);
-            Assert.That(ui.TryGetOpenUi<LostFoundTerminalBoundUserInterface>(machine, LostFoundUiKey.Key, out var bui), Is.True);
-            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-            var window = (LostFoundWindow)typeof(LostFoundTerminalBoundUserInterface).GetField("_window", flags)!.GetValue(bui)!;
-            var page = (LostFoundPage)typeof(LostFoundWindow).GetField("_page", flags)!.GetValue(window)!;
+            var page = GetDisplayedPage(client, net);
             Assert.That(page.Online, Is.True);
             Assert.That(page.Rows.Select(r => r.Area), Is.EqualTo(new[] { "Фойе", "Док IV" }));
             Assert.That(page.Rows[0].ReservedSeconds, Is.Positive);
             Assert.That(page.Rows[1].ReservedSeconds, Is.Zero);
-            ui.ClientSendUiMessage(machine, LostFoundUiKey.Key, new LostFoundClaim(page.Rows[1].Id));
+            client.System<SharedUserInterfaceSystem>().ClientSendUiMessage(client.GetEntity(net), LostFoundUiKey.Key, new LostFoundClaim(page.Rows[1].Id));
         });
         await pair.RunTicksSync(12);
         await pair.Server.WaitAssertion(() =>
@@ -105,5 +161,17 @@ public sealed class LostFoundTerminalTests
             Assert.That(em.System<LostFoundTerminalSystem>().IsOperational(terminal), Is.False);
         });
         await pair.CleanReturnAsync();
+    }
+
+    private static LostFoundPage GetDisplayedPage(IEntityManager client, NetEntity net)
+    {
+        var ui = client.System<Robust.Client.GameObjects.UserInterfaceSystem>();
+        Assert.That(ui.TryGetOpenUi<LostFoundTerminalBoundUserInterface>(client.GetEntity(net), LostFoundUiKey.Key, out var bui), Is.True);
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+        var window = (LostFoundWindow)typeof(LostFoundTerminalBoundUserInterface).GetField("_window", flags)!.GetValue(bui)!;
+        Assert.That(window, Is.Not.Null);
+        var page = (LostFoundPage)typeof(LostFoundWindow).GetField("_page", flags)!.GetValue(window)!;
+        Assert.That(page, Is.Not.Null, "The first page should load without a search request.");
+        return page;
     }
 }
