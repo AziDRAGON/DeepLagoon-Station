@@ -22,6 +22,10 @@ public sealed class PaperBoundUserInterface : BoundUserInterface
     {
         base.Open();
 
+        // A newly replicated sheet can receive two open notifications for the same UI.
+        if (_window != null)
+            return;
+
         _window = this.CreateWindow<PaperWindow>();
         _window.OnSaved += InputOnTextEntered;
 

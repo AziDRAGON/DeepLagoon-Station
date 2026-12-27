@@ -1,6 +1,7 @@
 using Content.Client.Clothing;
 using Content.Client.Examine;
 using Content.Client.Verbs.UI;
+using Content.Shared._DeepLagoon.Modsuits;
 using Content.Shared.Interaction;
 using Content.Shared.Inventory;
 using Content.Shared.Inventory.Events;
@@ -23,6 +24,7 @@ namespace Content.Client.Inventory
 
         [Dependency] private ClientClothingSystem _clothingVisualsSystem = default!;
         [Dependency] private ExamineSystem _examine = default!;
+        [Dependency] private SharedContainerSystem _slotContainers = default!;
 
         public Action<SlotData>? EntitySlotUpdate = null;
         public Action<SlotData>? OnSlotAdded = null;
@@ -42,6 +44,10 @@ namespace Content.Client.Inventory
             SubscribeLocalEvent<InventorySlotsComponent, LocalPlayerDetachedEvent>(OnPlayerDetached);
 
             SubscribeLocalEvent<InventoryComponent, ComponentShutdown>(OnShutdown);
+            SubscribeLocalEvent<UserInterfaceComponent, EntInsertedIntoContainerMessage>((uid, _, args) =>
+                RefreshModuleStorage(uid, args.Container.ID));
+            SubscribeLocalEvent<UserInterfaceComponent, EntRemovedFromContainerMessage>((uid, _, args) =>
+                RefreshModuleStorage(uid, args.Container.ID));
 
             SubscribeLocalEvent<InventorySlotsComponent, DidEquipEvent>((_, comp, args) =>
                 _equipEventsQueue.Enqueue((comp, args)));
@@ -86,8 +92,38 @@ namespace Content.Client.Inventory
             if (args.Equipee != _playerManager.LocalEntity)
                 return;
             var update = new SlotSpriteUpdate(args.Equipment, args.SlotGroup, args.Slot,
-                HasComp<StorageComponent>(args.Equipment));
+                HasSlotStorage(args.Equipment));
             OnSpriteUpdate?.Invoke(update);
+        }
+
+        public bool HasSlotStorage(EntityUid? item)
+        {
+            if (item is not {} uid)
+                return false;
+
+            if (HasComp<StorageComponent>(uid))
+                return true;
+
+            if (!_slotContainers.TryGetContainer(uid, ModSuitContainers.Modules, out var modules))
+                return false;
+
+            foreach (var module in modules.ContainedEntities)
+            {
+                if (TryComp<StorageComponent>(module, out var storage) && storage.OpenOnActivate)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void RefreshModuleStorage(EntityUid suit, string container)
+        {
+            if (container != ModSuitContainers.Modules ||
+                !TryComp<InventorySlotsComponent>(_playerManager.LocalEntity, out var inventory) ||
+                !inventory.SlotData.TryGetValue("back", out var back) || back.HeldEntity != suit)
+                return;
+
+            OnSpriteUpdate?.Invoke(new SlotSpriteUpdate(suit, back.SlotGroup, back.SlotName, HasSlotStorage(suit)));
         }
 
         private void OnShutdown(EntityUid uid, InventoryComponent component, ComponentShutdown args)

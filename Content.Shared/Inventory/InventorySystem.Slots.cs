@@ -105,10 +105,13 @@ public partial class InventorySystem : EntitySystem
         if (args.SenderSession.AttachedEntity is not { Valid: true } uid)
             return;
 
-        if (TryGetSlotEntity(uid, ev.Slot, out var entityUid) && TryComp<StorageComponent>(entityUid, out var storageComponent))
-        {
+        if (!TryGetSlotEntity(uid, ev.Slot, out var entityUid))
+            return;
+
+        if (TryComp<StorageComponent>(entityUid, out var storageComponent))
             _storageSystem.OpenStorageUI(entityUid.Value, uid, storageComponent, false);
-        }
+        else
+            _storageSystem.TryOpenAttachedStorage(entityUid.Value, uid);
     }
 
     public bool TryGetSlotContainer(EntityUid uid, string slot, [NotNullWhen(true)] out ContainerSlot? containerSlot, [NotNullWhen(true)] out SlotDefinition? slotDefinition,

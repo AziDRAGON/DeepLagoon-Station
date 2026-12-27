@@ -1000,6 +1000,7 @@
     useCharge: 60
     effects:
     - type: PersonalShield
+      activated: true
       shield:
         requiredSlot: BACK
         maxCharge: 35

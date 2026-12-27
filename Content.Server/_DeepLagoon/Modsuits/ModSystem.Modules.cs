@@ -1,6 +1,7 @@
 using Content.Server.Movement.Systems;
 using Content.Server.Temperature.Components;
 using Content.Server.Temperature.Systems;
+using Content.Shared._Mono.PersonalShield;
 using Content.Shared.Atmos;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.EntitySystems;
@@ -146,8 +147,20 @@ public sealed partial class ModSystem
     private void OnActivateStorage(EntityUid suit, ModControlComponent control, ActivateInWorldEvent args)
     {
         // Suits with built-in storage already handle activation through StorageSystem.
-        if (args.Handled || !args.Complex || HasComp<StorageComponent>(suit) || !CanUse(suit, args.User))
-            return;
+        if (!args.Handled && args.Complex && !HasComp<StorageComponent>(suit))
+            args.Handled = TryToggleModuleStorage(suit, control, args.User);
+    }
+
+    private void OnOpenAttachedStorage(Entity<ModControlComponent> suit, ref OpenAttachedStorageEvent args)
+    {
+        if (IsWorn(suit, args.User))
+            TryToggleModuleStorage(suit, suit.Comp, args.User);
+    }
+
+    private bool TryToggleModuleStorage(EntityUid suit, ModControlComponent control, EntityUid user)
+    {
+        if (!CanUse(suit, user))
+            return false;
 
         EntityUid? storageModule = null;
         foreach (var item in control.Modules.ContainedEntities)
@@ -166,14 +179,18 @@ public sealed partial class ModSystem
         }
 
         if (storageModule is not { } target)
-            return;
+            return false;
 
-        if (_ui.IsUiOpen(target, StorageComponent.StorageUiKey.Key, args.User))
-            _ui.CloseUi(target, StorageComponent.StorageUiKey.Key, args.User);
+        ToggleModuleStorage(target, user);
+        return true;
+    }
+
+    private void ToggleModuleStorage(EntityUid target, EntityUid user)
+    {
+        if (_ui.IsUiOpen(target, StorageComponent.StorageUiKey.Key, user))
+            _ui.CloseUi(target, StorageComponent.StorageUiKey.Key, user);
         else
-            OpenModuleStorage(target, args.User);
-
-        args.Handled = true;
+            OpenModuleStorage(target, user);
     }
 
     private bool Dispense(Entity<ModModuleComponent> module, EntityUid user)
@@ -338,8 +355,18 @@ public sealed partial class ModSystem
 
             foreach (var effect in comp.AppliedEffects)
             {
-                if (EntityManager.TryGetComponent(attached, effect.GetType(), out var current) && ReferenceEquals(effect, current))
-                    EntityManager.RemoveComponent(attached, effect);
+                if (!EntityManager.TryGetComponent(attached, effect.GetType(), out var current) || !ReferenceEquals(effect, current))
+                    continue;
+
+                // Removing the temporary field must not reset its fracture cooldown.
+                if (effect is PersonalShieldComponent shield && shield.Runtime.Offline > 0)
+                {
+                    var ready = _timing.CurTime + TimeSpan.FromSeconds(shield.Runtime.Offline);
+                    if (ready > comp.NextUse)
+                        comp.NextUse = ready;
+                }
+
+                EntityManager.RemoveComponent(attached, effect);
             }
         }
 
@@ -382,7 +409,9 @@ public sealed partial class ModSystem
                 module.Active && module.Mode != ModModuleMode.Cloak && module.EffectTarget != null && module.EffectTarget != target ||
                 module.Active && module.Mode == ModModuleMode.Tool && !_hands.IsHolding(user, module.DeployedTool) ||
                 module.Active && module.Mode == ModModuleMode.Jetpack && !HasComp<ActiveJetpackComponent>(suit) ||
-                module.Active && module.Mode == ModModuleMode.Magboots && !_toggle.IsActivated(target))
+                module.Active && module.Mode == ModModuleMode.Magboots && !_toggle.IsActivated(target) ||
+                module.Active && module.AppliedEffects.Any(effect =>
+                    effect is PersonalShieldComponent { Activated: false, Runtime.Shatter: <= 0 }))
             {
                 StopModule((uid, module));
                 continue;

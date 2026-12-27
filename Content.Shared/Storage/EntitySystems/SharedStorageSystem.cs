@@ -1655,6 +1655,12 @@ public abstract partial class SharedStorageSystem : EntitySystem
         }
     }
 
+    public void TryOpenAttachedStorage(EntityUid item, EntityUid user)
+    {
+        var ev = new OpenAttachedStorageEvent(user);
+        RaiseLocalEvent(item, ref ev);
+    }
+
     private void HandleOpenBackpack(ICommonSession? session)
     {
         HandleToggleSlotUI(session, "back");
@@ -1704,6 +1710,12 @@ public abstract partial class SharedStorageSystem : EntitySystem
 
         if (!ActionBlocker.CanInteract(playerEnt, storageEnt))
             return;
+
+        if (!HasComp<StorageComponent>(storageEnt))
+        {
+            TryOpenAttachedStorage(storageEnt.Value, playerEnt);
+            return;
+        }
 
         if (!UI.IsUiOpen(storageEnt.Value, StorageComponent.StorageUiKey.Key, playerEnt))
         {

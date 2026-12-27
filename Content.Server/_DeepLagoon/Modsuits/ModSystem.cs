@@ -55,6 +55,7 @@ public sealed partial class ModSystem : EntitySystem
         InitializeArmor();
         SubscribeLocalEvent<ModControlComponent, InteractUsingEvent>(OnInstall, before: [typeof(StorageSystem)]);
         SubscribeLocalEvent<ModControlComponent, ActivateInWorldEvent>(OnActivateStorage);
+        SubscribeLocalEvent<ModControlComponent, OpenAttachedStorageEvent>(OnOpenAttachedStorage);
         SubscribeLocalEvent<ModControlComponent, GetVerbsEvent<ActivationVerb>>(OnStorageVerbs);
         SubscribeLocalEvent<ModControlComponent, ClothingSealAttemptEvent>(OnSealAttempt);
         SubscribeLocalEvent<ModControlComponent, GetVerbsEvent<EquipmentVerb>>(OnRescueVerb);
@@ -468,7 +469,7 @@ public sealed partial class ModSystem : EntitySystem
 
                 modules.Add(new(GetNetEntity(item), Name(item), MetaData(item).EntityDescription, module.Complexity,
                     module.Active, module.Mode != ModModuleMode.Passive, module.Mode != ModModuleMode.Storage,
-                    module.PinnedAction != null, module.UseCharge,
+                    IsPinned(module, link.Wearer), module.UseCharge,
                     (int) Math.Max(0, Math.Ceiling((module.NextUse - _timing.CurTime).TotalSeconds)), (float) module.UseDelay.TotalSeconds,
                     module.Mode == ModModuleMode.ThermalRegulator ? module.TargetTemperature : null,
                     service ? RemovalStatus(item, module) : ModRemovalStatus.Available,

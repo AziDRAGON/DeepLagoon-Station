@@ -403,6 +403,19 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
 
     private void OnActionsUpdated()
     {
+        // Networked action IDs can arrive before their components. Only restore actions
+        // the local character actually owns, keeping occupied and manually arranged slots.
+        if (_actionsSystem != null && _entMan.TryGetComponent<ActionsComponent>(_playerManager.LocalEntity, out var granted))
+        {
+            foreach (var id in granted.Actions)
+            {
+                if (_entMan.HasComponent<ModActionButtonComponent>(id) && !_actions.Contains(id) &&
+                    _actionsSystem.TryGetActionData(id, out var action, logError: false) &&
+                    action.AttachedEntity == _playerManager.LocalEntity && action.AutoPopulate)
+                    AddBarAction(id);
+            }
+        }
+
         RestorePendingModSlots();
         QueueWindowUpdate();
 
@@ -605,6 +618,14 @@ public sealed partial class ActionUIController : UIController, IOnStateChanged<G
             OnActionsUpdated();
             return;
         }
+        // A drop outside the bar must not hide a MOD button that is still pinned on the server.
+        // Right-clicking the module sends the actual unpin request.
+        if (dragged.Parent is ActionButtonContainer && _entMan.HasComponent<ModActionButtonComponent>(action))
+        {
+            _menuDragHelper.EndDrag();
+            return;
+        }
+
         if (currentlyHovered is ActionButton destination)
         {
             swapAction = destination.ActionId;

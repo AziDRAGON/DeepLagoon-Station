@@ -129,7 +129,7 @@ public sealed partial class ModSystem
                     MetaData(item).EntityPrototype is not {} proto)
                     continue;
 
-                var pinned = comp.PinnedAction != null;
+                var pinned = IsPinned(comp, user);
                 var label = suit.Comp.RadialMode == ModRadialMode.PinModule
                     ? Loc.GetString(pinned ? "mod-radial-pinned" : "mod-radial-pin", ("module", Name(item)))
                     : Name(item);
@@ -176,10 +176,19 @@ public sealed partial class ModSystem
         RefreshUi(suit);
     }
 
+    private bool IsPinned(ModModuleComponent module, EntityUid? user)
+    {
+        return user != null && module.PinnedAction is {} id && !TerminatingOrDeleted(id) &&
+               TryComp<InstantActionComponent>(id, out var action) && action.AttachedEntity == user;
+    }
+
     private void PinModule(Entity<ModModuleComponent> module, EntityUid user)
     {
-        if (module.Comp.PinnedAction != null || module.Comp.Mode == ModModuleMode.Passive)
+        if (module.Comp.Mode == ModModuleMode.Passive || IsPinned(module.Comp, user))
             return;
+
+        if (module.Comp.PinnedAction is {} old && TerminatingOrDeleted(old))
+            module.Comp.PinnedAction = null;
 
         if (!_actions.AddAction(user, ref module.Comp.PinnedAction, out var action, "ActionModPinnedModule", module))
             return;
@@ -229,7 +238,7 @@ public sealed partial class ModSystem
 
         suit.Comp.SelectedModule = module.Owner;
         if (module.Comp.Mode == ModModuleMode.Storage)
-            OpenModuleStorage(module, user);
+            ToggleModuleStorage(module, user);
         else if (IsSealed(suit) && HasCore(suit) && !IsSuitBusy(suit))
             UseModule(suit, module, user);
         else

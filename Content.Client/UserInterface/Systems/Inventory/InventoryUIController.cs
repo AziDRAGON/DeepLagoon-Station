@@ -150,7 +150,7 @@ public sealed partial class InventoryUIController : UIController, IOnStateEntere
                 container.AddButton(button);
             }
 
-            var showStorage = _entities.HasComponent<StorageComponent>(data.HeldEntity);
+            var showStorage = _inventorySystem.HasSlotStorage(data.HeldEntity);
             var update = new SlotSpriteUpdate(data.HeldEntity, data.SlotGroup, data.SlotName, showStorage);
             SpriteUpdated(update);
         }
@@ -221,7 +221,7 @@ public sealed partial class InventoryUIController : UIController, IOnStateEntere
                 _strippingWindow!.InventoryButtons.AddButton(button, data.ButtonOffset);
             }
 
-            var showStorage = _entities.HasComponent<StorageComponent>(data.HeldEntity);
+            var showStorage = _inventorySystem.HasSlotStorage(data.HeldEntity);
             var update = new SlotSpriteUpdate(data.HeldEntity, data.SlotGroup, data.SlotName, showStorage);
             SpriteUpdated(update);
         }

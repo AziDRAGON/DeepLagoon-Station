@@ -16,6 +16,7 @@ paper-component-action-stamp-paper-self = You stamp {THE($target)} with {THE($st
 # Indicator to show how full a paper is
 paper-ui-fill-level = {$currentLength}/{$maxLength}
 
+paper-ui-keep-lines = Keep lines intact
 paper-ui-save-button = Save ({$keybind})
 
 paper-tamper-proof-modified-message = This page was written using tamper-proof ink.
