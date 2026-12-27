@@ -24,6 +24,7 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
     private readonly Dictionary<(EntityUid Terminal, EntityUid Actor), View> _views = new();
     private sealed class View
     {
+        public LostFoundTab Tab;
         public string Search = "";
         public int Page;
         public LostFoundRow[] Shown = [];
@@ -40,11 +41,14 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
         SubscribeLocalEvent<RoundRestartCleanupEvent>(_ => _views.Clear());
     }
 
-    public bool IsAvailable()
+    public bool IsAvailable() => TryGetOperationalTerminal(out _);
+
+    internal bool TryGetOperationalTerminal(out EntityUid terminal)
     {
         var query = EntityQueryEnumerator<LostFoundTerminalComponent>();
-        while (query.MoveNext(out var uid, out _))
-            if (IsOperational(uid)) return true;
+        while (query.MoveNext(out terminal, out _))
+            if (IsOperational(terminal)) return true;
+        terminal = EntityUid.Invalid;
         return false;
     }
 
@@ -79,9 +83,13 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
 
     private void OnQuery(EntityUid uid, LostFoundTerminalComponent component, LostFoundQuery args)
     {
-        if (args.Search is not { Length: <= LostFoundPage.SearchLimit } || args.Page < 0 ||
+        if (args.Tab is not (LostFoundTab.Outpost or LostFoundTab.Shuttle) ||
+            args.Search is not { Length: <= LostFoundPage.SearchLimit } || args.Page < 0 ||
             !_views.TryGetValue((uid, args.Actor), out var view) ||
             !CanUse(uid, args.Actor)) return;
+        if (view.Tab != args.Tab)
+            view.Shown = [];
+        view.Tab = args.Tab;
         view.Search = args.Search.Trim();
         view.Page = args.Page;
         // Coalesce typing; a flood of filter changes must never walk the
@@ -116,7 +124,7 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
         // The row id is only a selection, never an authorization. The storage
         // rechecks the reservation, expiry and free hand immediately before transfer.
         if (IsOperational(uid) && view.Shown.Any(row => row.Id == args.Id) &&
-            EntityManager.System<LostFoundStorageSystem>().TryClaim(uid, actor, args.Id, out message))
+            EntityManager.System<LostFoundStorageSystem>().TryClaim(uid, actor, args.Id, out message, view.Tab))
         {
             foreach (var other in _views.Values) other.Refresh = other.NextQuery;
         }
@@ -126,8 +134,9 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
     private void Publish(EntityUid terminal, EntityUid actor, View view, string message = "")
     {
         var result = IsOperational(terminal)
-            ? BuildPage(EntityManager.System<LostFoundStorageSystem>().Available(terminal, actor), view.Search, view.Page)
+            ? BuildPage(EntityManager.System<LostFoundStorageSystem>().Available(terminal, actor, view.Tab), view.Search, view.Page)
             : new LostFoundPage { Search = view.Search };
+        result.Tab = view.Tab;
         result.Message = message;
         view.Shown = result.Rows;
         view.Page = result.Page;
@@ -138,11 +147,11 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
 
     internal static LostFoundPage BuildPage(IReadOnlyList<LostFoundEntry> available, string search, int page)
     {
-        var matches = available.Where(row => row.Remaining > TimeSpan.Zero &&
+        var matches = available.Where(row => (row.Remaining == null || row.Remaining > TimeSpan.Zero) &&
                 (search.Length == 0 || row.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                  row.Area.Contains(search, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(row => row.Reserved > TimeSpan.Zero)
-            .ThenBy(row => row.Remaining).ThenBy(row => row.Id).ToArray();
+            .ThenBy(row => row.Remaining ?? TimeSpan.MaxValue).ThenBy(row => row.Id).ToArray();
         var pages = Math.Max(1, (matches.Length + PageSize - 1) / PageSize);
         page = Math.Clamp(page, 0, pages - 1);
         return new LostFoundPage
@@ -151,7 +160,7 @@ public sealed partial class LostFoundTerminalSystem : EntitySystem
             Rows = matches.Skip(page * PageSize).Take(PageSize).Select(row =>
                 new LostFoundRow(row.Id, row.Name, row.Prototype, row.Count, row.Area,
                     Math.Max(0, (int)Math.Ceiling(row.Reserved.TotalSeconds)),
-                    (int)Math.Ceiling(row.Remaining.TotalSeconds))).ToArray(),
+                    (int)Math.Ceiling(row.Remaining?.TotalSeconds ?? 0))).ToArray(),
         };
     }
 }

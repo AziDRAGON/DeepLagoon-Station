@@ -1,10 +1,12 @@
 using Content.Server._DeepLagoon.Apartments;
+using Content.Server._DeepLagoon.CrashRecovery;
 using Content.Server._DeepLagoon.LostFound;
 using Content.Server._DeepLagoon.PersonalStorage;
 using Content.Server._DeepLagoon.ShuttleParking;
 using Content.Server._DeepLagoon.SpaceChunks;
 using Content.Server._DV.Mail.Components;
 using Content.Server._Mono.Cleanup;
+using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Body.Organ;
 using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.Components.SolutionManager;
@@ -16,6 +18,7 @@ using Content.Shared.Weapons.Misc;
 using Robust.Server.Physics;
 using Robust.Shared.Containers;
 using Robust.Shared.Map.Components;
+using Robust.Shared.Network;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Timing;
@@ -46,6 +49,7 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
 {
     [Dependency] private IGameTiming _clock = default!;
     [Dependency] private LostFoundBotSystem _lostFound = default!;
+    [Dependency] private LostFoundStorageSystem _lostFoundStorage = default!;
     [Dependency] private SharedContainerSystem _containers = default!;
     [Dependency] private SharedTransformSystem _transform = default!;
     [Dependency] private PersonalStorageSystem _personalStorage = default!;
@@ -54,6 +58,7 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
 
     private static readonly long Lifetime = TimeSpan.FromHours(6).Ticks;
     private static readonly long Retry = TimeSpan.FromMinutes(1).Ticks;
+    private static readonly long UnloadBusyRetry = TimeSpan.FromSeconds(1).Ticks;
     private Guid _round = Guid.NewGuid();
     private readonly SortedSet<(long At, EntityUid Uid)> _checks = new();
     internal int ScheduledCount => _checks.Count;
@@ -289,10 +294,42 @@ public sealed partial class LooseItemCleanupSystem : EntitySystem
             if (age.Due > now)
                 Schedule(uid, age, age.Due);
             else if (!_cargo.IsTracked(uid) && CanDeleteOnFloor(uid, xform) && !_retirement.IsItemRetirementProtected(uid))
-                Del(uid);
+            {
+                if (ShuttleOwner(grid) is { } owner)
+                    UnloadShuttleItem(uid, grid, age, owner, now);
+                else
+                    Del(uid);
+            }
             else
                 Schedule(uid, age, now + Retry);
         }
+    }
+
+    private NetUserId? ShuttleOwner(EntityUid grid)
+    {
+        if (TryComp<ShipOwnershipComponent>(grid, out var owner) && owner.OwnerUserId.UserId != Guid.Empty)
+            return owner.OwnerUserId;
+        if (TryComp<ParkingShuttleComponent>(grid, out var parked) && !parked.Parked && parked.OwnerAccount != Guid.Empty)
+            return new NetUserId(parked.OwnerAccount);
+        if (TryComp<RecoveryShipOwnerComponent>(grid, out var recovery) && recovery.User != Guid.Empty)
+            return new NetUserId(recovery.User);
+        return null;
+    }
+
+    private void UnloadShuttleItem(EntityUid uid, EntityUid grid, LooseItemCleanupComponent age, NetUserId owner, long now)
+    {
+        if (_lostFoundStorage.IsCollecting)
+        {
+            Schedule(uid, age, now + UnloadBusyRetry);
+            return;
+        }
+
+        var due = age.Due;
+        _lostFoundStorage.BeginShuttleCollection(grid, uid, owner, () =>
+            FloorDeadline(uid, grid) == due && ShuttleOwner(grid) == owner && !_cargo.IsTracked(uid) &&
+            TryComp<TransformComponent>(uid, out var x) && x.GridUid == grid && CanDeleteOnFloor(uid, x));
+        // A successful collection removes the timer with the entity.
+        Schedule(uid, age, now + Retry);
     }
 
     private bool CanDeleteOnFloor(EntityUid uid, TransformComponent xform)

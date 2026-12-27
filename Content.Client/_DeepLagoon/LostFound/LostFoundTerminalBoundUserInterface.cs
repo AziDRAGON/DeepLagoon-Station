@@ -14,12 +14,21 @@ public sealed class LostFoundTerminalBoundUserInterface(EntityUid owner, Enum ui
 {
     private LostFoundWindow? _window;
     private LostFoundPage? _pendingPage;
+    private LostFoundQuery? _pendingQuery;
+    private bool _serverOpened;
 
     protected override void Open()
     {
         base.Open();
         _window = this.CreateWindow<LostFoundWindow>();
-        _window.Query += (search, page) => SendMessage(new LostFoundQuery(search, page));
+        _window.Query += (tab, search, page) =>
+        {
+            var query = new LostFoundQuery(search, page, tab);
+            if (_serverOpened)
+                SendMessage(query);
+            else
+                _pendingQuery = query;
+        };
         _window.Claim += id => SendMessage(new LostFoundClaim(id));
         if (_pendingPage is { } page)
         {
@@ -34,6 +43,14 @@ public sealed class LostFoundTerminalBoundUserInterface(EntityUid owner, Enum ui
         if (message is not LostFoundPage page)
             return;
 
+        // A tab click can precede the server's acknowledgement of a predicted open.
+        _serverOpened = true;
+        if (_pendingQuery is { } query)
+        {
+            _pendingQuery = null;
+            SendMessage(query);
+        }
+
         // The server's page can arrive after the BUI is created but before Open runs.
         if (_window == null)
             _pendingPage = page;
@@ -43,6 +60,39 @@ public sealed class LostFoundTerminalBoundUserInterface(EntityUid owner, Enum ui
 }
 
 public sealed class LostFoundWindow : FancyWindow
+{
+    private readonly TabContainer _tabs = new() { HorizontalExpand = true, VerticalExpand = true };
+    public event Action<LostFoundTab, string, int>? Query;
+    public event Action<Guid>? Claim;
+
+    public LostFoundWindow()
+    {
+        Title = Loc.GetString("dl-lost-found-title");
+        MinSize = new Vector2(510, 325);
+        SetSize = new Vector2(670, 535);
+        ContentsContainer.AddChild(_tabs);
+        AddTab(LostFoundTab.Outpost, "dl-lost-found-outpost-tab");
+        AddTab(LostFoundTab.Shuttle, "dl-lost-found-shuttle-tab");
+        _tabs.OnTabChanged += index => ((LostFoundList)_tabs.GetChild(index)).OpenTab();
+    }
+
+    private void AddTab(LostFoundTab tab, string title)
+    {
+        var list = new LostFoundList(tab);
+        list.Query += (search, page) => Query?.Invoke(tab, search, page);
+        list.Claim += id => Claim?.Invoke(id);
+        _tabs.AddChild(list);
+        TabContainer.SetTabTitle(list, Loc.GetString(title));
+    }
+
+    public void Display(LostFoundPage page)
+    {
+        if ((int)page.Tab == _tabs.CurrentTab)
+            ((LostFoundList)_tabs.GetChild(_tabs.CurrentTab)).Display(page);
+    }
+}
+
+internal sealed class LostFoundList : BoxContainer
 {
     private static readonly Color Mint = Color.FromHex("#82E3C9");
     private static readonly Color Subtle = Color.FromHex("#B4C3CE");
@@ -58,7 +108,8 @@ public sealed class LostFoundWindow : FancyWindow
     private readonly Button _previous = new() { Text = Loc.GetString("dl-lost-found-previous") };
     private readonly Button _next = new() { Text = Loc.GetString("dl-lost-found-next") };
     private readonly BoxContainer _paging = Row();
-    private readonly List<(Label Reserved, Label Expiry, Button Take)> _timers = new();
+    private readonly List<(Label Reserved, Label? Expiry, Button Take)> _timers = new();
+    private readonly LostFoundTab _tab;
     private LostFoundPage? _page;
     private TimeSpan? _queryDue;
     private TimeSpan _received, _nextTick, _noticeUntil;
@@ -66,22 +117,21 @@ public sealed class LostFoundWindow : FancyWindow
     public event Action<string, int>? Query;
     public event Action<Guid>? Claim;
 
-    public LostFoundWindow()
+    public LostFoundList(LostFoundTab tab)
     {
-        Title = Loc.GetString("dl-lost-found-title");
-        MinSize = new Vector2(510, 325);
-        SetSize = new Vector2(670, 535);
-        var body = Column(8);
-        body.Margin = new Thickness(8);
-        ContentsContainer.AddChild(body);
+        _tab = tab;
+        HorizontalExpand = VerticalExpand = true;
+        Orientation = LayoutOrientation.Vertical;
+        SeparationOverride = 8;
+        Margin = new Thickness(8);
         var tools = Row();
         tools.AddChild(_search);
         tools.AddChild(new Label { Text = Loc.GetString("dl-lost-found-station"), FontColorOverride = Subtle });
         _search.OnTextChanged += _ => _queryDue = _clock.RealTime + TimeSpan.FromMilliseconds(280);
         _search.OnTextEntered += _ => Request(0);
-        body.AddChild(tools);
+        AddChild(tools);
         _scroll.AddChild(_entries);
-        body.AddChild(_scroll);
+        AddChild(_scroll);
         _previous.OnPressed += _ => Request((_page?.Page ?? 0) - 1);
         _next.OnPressed += _ => Request((_page?.Page ?? 0) + 1);
         _paging.AddChild(_previous);
@@ -92,13 +142,24 @@ public sealed class LostFoundWindow : FancyWindow
         _status.SetMessage(Loc.GetString("dl-lost-found-loading"), Subtle);
         footer.AddChild(_status);
         footer.AddChild(_paging);
-        body.AddChild(footer);
+        AddChild(footer);
     }
 
     private static BoxContainer Row() => new()
         { Orientation = BoxContainer.LayoutOrientation.Horizontal, SeparationOverride = 8 };
     private static BoxContainer Column(int gap) => new()
         { HorizontalExpand = true, Orientation = BoxContainer.LayoutOrientation.Vertical, SeparationOverride = gap };
+
+    public void OpenTab()
+    {
+        _entries.RemoveAllChildren();
+        _timers.Clear();
+        _paging.Visible = false;
+        _status.SetMessage(Loc.GetString("dl-lost-found-loading"), Subtle);
+        _noticeUntil = TimeSpan.Zero;
+        Request(_page?.Page ?? 0);
+        _page = null;
+    }
 
     private void Request(int page)
     {
@@ -133,7 +194,7 @@ public sealed class LostFoundWindow : FancyWindow
             _noticeUntil = _received + TimeSpan.FromSeconds(6);
         }
         else if (_received >= _noticeUntil || previous?.Online != true)
-            _status.SetMessage(Loc.GetString("dl-lost-found-hand"), Subtle);
+            _status.SetMessage(Loc.GetString(_tab == LostFoundTab.Outpost ? "dl-lost-found-hand" : "dl-lost-found-shuttle-hand"), Subtle);
         if (!SameRows(previous, page)) BuildRows(page);
         UpdateTimers();
     }
@@ -161,7 +222,8 @@ public sealed class LostFoundWindow : FancyWindow
         if (!page.Online) return;
         if (page.Rows.Length == 0)
         {
-            var empty = page.Search.Length > 0 ? "dl-lost-found-no-match" : "dl-lost-found-empty";
+            var empty = page.Search.Length > 0 ? "dl-lost-found-no-match" :
+                _tab == LostFoundTab.Shuttle ? "dl-lost-found-shuttle-empty" : "dl-lost-found-empty";
             _entries.AddChild(new Label { Text = Loc.GetString(empty), FontColorOverride = Subtle });
             return;
         }
@@ -169,7 +231,7 @@ public sealed class LostFoundWindow : FancyWindow
         foreach (var item in page.Rows)
         {
             var reserved = item.ReservedSeconds > 0;
-            if (privateGroup != reserved)
+            if (_tab == LostFoundTab.Outpost && privateGroup != reserved)
             {
                 privateGroup = reserved;
                 _entries.AddChild(new Label
@@ -193,13 +255,17 @@ public sealed class LostFoundWindow : FancyWindow
             var release = new Label { FontColorOverride = Mint, Visible = reserved, ClipText = true };
             text.AddChild(release);
             row.AddChild(text);
-            var expiry = Column(1);
-            expiry.HorizontalExpand = false;
-            expiry.VerticalAlignment = VAlignment.Center;
-            expiry.AddChild(new Label { Text = Loc.GetString("dl-lost-found-expires"), FontColorOverride = Subtle });
-            var remaining = new Label();
-            expiry.AddChild(remaining);
-            row.AddChild(expiry);
+            Label? remaining = null;
+            if (_tab == LostFoundTab.Outpost)
+            {
+                var expiry = Column(1);
+                expiry.HorizontalExpand = false;
+                expiry.VerticalAlignment = VAlignment.Center;
+                expiry.AddChild(new Label { Text = Loc.GetString("dl-lost-found-expires"), FontColorOverride = Subtle });
+                remaining = new Label();
+                expiry.AddChild(remaining);
+                row.AddChild(expiry);
+            }
             var take = new Button { Text = Loc.GetString("dl-lost-found-take"), VerticalAlignment = VAlignment.Center };
             take.OnPressed += _ =>
             {
@@ -224,6 +290,7 @@ public sealed class LostFoundWindow : FancyWindow
     protected override void FrameUpdate(FrameEventArgs args)
     {
         base.FrameUpdate(args);
+        if (!VisibleInTree) return;
         if (_queryDue <= _clock.RealTime) Request(0);
         if (_clock.RealTime >= _nextTick) UpdateTimers();
     }
@@ -238,11 +305,14 @@ public sealed class LostFoundWindow : FancyWindow
             var item = _page.Rows[i];
             var (release, expiry, button) = _timers[i];
             var seconds = Math.Max(0, item.RemainingSeconds - elapsed);
-            expiry.Text = Time(seconds);
-            expiry.FontColorOverride = seconds < 300 ? Urgent : Color.White;
+            if (expiry != null)
+            {
+                expiry.Text = Time(seconds);
+                expiry.FontColorOverride = seconds < 300 ? Urgent : Color.White;
+            }
             if (release.Visible)
                 release.Text = Loc.GetString("dl-lost-found-reserved", ("time", Time(Math.Max(0, item.ReservedSeconds - elapsed))));
-            button.Disabled = _waiting || seconds == 0 || !_page.Online;
+            button.Disabled = _waiting || expiry != null && seconds == 0 || !_page.Online;
         }
     }
 }

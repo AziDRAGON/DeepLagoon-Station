@@ -9,6 +9,7 @@ using Content.Shared.Stacks;
 using Robust.Shared.EntitySerialization;
 using Robust.Shared.EntitySerialization.Systems;
 using Robust.Shared.Map;
+using Robust.Shared.Network;
 using Robust.Shared.Serialization;
 using Robust.Shared.Timing;
 using YamlDotNet.Core;
@@ -18,10 +19,12 @@ namespace Content.Server._DeepLagoon.LostFound;
 
 public sealed partial class LostFoundStorageSystem
 {
+    internal readonly record struct ShuttleSource(EntityUid Grid, NetUserId Owner);
+
     // One writer, one private probe, no lock on the live item. The bot keeps the
     // candidate in its pile until either a player takes it or the record commits.
     private sealed class Collection(EntityUid terminal, EntityUid item, EntityUid? mind, string area,
-        EntityCoordinates location, GameTick revision, Func<bool> eligible, Action<bool> finished)
+        EntityCoordinates location, GameTick revision, Func<bool> eligible, Action<bool>? finished, ShuttleSource? shuttle)
     {
         public readonly EntityUid Terminal = terminal;
         public readonly EntityUid Item = item;
@@ -30,7 +33,8 @@ public sealed partial class LostFoundStorageSystem
         public readonly EntityCoordinates Location = location;
         public readonly GameTick Revision = revision;
         public readonly Func<bool> Eligible = eligible;
-        public readonly Action<bool> Finished = finished;
+        public readonly Action<bool>? Finished = finished;
+        public readonly ShuttleSource? Shuttle = shuttle;
         public readonly Dictionary<EntityUid, Stamp> Stamps = new();
         public Snapshot? Data;
         public MapLoaderSystem.IncrementalEntityLoad? Load;
@@ -47,12 +51,19 @@ public sealed partial class LostFoundStorageSystem
     internal bool IsCollecting => _collection != null;
     internal EntityUid? ProbeMap => _collection?.Load?.Root != null ? _collection.Stage : null;
 
+    internal void BeginShuttleCollection(EntityUid grid, EntityUid item, NetUserId owner, Func<bool> eligible)
+    {
+        if (_busy || IsCollecting || owner.UserId == Guid.Empty || !_terminal.TryGetOperationalTerminal(out var terminal)) return;
+        var area = Loc.GetString("dl-lost-found-shuttle-source", ("ship", Name(grid)));
+        BeginCollection(terminal, item, null, area, eligible, null, new ShuttleSource(grid, owner));
+    }
+
     internal void BeginCollection(EntityUid terminal, EntityUid item, EntityUid? mind, string area,
-        Func<bool> eligible, Action<bool> finished)
+        Func<bool> eligible, Action<bool>? finished, ShuttleSource? shuttle = null)
     {
         if (_busy || IsCollecting || TerminatingOrDeleted(item)) return;
         var work = new Collection(terminal, item, mind, area, Transform(item).Coordinates,
-            MetaData(item).EntityLastModifiedTick, eligible, finished);
+            MetaData(item).EntityLastModifiedTick, eligible, finished, shuttle);
         work.Steps = PrepareCollection(work).GetEnumerator();
         _collection = work;
     }
@@ -74,7 +85,7 @@ public sealed partial class LostFoundStorageSystem
     // false yields the rest of the tick, in particular while waiting for a worker.
     private IEnumerable<bool> PrepareCollection(Collection work)
     {
-        if (!CanCapture(work.Terminal, work.Item, out var graph))
+        if (!CanCapture(work.Terminal, work.Item, out var graph, work.Shuttle?.Grid))
         {
             work.Cancelled = true;
             yield break;
@@ -147,13 +158,13 @@ public sealed partial class LostFoundStorageSystem
     private bool PublishCollection(Collection work)
     {
         if (work.Cancelled || work.Data == null || !StillEligible(work) ||
-            !CanCapture(work.Terminal, work.Item, out var graph) || graph.Count != work.Stamps.Count)
+            !CanCapture(work.Terminal, work.Item, out var graph, work.Shuttle?.Grid) || graph.Count != work.Stamps.Count)
             return false;
         foreach (var uid in graph)
             if (!work.Stamps.TryGetValue(uid, out var stamp) || stamp != Revision(uid)) return false;
 
         // No yield between the final whole-graph check, retirement and publication.
-        return StillEligible(work) && Commit(work.Item, work.Mind, work.Area, work.Data);
+        return StillEligible(work) && Commit(work.Item, work.Mind, work.Area, work.Data, work.Shuttle?.Owner);
     }
 
     private void UpdateCollection()
@@ -202,6 +213,6 @@ public sealed partial class LostFoundStorageSystem
         {
             _busy = false;
         }
-        if (_collection == null) work.Finished(success);
+        if (_collection == null) work.Finished?.Invoke(success);
     }
 }

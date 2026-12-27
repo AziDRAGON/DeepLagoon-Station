@@ -1,11 +1,16 @@
 using System.Linq;
 using System.Reflection;
 using Content.Client._DeepLagoon.LostFound;
+using Content.Server._DeepLagoon.Cleanup;
 using Content.Server._DeepLagoon.LostFound;
 using Content.Server.Mind;
 using Content.Shared._DeepLagoon.LostFound;
+using Content.Shared._NF.Shipyard.Components;
 using Content.Shared.Hands.EntitySystems;
+using Content.Shared.Stacks;
 using Robust.Client.Input;
+using Robust.Client.UserInterface.Controls;
+using Robust.Shared.Enums;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Input;
 using Robust.Shared.Map;
@@ -40,6 +45,119 @@ public sealed class LostFoundTerminalTests
         Assert.That(LostFoundTerminalSystem.BuildPage(entries, "док iv", 1).Rows.Single().Id, Is.EqualTo(own.Id));
         Assert.That(LostFoundTerminalSystem.BuildPage(entries, "ЛИСТЫ", 0).Rows.Single().Id, Is.EqualTo(own.Id));
         Assert.That(LostFoundTerminalSystem.BuildPage(entries, "nothing", 0).Rows, Is.Empty);
+    }
+
+    [Test]
+    public async Task ShuttleUnloadingRetriesAndGivesTheItemToTheOriginalOwnersAccount()
+    {
+        await using var pair = await PoolManager.GetServerClient(new PoolSettings { Destructive = true, Connected = true });
+        var buyer = await pair.Server.AddDummySession("shuttle_buyer");
+        await PoolManager.WaitUntil(pair.Server, () => buyer.Status == SessionStatus.InGame, 600);
+        var owner = pair.Player!;
+        var outpost = await pair.CreateTestMap();
+        var shuttle = await pair.CreateTestMap();
+        var em = pair.Server.EntMan;
+        var cleanup = em.System<LooseItemCleanupSystem>();
+        var storage = em.System<LostFoundStorageSystem>();
+        var dockFloor = new EntityCoordinates(outpost.Grid.Owner, 1.5f, .5f);
+        EntityUid original = default, terminal = default, first = default, second = default, buyerBody = default;
+        NetEntity net = default;
+        LostFoundZoneComponent zone = null!;
+        Guid itemId = default;
+
+        await pair.Server.WaitAssertion(() =>
+        {
+            em.System<SharedMapSystem>().SetTile(outpost.Grid, new Vector2i(1, 0), outpost.Tile.Tile);
+            terminal = em.SpawnAttachedTo("DLLostFoundTerminal", new EntityCoordinates(outpost.Grid.Owner, .5f, .5f));
+            net = em.GetNetEntity(terminal);
+            zone = em.EnsureComponent<LostFoundZoneComponent>(outpost.Grid);
+            var minds = em.System<MindSystem>();
+            first = em.SpawnAttachedTo("MobHuman", dockFloor);
+            minds.TransferTo(minds.GetOrCreateMind(owner.UserId).Owner, first);
+            buyerBody = em.SpawnAttachedTo("MobHuman", dockFloor);
+            minds.TransferTo(minds.GetOrCreateMind(buyer.UserId).Owner, buyerBody);
+
+            em.EnsureComponent<ShipOwnershipComponent>(shuttle.Grid).OwnerUserId = owner.UserId;
+            em.System<MetaDataSystem>().SetEntityName(shuttle.Grid.Owner, "Стыковщик");
+            original = em.SpawnAttachedTo("SpaceCash100", shuttle.GridCoords);
+            em.System<SharedTransformSystem>().SetCoordinates(original, new EntityCoordinates(shuttle.Grid.Owner, .4f, .5f));
+            var age = em.GetComponent<LooseItemCleanupComponent>(original);
+            cleanup.ProcessDue(age.Due - 1);
+            Assert.That(storage.IsCollecting, Is.False);
+            cleanup.ProcessDue(age.Due);
+            Assert.That(storage.IsCollecting, Is.False, "An unavailable terminal must leave the item aboard.");
+            Assert.That(em.EntityExists(original), Is.True);
+            zone.TerminalUid = terminal;
+            cleanup.ProcessDue(age.Scheduled);
+            Assert.That(storage.IsCollecting, Is.True);
+        });
+
+        await PoolManager.WaitUntil(pair.Server, () => storage.ProbeMap != null, 180);
+        await pair.Server.WaitAssertion(() => zone.TerminalUid = EntityUid.Invalid);
+        await PoolManager.WaitUntil(pair.Server, () => !storage.IsCollecting, 180);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(em.EntityExists(original), Is.True, "An interrupted save must leave the original aboard.");
+            Assert.That(storage.Collected, Is.Zero);
+            zone.TerminalUid = terminal;
+            cleanup.ProcessDue(em.GetComponent<LooseItemCleanupComponent>(original).Scheduled);
+            Assert.That(storage.IsCollecting, Is.True);
+        });
+
+        await PoolManager.WaitUntil(pair.Server, () => !storage.IsCollecting, 180);
+        await pair.Server.WaitAssertion(() =>
+        {
+            Assert.That(em.EntityExists(original), Is.False);
+            Assert.That(storage.Collected, Is.EqualTo(1));
+            storage.Advance(pair.Server.Timing.RealTime + TimeSpan.FromHours(6));
+            em.GetComponent<ShipOwnershipComponent>(shuttle.Grid).OwnerUserId = buyer.UserId;
+            var row = storage.Available(terminal, first, LostFoundTab.Shuttle).Single();
+            itemId = row.Id;
+            Assert.That(row.Remaining, Is.Null);
+            Assert.That(row.Area, Does.Contain("Стыковщик"));
+            Assert.That(row.Count, Is.EqualTo(100));
+            Assert.That(storage.Available(terminal, buyerBody, LostFoundTab.Shuttle), Is.Empty);
+            Assert.That(storage.TryClaim(terminal, buyerBody, itemId, out _, LostFoundTab.Shuttle), Is.False);
+
+            var minds = em.System<MindSystem>();
+            minds.SetUserId(minds.GetOrCreateMind(owner.UserId).Owner, null);
+            second = em.SpawnAttachedTo("MobHuman", dockFloor);
+            minds.TransferTo(minds.CreateMind(owner.UserId).Owner, second);
+            Assert.That(storage.TryStore(terminal, em.SpawnAttachedTo("Crowbar", dockFloor), null, "Док IV"), Is.True);
+            em.System<SharedUserInterfaceSystem>().OpenUi(terminal, LostFoundUiKey.Key, second);
+        });
+
+        await pair.RunTicksSync(30);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var client = pair.Client.EntMan;
+            var page = GetDisplayedPage(client, net);
+            Assert.That(page.Tab, Is.EqualTo(LostFoundTab.Outpost));
+            Assert.That(page.Rows.Single().Prototype, Is.EqualTo("Crowbar"));
+            GetTabs(client, net).CurrentTab = (int)LostFoundTab.Shuttle;
+        });
+        await pair.RunTicksSync(15);
+        await Task.Delay(300);
+        await pair.RunTicksSync(15);
+        await pair.Client.WaitAssertion(() =>
+        {
+            var client = pair.Client.EntMan;
+            var page = GetDisplayedPage(client, net);
+            Assert.That(page.Tab, Is.EqualTo(LostFoundTab.Shuttle));
+            Assert.That(page.Rows.Single().Id, Is.EqualTo(itemId));
+            client.System<SharedUserInterfaceSystem>().ClientSendUiMessage(client.GetEntity(net), LostFoundUiKey.Key, new LostFoundClaim(itemId));
+        });
+
+        await pair.RunTicksSync(15);
+        await pair.Server.WaitAssertion(() =>
+        {
+            var item = em.System<SharedHandsSystem>().EnumerateHeld(second).Single();
+            Assert.That(em.GetComponent<StackComponent>(item).Count, Is.EqualTo(100));
+            Assert.That(storage.Available(terminal, second, LostFoundTab.Shuttle), Is.Empty);
+            Assert.That(storage.TryClaim(terminal, second, itemId, out _, LostFoundTab.Shuttle), Is.False);
+            Assert.That(storage.Available(terminal, second, LostFoundTab.Outpost).Single().Area, Is.EqualTo("Док IV"));
+        });
+        await pair.CleanReturnAsync();
     }
 
     [Test]
@@ -163,14 +281,22 @@ public sealed class LostFoundTerminalTests
         await pair.CleanReturnAsync();
     }
 
-    private static LostFoundPage GetDisplayedPage(IEntityManager client, NetEntity net)
+    private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+
+    private static TabContainer GetTabs(IEntityManager client, NetEntity net)
     {
         var ui = client.System<Robust.Client.GameObjects.UserInterfaceSystem>();
         Assert.That(ui.TryGetOpenUi<LostFoundTerminalBoundUserInterface>(client.GetEntity(net), LostFoundUiKey.Key, out var bui), Is.True);
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
-        var window = (LostFoundWindow)typeof(LostFoundTerminalBoundUserInterface).GetField("_window", flags)!.GetValue(bui)!;
+        var window = (LostFoundWindow)typeof(LostFoundTerminalBoundUserInterface).GetField("_window", Private)!.GetValue(bui)!;
         Assert.That(window, Is.Not.Null);
-        var page = (LostFoundPage)typeof(LostFoundWindow).GetField("_page", flags)!.GetValue(window)!;
+        return (TabContainer)typeof(LostFoundWindow).GetField("_tabs", Private)!.GetValue(window)!;
+    }
+
+    private static LostFoundPage GetDisplayedPage(IEntityManager client, NetEntity net)
+    {
+        var tabs = GetTabs(client, net);
+        var list = tabs.GetChild(tabs.CurrentTab);
+        var page = (LostFoundPage)list.GetType().GetField("_page", Private)!.GetValue(list)!;
         Assert.That(page, Is.Not.Null, "The first page should load without a search request.");
         return page;
     }

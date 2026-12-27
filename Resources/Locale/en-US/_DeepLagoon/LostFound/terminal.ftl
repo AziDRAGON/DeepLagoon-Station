@@ -1,6 +1,11 @@
 ent-DLLostFoundTerminal = lost and found
-    .desc = The kiosk hands out items found at the outpost. A lit sign above it shows a box and a question mark.
+    .desc = The kiosk hands out items found at the outpost and collected from your shuttles. A lit sign above it shows a box and a question mark.
 dl-lost-found-title = Lost and found
+dl-lost-found-outpost-tab = Outpost finds
+dl-lost-found-shuttle-tab = From shuttles
+dl-lost-found-shuttle-source = Shuttle “{ $ship }”
+dl-lost-found-shuttle-hand = Stored until the end of the round. You need a free hand to collect an item.
+dl-lost-found-shuttle-empty = Nothing has been collected from your shuttles yet.
 dl-lost-found-station = Central Outpost
 dl-lost-found-search = Search by item or location
 dl-lost-found-private = Reserved for you

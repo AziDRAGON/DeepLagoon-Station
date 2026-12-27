@@ -1,6 +1,11 @@
 ent-DLLostFoundTerminal = бюро находок
-    .desc = Автомат выдаёт найденные на аванпосте вещи в свободную руку. Сверху светится вывеска с коробкой и вопросительным знаком.
+    .desc = Автомат выдаёт находки с аванпоста и вещи с ваших шаттлов в свободную руку. Сверху светится вывеска с коробкой и вопросительным знаком.
 dl-lost-found-title = Бюро находок
+dl-lost-found-outpost-tab = Находки аванпоста
+dl-lost-found-shuttle-tab = С шаттлов
+dl-lost-found-shuttle-source = Шаттл «{ $ship }»
+dl-lost-found-shuttle-hand = Хранение до конца раунда. Выдача в свободную руку.
+dl-lost-found-shuttle-empty = С ваших шаттлов пока ничего не выгружено.
 dl-lost-found-station = Центральный аванпост
 dl-lost-found-search = Поиск по предмету или месту
 dl-lost-found-private = Только для вас
