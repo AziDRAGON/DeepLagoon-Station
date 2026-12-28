@@ -15,7 +15,7 @@ public sealed partial class PuddleSystem
     private void OnRefillableDragged(Entity<RefillableSolutionComponent> entity, ref DragDropDraggedEvent args)
     {
         // Frontier: silently prevent non-transferrable solution
-        if (entity.Comp.PreventTransferOut)
+        if (args.Handled || entity.Comp.PreventTransferOut)
             return;
         // End Frontier
 
@@ -31,11 +31,15 @@ public sealed partial class PuddleSystem
             if (!_solutionContainerSystem.TryGetDumpableSolution((args.Target, dump, null), out var dumpableSoln, out var dumpableSolution))
                 return;
 
-            bool success = true;
+            // Pouring takes priority over inserting the same container into a machine slot.
+            args.Handled = true;
+            bool success;
             if (dump.Unlimited)
             {
                 var split = _solutionContainerSystem.SplitSolution(soln.Value, solution.Volume);
-                dumpableSolution.AddSolution(split, _prototypeManager);
+                // Keep the entire buffer when notifying the UI, even beyond its nominal capacity.
+                dumpableSolution.MaxVolume = FixedPoint2.Max(dumpableSolution.MaxVolume, dumpableSolution.Volume + split.Volume);
+                success = _solutionContainerSystem.ForceAddSolution(dumpableSoln.Value, split);
             }
             else
             {

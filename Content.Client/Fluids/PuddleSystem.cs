@@ -1,5 +1,7 @@
 using Content.Client.IconSmoothing;
 using Content.Shared.Chemistry.Components;
+using Content.Shared.Chemistry.EntitySystems;
+using Content.Shared.DragDrop;
 using Content.Shared.Fluids;
 using Content.Shared.Fluids.Components;
 using Robust.Client.GameObjects;
@@ -11,12 +13,23 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
 {
     [Dependency] private IconSmoothSystem _smooth = default!;
     [Dependency] private SpriteSystem _sprite = default!;
+    [Dependency] private SharedSolutionContainerSystem _solutions = default!;
 
     public override void Initialize()
     {
         base.Initialize();
 
         SubscribeLocalEvent<PuddleComponent, AppearanceChangeEvent>(OnPuddleAppearance);
+        SubscribeLocalEvent<RefillableSolutionComponent, DragDropDraggedEvent>(OnRefillableDragged);
+    }
+
+    private void OnRefillableDragged(Entity<RefillableSolutionComponent> entity, ref DragDropDraggedEvent args)
+    {
+        // Predict only the gesture. The server transfers the liquid and syncs both solutions.
+        if (!args.Handled && !entity.Comp.PreventTransferOut && HasComp<DumpableSolutionComponent>(args.Target)
+            && _solutions.TryGetSolution(entity.Owner, entity.Comp.Solution, out _, out var solution)
+            && solution.Volume > 0)
+            args.Handled = true;
     }
 
     private void OnPuddleAppearance(EntityUid uid, PuddleComponent component, ref AppearanceChangeEvent args)
