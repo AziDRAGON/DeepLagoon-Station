@@ -74,6 +74,7 @@ namespace Content.Server.Destructible.Thresholds.Behaviors
                                 : loot.SpawnLoot(owner, entityId, position.Offset(getRandomVector()));
 
                             salvage.InheritDroneStock(owner, spawned);
+                            salvage.InheritDroneWreckage(owner, spawned);
                             TransferForensics(spawned, system, owner);
                         }
                     }

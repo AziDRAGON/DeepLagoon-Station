@@ -12,6 +12,10 @@ public sealed partial class AgeCleanupComponent : Component
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField] public TimeSpan Due;
     // A hit/interaction can be recent even when it did not extend the initial lifetime.
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField] public TimeSpan ActivityUntil;
+
+    // Transient scheduling hint only. Loading a snapshot must trigger a fresh review.
+    public TimeSpan CargoRetryAt;
+    public int BlockedChildCount;
 }
 
 /// <summary>Only NPC drone spawners opt in. A player ship is never inferred from its colour or name.</summary>

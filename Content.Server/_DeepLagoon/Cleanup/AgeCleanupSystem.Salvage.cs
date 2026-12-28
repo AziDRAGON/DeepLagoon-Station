@@ -161,6 +161,27 @@ public sealed partial class AgeCleanupSystem
         return scan.Result == CargoScanResult.Ready;
     }
 
+    // Called only for a new replacement produced by a damage threshold. Never infer
+    // ownership from a frame already on the hull, or tag its contents recursively.
+    internal void InheritDroneWreckage(EntityUid source, EntityUid product)
+    {
+        if (!TryComp<NpcDroneStockComponent>(source, out var stock) || stock.Identity == Guid.Empty ||
+            TerminatingOrDeleted(product) || HasComp<NpcDroneStockComponent>(product) ||
+            MetaData(product).EntityPrototype?.ID is not ("Girder" or "GrilleBroken" or "MachineFrame" or
+                "UnfinishedMachineFrame" or "MachineFrame2x2" or "UnfinishedMachineFrame2x2" or "GeneratorRTGDamaged"))
+            return;
+
+        var old = Transform(source);
+        var replacement = Transform(product);
+        if (!old.Anchored || old.GridUid is not { } grid || old.ParentUid != grid ||
+            !replacement.Anchored || replacement.ParentUid != grid || replacement.GridUid != grid ||
+            !TryComp<NpcDroneCleanupComponent>(grid, out var drone) || !drone.StructuresRegistered ||
+            drone.StockIdentity != stock.Identity || _containers.IsEntityOrParentInContainer(product))
+            return;
+
+        EnsureComp<NpcDroneStockComponent>(product).Identity = stock.Identity;
+    }
+
     // Only the branch that is about to be consumed needs a fresh deletion check.
     private bool InspectDroneCargo(EntityUid root, NpcDroneCleanupComponent drone, EntityUid? branch)
     {
@@ -201,7 +222,22 @@ public sealed partial class AgeCleanupSystem
     }
 
     internal void RecordDroneSeparation() => DroneCargoSeparated++;
-    internal void RecordBlockedDrone() => DroneCargoBlocked++;
+    internal void RecordBlockedDrone(EntityUid grid, bool automatic)
+    {
+        DroneCargoBlocked++;
+        if (!automatic || !TryComp<AgeCleanupComponent>(grid, out var age) || !IsDroneTimer(age.Kind) ||
+            !TryComp<TransformComponent>(grid, out var x))
+            return;
+
+        age.BlockedChildCount = x.ChildCount;
+        age.CargoRetryAt = _clock.CurTime + TimeSpan.FromMinutes(3);
+    }
+
+    // Admission only. Keep the salvage deadline, thrust recovery, F7 and all
+    // destructive-step checks independent of this delay. Nested changes or
+    // equal-size replacements are covered by the bounded retry.
+    internal bool DroneCargoRetryDue(EntityUid grid, AgeCleanupComponent age) =>
+        age.CargoRetryAt <= _clock.CurTime || age.BlockedChildCount != Transform(grid).ChildCount;
 
     internal bool TryGetEjectionPoint(EntityUid root, EntityUid map, EntityUid first, out EntityCoordinates result)
     {

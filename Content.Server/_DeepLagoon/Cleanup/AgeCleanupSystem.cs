@@ -155,7 +155,7 @@ public sealed partial class AgeCleanupSystem : EntitySystem
             {
                 // The retirement queue inspects the cargo incrementally. Never scan
                 // the entire graph here just to repeat that work on admission.
-                if (CanContinueDroneCleanup(uid, false))
+                if (DroneCargoRetryDue(uid, timer) && CanContinueDroneCleanup(uid, false))
                     staged.QueueGridCleanup(uid);
             }
             else if (IsDue(uid) && CleanupEnt(uid) && !HasComp<NpcDroneCleanupComponent>(uid))

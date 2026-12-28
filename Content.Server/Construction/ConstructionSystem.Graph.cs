@@ -241,6 +241,14 @@ namespace Content.Server.Construction
         /// <returns>Whether the node change succeeded or not. Also returns false if the entity does not have a <see cref="ConstructionComponent"/>.</returns>
         /// <remarks>This method also updates the construction pathfinding automatically, if the node change succeeds.</remarks>
         public bool ChangeNode(EntityUid uid, EntityUid? userUid, string id, bool performActions = true, ConstructionComponent? construction = null)
+            => ChangeNodeCore(uid, userUid, id, performActions, construction, false);
+
+        // A null user alone does not distinguish damage from scripted construction.
+        internal bool ChangeNodeFromDamage(EntityUid uid, string id, ConstructionComponent construction)
+            => ChangeNodeCore(uid, null, id, true, construction, true);
+
+        private bool ChangeNodeCore(EntityUid uid, EntityUid? userUid, string id, bool performActions,
+            ConstructionComponent? construction, bool fromDamage)
         {
             if (!Resolve(uid, ref construction))
                 return false;
@@ -258,7 +266,7 @@ namespace Content.Server.Construction
 
             // ChangeEntity will handle the pathfinding update.
             if (node.Entity.GetId(uid, userUid, new(EntityManager)) is { } newEntity
-                && ChangeEntity(uid, userUid, newEntity, construction, oldNode) != null)
+                && ChangeEntity(uid, userUid, newEntity, construction, oldNode, fromDamage: fromDamage) != null)
                 return true;
 
             if (performActions)
@@ -292,7 +300,8 @@ namespace Content.Server.Construction
             string? previousNode = null,
             MetaDataComponent? metaData = null,
             TransformComponent? transform = null,
-            ContainerManagerComponent? containerManager = null)
+            ContainerManagerComponent? containerManager = null,
+            bool fromDamage = false)
         {
             if (!Resolve(uid, ref construction, ref metaData, ref transform))
             {
@@ -406,6 +415,9 @@ namespace Content.Server.Construction
             }
 
             EntityManager.InitializeAndStartEntity(newUid);
+            if (fromDamage)
+                EntityManager.System<Content.Server._DeepLagoon.Cleanup.AgeCleanupSystem>()
+                    .InheritDroneWreckage(uid, newUid);
             EntityManager.System<Content.Shared._DeepLagoon.Reconstruction.SharedReconstructionSystem>()
                 .Record(Content.Shared._DeepLagoon.Reconstruction.TraceKind.Craft, userUid, newUid,
                     source: uid, detail: construction.Graph);

@@ -231,6 +231,12 @@ namespace Content.Server.Construction
 
             DebugTools.Assert(!validation);
 
+            // A partial rebuild may leave the very same frame in the world.
+            // Materials already installed by a player must survive a later damage transition.
+            if (step is EntityInsertConstructionGraphStep or PartAssemblyConstructionGraphStep &&
+                TryComp<Content.Server._DeepLagoon.Cleanup.NpcDroneStockComponent>(uid, out var stock))
+                stock.Identity = Guid.Empty;
+
             // Actually perform the step completion actions, since the step was handled correctly.
             PerformActions(uid, user, step.Completed);
 

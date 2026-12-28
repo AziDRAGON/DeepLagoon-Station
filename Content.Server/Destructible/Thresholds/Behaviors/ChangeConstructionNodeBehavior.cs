@@ -14,7 +14,7 @@ namespace Content.Server.Destructible.Thresholds.Behaviors
             if (string.IsNullOrEmpty(Node) || !system.EntityManager.TryGetComponent(owner, out ConstructionComponent? construction))
                 return;
 
-            system.ConstructionSystem.ChangeNode(owner, null, Node, true, construction);
+            system.ConstructionSystem.ChangeNodeFromDamage(owner, Node, construction);
         }
     }
 }
